@@ -1,0 +1,122 @@
+{
+  "langName": "Tiếng Việt",
+  "locale": "vi_VN",
+  "nav": {
+    "home": "Trang chủ",
+    "writing": "Bài viết",
+    "about": "Giới thiệu",
+    "projects": "Dự án",
+    "label": "Điều hướng chính"
+  },
+  "skipToContent": "Bỏ qua đến nội dung",
+  "tagline": "Học CS và AI bằng cách tự làm, rồi viết lại cho rõ.",
+  "home": {
+    "intro": "Chào bạn, mình là người đang tự học khoa học máy tính và AI. Ở đây mình viết lại những gì đã tự làm và kiểm chứng, theo cách mình ước gì có người giải thích cho mình lúc mới bắt đầu.",
+    "seriesHeading": "Series đang viết",
+    "latestHeading": "Bài mới nhất",
+    "allPosts": "Xem tất cả bài viết",
+    "followHeading": "Theo dõi"
+  },
+  "types": {
+    "article": "Bài",
+    "note": "Ghi chú",
+    "guide": "Hướng dẫn"
+  },
+  "post": {
+    "published": "Đăng ngày",
+    "updated": "Cập nhật lần cuối",
+    "readingTime": "{n} phút đọc",
+    "toc": "Mục lục",
+    "prev": "Bài trước",
+    "next": "Bài sau",
+    "seriesNav": "Điều hướng trong series",
+    "related": "Bài liên quan",
+    "shareOnX": "Chia sẻ lên X",
+    "readTranslation": "Read in English",
+    "draft": "Nháp",
+    "tags": "Chủ đề",
+    "type": "Loại",
+    "newTab": "mở tab mới"
+  },
+  "series": {
+    "chapter": "Chương {n}",
+    "comingSoon": "Sắp có",
+    "published": "{n} bài đã đăng",
+    "viewSeries": "Xem cả series",
+    "heading": "Series",
+    "chapterCount": "{n} chương"
+  },
+  "writing": {
+    "title": "Bài viết",
+    "description": "Mọi bài viết, ghi chú và hướng dẫn, mới nhất trước.",
+    "filterType": "Loại bài",
+    "filterTag": "Chủ đề",
+    "all": "Tất cả",
+    "showing": "Đang hiện {n} trên {total} bài",
+    "empty": "Không có bài nào khớp bộ lọc.",
+    "clear": "Bỏ lọc",
+    "noPosts": "Chưa có bài nào."
+  },
+  "tags": {
+    "title": "Chủ đề: {tag}",
+    "description": "Các bài viết về chủ đề {tag}.",
+    "count": "{n} bài"
+  },
+  "about": {
+    "title": "Giới thiệu",
+    "description": "Mình là ai, đang quan tâm gì, và cách liên hệ với mình.",
+    "contact": "Liên hệ",
+    "cv": "CV (PDF)"
+  },
+  "projects": {
+    "title": "Dự án",
+    "description": "Những dự án mình đã làm, kèm bài toán, cách làm và kết quả.",
+    "status": {
+      "done": "Đã xong",
+      "ongoing": "Đang làm",
+      "archived": "Lưu trữ"
+    },
+    "links": {
+      "repo": "Mã nguồn",
+      "demo": "Demo",
+      "paper": "Paper"
+    },
+    "relatedPosts": "Bài viết liên quan",
+    "empty": "Chưa có dự án nào."
+  },
+  "footer": {
+    "rss": "RSS",
+    "source": "Mã nguồn",
+    "copyright": "© {year} {author}"
+  },
+  "theme": {
+    "toggle": "Đổi giao diện sáng/tối",
+    "light": "Sáng",
+    "dark": "Tối"
+  },
+  "code": {
+    "copy": "Sao chép",
+    "copied": "Đã chép"
+  },
+  "notFound": {
+    "title": "Không tìm thấy trang",
+    "description": "Trang bạn tìm không tồn tại hoặc đã được chuyển đi.",
+    "goHome": "Về Trang chủ",
+    "goWriting": "Xem Bài viết"
+  },
+  "social": {
+    "x": "X",
+    "github": "GitHub",
+    "email": "Email",
+    "linkedin": "LinkedIn",
+    "rss": "RSS"
+  },
+  "rss": {
+    "title": "{site} — bài tiếng Việt",
+    "description": "Bài viết mới nhất từ {site}, toàn văn."
+  },
+  "lang": {
+    "switchTo": "Read in English",
+    "switchLabel": "Chuyển sang bản tiếng Anh"
+  }
+}

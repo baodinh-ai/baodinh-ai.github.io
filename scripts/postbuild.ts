@@ -1,0 +1,273 @@
+/**
+ * Chạy sau `next build` (xem package.json → "build"). Làm 4 việc trên thư mục xuất out/:
+ *
+ * 1. Bỏ runtime JavaScript của Next.js/React khỏi HTML. Trang đã được render đầy đủ lúc build,
+ *    nên chỉ cần public/site.js (~3 KB) cho bộ lọc, nút theme, nút copy. Runtime Next 16 nặng
+ *    ~170 KB nén — vượt ngưỡng 100 KB của SPEC (mục Yêu cầu phi chức năng).
+ * 2. Sinh RSS toàn văn cho mỗi ngôn ngữ (/vi/rss.xml), 20 bài mới nhất.
+ * 3. Sinh ảnh xem trước 1200×630 cho từng bài (/og/vi/<slug>.png) và ảnh chung (/og/vi/site.png).
+ * 4. Sinh favicon (/favicon.svg, /favicon.ico, /apple-touch-icon.png) từ chữ cái đầu của tên blog.
+ * 5. Dọn file không còn dùng (payload RSC .txt, chunk JS của Next).
+ */
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { parse } from 'node-html-parser'
+import { getSeries } from '../config/series'
+import { enabledLangs, siteConfig, type Lang } from '../config/site'
+import { getDictionary, t } from '../i18n'
+import { pngToIco, renderFavicon, renderOgImage } from './og-image'
+
+const OUT = path.join(process.cwd(), 'out')
+const VELITE = path.join(process.cwd(), '.velite')
+const includeDrafts = process.env.INCLUDE_DRAFTS === '1'
+
+type PostData = {
+  title: string
+  description: string
+  slug: string
+  lang: Lang
+  type: 'article' | 'note' | 'guide'
+  date: string
+  updated?: string
+  tags: string[]
+  draft: boolean
+  series?: string
+  order?: number
+  cover?: string
+  url: string
+}
+
+function walk(dir: string, files: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    const full = path.join(dir, name)
+    if (statSync(full).isDirectory()) walk(full, files)
+    else files.push(full)
+  }
+  return files
+}
+
+function absolute(url: string) {
+  return `${siteConfig.siteUrl}${url}`
+}
+
+/* ------------------------------------------------------------------ */
+/* 1. Bỏ runtime Next.js khỏi HTML                                     */
+/* ------------------------------------------------------------------ */
+function stripNextRuntime(html: string): string {
+  return (
+    html
+      // Mọi <script> trừ script của site (data-keep) và dữ liệu cấu trúc JSON-LD.
+      .replace(/<script\b([^>]*)>[\s\S]*?<\/script>/gi, (tag, attrs: string) =>
+        /\bdata-keep\b/.test(attrs) || /type="application\/ld\+json"/.test(attrs) ? tag : '',
+      )
+      // Preload JS của Next.
+      .replace(/<link\b[^>]*>/gi, (tag) =>
+        /rel="(?:modulepreload|preload)"/.test(tag) && /as="script"/.test(tag) ? '' : tag,
+      )
+      .replace(/<link\b[^>]*rel="modulepreload"[^>]*>/gi, '')
+      // Thuộc tính đánh dấu không còn cần.
+      .replace(/\sdata-keep(?:="[^"]*")?/g, '')
+  )
+}
+
+function processHtml() {
+  const htmlFiles = walk(OUT).filter((f) => f.endsWith('.html'))
+  for (const file of htmlFiles) {
+    let html = readFileSync(file, 'utf8')
+    html = stripNextRuntime(html)
+    if (path.relative(OUT, file) === 'index.html') {
+      // Trang chuyển hướng gốc: canonical tuyệt đối theo siteUrl.
+      html = html.replace('<link rel="canonical" href="/vi/" />', `<link rel="canonical" href="${absolute('/vi/')}" />`)
+    }
+    writeFileSync(file, html)
+  }
+  return htmlFiles.length
+}
+
+/* ------------------------------------------------------------------ */
+/* 2. RSS toàn văn                                                     */
+/* ------------------------------------------------------------------ */
+function escapeXml(value: string) {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+}
+
+function cdata(value: string) {
+  return `<![CDATA[${value.replace(/]]>/g, ']]]]><![CDATA[>')}]]>`
+}
+
+/** Lấy nội dung bài từ HTML đã build và làm gọn cho trình đọc RSS. */
+function feedContent(post: PostData, lang: Lang): string {
+  const file = path.join(OUT, post.url, 'index.html')
+  const root = parse(readFileSync(file, 'utf8'))
+  const content = root.querySelector('[data-rss-content]')
+  if (!content) throw new Error(`Không tìm thấy nội dung bài trong ${file}`)
+  const postUrl = absolute(post.url)
+  const seeOnSite = lang === 'vi' ? 'xem trên site' : 'view on the site'
+
+  // Nút copy, bảng dữ liệu ẩn của biểu đồ: không cần trong RSS.
+  for (const node of content.querySelectorAll('.copy-button')) node.remove()
+  // KaTeX: giữ MathML (trình đọc RSS hiển thị được), bỏ bản HTML cần CSS riêng.
+  for (const node of content.querySelectorAll('.katex-html')) node.remove()
+  // Sơ đồ và biểu đồ dùng CSS của site để tô màu → thay bằng liên kết tới bài.
+  for (const node of content.querySelectorAll('.diagram, .chart svg, .chart-legend')) {
+    const figure = node.closest('figure')
+    const caption = figure?.querySelector('figcaption')?.text.trim() || figure?.querySelector('.chart-title')?.text.trim()
+    const label = node.classList.contains('diagram') ? (lang === 'vi' ? 'Sơ đồ' : 'Diagram') : lang === 'vi' ? 'Biểu đồ' : 'Chart'
+    if (node.classList.contains('chart-legend')) {
+      node.remove()
+      continue
+    }
+    node.replaceWith(`<p><a href="${postUrl}">[${label}${caption ? `: ${escapeXml(caption)}` : ''} — ${seeOnSite}]</a></p>`)
+  }
+  // Ảnh chỉ dành cho theme tối: bỏ để không hiện hai lần.
+  for (const node of content.querySelectorAll('img.theme-dark-only')) node.remove()
+
+  // URL tuyệt đối cho liên kết và ảnh.
+  for (const node of content.querySelectorAll('[href], [src], [poster]')) {
+    for (const attr of ['href', 'src', 'poster']) {
+      const value = node.getAttribute(attr)
+      if (!value) continue
+      if (value.startsWith('#')) node.setAttribute(attr, `${postUrl}${value}`)
+      else if (value.startsWith('/')) node.setAttribute(attr, absolute(value))
+    }
+  }
+  return content.innerHTML
+}
+
+function buildFeed(lang: Lang, posts: PostData[]) {
+  const dict = getDictionary(lang)
+  const feedUrl = absolute(`/${lang}/rss.xml`)
+  const items = posts.slice(0, siteConfig.rssPostCount).map((post) => {
+    const url = absolute(post.url)
+    return [
+      '    <item>',
+      `      <title>${escapeXml(post.title)}</title>`,
+      `      <link>${escapeXml(url)}</link>`,
+      `      <guid isPermaLink="true">${escapeXml(url)}</guid>`,
+      `      <pubDate>${new Date(post.date).toUTCString()}</pubDate>`,
+      `      <description>${escapeXml(post.description)}</description>`,
+      ...post.tags.map((tag) => `      <category>${escapeXml(tag)}</category>`),
+      `      <content:encoded>${cdata(feedContent(post, lang))}</content:encoded>`,
+      '    </item>',
+    ].join('\n')
+  })
+  const lastBuild = posts[0] ? new Date(posts[0].updated ?? posts[0].date).toUTCString() : new Date().toUTCString()
+  const xml = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">',
+    '  <channel>',
+    `    <title>${escapeXml(t(dict.rss.title, { site: siteConfig.name }))}</title>`,
+    `    <link>${escapeXml(absolute(`/${lang}/`))}</link>`,
+    `    <description>${escapeXml(t(dict.rss.description, { site: siteConfig.name }))}</description>`,
+    `    <language>${lang}</language>`,
+    `    <lastBuildDate>${lastBuild}</lastBuildDate>`,
+    `    <atom:link href="${escapeXml(feedUrl)}" rel="self" type="application/rss+xml" />`,
+    ...items,
+    '  </channel>',
+    '</rss>',
+    '',
+  ].join('\n')
+  mkdirSync(path.join(OUT, lang), { recursive: true })
+  writeFileSync(path.join(OUT, lang, 'rss.xml'), xml)
+}
+
+/* ------------------------------------------------------------------ */
+/* 3. Ảnh xem trước                                                    */
+/* ------------------------------------------------------------------ */
+async function buildOgImages(lang: Lang, posts: PostData[]) {
+  const dict = getDictionary(lang)
+  const dir = path.join(OUT, 'og', lang)
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(
+    path.join(dir, 'site.png'),
+    await renderOgImage({ title: dict.tagline, siteName: siteConfig.name, footer: siteConfig.siteUrl.replace(/^https?:\/\//, '') }),
+  )
+  let count = 1
+  for (const post of posts) {
+    if (post.cover) continue // Ảnh cover trong frontmatter ghi đè ảnh tự sinh.
+    const series = post.series ? getSeries(post.series) : undefined
+    const eyebrow = [dict.types[post.type], series ? `Series ${series.title[lang]}` : null].filter(Boolean).join(' · ')
+    const png = await renderOgImage({
+      title: post.title.normalize('NFC'),
+      eyebrow,
+      siteName: siteConfig.name,
+      footer: siteConfig.siteUrl.replace(/^https?:\/\//, ''),
+    })
+    writeFileSync(path.join(dir, `${post.slug}.png`), png)
+    count++
+  }
+  return count
+}
+
+/* ------------------------------------------------------------------ */
+/* 4. Dọn file                                                         */
+/* ------------------------------------------------------------------ */
+function cleanUp() {
+  let removed = 0
+  for (const file of walk(OUT)) {
+    const rel = path.relative(OUT, file)
+    // Payload RSC (dùng cho điều hướng phía client) và chunk JS của Next: không còn trang nào tải.
+    if (path.basename(file) === '.gitkeep') {
+      // File giữ thư mục rỗng trong git (ví dụ public/videos), không cần trên site.
+      rmSync(file)
+    } else if (file.endsWith('.txt') && rel !== 'robots.txt') {
+      rmSync(file)
+      removed++
+    } else if (/^_next[\\/]static[\\/].*\.js$/.test(rel)) {
+      rmSync(file)
+      removed++
+    }
+  }
+  // Bản sao trang 404 trong thư mục riêng; GitHub Pages chỉ dùng out/404.html.
+  for (const dir of ['_not-found', '404']) {
+    const full = path.join(OUT, dir)
+    if (existsSync(full) && existsSync(path.join(OUT, '404.html'))) rmSync(full, { recursive: true })
+  }
+  // Thư mục rỗng (ví dụ public/videos chưa có file).
+  const removeEmpty = (dir: string): boolean => {
+    let empty = true
+    for (const name of readdirSync(dir)) {
+      const full = path.join(dir, name)
+      if (statSync(full).isDirectory()) {
+        if (!removeEmpty(full)) empty = false
+      } else empty = false
+    }
+    if (empty && dir !== OUT) rmSync(dir, { recursive: true })
+    return empty
+  }
+  removeEmpty(OUT)
+  return removed
+}
+
+async function main() {
+  if (!existsSync(OUT)) throw new Error('Chưa có thư mục out/ — chạy `next build` trước.')
+  const allPosts = JSON.parse(readFileSync(path.join(VELITE, 'posts.json'), 'utf8')) as PostData[]
+
+  const pages = processHtml()
+  console.log(`✓ Bỏ runtime Next.js khỏi ${pages} trang HTML`)
+
+  for (const lang of enabledLangs) {
+    const posts = allPosts
+      .filter((p) => p.lang === lang && (includeDrafts || !p.draft))
+      // Cùng thứ tự với site (lib/content.ts): mới nhất trước, cùng ngày thì bài sau trong series trước.
+      .sort((a, b) => b.date.localeCompare(a.date) || (b.order ?? 0) - (a.order ?? 0) || a.title.localeCompare(b.title))
+    buildFeed(lang, posts.filter((p) => !p.draft))
+    console.log(`✓ RSS /${lang}/rss.xml (${Math.min(posts.filter((p) => !p.draft).length, siteConfig.rssPostCount)} bài)`)
+    const images = await buildOgImages(lang, posts)
+    console.log(`✓ ${images} ảnh xem trước trong /og/${lang}/`)
+  }
+
+  const icon = await renderFavicon(siteConfig.name)
+  writeFileSync(path.join(OUT, 'favicon.svg'), icon.svg)
+  writeFileSync(path.join(OUT, 'favicon.ico'), pngToIco(icon.png32, 32))
+  writeFileSync(path.join(OUT, 'apple-touch-icon.png'), icon.png180)
+  console.log('✓ Favicon /favicon.svg, /favicon.ico, /apple-touch-icon.png')
+
+  const removed = cleanUp()
+  console.log(`✓ Dọn ${removed} file không dùng`)
+}
+
+main().catch((error) => {
+  console.error(error)
+  process.exit(1)
+})

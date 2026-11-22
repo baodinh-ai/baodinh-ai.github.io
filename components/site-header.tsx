@@ -1,0 +1,27 @@
+import Link from 'next/link'
+import { siteConfig, type Lang } from '@/config/site'
+import { getDictionary } from '@/i18n'
+import { routes } from '@/lib/urls'
+import { NavLinks, type NavItem } from './nav-links'
+import { ThemeToggle } from './theme-toggle'
+
+export function SiteHeader({ lang }: { lang: Lang }) {
+  const dict = getDictionary(lang)
+  const items: NavItem[] = [
+    { href: routes.home(lang), label: dict.nav.home, exact: true },
+    { href: routes.writing(lang), label: dict.nav.writing },
+    ...(siteConfig.flags.projects ? [{ href: routes.projects(lang), label: dict.nav.projects }] : []),
+    { href: routes.about(lang), label: dict.nav.about },
+  ]
+  return (
+    <header className="site-header">
+      <div className="site-header-inner">
+        <Link href={routes.home(lang)} className="site-name">
+          {siteConfig.name}
+        </Link>
+        <NavLinks items={items} label={dict.nav.label} />
+        <ThemeToggle label={dict.theme.toggle} />
+      </div>
+    </header>
+  )
+}

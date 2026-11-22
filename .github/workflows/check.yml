@@ -1,0 +1,46 @@
+# Kiểm tra cho mỗi pull request (và mỗi lần push lên nhánh khác main):
+# kiểu TypeScript, lint, cấu hình Pages CMS khớp config, build, link hỏng.
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SITE_URL: https://${{ github.repository_owner }}.github.io
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Kiểm tra kiểu (TypeScript + schema nội dung)
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: .pages.yml khớp config (tags, series, cờ)
+        run: npm run cms:check
+
+      - name: Build
+        run: npm run build
+
+      - name: Kiểm tra link, ảnh, JavaScript
+        run: npm run check:site

@@ -1,0 +1,76 @@
+# Build và deploy lên GitHub Pages mỗi khi có commit vào main (kể cả commit từ Pages CMS).
+# Build lỗi (sai schema, link hỏng, công thức lỗi…) → không deploy, site giữ bản cũ, lỗi hiện ở tab Actions.
+# Cần bật: Settings → Pages → Build and deployment → Source = GitHub Actions.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Chỉ một lần deploy chạy tại một thời điểm; không hủy lần đang chạy dở.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - id: pages
+        uses: actions/configure-pages@v6
+
+      # Site dùng đường dẫn gốc (/vi/...), nên repo phải tên <tên-tài-khoản>.github.io.
+      - name: Kiểm tra địa chỉ site
+        env:
+          BASE_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          echo "Địa chỉ site: $BASE_URL"
+          if [ -n "${{ steps.pages.outputs.base_path }}" ]; then
+            echo "::error::Site đang nằm ở đường dẫn con ($BASE_URL). Đổi tên repo thành <tên-tài-khoản>.github.io hoặc dùng tên miền riêng."
+            exit 1
+          fi
+
+      - run: npm ci
+
+      - name: Build
+        run: npm run build
+        env:
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
+          # Token Cloudflare Web Analytics (không phải bí mật: nó nằm công khai trong HTML).
+          # Đặt ở Settings → Secrets and variables → Actions → Variables. Bỏ trống thì không gắn analytics.
+          CF_BEACON_TOKEN: ${{ vars.CF_BEACON_TOKEN }}
+          # Mã xác minh Google Search Console (thẻ HTML), tùy chọn — cũng đặt ở mục Variables.
+          GOOGLE_SITE_VERIFICATION: ${{ vars.GOOGLE_SITE_VERIFICATION }}
+
+      - name: Kiểm tra link, ảnh, JavaScript
+        run: npm run check:site
+        env:
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: out
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

@@ -1,0 +1,170 @@
+---
+title: 'Mẫu trình bày: mọi loại hình ảnh và khối nội dung'
+description: 'Bài nháp tham khảo (không bao giờ đăng): ví dụ cho từng cách chèn ảnh, sơ đồ, biểu đồ, video, công thức, callout, code. Xem bằng npm run dev.'
+slug: mau-trinh-bay
+lang: vi
+type: note
+date: 2026-11-16
+tags:
+  - blog
+draft: true
+visuals:
+  - kind: image
+    id: anh-co-ban-toi
+    src: /images/posts/ml-la-gi/phan-du.svg
+    srcDark: /images/posts/ml-la-gi/phan-du-dark.svg
+    alt: 'Biểu đồ phần dư của mô hình hồi quy tuyến tính.'
+    caption: 'Khối "Ảnh" có thêm ảnh riêng cho chế độ tối. Đổi theme để thấy ảnh đổi theo.'
+    size: medium
+  - kind: gallery
+    id: bo-anh
+    columns: 2
+    caption: 'Khối "Bộ ảnh": 2–6 ảnh đặt cạnh nhau, mỗi ảnh có chú thích riêng.'
+    images:
+      - src: /images/posts/ml-la-gi/phan-du.svg
+        alt: 'Phiên bản sáng của hình phần dư.'
+        caption: Bản sáng
+      - src: /images/posts/ml-la-gi/phan-du-dark.svg
+        alt: 'Phiên bản tối của hình phần dư.'
+        caption: Bản tối
+  - kind: chart
+    id: bieu-do-cot
+    type: bar
+    title: Độ chính xác theo mô hình (số liệu minh họa)
+    y: Độ chính xác (%)
+    data: |
+      Mô hình, Train, Test
+      Hồi quy logistic, 86, 84
+      Cây quyết định, 99, 78
+      Random forest, 95, 88
+    caption: 'Khối "Biểu đồ" kiểu bar: cột đầu là nhãn chữ, mỗi cột sau là một nhóm.'
+  - kind: diagram
+    id: so-do-rag
+    code: |
+      sequenceDiagram
+        participant U as Người dùng
+        participant A as Agent
+        participant T as Công cụ tìm kiếm
+        U->>A: Câu hỏi
+        A->>T: Truy vấn
+        T-->>A: Tài liệu liên quan
+        A-->>U: Câu trả lời kèm nguồn
+    caption: 'Khối "Sơ đồ": viết Mermaid trong form của Pages CMS.'
+---
+
+Bài này là **bản nháp tham khảo**: nó không bao giờ xuất hiện trên site thật, chỉ hiện khi bạn chạy `npm run dev` trên máy. Mở file `content/posts/vi/mau-trinh-bay.mdx` để xem cú pháp của từng phần bên dưới.
+
+## Cách 1: Khối "Hình minh họa" trong Pages CMS
+
+Trong form bài viết của Pages CMS có mục **Hình minh họa**. Mỗi khối có một mã (id); chèn vào chỗ muốn hiện trong nội dung bằng một dòng `<Visual id="mã" />`.
+
+<Visual id="anh-co-ban-toi" />
+
+<Visual id="bo-anh" />
+
+<Visual id="bieu-do-cot" />
+
+<Visual id="so-do-rag" />
+
+## Cách 2: Gõ thẳng trong nội dung
+
+### Ảnh có chú thích
+
+Ảnh đứng riêng một đoạn tự thành hình có chú thích (phần trong ngoặc kép):
+
+![Biểu đồ phần dư của mô hình hồi quy tuyến tính.](/images/posts/ml-la-gi/phan-du.svg "Chú thích nằm trong ngoặc kép sau đường dẫn ảnh.")
+
+### Sơ đồ Mermaid
+
+```mermaid caption="Vòng lặp huấn luyện"
+graph LR
+  D[Dữ liệu] --> M[Mô hình]
+  M --> L[Hàm mất mát]
+  L --> G[Gradient]
+  G -->|cập nhật tham số| M
+```
+
+```mermaid
+stateDiagram-v2
+  [*] --> SuyNghi
+  SuyNghi --> GoiCongCu: cần thông tin
+  GoiCongCu --> SuyNghi: kết quả
+  SuyNghi --> TraLoi: đủ thông tin
+  TraLoi --> [*]
+```
+
+### Biểu đồ đường
+
+```chart
+type: line
+title: Loss trên tập train và tập test
+x: Epoch
+y: Loss
+data: |
+  epoch, Train, Test
+  1, 0.92, 0.95
+  2, 0.61, 0.70
+  3, 0.44, 0.58
+  4, 0.33, 0.54
+  5, 0.26, 0.55
+  6, 0.21, 0.59
+caption: 'Test loss tăng lại từ epoch 5 — dấu hiệu overfitting.'
+```
+
+### Hộp lưu ý
+
+> [!NOTE]
+> Ghi chú: thông tin bổ sung.
+
+> [!TIP]
+> Mẹo: cách làm nhanh hơn.
+
+> [!IMPORTANT]
+> Quan trọng: điều người đọc không được bỏ qua.
+
+> [!WARNING] Tiêu đề tùy chọn
+> Cảnh báo: có thể gây lỗi nếu làm sai.
+
+> [!CAUTION]
+> Thận trọng: có thể mất dữ liệu.
+
+### Công thức
+
+Nội dòng: $\sigma(z) = \frac{1}{1 + e^{-z}}$. Khối:
+
+$$
+\mathcal{L}(\theta) = -\frac{1}{n} \sum_{i=1}^{n} \Big[ y_i \log \hat{y}_i + (1 - y_i) \log (1 - \hat{y}_i) \Big]
+$$
+
+### Code có tên file và dòng tô sáng
+
+```python title="sigmoid.py" {2}
+import numpy as np
+def sigmoid(z):
+    return 1 / (1 + np.exp(-z))
+```
+
+### Các bước
+
+<Steps>
+1. Cài đặt môi trường.
+2. Tải dữ liệu.
+3. Huấn luyện và đánh giá.
+</Steps>
+
+### Trích nguồn
+
+Transformer được giới thiệu năm 2017 <Cite href="https://arxiv.org/abs/1706.03762">Vaswani và cộng sự, 2017</Cite>.
+
+### Nội dung thu gọn
+
+<details>
+<summary>Bấm để xem lời giải</summary>
+
+Lời giải nằm ở đây, có thể chứa **markdown** và code.
+
+</details>
+
+## Giới hạn
+
+Đây là bài mẫu, không có nội dung thật.

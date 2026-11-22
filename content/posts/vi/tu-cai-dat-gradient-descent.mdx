@@ -1,0 +1,103 @@
+---
+title: 'Tự cài đặt gradient descent từ đầu'
+description: 'Bài 2 của series: thay np.linalg.lstsq bằng gradient descent tự viết, nhìn mô hình học từng bước và chọn learning rate.'
+slug: tu-cai-dat-gradient-descent
+lang: vi
+type: guide
+date: 2026-12-01
+tags:
+  - ml
+  - optimization
+  - numpy
+draft: true
+series: ml-den-agent
+chapter: 1
+order: 2
+related:
+  - ml-la-gi-hoi-quy-tuyen-tinh
+---
+
+{/* BẢN NHÁP — cần viết tiếp trước 01/12/2026. Code bên dưới đã chạy được. */}
+
+Ở [bài 1](/vi/writing/ml-la-gi-hoi-quy-tuyen-tinh/), NumPy giải hồi quy tuyến tính "trong một phát" bằng `np.linalg.lstsq`. Cách đó không dùng được cho mạng nơ-ron. Bài này mình tự viết **gradient descent** (hạ gradient) — thuật toán mà gần như mọi mô hình deep learning dùng để học.
+
+## Ý tưởng: đi xuống dốc
+
+MSE là một "thung lũng" theo $w$ và $b$. Gradient cho biết hướng dốc lên; đi ngược hướng đó một bước nhỏ thì MSE giảm:
+
+$$
+w \leftarrow w - \eta \frac{\partial \text{MSE}}{\partial w}, \qquad b \leftarrow b - \eta \frac{\partial \text{MSE}}{\partial b}
+$$
+
+với $\eta$ là learning rate (tốc độ học).
+
+## Đạo hàm của MSE
+
+$$
+\frac{\partial \text{MSE}}{\partial w} = -\frac{2}{n} \sum_{i} x_i \left(y_i - \hat{y}_i\right), \qquad
+\frac{\partial \text{MSE}}{\partial b} = -\frac{2}{n} \sum_{i} \left(y_i - \hat{y}_i\right)
+$$
+
+## Code
+
+```python title="gradient_descent.py"
+import numpy as np
+
+rng = np.random.default_rng(seed=42)
+x = rng.uniform(30, 120, size=20)
+y = 0.05 * x + 0.4 + rng.normal(0, 0.35, size=20)
+
+# Chuẩn hóa x để các bước của w và b có cùng độ lớn
+x_tb, x_lc = x.mean(), x.std()
+x_chuan = (x - x_tb) / x_lc
+
+w, b, eta = 0.0, 0.0, 0.1
+for buoc in range(101):
+    y_du_doan = w * x_chuan + b
+    sai = y - y_du_doan
+    if buoc % 20 == 0:
+        print(f"bước {buoc:3d}: MSE = {np.mean(sai ** 2):.4f}")
+    w -= eta * (-2 * np.mean(x_chuan * sai))
+    b -= eta * (-2 * np.mean(sai))
+
+# Đổi về thang đo gốc để so với bài 1
+print(f"w = {w / x_lc:.4f}, b = {b - w * x_tb / x_lc:.4f}")
+```
+
+Kết quả:
+
+```text
+bước   0: MSE = 21.9658
+bước  20: MSE = 0.0748
+bước  40: MSE = 0.0719
+bước  60: MSE = 0.0719
+bước  80: MSE = 0.0719
+bước 100: MSE = 0.0719
+w = 0.0484, b = 0.5707
+```
+
+Sau khoảng 40 bước, gradient descent hội tụ về đúng $w$ và $b$ mà `lstsq` tìm ra ở bài 1.
+
+```chart
+type: line
+title: MSE giảm dần qua các bước
+x: Bước
+y: MSE
+data: |
+  bước, MSE
+  0, 21.9658
+  5, 2.4228
+  10, 0.3243
+  15, 0.099
+  20, 0.0748
+  30, 0.072
+  40, 0.0719
+  60, 0.0719
+  100, 0.0719
+```
+
+## Việc còn lại trước khi đăng
+
+- [ ] Thêm phần chọn learning rate: thử $\eta = 0{,}01$, $0{,}1$, $1{,}1$ và vẽ ba đường MSE.
+- [ ] Giải thích vì sao phải chuẩn hóa $x$ (thử bỏ chuẩn hóa để thấy phân kỳ).
+- [ ] Viết mục Giới hạn.

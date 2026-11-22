@@ -1,0 +1,122 @@
+{
+  "langName": "English",
+  "locale": "en_US",
+  "nav": {
+    "home": "Home",
+    "writing": "Writing",
+    "about": "About",
+    "projects": "Projects",
+    "label": "Main navigation"
+  },
+  "skipToContent": "Skip to content",
+  "tagline": "Learning CS and AI by building things, then writing them up clearly.",
+  "home": {
+    "intro": "Hi, I'm teaching myself computer science and AI. Here I write up what I have built and verified, the way I wish someone had explained it to me when I started.",
+    "seriesHeading": "Current series",
+    "latestHeading": "Latest posts",
+    "allPosts": "See all posts",
+    "followHeading": "Follow"
+  },
+  "types": {
+    "article": "Article",
+    "note": "Note",
+    "guide": "Guide"
+  },
+  "post": {
+    "published": "Published",
+    "updated": "Last updated",
+    "readingTime": "{n} min read",
+    "toc": "Contents",
+    "prev": "Previous",
+    "next": "Next",
+    "seriesNav": "Series navigation",
+    "related": "Related posts",
+    "shareOnX": "Share on X",
+    "readTranslation": "Đọc bản tiếng Việt",
+    "draft": "Draft",
+    "tags": "Topics",
+    "type": "Type",
+    "newTab": "opens in a new tab"
+  },
+  "series": {
+    "chapter": "Chapter {n}",
+    "comingSoon": "Coming soon",
+    "published": "{n} posts published",
+    "viewSeries": "See the whole series",
+    "heading": "Series",
+    "chapterCount": "{n} chapters"
+  },
+  "writing": {
+    "title": "Writing",
+    "description": "All articles, notes and guides, newest first.",
+    "filterType": "Type",
+    "filterTag": "Topic",
+    "all": "All",
+    "showing": "Showing {n} of {total} posts",
+    "empty": "No posts match these filters.",
+    "clear": "Clear filters",
+    "noPosts": "No posts yet."
+  },
+  "tags": {
+    "title": "Topic: {tag}",
+    "description": "Posts about {tag}.",
+    "count": "{n} posts"
+  },
+  "about": {
+    "title": "About",
+    "description": "Who I am, what I'm working on, and how to reach me.",
+    "contact": "Contact",
+    "cv": "CV (PDF)"
+  },
+  "projects": {
+    "title": "Projects",
+    "description": "Projects I have built, with the problem, approach and results.",
+    "status": {
+      "done": "Done",
+      "ongoing": "Ongoing",
+      "archived": "Archived"
+    },
+    "links": {
+      "repo": "Source",
+      "demo": "Demo",
+      "paper": "Paper"
+    },
+    "relatedPosts": "Related posts",
+    "empty": "No projects yet."
+  },
+  "footer": {
+    "rss": "RSS",
+    "source": "Source",
+    "copyright": "© {year} {author}"
+  },
+  "theme": {
+    "toggle": "Toggle light/dark theme",
+    "light": "Light",
+    "dark": "Dark"
+  },
+  "code": {
+    "copy": "Copy",
+    "copied": "Copied"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "description": "The page you are looking for does not exist or has moved.",
+    "goHome": "Go home",
+    "goWriting": "Browse writing"
+  },
+  "social": {
+    "x": "X",
+    "github": "GitHub",
+    "email": "Email",
+    "linkedin": "LinkedIn",
+    "rss": "RSS"
+  },
+  "rss": {
+    "title": "{site} — English posts",
+    "description": "Latest posts from {site}, full text."
+  },
+  "lang": {
+    "switchTo": "Đọc bản tiếng Việt",
+    "switchLabel": "Switch to the Vietnamese version"
+  }
+}

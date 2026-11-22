@@ -1,0 +1,92 @@
+---
+title: 'Bài 0: Lộ trình series "Từ ML cơ bản đến AI Agent"'
+description: 'Series này dành cho ai, cần biết gì trước, đi qua 5 chương nào, và mỗi bài được viết theo khung ra sao.'
+slug: lo-trinh-series-ml-den-agent
+lang: vi
+type: article
+date: 2026-11-17
+tags:
+  - roadmap
+  - ml
+  - ai-agent
+draft: false
+series: ml-den-agent
+chapter: 1
+order: 0
+related:
+  - ml-la-gi-hoi-quy-tuyen-tinh
+---
+
+Mình viết series này vì một lý do đơn giản: khi tự học AI, mình mất nhiều thời gian nhất không phải ở chỗ khó, mà ở chỗ **không biết học gì trước, học gì sau**. Series "Từ ML cơ bản đến AI Agent" là lộ trình mình ước gì có ngay từ đầu — đi từ hồi quy tuyến tính viết bằng NumPy đến một AI Agent biết dùng công cụ.
+
+## Series này dành cho ai
+
+- Sinh viên CS/AI muốn hiểu bản chất thay vì chỉ gọi thư viện.
+- Người tự học đã biết lập trình và muốn đi vào AI có hệ thống.
+- Người đã dùng ChatGPT hay các LLM khác và tò mò bên dưới chúng là gì.
+
+Mình không phải chuyên gia lâu năm. Mình viết từ vị trí người **vừa đi qua chỗ khó**, nên sẽ cố giải thích cả những điểm mà người đi trước có thể đã quên là từng khó.
+
+## Cần biết gì trước
+
+| Kiến thức | Mức cần | Nếu chưa có |
+| --- | --- | --- |
+| Python | Viết được hàm, vòng lặp, dùng list và dict | Học song song, các bài đầu chỉ dùng Python cơ bản |
+| Toán cấp ba | Hàm số, đồ thị, đạo hàm cơ bản | Mỗi bài sẽ nhắc lại phần toán cần dùng |
+| Đại số tuyến tính | Biết vector, ma trận là gì | Sẽ giải thích khi gặp lần đầu |
+| Xác suất | Trung bình, phương sai | Như trên |
+
+> [!TIP] Không cần đợi giỏi toán
+> Mỗi công thức trong series đều đi kèm code NumPy. Nếu công thức khó đọc, hãy đọc code trước rồi quay lại công thức — nhiều người (trong đó có mình) thấy cách này dễ hơn.
+
+## Năm chương của series
+
+Mỗi chương dựa trên chương trước. Bạn có thể nhảy cóc, nhưng nếu thấy hụt hơi ở đâu thì quay lại chương ngay trước đó.
+
+```mermaid caption="Lộ trình 5 chương: mỗi chương là nền cho chương sau."
+graph TD
+  C1[Chương 1 · Nền tảng ML] --> C2[Chương 2 · Deep learning]
+  C2 --> C3[Chương 3 · Biểu diễn ngôn ngữ]
+  C3 --> C4[Chương 4 · LLM]
+  C4 --> C5[Chương 5 · AI Agent]
+```
+
+1. **Nền tảng ML** — học từ dữ liệu, hồi quy tuyến tính, gradient descent, đánh giá mô hình, phân loại.
+2. **Deep learning** — mạng nơ-ron, backpropagation, mẹo huấn luyện, CNN.
+3. **Biểu diễn ngôn ngữ** — embedding, attention, Transformer.
+4. **LLM** — pretraining, fine-tuning, prompting, RAG và truy hồi.
+5. **AI Agent** — tool use, lập kế hoạch, bộ nhớ, đánh giá agent.
+
+Số bài mỗi chương không cố định: chương nào cần thì mình chia nhỏ ra nhiều bài.
+
+## Mỗi bài được viết thế nào
+
+Mỗi bài trong series cố gắng giữ ba điều:
+
+<Steps>
+1. **Có bằng chứng.** Code chạy được, một thí nghiệm nhỏ, hoặc nguồn dẫn rõ ràng — không chỉ là lời kể.
+2. **Có hình.** Sơ đồ, biểu đồ vẽ từ chính kết quả chạy code, để bạn thấy chứ không chỉ đọc.
+3. **Có mục Giới hạn.** Điều mình chưa chắc, điều bài chưa đề cập, để bạn biết nên đọc thêm ở đâu.
+</Steps>
+
+Thuật ngữ giữ tiếng Anh khi đó là cách người trong ngành dùng, và được giải thích tiếng Việt ở lần đầu xuất hiện, ví dụ gradient descent (hạ gradient).
+
+## Lịch đăng
+
+Mình đăng một bài hoặc một ghi chú mỗi hai tuần. Các bài đầu tiên:
+
+| Ngày | Bài |
+| --- | --- |
+| 17/11/2026 | Bài 0 (bài này) và Bài 1: Machine learning là gì, qua hồi quy tuyến tính |
+| 01/12/2026 | Bài 2: Tự cài đặt gradient descent từ đầu |
+| 15/12/2026 | Bài 3: Đánh giá mô hình — train/test, overfitting, các metric cơ bản |
+| 29/12/2026 | Một ghi chú ngắn, ví dụ về một paper |
+| 12/01/2027 | Bài 4: Hồi quy logistic và bài toán phân loại |
+
+Bạn có thể theo dõi qua [RSS](/vi/rss.xml) hoặc trên X. Bắt đầu thôi: [Bài 1 — Machine learning là gì?](/vi/writing/ml-la-gi-hoi-quy-tuyen-tinh/)
+
+## Giới hạn
+
+- Lộ trình này phản ánh thứ tự mình thấy hợp lý khi tự học, không phải giáo trình chuẩn của một trường đại học. Nếu bạn cần lộ trình có bằng cấp, hãy xem thêm các khóa học chính thức.
+- Lịch đăng có thể chậm lại. Nếu vậy, mình sẽ giảm số bài chứ không bỏ ngang series.
+- Chương 4 và 5 thay đổi rất nhanh; nội dung các chương đó có thể khác dự kiến khi mình viết tới.
