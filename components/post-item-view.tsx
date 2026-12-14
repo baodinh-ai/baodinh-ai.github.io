@@ -1,38 +1,63 @@
 import Link from 'next/link'
+import { tagLabel } from '@/config/tags'
+import type { Lang } from '@/config/site'
+import { formatDate, getDictionary, isoDay, t } from '@/i18n'
+import type { Post } from '@/lib/content'
+import { Thumbnail } from './thumbnail'
 
-/** Dữ liệu đã định dạng sẵn ở server để dùng chung cho danh sách tĩnh và bộ lọc phía trình duyệt. */
-export type PostItemData = {
-  slug: string
-  url: string
-  title: string
-  description: string
-  type: string
-  typeLabel: string
-  tags: string[]
-  dateIso: string
-  dateLabel: string
-  draftLabel?: string
-}
-
-export function PostItemView({ item, headingLevel = 2 }: { item: PostItemData; headingLevel?: 2 | 3 }) {
+export function PostItemView({
+  post,
+  lang,
+  headingLevel,
+  card,
+}: {
+  post: Post
+  lang: Lang
+  headingLevel: 2 | 3
+  card: boolean
+}) {
+  const dict = getDictionary(lang)
   const Heading = headingLevel === 2 ? 'h2' : 'h3'
   return (
-    <article>
+    <article className="post-item">
+      {(card || post.cover) && <Thumbnail slug={post.slug} cover={post.cover} />}
+      {card && <span className="post-topic">{post.tags.length ? tagLabel(post.tags[0], lang) : dict.types[post.type]}</span>}
       <Heading className="post-item-title">
-        <Link href={item.url}>{item.title}</Link>
+        <Link href={post.url}>{post.title}</Link>
       </Heading>
-      <p className="meta" style={{ margin: 0 }}>
-        <span>{item.typeLabel}</span>
-        <span className="meta-sep" />
-        <time dateTime={item.dateIso}>{item.dateLabel}</time>
-        {item.draftLabel && (
+      <p className="post-item-desc">{post.description}</p>
+      <p className="meta">
+        {card && (
+          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" strokeWidth="1.8" fill="none">
+            <rect x="3" y="5" width="18" height="16" rx="2" />
+            <path d="M7 2v6m10-6v6M3 11h18m-14 4h2m2 0h2m2 0h2" />
+          </svg>
+        )}
+        <time dateTime={isoDay(post.date)}>{formatDate(post.date, lang)}</time>
+        {!card && (
           <>
             <span className="meta-sep" />
-            <span className="badge badge--draft">{item.draftLabel}</span>
+            {dict.types[post.type]}
+            {post.tags.length > 0 && (
+              <span className="post-topic">
+                <span className="meta-sep" />
+                {tagLabel(post.tags[0], lang)}
+              </span>
+            )}
           </>
         )}
+        <span className="reading-time">
+          <span className="meta-sep" />
+          {card && (
+            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" strokeWidth="1.8" fill="none">
+              <circle cx="12" cy="12" r="9.5" />
+              <path d="M12 6v6l4 3" />
+            </svg>
+          )}
+          {t(dict.post.readingTime, { n: Math.max(1, post.metadata.readingTime) })}
+        </span>
+        {post.draft && <span className="badge badge--draft">{dict.post.draft}</span>}
       </p>
-      <p className="post-item-desc">{item.description}</p>
     </article>
   )
 }

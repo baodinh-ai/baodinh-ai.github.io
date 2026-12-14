@@ -8,8 +8,8 @@
 
 export type Lang = 'vi' | 'en'
 
-/** Địa chỉ site trên GitHub Pages (organization baodinh-ai, repo baodinh-ai.github.io). */
-const fallbackSiteUrl = 'https://baodinh-ai.github.io'
+/** Tên miền chính dùng khi build cục bộ và kiểm tra pull request. */
+const fallbackSiteUrl = 'https://baodinhai.cv'
 
 function normalizeUrl(url: string) {
   return url.replace(/\/+$/, '')
@@ -20,7 +20,7 @@ export const siteConfig = {
   name: 'Bao Dinh',
   /** Tên tác giả: dùng cho JSON-LD, RSS, bản quyền. TODO: viết đúng dấu tên của bạn. */
   author: 'Bao Dinh',
-  /** URL gốc của site, không có dấu / ở cuối. CI tự đặt SITE_URL khi deploy (trùng giá trị này). */
+  /** Khi deploy, SITE_URL lấy từ cấu hình GitHub Pages. */
   siteUrl: normalizeUrl(process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || fallbackSiteUrl),
   /** Repo nguồn, hiện ở footer. CI tự đặt GITHUB_REPOSITORY (baodinh-ai/baodinh-ai.github.io). */
   repoUrl: `https://github.com/${process.env.GITHUB_REPOSITORY || 'baodinh-ai/baodinh-ai.github.io'}`,

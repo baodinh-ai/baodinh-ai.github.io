@@ -117,6 +117,15 @@
       for (var g = 0; g < tagButtons.length; g++) {
         tagButtons[g].setAttribute('aria-pressed', String(tagButtons[g].getAttribute('data-filter-tag') === state.tag))
       }
+      // Khi mở URL đã lọc, đưa lựa chọn vào vùng nhìn thấy mà không cuộn dọc trang.
+      filter.querySelectorAll('[aria-pressed="true"]').forEach(function (button) {
+        var group = button.parentElement
+        var bounds = group.getBoundingClientRect()
+        var rect = button.getBoundingClientRect()
+        if (rect.left < bounds.left || rect.right > bounds.right) {
+          group.scrollLeft += rect.left - bounds.left - (bounds.width - rect.width) / 2
+        }
+      })
       if (count && template) count.textContent = template.replace('{n}', shown).replace('{total}', items.length)
       if (clear) clear.hidden = !(state.type || state.tag)
       if (empty) empty.hidden = shown !== 0

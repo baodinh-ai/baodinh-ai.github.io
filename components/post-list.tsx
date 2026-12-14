@@ -1,26 +1,9 @@
 import Link from 'next/link'
 import { tagLabel } from '@/config/tags'
 import type { Lang } from '@/config/site'
-import { formatDate, getDictionary, isoDay } from '@/i18n'
 import type { Post } from '@/lib/content'
 import { routes } from '@/lib/urls'
-import { PostItemView, type PostItemData } from './post-item-view'
-
-export function toPostItemData(post: Post, lang: Lang): PostItemData {
-  const dict = getDictionary(lang)
-  return {
-    slug: post.slug,
-    url: post.url,
-    title: post.title,
-    description: post.description,
-    type: post.type,
-    typeLabel: dict.types[post.type],
-    tags: post.tags,
-    dateIso: isoDay(post.date),
-    dateLabel: formatDate(post.date, lang),
-    draftLabel: post.draft ? dict.post.draft : undefined,
-  }
-}
+import { PostItemView } from './post-item-view'
 
 export function TagLinks({ tags, lang }: { tags: string[]; lang: Lang }) {
   return (
@@ -37,21 +20,26 @@ export function TagLinks({ tags, lang }: { tags: string[]; lang: Lang }) {
 export function PostList({
   posts,
   lang,
-  compact = false,
+  filterable = false,
   headingLevel = 2,
+  cards = false,
+  children,
 }: {
   posts: Post[]
   lang: Lang
-  compact?: boolean
+  filterable?: boolean
   headingLevel?: 2 | 3
+  cards?: boolean
+  children?: React.ReactNode
 }) {
   return (
-    <ul className={`post-list${compact ? ' post-list--compact' : ''}`}>
+    <ul className="post-list" data-writing-list={filterable || undefined}>
       {posts.map((post) => (
-        <li key={post.slug}>
-          <PostItemView item={toPostItemData(post, lang)} headingLevel={headingLevel} />
+        <li key={post.slug} data-type={filterable ? post.type : undefined} data-tags={filterable ? post.tags.join(' ') : undefined}>
+          <PostItemView post={post} lang={lang} headingLevel={headingLevel} card={cards} />
         </li>
       ))}
+      {children}
     </ul>
   )
 }

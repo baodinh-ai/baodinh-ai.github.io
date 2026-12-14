@@ -25,7 +25,7 @@ const THEME = {
   fg: 'var(--color-fg)',
   accent: 'var(--color-accent)',
   transparent: true,
-  font: 'Be Vietnam Pro',
+  font: 'Geist',
 } as const
 
 function scopeCss(css: string, scope: string): string {

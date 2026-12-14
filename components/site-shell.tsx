@@ -1,4 +1,4 @@
-import { Be_Vietnam_Pro, JetBrains_Mono } from 'next/font/google'
+import { Geist, JetBrains_Mono } from 'next/font/google'
 import type { ReactNode } from 'react'
 import { siteConfig, type Lang } from '@/config/site'
 import { getDictionary } from '@/i18n'
@@ -7,14 +7,12 @@ import { SiteHeader } from './site-header'
 
 /*
  * Font tự host (next/font tải về lúc build, phục vụ từ chính site), chỉ subset latin + vietnamese,
- * font-display: swap. Chỉ 2 độ đậm (400 cho chữ thường, 600 cho tiêu đề/in đậm) để trang nhẹ.
+ * font-display: swap. Dùng font biến thiên cho các độ đậm trên trang.
  */
-const sans = Be_Vietnam_Pro({
+const sans = Geist({
   subsets: ['latin', 'vietnamese'],
-  weight: ['400', '600'],
-  style: ['normal'],
   display: 'swap',
-  variable: '--font-be-vietnam',
+  variable: '--font-geist',
 })
 
 const mono = JetBrains_Mono({

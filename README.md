@@ -11,7 +11,7 @@ Blog tĩnh tiếng Việt (tiếng Anh bật sau bằng cờ), hiện thực hó
 | --- | --- |
 | Khung | Next.js 16 (App Router, `output: 'export'`), React 19, TypeScript |
 | Nội dung | Velite (MDX + frontmatter, schema Zod kiểm tra lúc build) |
-| Giao diện | Tailwind CSS 4 + `@tailwindcss/typography`, font Be Vietnam Pro và JetBrains Mono tự host qua `next/font` |
+| Giao diện | Tailwind CSS 4 + `@tailwindcss/typography`, font Geist và JetBrains Mono tự host qua `next/font` |
 | MDX | remark-gfm, remark-math, rehype-katex, rehype-slug, rehype-autolink-headings, rehype-pretty-code (Shiki) |
 | Hình minh họa | Biểu đồ SVG tự vẽ lúc build; sơ đồ Mermaid vẽ lúc build bằng `beautiful-mermaid`; không JavaScript phía người đọc |
 | Ảnh xem trước | Satori + resvg, sinh PNG 1200×630 cho từng bài |
@@ -40,10 +40,16 @@ npm run dev          # http://localhost:3000 — hiện cả bài nháp, tự bu
 | `npm run cms:sync` | Sinh lại `.pages.yml` sau khi sửa tag, series hoặc cờ |
 | `npm run cms:check` | Kiểm tra `.pages.yml` có khớp config không (chạy trong CI) |
 
+## Triển khai lên baodinhai.cv
+
+Khi push lên `main`, GitHub Actions build và kiểm tra thư mục `out/` trước khi đăng lên GitHub Pages. Workflow Deploy lấy `SITE_URL` từ cấu hình Pages. Khi chạy cục bộ và kiểm tra pull request, site dùng mặc định `https://baodinhai.cv` trong `config/site.ts`.
+
+Ảnh nền, ảnh phòng làm việc và hình minh họa trang chủ nằm trong `public/images/`. Khi cập nhật giao diện, đưa các ảnh này vào Git cùng mã nguồn. Thư mục `out/` được sinh lại khi build.
+
 ## Ra mắt lần đầu
 
 1. **Điền thông tin** trong `config/site.ts` (các dòng `TODO`): `name`, `author`, `links.x`, `links.github`, `links.email`, `links.linkedin`. Để trống mục nào thì mục đó không hiện. Sửa trang Giới thiệu trong `content/pages/about.vi.mdx`.
-2. **Tạo organization `baodinh-ai` và repo công khai `baodinh-ai.github.io`.** Site nằm ở <https://baodinh-ai.github.io>. Vì username cá nhân của bạn khác tên blog, tạo một organization miễn phí: github.com → ảnh đại diện → Your organizations → New organization → Free → tên `baodinh-ai`. Trong organization đó tạo repo **công khai** tên đúng `baodinh-ai.github.io` (site dùng đường dẫn gốc `/vi/...` nên cần đúng tên này). Đẩy code lên nhánh `main`:
+2. **Tạo organization `baodinh-ai` và repo công khai `baodinh-ai.github.io`.** Site dùng đường dẫn gốc `/vi/...` trên tên miền riêng <https://baodinhai.cv>. Đẩy code lên nhánh `main`:
    ```bash
    git add -A
    git commit -m "Khởi tạo blog"
@@ -53,8 +59,8 @@ npm run dev          # http://localhost:3000 — hiện cả bài nháp, tự bu
    ```
 3. **Bật GitHub Pages:** repo → Settings → Pages → Build and deployment → Source: **GitHub Actions**. Vào tab Actions, chạy lại workflow **Deploy** nếu lần đầu thất bại vì Pages chưa bật.
 4. **Kết nối Pages CMS:** mở <https://app.pagescms.org>, đăng nhập bằng GitHub. Khi cài GitHub App của Pages CMS, cài vào organization `baodinh-ai`, chọn **Only select repositories** và chỉ chọn repo `baodinh-ai.github.io` (SPEC: không cấp quyền toàn tài khoản). Thử tạo, sửa, đăng, ẩn một bài.
-5. **Analytics (tùy chọn):** Cloudflare dashboard → Web Analytics → Add a site → nhập địa chỉ github.io → lấy token trong đoạn script. Đặt vào repo → Settings → Secrets and variables → Actions → tab **Variables** → `CF_BEACON_TOKEN`. Deploy lại.
-6. **Google Search Console** (sau ngày ra mắt): thêm thuộc tính kiểu *Tiền tố URL* `https://baodinh-ai.github.io/`, chọn xác minh bằng **Thẻ HTML**, copy phần `content="..."` vào biến `GOOGLE_SITE_VERIFICATION` (cùng chỗ với bước 5), deploy lại, bấm Xác minh. Sau đó gửi sitemap `https://baodinh-ai.github.io/sitemap.xml`.
+5. **Analytics (tùy chọn)**. Trong Cloudflare Web Analytics, thêm `baodinhai.cv` và lưu token vào biến `CF_BEACON_TOKEN` của GitHub Actions. Deploy lại.
+6. **Google Search Console**. Thêm thuộc tính kiểu *Tiền tố URL* `https://baodinhai.cv/`, chọn xác minh bằng **Thẻ HTML**, chép phần `content="..."` vào biến `GOOGLE_SITE_VERIFICATION` của GitHub Actions, deploy lại và bấm Xác minh. Sau đó gửi sitemap `https://baodinhai.cv/sitemap.xml`.
 7. **CV:** đặt file `public/cv.pdf`; trang Giới thiệu tự hiện link tải CV.
 
 ## Cấu trúc

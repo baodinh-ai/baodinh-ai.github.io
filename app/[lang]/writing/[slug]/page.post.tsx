@@ -56,7 +56,7 @@ export default async function PostPage({ params }: { params: Promise<{ lang: str
   const shareUrl = `https://x.com/intent/tweet?${shareParams.toString()}`
 
   return (
-    <article>
+    <article className="reading">
       <JsonLd
         data={{
           '@context': 'https://schema.org',
