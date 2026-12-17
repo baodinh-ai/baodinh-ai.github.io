@@ -1,7 +1,8 @@
 # Blog cá nhân về CS & AI
 
-Blog tĩnh tiếng Việt (tiếng Anh bật sau bằng cờ), hiện thực hóa [`docs/SPEC — Blog cá nhân về CS & AI (v1).md`](docs/) và Proposal v2. Nội dung là file MDX trong repo; viết qua [Pages CMS](https://pagescms.org) hoặc VS Code; GitHub Actions build và deploy lên GitHub Pages.
+Blog tĩnh; giao diện tiếng Anh ở `/en/` (mặc định), bài tiếng Việt giữ ở `/vi/writing/`, hiện thực hóa [`docs/SPEC — Blog cá nhân về CS & AI (v1).md`](docs/) và Proposal v2. Nội dung là file MDX trong repo; viết qua [Pages CMS](https://pagescms.org) hoặc VS Code; GitHub Actions build và deploy lên GitHub Pages.
 
+- **Giọng văn và quy tắc viết copy (đọc trước khi viết/sửa nội dung):** [`WRITING_STYLE.md`](WRITING_STYLE.md).
 - **Viết bài có hình minh họa:** xem [`docs/huong-dan-viet-bai.md`](docs/huong-dan-viet-bai.md) — ảnh (kèm bản cho chế độ tối), bộ ảnh, biểu đồ vẽ từ số liệu, sơ đồ Mermaid, video, công thức, hộp lưu ý.
 - **Bài mẫu mọi loại hình:** `content/posts/vi/mau-trinh-bay.mdx` (bản nháp, chỉ hiện khi chạy `npm run dev`).
 

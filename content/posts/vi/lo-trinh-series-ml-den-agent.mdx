@@ -1,10 +1,13 @@
 ---
-title: 'Bài 0: Lộ trình series "Từ ML cơ bản đến AI Agent"'
-description: 'Series này dành cho ai, cần biết gì trước, đi qua 5 chương nào, và mỗi bài được viết theo khung ra sao.'
+title: 'Bài 0. Tự học AI thì bắt đầu từ đâu?'
+description: 'Học hết toán rồi mới đụng đến code hay cứ mở Python lên làm thử? Đây là thứ tự mình chọn cho series này.'
+englishTitle: 'Part 0. Where to Start with AI: The Plan for This Series'
+englishDescription: 'Math first, or open Python and try something? The order I chose for this series, from predicting house prices to building an agent that uses tools.'
 slug: lo-trinh-series-ml-den-agent
 lang: vi
 type: article
 date: 2026-11-17
+updated: 2026-12-14
 tags:
   - roadmap
   - ml
@@ -17,33 +20,38 @@ related:
   - ml-la-gi-hoi-quy-tuyen-tinh
 ---
 
-Mình viết series này vì một lý do đơn giản: khi tự học AI, mình mất nhiều thời gian nhất không phải ở chỗ khó, mà ở chỗ **không biết học gì trước, học gì sau**. Series "Từ ML cơ bản đến AI Agent" là lộ trình mình ước gì có ngay từ đầu — đi từ hồi quy tuyến tính viết bằng NumPy đến một AI Agent biết dùng công cụ.
+Lúc mới tự học AI, mình mất khá nhiều thời gian chỉ để quyết định xem nên học cái gì trước.
 
-## Series này dành cho ai
+Chẳng hạn, muốn hiểu ChatGPT hoạt động thế nào thì đọc về Transformer. Đọc được một đoạn lại gặp attention, rồi vector, ma trận. Hay là quay lại học toán cho xong rồi tính tiếp?
 
-- Sinh viên CS/AI muốn hiểu bản chất thay vì chỉ gọi thư viện.
-- Người tự học đã biết lập trình và muốn đi vào AI có hệ thống.
-- Người đã dùng ChatGPT hay các LLM khác và tò mò bên dưới chúng là gì.
+Cuối cùng mình chọn một bài nhỏ để làm trước. Có diện tích và giá của 20 căn nhà, giờ đưa thêm một căn 75 m² thì máy sẽ đoán giá bao nhiêu?
 
-Mình không phải chuyên gia lâu năm. Mình viết từ vị trí người **vừa đi qua chỗ khó**, nên sẽ cố giải thích cả những điểm mà người đi trước có thể đã quên là từng khó.
+Nếu muốn thử luôn thì bạn qua [bài 1](/vi/writing/ml-la-gi-hoi-quy-tuyen-tinh/). Còn ở đây mình nói qua về thứ tự mình định học.
 
-## Cần biết gì trước
+## Series này dành cho ai?
 
-| Kiến thức | Mức cần | Nếu chưa có |
-| --- | --- | --- |
-| Python | Viết được hàm, vòng lặp, dùng list và dict | Học song song, các bài đầu chỉ dùng Python cơ bản |
-| Toán cấp ba | Hàm số, đồ thị, đạo hàm cơ bản | Mỗi bài sẽ nhắc lại phần toán cần dùng |
-| Đại số tuyến tính | Biết vector, ma trận là gì | Sẽ giải thích khi gặp lần đầu |
-| Xác suất | Trung bình, phương sai | Như trên |
+Mình viết cho những bạn đã biết code một chút nhưng vẫn chưa hình dung được máy “học” kiểu gì.
 
-> [!TIP] Không cần đợi giỏi toán
-> Mỗi công thức trong series đều đi kèm code NumPy. Nếu công thức khó đọc, hãy đọc code trước rồi quay lại công thức — nhiều người (trong đó có mình) thấy cách này dễ hơn.
+Nếu đã quen với hồi quy tuyến tính rồi, bạn cứ mở [mục lục](/vi/series/ml-den-agent/) rồi chọn phần mình muốn đọc.
+
+## Cần biết gì trước?
+
+Để làm bài đoán giá nhà, bạn cần biết viết một hàm Python và còn nhớ đường thẳng $y = ax + b$. Phần NumPy dùng đến đâu mình sẽ giải thích đến đấy.
+
+Mấy phần toán khác thì mình để đến lúc cần mới học. Chẳng hạn, ở bài đầu mình dùng sẵn một hàm của NumPy để tìm $a$ và $b$. Sang bài sau, khi muốn tự viết đoạn đó, mình mới cần đến đạo hàm.
+
+| Nếu bạn đang thắc mắc… | Phần nên xem lại |
+| --- | --- |
+| Vì sao đổi $a$ thì đường thẳng nghiêng đi? | Đồ thị hàm số bậc nhất |
+| Nên tăng hay giảm $a$ để đoán đỡ sai? | Đạo hàm |
+| Nếu biết cả diện tích và số phòng thì lưu dữ liệu thế nào? | Vector và ma trận |
+| Giá các căn trong bảng thường chênh bao nhiêu so với giá trung bình? | Trung bình và độ lệch chuẩn |
 
 ## Năm chương của series
 
-Mỗi chương dựa trên chương trước. Bạn có thể nhảy cóc, nhưng nếu thấy hụt hơi ở đâu thì quay lại chương ngay trước đó.
+Từ đoán giá nhà đến tự làm một AI Agent nghe hơi xa nhau. Mình định đi theo thứ tự này.
 
-```mermaid caption="Lộ trình 5 chương: mỗi chương là nền cho chương sau."
+```mermaid caption="Thứ tự mình dự định viết. Bạn có thể xem các bài đã đăng trong mục lục series."
 graph TD
   C1[Chương 1 · Nền tảng ML] --> C2[Chương 2 · Deep learning]
   C2 --> C3[Chương 3 · Biểu diễn ngôn ngữ]
@@ -51,42 +59,28 @@ graph TD
   C4 --> C5[Chương 5 · AI Agent]
 ```
 
-1. **Nền tảng ML** — học từ dữ liệu, hồi quy tuyến tính, gradient descent, đánh giá mô hình, phân loại.
-2. **Deep learning** — mạng nơ-ron, backpropagation, mẹo huấn luyện, CNN.
-3. **Biểu diễn ngôn ngữ** — embedding, attention, Transformer.
-4. **LLM** — pretraining, fine-tuning, prompting, RAG và truy hồi.
-5. **AI Agent** — tool use, lập kế hoạch, bộ nhớ, đánh giá agent.
+**1. Nền tảng ML**. Mình sẽ thử đoán giá nhà rồi kiểm tra trên mấy căn chưa dùng lúc huấn luyện. Nếu đổi câu hỏi thành “Căn này có vượt ngân sách không?” thì đáp án chỉ còn có hoặc không. Đấy là một bài toán phân loại.
 
-Số bài mỗi chương không cố định: chương nào cần thì mình chia nhỏ ra nhiều bài.
+**2. Deep learning**. Khi một mạng nơ-ron đoán sai, làm sao biết mỗi lớp cần chỉnh bao nhiêu? Mình sẽ tìm hiểu cách tính đó, gọi là lan truyền ngược (backpropagation), rồi thử dùng mạng tích chập (CNN) để phân loại ảnh.
 
-## Mỗi bài được viết thế nào
+**3. Biểu diễn ngôn ngữ**. Chữ “đá” trong “nước đá” và “đá bóng” có nghĩa khác nhau. Mình sẽ thử biểu diễn từ bằng các dãy số (embedding), rồi xem cơ chế attention trong Transformer giúp mô hình xét thêm những từ xung quanh ra sao.
 
-Mỗi bài trong series cố gắng giữ ba điều:
+**4. LLM**. Giả sử mình muốn một mô hình ngôn ngữ lớn (LLM) trả lời câu hỏi về blog này. Có cần huấn luyện thêm (fine-tuning) không? Hay mỗi lần hỏi, mình tìm đoạn liên quan trong blog rồi đưa cho nó đọc (RAG)?
 
-<Steps>
-1. **Có bằng chứng.** Code chạy được, một thí nghiệm nhỏ, hoặc nguồn dẫn rõ ràng — không chỉ là lời kể.
-2. **Có hình.** Sơ đồ, biểu đồ vẽ từ chính kết quả chạy code, để bạn thấy chứ không chỉ đọc.
-3. **Có mục Giới hạn.** Điều mình chưa chắc, điều bài chưa đề cập, để bạn biết nên đọc thêm ở đâu.
-</Steps>
+**5. AI Agent**. Mình muốn thử giao cho nó một việc cụ thể, chẳng hạn “Chạy lại code trong bài 1 với 500 căn nhà xem giá dự đoán thay đổi bao nhiêu”. Nó sẽ phải tìm đúng bài, lấy code ra, sửa số căn rồi chạy thử. Mình có thể tự chạy lại để kiểm tra.
 
-Thuật ngữ giữ tiếng Anh khi đó là cách người trong ngành dùng, và được giải thích tiếng Việt ở lần đầu xuất hiện, ví dụ gradient descent (hạ gradient).
+## Mỗi bài được viết thế nào?
+
+Mình thường đọc code trước, nhất là mấy đoạn có nhiều ký hiệu toán. Nhìn `np.mean(...)` thì mình biết ngay là đang tính trung bình. Nhìn một công thức dài có dấu $\sum$ thì phải ngồi đọc từng phần một.
+
+Vì vậy, chỗ nào có thể chạy thử được mình sẽ để cả code lẫn kết quả. Nếu bạn thấy công thức khó đọc, cứ kéo xuống chạy code trước rồi quay lại sau. Cuối bài mình sẽ ghi rõ còn chỗ nào chưa thử.
 
 ## Lịch đăng
 
-Mình đăng một bài hoặc một ghi chú mỗi hai tuần. Các bài đầu tiên:
+Mình dự tính khoảng hai tuần viết một bài hoặc một ghi chú ngắn. Bài tiếp theo mình đang viết về gradient descent, tức là cách chỉnh dần các hệ số để mô hình đoán đỡ sai.
 
-| Ngày | Bài |
-| --- | --- |
-| 17/11/2026 | Bài 0 (bài này) và Bài 1: Machine learning là gì, qua hồi quy tuyến tính |
-| 01/12/2026 | Bài 2: Tự cài đặt gradient descent từ đầu |
-| 15/12/2026 | Bài 3: Đánh giá mô hình — train/test, overfitting, các metric cơ bản |
-| 29/12/2026 | Một ghi chú ngắn, ví dụ về một paper |
-| 12/01/2027 | Bài 4: Hồi quy logistic và bài toán phân loại |
-
-Bạn có thể theo dõi qua [RSS](/vi/rss.xml) hoặc trên X. Bắt đầu thôi: [Bài 1 — Machine learning là gì?](/vi/writing/ml-la-gi-hoi-quy-tuyen-tinh/)
+Bạn có thể theo dõi bài mới qua [RSS](/vi/rss.xml) hoặc [X](https://x.com/baodinh_ai).
 
 ## Giới hạn
 
-- Lộ trình này phản ánh thứ tự mình thấy hợp lý khi tự học, không phải giáo trình chuẩn của một trường đại học. Nếu bạn cần lộ trình có bằng cấp, hãy xem thêm các khóa học chính thức.
-- Lịch đăng có thể chậm lại. Nếu vậy, mình sẽ giảm số bài chứ không bỏ ngang series.
-- Chương 4 và 5 thay đổi rất nhanh; nội dung các chương đó có thể khác dự kiến khi mình viết tới.
+Thứ tự này hợp với mình vì mình muốn tự viết thử từ đầu. Nếu bạn chỉ cần làm một ứng dụng hỏi đáp trên tài liệu có sẵn thì cứ thử phần đó trước. Học ngược lại từ chỗ mình đang vướng cũng được.

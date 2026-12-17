@@ -38,8 +38,8 @@ export const siteConfig = {
   flags: {
     /** Bật trang /vi/projects và mục Dự án trên menu. */
     projects: false,
-    /** Bật nhánh /en, nút chuyển ngôn ngữ, và mục Bài viết (EN) trong Pages CMS. */
-    english: false,
+    /** Bật nhánh /en (mặc định của site) và mục Bài viết (EN) trong Pages CMS. */
+    english: true,
   },
   /**
    * Token Cloudflare Web Analytics (không phải bí mật, nằm công khai trong HTML).
@@ -57,10 +57,14 @@ export const siteConfig = {
   rssPostCount: 20,
 } as const
 
-export const defaultLang: Lang = 'vi'
+/**
+ * Ngôn ngữ của site: giao diện, trang chủ, danh sách bài, chủ đề, series, About đều ở /en/.
+ * Bài tiếng Việt vẫn nằm ở /vi/writing/<slug>/ (giữ link cũ) và được liệt kê trên các trang /en/.
+ */
+export const defaultLang: Lang = 'en'
 
 /** Các ngôn ngữ đang được sinh trang, theo cờ english. */
-export const enabledLangs: Lang[] = siteConfig.flags.english ? ['vi', 'en'] : ['vi']
+export const enabledLangs: Lang[] = siteConfig.flags.english ? ['en', 'vi'] : ['vi']
 
 export function isLang(value: string): value is Lang {
   return (enabledLangs as string[]).includes(value)

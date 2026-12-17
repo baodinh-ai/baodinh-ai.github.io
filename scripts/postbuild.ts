@@ -7,13 +7,14 @@
  * 2. Sinh RSS toàn văn cho mỗi ngôn ngữ (/vi/rss.xml), 20 bài mới nhất.
  * 3. Sinh ảnh xem trước 1200×630 cho từng bài (/og/vi/<slug>.png) và ảnh chung (/og/vi/site.png).
  * 4. Sinh favicon (/favicon.svg, /favicon.ico, /apple-touch-icon.png) từ chữ cái đầu của tên blog.
- * 5. Dọn file không còn dùng (payload RSC .txt, chunk JS của Next).
+ * 5. Trang gốc / = bản sao trang chủ /en/; URL danh sách cũ ở /vi/ chuyển hướng sang /en/.
+ * 6. Dọn file không còn dùng (payload RSC .txt, chunk JS của Next).
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { parse } from 'node-html-parser'
 import { getSeries } from '../config/series'
-import { enabledLangs, siteConfig, type Lang } from '../config/site'
+import { defaultLang, enabledLangs, siteConfig, type Lang } from '../config/site'
 import { getDictionary, t } from '../i18n'
 import { pngToIco, renderFavicon, renderOgImage } from './og-image'
 
@@ -35,6 +36,7 @@ type PostData = {
   order?: number
   cover?: string
   url: string
+  translationOf?: string
 }
 
 function walk(dir: string, files: string[] = []): string[] {
@@ -75,10 +77,6 @@ function processHtml() {
   for (const file of htmlFiles) {
     let html = readFileSync(file, 'utf8')
     html = stripNextRuntime(html)
-    if (path.relative(OUT, file) === 'index.html') {
-      // Trang chuyển hướng gốc: canonical tuyệt đối theo siteUrl.
-      html = html.replace('<link rel="canonical" href="/vi/" />', `<link rel="canonical" href="${absolute('/vi/')}" />`)
-    }
     writeFileSync(file, html)
   }
   return htmlFiles.length
@@ -96,13 +94,13 @@ function cdata(value: string) {
 }
 
 /** Lấy nội dung bài từ HTML đã build và làm gọn cho trình đọc RSS. */
-function feedContent(post: PostData, lang: Lang): string {
+function feedContent(post: PostData): string {
   const file = path.join(OUT, post.url, 'index.html')
   const root = parse(readFileSync(file, 'utf8'))
   const content = root.querySelector('[data-rss-content]')
   if (!content) throw new Error(`Không tìm thấy nội dung bài trong ${file}`)
   const postUrl = absolute(post.url)
-  const seeOnSite = lang === 'vi' ? 'xem trên site' : 'view on the site'
+  const seeOnSite = 'view on the site'
 
   // Nút copy, bảng dữ liệu ẩn của biểu đồ: không cần trong RSS.
   for (const node of content.querySelectorAll('.copy-button')) node.remove()
@@ -112,7 +110,7 @@ function feedContent(post: PostData, lang: Lang): string {
   for (const node of content.querySelectorAll('.diagram, .chart svg, .chart-legend')) {
     const figure = node.closest('figure')
     const caption = figure?.querySelector('figcaption')?.text.trim() || figure?.querySelector('.chart-title')?.text.trim()
-    const label = node.classList.contains('diagram') ? (lang === 'vi' ? 'Sơ đồ' : 'Diagram') : lang === 'vi' ? 'Biểu đồ' : 'Chart'
+    const label = node.classList.contains('diagram') ? 'Diagram' : 'Chart'
     if (node.classList.contains('chart-legend')) {
       node.remove()
       continue
@@ -147,7 +145,7 @@ function buildFeed(lang: Lang, posts: PostData[]) {
       `      <pubDate>${new Date(post.date).toUTCString()}</pubDate>`,
       `      <description>${escapeXml(post.description)}</description>`,
       ...post.tags.map((tag) => `      <category>${escapeXml(tag)}</category>`),
-      `      <content:encoded>${cdata(feedContent(post, lang))}</content:encoded>`,
+      `      <content:encoded>${cdata(feedContent(post))}</content:encoded>`,
       '    </item>',
     ].join('\n')
   })
@@ -186,7 +184,7 @@ async function buildOgImages(lang: Lang, posts: PostData[]) {
   for (const post of posts) {
     if (post.cover) continue // Ảnh cover trong frontmatter ghi đè ảnh tự sinh.
     const series = post.series ? getSeries(post.series) : undefined
-    const eyebrow = [dict.types[post.type], series ? `Series ${series.title[lang]}` : null].filter(Boolean).join(' · ')
+    const eyebrow = [dict.types[post.type], series ? series.title.en : null].filter(Boolean).join(' · ')
     const png = await renderOgImage({
       title: post.title.normalize('NFC'),
       eyebrow,
@@ -200,7 +198,57 @@ async function buildOgImages(lang: Lang, posts: PostData[]) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 4. Dọn file                                                         */
+/* 4. Trang gốc và chuyển hướng từ URL /vi/ cũ                         */
+/* ------------------------------------------------------------------ */
+function redirectHtml(target: string) {
+  const url = absolute(target)
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Moved — ${siteConfig.name}</title>
+    <meta name="robots" content="noindex, follow" />
+    <link rel="canonical" href="${url}" />
+    <meta http-equiv="refresh" content="0; url=${target}" />
+  </head>
+  <body>
+    <p>This page has moved to <a href="${target}">${url}</a>.</p>
+  </body>
+</html>
+`
+}
+
+/**
+ * Trước đây site chạy ở /vi/: trang chủ, danh sách bài, About, series và chủ đề đều có bản /vi/.
+ * Giờ các trang này chỉ còn ở /en/, nên giữ link cũ bằng trang chuyển hướng (GitHub Pages không có 301).
+ * Bài tiếng Việt vẫn ở nguyên /vi/writing/<slug>/.
+ */
+function writeLegacyRedirects(allPosts: PostData[]) {
+  const viPosts = allPosts.filter((p) => p.lang === 'vi' && !p.draft)
+  const paths = new Set(['/vi/', '/vi/writing/', '/vi/about/'])
+  const series = new Set(viPosts.flatMap((p) => (p.series ? [p.series] : [])))
+  for (const slug of series) if (getSeries(slug)) paths.add(`/vi/series/${slug}/`)
+  if (series.size === 0) paths.add('/vi/series/ml-den-agent/')
+  for (const post of viPosts) for (const tag of post.tags) paths.add(`/vi/tags/${tag}/`)
+
+  let count = 0
+  for (const from of paths) {
+    const to = from.replace(/^\/vi\//, `/${defaultLang}/`)
+    const target = existsSync(path.join(OUT, to, 'index.html')) ? to : `/${defaultLang}/`
+    const file = path.join(OUT, from, 'index.html')
+    if (existsSync(file)) continue
+    mkdirSync(path.dirname(file), { recursive: true })
+    writeFileSync(file, redirectHtml(target))
+    count++
+  }
+  // Trang gốc: phục vụ thẳng trang chủ tiếng Anh (canonical vẫn trỏ về /en/).
+  writeFileSync(path.join(OUT, 'index.html'), readFileSync(path.join(OUT, defaultLang, 'index.html')))
+  return count
+}
+
+/* ------------------------------------------------------------------ */
+/* 5. Dọn file                                                         */
 /* ------------------------------------------------------------------ */
 function cleanUp() {
   let removed = 0
@@ -246,16 +294,22 @@ async function main() {
   const pages = processHtml()
   console.log(`✓ Bỏ runtime Next.js khỏi ${pages} trang HTML`)
 
+  // Bài đã có bản tiếng Anh thì không đưa bản tiếng Việt vào RSS /en/.
+  const translated = new Set(allPosts.flatMap((p) => (p.lang === defaultLang && p.translationOf ? [p.translationOf] : [])))
   for (const lang of enabledLangs) {
     const posts = allPosts
-      .filter((p) => p.lang === lang && (includeDrafts || !p.draft))
+      .filter((p) => (includeDrafts || !p.draft))
+      .filter((p) => p.lang === lang || (lang === defaultLang && !translated.has(p.slug)))
       // Cùng thứ tự với site (lib/content.ts): mới nhất trước, cùng ngày thì bài sau trong series trước.
       .sort((a, b) => b.date.localeCompare(a.date) || (b.order ?? 0) - (a.order ?? 0) || a.title.localeCompare(b.title))
     buildFeed(lang, posts.filter((p) => !p.draft))
     console.log(`✓ RSS /${lang}/rss.xml (${Math.min(posts.filter((p) => !p.draft).length, siteConfig.rssPostCount)} bài)`)
-    const images = await buildOgImages(lang, posts)
+    const images = await buildOgImages(lang, posts.filter((p) => p.lang === lang))
     console.log(`✓ ${images} ảnh xem trước trong /og/${lang}/`)
   }
+
+  const redirects = writeLegacyRedirects(allPosts)
+  console.log(`✓ Trang gốc / và ${redirects} trang chuyển hướng /vi/ → /${defaultLang}/`)
 
   const icon = await renderFavicon(siteConfig.name)
   writeFileSync(path.join(OUT, 'favicon.svg'), icon.svg)

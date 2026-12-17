@@ -6,7 +6,7 @@ import { SiteFooter } from './site-footer'
 import { SiteHeader } from './site-header'
 
 /*
- * Font tự host (next/font tải về lúc build, phục vụ từ chính site), chỉ subset latin + vietnamese,
+ * Font tự host (next/font tải về lúc build, phục vụ từ chính site), subset latin + vietnamese (cho bài tiếng Việt),
  * font-display: swap. Dùng font biến thiên cho các độ đậm trên trang.
  */
 const sans = Geist({

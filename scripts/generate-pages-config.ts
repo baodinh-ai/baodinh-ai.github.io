@@ -207,11 +207,9 @@ const visualBlocks: Field[] = [
 const visualsField: Field = {
   name: 'visuals',
   label: 'Hình minh họa',
-  description:
-    'Thêm ảnh, bộ ảnh, biểu đồ, sơ đồ, video. Mỗi khối có "Mã hình"; chèn vào chỗ muốn hiện trong Nội dung ' +
-    'bằng một dòng riêng <Visual id="mã-hình" />. Build sẽ báo lỗi nếu mã không tồn tại.',
+  description: 'Thêm ảnh, biểu đồ, sơ đồ hoặc video rồi chèn `<Visual id="mã-hình" />` vào bài.',
   type: 'block',
-  list: true,
+  list: { collapsible: { collapsed: true, summary: '{index}. {id}' } },
   blockKey: 'kind',
   blocks: visualBlocks,
 }
@@ -228,17 +226,15 @@ const bodyField = (description: string): Field => ({
 })
 
 const BODY_HELP =
-  'Markdown/MDX thô. Ảnh: ![mô tả](/images/...) · Công thức: $x^2$ hoặc khối $$...$$ · ' +
-  'Hộp lưu ý: dòng "> [!NOTE]" (TIP, IMPORTANT, WARNING, CAUTION) · Sơ đồ: khối ```mermaid · ' +
-  'Biểu đồ: khối ```chart · Hình từ mục Hình minh họa: <Visual id="..." />. ' +
-  'Hướng dẫn đầy đủ: docs/huong-dan-viet-bai.md trong repo.'
+  'Viết bằng Markdown hoặc MDX. Để chèn hình, đặt `<Visual id="mã-hình" />` trên một dòng riêng. ' +
+  `[Xem cách viết bài](${siteConfig.repoUrl}/blob/main/docs/huong-dan-viet-bai.md)`
 
 const tagField: Field = {
   name: 'tags',
   label: 'Chủ đề',
   type: 'select',
   required: true,
-  description: 'Chọn 1 đến 4 chủ đề. Thêm chủ đề mới trong config/tags.ts rồi chạy npm run cms:sync.',
+  description: 'Chọn từ 1 đến 4 chủ đề. Chủ đề đầu tiên sẽ hiện trên thẻ bài viết ở trang chủ.',
   options: {
     multiple: true,
     min: 1,
@@ -253,7 +249,7 @@ const slugField: Field = {
   type: 'string',
   required: true,
   pattern: SLUG_PATTERN,
-  description: 'Phần cuối của URL, ví dụ ml-la-gi → /vi/writing/ml-la-gi/. Không đổi sau khi đăng.',
+  description: 'Phần cuối của đường dẫn. Sau khi đăng, giữ nguyên để các link cũ vẫn mở được.',
 }
 
 const coverField: Field = {
@@ -277,13 +273,37 @@ function postFields(lang: Lang): Field[] {
   const fields: Field[] = [
     { name: 'title', label: 'Tiêu đề', type: 'string', required: true, options: { maxlength: 120 } },
     {
+      name: 'date',
+      label: 'Ngày đăng',
+      type: 'date',
+      required: true,
+      options: { format: 'yyyy-MM-dd' },
+      description: 'Bạn có thể sửa ngày này sau khi đăng. Blog và RSS xếp bài mới nhất lên đầu.',
+    },
+    {
+      name: 'updated',
+      label: 'Ngày cập nhật',
+      type: 'date',
+      default: '',
+      options: { format: 'yyyy-MM-dd' },
+      description: 'Để trống nếu chưa sửa bài. Đổi ngày này vẫn giữ nguyên ngày đăng.',
+    },
+    {
+      name: 'draft',
+      label: 'Nháp',
+      type: 'boolean',
+      default: true,
+      description: 'Bật để ẩn bài. Tắt và lưu để đăng ngay, kể cả khi bạn chọn ngày trong tương lai.',
+    },
+    {
       name: 'description',
       label: 'Mô tả ngắn',
       type: 'text',
       required: true,
       options: { maxlength: 200 },
-      description: 'Hiện trong danh sách bài, Google và khi chia sẻ. Tối đa 200 ký tự.',
+      description: 'Viết một hoặc hai câu giới thiệu bài, tối đa 200 ký tự.',
     },
+    bodyField(BODY_HELP),
     slugField,
     { name: 'lang', label: 'Ngôn ngữ', type: 'string', hidden: true, default: lang },
     {
@@ -294,28 +314,13 @@ function postFields(lang: Lang): Field[] {
       default: 'article',
       options: {
         values: [
-          { name: 'article', label: 'Bài — phân tích, chia sẻ quan điểm' },
-          { name: 'guide', label: 'Hướng dẫn — làm theo từng bước' },
-          { name: 'note', label: 'Ghi chú — ngắn, ví dụ ghi chú paper' },
+            { name: 'article', label: 'Bài viết' },
+            { name: 'guide', label: 'Hướng dẫn' },
+            { name: 'note', label: 'Ghi chú' },
         ],
       },
     },
-    { name: 'date', label: 'Ngày đăng', type: 'date', required: true, options: { format: 'yyyy-MM-dd' } },
-    {
-      name: 'updated',
-      label: 'Ngày cập nhật (tùy chọn)',
-      type: 'date',
-      default: '',
-      options: { format: 'yyyy-MM-dd' },
-    },
     tagField,
-    {
-      name: 'draft',
-      label: 'Nháp',
-      type: 'boolean',
-      default: true,
-      description: 'Bài nháp không hiện trên site. Bỏ chọn rồi lưu là đăng bài.',
-    },
     {
       name: 'series',
       label: 'Series (tùy chọn)',
@@ -338,6 +343,24 @@ function postFields(lang: Lang): Field[] {
     },
     relatedField(`posts-${lang}`),
   ]
+  if (lang === 'vi') {
+    fields.push(
+      {
+        name: 'englishTitle',
+        label: 'Tiêu đề tiếng Anh (tùy chọn)',
+        type: 'string',
+        options: { maxlength: 120 },
+        description: 'Hiện trong danh sách bài trên site tiếng Anh. Để trống thì dùng tiêu đề tiếng Việt.',
+      },
+      {
+        name: 'englishDescription',
+        label: 'Mô tả tiếng Anh (tùy chọn)',
+        type: 'text',
+        options: { maxlength: 200 },
+        description: 'Hiện dưới tiêu đề trong danh sách bài trên site tiếng Anh.',
+      },
+    )
+  }
   if (lang !== 'vi') {
     fields.push({
       name: 'translationOf',
@@ -346,24 +369,26 @@ function postFields(lang: Lang): Field[] {
       options: { collection: 'posts-vi', value: '{fields.slug}', label: '{fields.title}' },
     })
   }
-  fields.push(coverField, visualsField, bodyField(BODY_HELP))
+  fields.push(coverField, visualsField)
   return fields
 }
 
 function postCollection(lang: Lang): Field {
   return {
     name: `posts-${lang}`,
-    label: lang === 'vi' ? 'Bài viết (VI)' : 'Bài viết (EN)',
+    label: lang === 'vi' ? 'Bài viết' : 'Bài viết (EN)',
+    icon: 'News01',
+    create: { label: 'Viết bài mới' },
     type: 'collection',
     path: `content/posts/${lang}`,
     filename: '{fields.slug}.mdx',
     format: 'yaml-frontmatter',
     view: {
-      fields: ['title', 'date', 'type', 'draft'],
+      fields: ['title', 'date', 'updated', 'draft', 'type'],
       primary: 'title',
-      sort: ['date', 'title'],
+      sort: ['date', 'updated', 'title'],
       default: { sort: 'date', order: 'desc' },
-      search: ['title', 'description'],
+      search: ['title', 'description', 'slug'],
     },
     fields: postFields(lang),
   }
@@ -372,7 +397,8 @@ function postCollection(lang: Lang): Field {
 function projectCollection(lang: Lang): Field {
   return {
     name: `projects-${lang}`,
-    label: siteConfig.flags.projects ? 'Dự án' : 'Dự án (chưa hiện trên site — bật cờ projects)',
+    label: siteConfig.flags.projects ? 'Dự án' : 'Dự án (đang ẩn)',
+    create: { label: 'Thêm dự án' },
     type: 'collection',
     path: `content/projects/${lang}`,
     filename: '{fields.slug}.mdx',
@@ -462,9 +488,9 @@ export function buildPagesConfig() {
     content: [
       postCollection('vi'),
       ...(english ? [postCollection('en')] : []),
-      projectCollection('vi'),
       aboutFile('vi'),
       ...(english ? [aboutFile('en')] : []),
+      projectCollection('vi'),
     ],
     settings: {
       content: { merge: true },

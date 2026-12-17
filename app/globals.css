@@ -8,20 +8,20 @@
   --bg-outer: #263e34;
   --bg-outer-mid: #486358;
   --bg-outer-light: #849b90;
-  --color-bg: #eeeee3;
-  --color-surface: #f2f1e8;
-  --color-accent-soft: #dde0ce;
-  --bg-topic-band: #e8e9dc;
-  --bg-hover: #e4e6d8;
-  --color-border: #d5d9cb;
-  --color-code-bg: #e6ebdf;
-  --color-fg: #14291f;
-  --color-secondary: #4a5349;
-  --color-muted: #596258;
-  --color-accent: #465d37;
-  --accent-hover: #364b2a;
-  --on-accent: #f6f5ec;
-  --focus-ring: #52734a;
+  --color-bg: #f5f7fa;
+  --color-surface: #fcfdfe;
+  --color-accent-soft: #dceeea;
+  --bg-topic-band: #edf1f5;
+  --bg-hover: #e5efef;
+  --color-border: #d9e0e6;
+  --color-code-bg: #eaf0f5;
+  --color-fg: #15232d;
+  --color-secondary: #3e505d;
+  --color-muted: #54636f;
+  --color-accent: #076657;
+  --accent-hover: #054d43;
+  --on-accent: #f9fffd;
+  --focus-ring: #087969;
   --radius-shell: 24px;
   --radius-card: 16px;
   --radius-control: 10px;
@@ -38,8 +38,8 @@
   --chart-4: #eda100;
   --chart-5: #e87ba4;
   --chart-6: #6250d6;
-  --chart-grid: #d5d9cb;
-  --chart-axis: #778573;
+  --chart-grid: #d9e0e6;
+  --chart-axis: #718391;
 
   --callout-note: #1856a5;
   --callout-tip: #166028;
@@ -1220,7 +1220,8 @@ main:has(> .home) {
 }
 
 .latest p.meta,
-.latest .reading-time {
+.latest .reading-time,
+.latest .post-lang {
   display: flex;
   align-items: center;
   flex-wrap: wrap;

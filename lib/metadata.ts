@@ -5,7 +5,7 @@ import { absoluteUrl, languageAlternates, routes } from './urls'
 
 type BuildMetadataOptions = {
   lang: Lang
-  /** Tiêu đề trang; layout tự thêm " · Tên blog". Bỏ trống cho trang chủ. */
+  /** Tiêu đề trang; tự thêm " — Tên blog". Bỏ trống cho trang chủ. */
   title?: string
   description: string
   /** Đường dẫn trang (bắt đầu và kết thúc bằng /). */
@@ -42,12 +42,12 @@ export function buildMetadata({
   const dict = getDictionary(lang)
   const url = absoluteUrl(path)
   const ogImage = absoluteUrl(image ?? routes.ogImage(lang, 'site'))
-  const fullTitle = title ? `${title} · ${siteConfig.name}` : siteConfig.name
+  const fullTitle = title ? `${title} — ${siteConfig.name}` : dict.site.homeTitle
   const languages = translations ? languageAlternates(translations) : undefined
   const xHandle = siteConfig.links.x ? `@${siteConfig.links.x}` : undefined
 
   return {
-    title: title ? title : { absolute: siteConfig.name },
+    title: { absolute: fullTitle },
     description,
     alternates: {
       canonical: url,
@@ -62,7 +62,8 @@ export function buildMetadata({
       title: fullTitle,
       description,
       siteName: siteConfig.name,
-      locale: dict.locale,
+      // Bài tiếng Việt giữ locale vi_VN; mọi trang khác là en_US.
+      locale: lang === 'vi' ? 'vi_VN' : dict.locale,
       images: [{ url: ogImage, width: 1200, height: 630, alt: title ?? siteConfig.name }],
       ...(article
         ? {

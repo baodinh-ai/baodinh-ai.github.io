@@ -11,18 +11,18 @@ export type TagDef = {
 }
 
 export const tags: TagDef[] = [
-  { slug: 'ml', label: { vi: 'Machine learning', en: 'Machine learning' } },
-  { slug: 'deep-learning', label: { vi: 'Deep learning', en: 'Deep learning' } },
+  { slug: 'ml', label: { vi: 'Machine learning', en: 'Machine Learning' } },
+  { slug: 'deep-learning', label: { vi: 'Deep learning', en: 'Deep Learning' } },
   { slug: 'nlp', label: { vi: 'Xử lý ngôn ngữ', en: 'NLP' } },
   { slug: 'llm', label: { vi: 'LLM', en: 'LLM' } },
-  { slug: 'ai-agent', label: { vi: 'AI Agent', en: 'AI agents' } },
-  { slug: 'math', label: { vi: 'Toán cho ML', en: 'Math for ML' } },
+  { slug: 'ai-agent', label: { vi: 'AI Agent', en: 'AI Agents' } },
+  { slug: 'math', label: { vi: 'Toán cho ML', en: 'Mathematics for ML' } },
   { slug: 'optimization', label: { vi: 'Tối ưu hóa', en: 'Optimization' } },
   { slug: 'evaluation', label: { vi: 'Đánh giá mô hình', en: 'Model evaluation' } },
   { slug: 'python', label: { vi: 'Python', en: 'Python' } },
   { slug: 'numpy', label: { vi: 'NumPy', en: 'NumPy' } },
   { slug: 'algorithms', label: { vi: 'Thuật toán', en: 'Algorithms' } },
-  { slug: 'cs', label: { vi: 'Khoa học máy tính', en: 'Computer science' } },
+  { slug: 'cs', label: { vi: 'Khoa học máy tính', en: 'Computer Science' } },
   { slug: 'tools', label: { vi: 'Công cụ', en: 'Tools' } },
   { slug: 'paper', label: { vi: 'Đọc paper', en: 'Paper notes' } },
   { slug: 'roadmap', label: { vi: 'Lộ trình học', en: 'Learning roadmap' } },
@@ -35,7 +35,7 @@ export function getTag(slug: string): TagDef | undefined {
   return tagMap.get(slug)
 }
 
-/** Nhãn hiển thị; tag lạ (không có trong danh sách) hiện nguyên slug. */
-export function tagLabel(slug: string, lang: 'vi' | 'en'): string {
-  return tagMap.get(slug)?.label[lang] ?? slug
+/** Nhãn hiển thị (giao diện chỉ còn tiếng Anh); tag lạ (không có trong danh sách) hiện nguyên slug. */
+export function tagLabel(slug: string, _lang?: 'vi' | 'en'): string {
+  return tagMap.get(slug)?.label.en ?? slug
 }
