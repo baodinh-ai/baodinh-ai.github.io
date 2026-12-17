@@ -9,9 +9,9 @@
     "label": "Điều hướng chính"
   },
   "skipToContent": "Bỏ qua đến nội dung",
-  "tagline": "Học CS và AI bằng cách tự làm, rồi viết lại cho rõ.",
+  "tagline": "Chào bạn, mình là Bao.",
   "home": {
-    "intro": "Chào bạn, mình là người đang tự học khoa học máy tính và AI. Ở đây mình viết lại những gì đã tự làm và kiểm chứng, theo cách mình ước gì có người giải thích cho mình lúc mới bắt đầu.",
+    "intro": "Mình đang tự học khoa học máy tính và AI. Học đến đâu thì mình viết lại đến đấy, nhất là mấy chỗ đọc mãi vẫn chưa hiểu, phải tự code thử mới ra.",
     "seriesHeading": "Series đang viết",
     "latestHeading": "Bài mới nhất",
     "allPosts": "Xem tất cả bài viết",
@@ -24,7 +24,7 @@
   },
   "post": {
     "published": "Đăng ngày",
-    "updated": "Cập nhật lần cuối",
+    "updated": "Cập nhật",
     "readingTime": "{n} phút đọc",
     "toc": "Mục lục",
     "prev": "Bài trước",
@@ -40,7 +40,7 @@
   },
   "series": {
     "chapter": "Chương {n}",
-    "comingSoon": "Sắp có",
+    "comingSoon": "Mình chưa viết đến phần này.",
     "published": "{n} bài đã đăng",
     "viewSeries": "Xem cả series",
     "heading": "Series",
@@ -48,23 +48,23 @@
   },
   "writing": {
     "title": "Bài viết",
-    "description": "Mọi bài viết, ghi chú và hướng dẫn, mới nhất trước.",
+    "description": "Mình để bài mới nhất lên đầu. Bạn có thể lọc theo chủ đề ở bên dưới.",
     "filterType": "Loại bài",
     "filterTag": "Chủ đề",
     "all": "Tất cả",
-    "showing": "Đang hiện {n} trên {total} bài",
-    "empty": "Không có bài nào khớp bộ lọc.",
+    "showing": "Đang xem {n}/{total} bài",
+    "empty": "Chưa có bài nào phù hợp. Bạn thử bỏ bớt bộ lọc nhé.",
     "clear": "Bỏ lọc",
     "noPosts": "Chưa có bài nào."
   },
   "tags": {
-    "title": "Chủ đề: {tag}",
-    "description": "Các bài viết về chủ đề {tag}.",
+    "title": "{tag}",
+    "description": "Các bài mình viết về {tag}.",
     "count": "{n} bài"
   },
   "about": {
     "title": "Giới thiệu",
-    "description": "Mình là ai, đang quan tâm gì, và cách liên hệ với mình.",
+    "description": "Một chút về mình, chuyện tự học AI và lý do mình viết blog này.",
     "contact": "Liên hệ",
     "cv": "CV (PDF)"
   },
@@ -100,9 +100,9 @@
   },
   "notFound": {
     "title": "Không tìm thấy trang",
-    "description": "Trang bạn tìm không tồn tại hoặc đã được chuyển đi.",
-    "goHome": "Về Trang chủ",
-    "goWriting": "Xem Bài viết"
+    "description": "Có thể bạn mở nhầm link hoặc mình đã chuyển bài sang chỗ khác.",
+    "goHome": "Về trang chủ",
+    "goWriting": "Xem các bài viết"
   },
   "social": {
     "x": "X",
@@ -112,8 +112,8 @@
     "rss": "RSS"
   },
   "rss": {
-    "title": "{site} — bài tiếng Việt",
-    "description": "Bài viết mới nhất từ {site}, toàn văn."
+    "title": "Blog của {site}",
+    "description": "Các bài mới nhất của {site}. Bạn có thể đọc trọn bài ngay trong RSS."
   },
   "lang": {
     "switchTo": "Read in English",

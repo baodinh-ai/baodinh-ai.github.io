@@ -4,7 +4,7 @@ import { SocialLinks } from '@/components/social-links'
 import { Thumbnail } from '@/components/thumbnail'
 import { WritingFilter } from '@/components/writing-filter'
 import { getSeries } from '@/config/series'
-import { enabledLangs, siteConfig, type Lang } from '@/config/site'
+import { siteConfig, type Lang } from '@/config/site'
 import { getDictionary, t } from '@/i18n'
 import { getPosts, getSeriesPages, getSeriesPosts } from '@/lib/content'
 import { buildMetadata } from '@/lib/metadata'
@@ -18,9 +18,8 @@ export async function generateMetadata({ params }: PageProps<'/[lang]'>) {
   const dict = getDictionary(lang)
   return buildMetadata({
     lang,
-    description: `${dict.tagline} ${dict.home.intro}`.slice(0, 300),
+    description: dict.site.description,
     path: routes.home(lang),
-    translations: Object.fromEntries(enabledLangs.map((l) => [l, routes.home(l)])),
   })
 }
 

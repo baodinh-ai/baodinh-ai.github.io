@@ -18,16 +18,30 @@ Muốn xem tận mắt mọi loại hình: chạy `npm run dev`, mở <http://lo
 
 ## 1. Viết bài trong Pages CMS
 
-Mở <https://app.pagescms.org>, đăng nhập bằng GitHub, chọn repo của blog. Thanh bên trái có:
+Mở [Bài viết trên Pages CMS](https://app.pagescms.org/github/baodinh-ai/baodinh-ai.github.io/main/collection/posts-vi) rồi đăng nhập bằng GitHub nếu cần. Kiểm tra tên repo `baodinh-ai/baodinh-ai.github.io` và nhánh `main` trước khi lưu.
 
 | Mục | Dùng để |
 | --- | --- |
-| **Bài viết (VI)** | Viết, sửa, đăng, ẩn bài tiếng Việt |
+| **Bài viết** | Viết, sửa, đăng, ẩn bài tiếng Việt |
 | **Dự án** | Case study dự án (chỉ hiện trên site khi bật cờ `projects`) |
 | **Giới thiệu** | Sửa trang Giới thiệu |
 | **Ảnh**, **Video** | Tải lên và quản lý file media |
 
-Vào **Bài viết (VI)**, bấm nút tạo mục mới. Form có các trường:
+### Sửa ngày của bài đã đăng
+
+Mở **Bài viết**, chọn tiêu đề bài rồi sửa **Ngày đăng** ngay dưới tiêu đề. Giữ nguyên đường dẫn và bấm **Save**. Blog và RSS sẽ sắp xếp lại theo ngày mới sau khi GitHub Actions chạy xong.
+
+Nếu chỉ muốn ghi nhận lần sửa gần nhất, điền **Ngày cập nhật** và giữ nguyên **Ngày đăng**. Ngày cập nhật không làm bài nhảy lên đầu trang chủ.
+
+**Chọn một ngày trong tương lai không hẹn giờ đăng bài.** Giữ **Nháp** bật cho đến lúc bạn muốn đăng. Khi tắt **Nháp** và lưu trên nhánh `main`, bài sẽ hiện sau lần deploy thành công tiếp theo.
+
+### Màu giao diện trên máy cá nhân
+
+Pages CMS lấy các cột và trường từ `.pages.yml`. Nếu muốn dùng màu của blog trong Edge hoặc Chrome, mở `edge://extensions` hoặc `chrome://extensions`, bật **Developer mode**, chọn **Load unpacked** và trỏ tới thư mục [tools/pages-cms-theme](../tools/pages-cms-theme). Mở lại link **Bài viết** ở trên hoặc tải lại tab sau khi vào repo. Tiện ích chỉ nạp CSS khi mở đường dẫn của repo này và dùng chế độ sáng/tối đang chọn trong Pages CMS.
+
+### Viết bài mới
+
+Vào **Bài viết** rồi bấm **Viết bài mới**.
 
 | Trường | Ghi chú |
 | --- | --- |
@@ -35,7 +49,7 @@ Vào **Bài viết (VI)**, bấm nút tạo mục mới. Form có các trường
 | Mô tả ngắn | Hiện trong danh sách bài, trên Google, khi chia sẻ. Tối đa 200 ký tự |
 | Đường dẫn (slug) | Chữ thường không dấu, số, gạch ngang: `ml-la-gi`. URL bài là `/vi/writing/ml-la-gi/`. **Không đổi sau khi đăng** (GitHub Pages không chuyển hướng được link cũ) |
 | Loại bài | Bài (phân tích), Hướng dẫn (từng bước), Ghi chú (ngắn) |
-| Ngày đăng, Ngày cập nhật | Ngày cập nhật để trống nếu chưa sửa sau khi đăng |
+| Ngày đăng, Ngày cập nhật | Chọn ngày đăng. Có thể để trống ngày cập nhật. Cả hai lưu theo dạng `yyyy-MM-dd` |
 | Chủ đề | Chọn 1–4 chủ đề có sẵn. Thêm chủ đề mới: sửa `config/tags.ts`, chạy `npm run cms:sync`, commit |
 | Nháp | Mặc định bật. **Bỏ chọn rồi lưu là đăng bài** |
 | Series, Chương, Thứ tự | Chỉ điền khi bài thuộc series. Có series thì phải có chương (1–5) và thứ tự (0, 1, 2…) |

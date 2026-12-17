@@ -23,51 +23,51 @@ export const seriesList: SeriesDef[] = [
     slug: 'ml-den-agent',
     title: {
       vi: 'Từ ML cơ bản đến AI Agent',
-      en: 'From ML basics to AI agents',
+      en: 'From Machine Learning to AI Agents',
     },
     description: {
-      vi: 'Series dạy học đi từ nền tảng machine learning lên deep learning, Transformer, LLM và AI Agent. Mỗi bài có code chạy được hoặc nguồn dẫn rõ ràng.',
-      en: 'A teaching series from machine learning foundations to deep learning, Transformers, LLMs and AI agents, with runnable code or clear sources in every post.',
+      vi: 'Mình bắt đầu với vài dòng Python để đoán giá nhà. Đến cuối series, mình muốn tự làm một AI Agent biết dùng công cụ.',
+      en: "An ongoing series on the foundations of modern AI, starting with classical machine learning and working toward neural networks, language models, and agents. Where possible, we'll build the models from scratch and work through the mathematics behind them.",
     },
     chapters: [
       {
         number: 1,
-        title: { vi: 'Nền tảng ML', en: 'ML foundations' },
+        title: { vi: 'Nền tảng ML', en: 'Machine learning foundations' },
         description: {
-          vi: 'Học từ dữ liệu, hồi quy tuyến tính, gradient descent, đánh giá mô hình, phân loại.',
-          en: 'Learning from data, linear regression, gradient descent, evaluation, classification.',
+          vi: 'Máy học được gì từ một bảng số liệu? Mình thử cho nó đoán giá nhà rồi kiểm tra xem nó đoán lệch bao nhiêu.',
+          en: 'Learning from data, linear regression, gradient descent, model evaluation, and classification.',
         },
       },
       {
         number: 2,
         title: { vi: 'Deep learning', en: 'Deep learning' },
         description: {
-          vi: 'Mạng nơ-ron, backpropagation, mẹo huấn luyện, CNN.',
-          en: 'Neural networks, backpropagation, training tricks, CNNs.',
+          vi: 'Mình sẽ thử viết một mạng nơ-ron nhỏ, xem nó sửa sai thế nào rồi dùng nó để phân loại ảnh.',
+          en: 'Neural networks, backpropagation, the practical details of training, and convolutional networks.',
         },
       },
       {
         number: 3,
         title: { vi: 'Biểu diễn ngôn ngữ', en: 'Representing language' },
         description: {
-          vi: 'Embedding, attention, Transformer.',
-          en: 'Embeddings, attention, Transformers.',
+          vi: 'Cùng là chữ “đá”, sao “đá bóng” và “nước đá” lại khác nhau? Mình sẽ tìm hiểu cách Transformer dùng những từ xung quanh để phân biệt.',
+          en: 'Embeddings, attention, and the Transformer.',
         },
       },
       {
         number: 4,
-        title: { vi: 'LLM', en: 'LLMs' },
+        title: { vi: 'LLM', en: 'Large language models' },
         description: {
-          vi: 'Pretraining, fine-tuning, prompting, RAG và truy hồi.',
-          en: 'Pretraining, fine-tuning, prompting, RAG and retrieval.',
+          vi: 'Mô hình ngôn ngữ lớn được huấn luyện thế nào? Nếu muốn nó trả lời dựa trên tài liệu của mình thì phải làm gì?',
+          en: 'Pretraining, fine-tuning, prompting, and retrieval-augmented generation.',
         },
       },
       {
         number: 5,
-        title: { vi: 'AI Agent', en: 'AI agents' },
+        title: { vi: 'AI Agent', en: 'AI Agents' },
         description: {
-          vi: 'Tool use, lập kế hoạch, bộ nhớ, đánh giá agent.',
-          en: 'Tool use, planning, memory, evaluating agents.',
+          vi: 'Mình sẽ cho mô hình gọi công cụ, đọc kết quả rồi tự chọn bước tiếp theo. Cuối cùng là kiểm tra xem nó có làm đúng việc mình giao không.',
+          en: 'Tool use, planning, memory, and how to evaluate an agent.',
         },
       },
     ],

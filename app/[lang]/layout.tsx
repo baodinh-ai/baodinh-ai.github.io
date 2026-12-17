@@ -3,7 +3,7 @@ import '../globals.css'
 import type { Metadata, Viewport } from 'next'
 import { notFound } from 'next/navigation'
 import { SiteShell } from '@/components/site-shell'
-import { isLang, siteConfig } from '@/config/site'
+import { defaultLang, isLang, siteConfig } from '@/config/site'
 
 export const dynamicParams = false
 
@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.siteUrl),
   title: {
     default: siteConfig.name,
-    template: `%s · ${siteConfig.name}`,
+    template: `%s — ${siteConfig.name}`,
   },
   authors: [{ name: siteConfig.author }],
   creator: siteConfig.author,
@@ -38,5 +38,6 @@ export const viewport: Viewport = {
 export default async function LangLayout({ children, params }: LayoutProps<'/[lang]'>) {
   const { lang } = await params
   if (!isLang(lang)) notFound()
-  return <SiteShell lang={lang}>{children}</SiteShell>
+  // Giao diện luôn là tiếng Anh nên <html lang="en">; trang bài tiếng Việt tự đặt lang="vi" cho phần bài.
+  return <SiteShell lang={defaultLang}>{children}</SiteShell>
 }

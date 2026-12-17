@@ -1,10 +1,13 @@
 ---
-title: 'Machine learning là gì? Hiểu qua ví dụ hồi quy tuyến tính viết bằng NumPy'
-description: 'Bài 1 của series: machine learning là học quy luật từ dữ liệu. Mình dựng một mô hình dự đoán giá nhà bằng hồi quy tuyến tính, chỉ dùng NumPy, có code chạy được.'
+title: 'Bài 1. Machine learning là gì? Thử đoán giá nhà bằng NumPy'
+description: 'Biết diện tích và giá của 20 căn nhà, giờ có thêm một căn 75 m² thì đoán giá bao nhiêu? Mình thử dùng hồi quy tuyến tính xem sao.'
+englishTitle: 'Part 1. Understanding Machine Learning through Linear Regression'
+englishDescription: 'Given the size and price of 20 houses, what should a 75 m² house cost? Fitting a line with least squares in NumPy and measuring how far off it is.'
 slug: ml-la-gi-hoi-quy-tuyen-tinh
 lang: vi
 type: guide
 date: 2026-11-17
+updated: 2026-12-14
 tags:
   - ml
   - math
@@ -21,12 +24,12 @@ visuals:
     id: phan-du
     src: /images/posts/ml-la-gi/phan-du.svg
     srcDark: /images/posts/ml-la-gi/phan-du-dark.svg
-    alt: 'Biểu đồ phân tán 20 căn nhà, đường thẳng mô hình đi xuyên qua, và các đoạn nét đứt nối mỗi điểm tới đường thẳng — đó là phần dư.'
-    caption: 'Hình 3. Phần dư là khoảng cách theo chiều dọc từ mỗi điểm tới đường thẳng. MSE là trung bình bình phương của các đoạn nét đứt này.'
+    alt: 'Mỗi chấm là một căn nhà. Đoạn nét đứt nối giá của từng căn với giá mà đường thẳng dự đoán tại cùng diện tích.'
+    caption: 'Hình 3. Đoạn nét đứt càng dài thì mô hình đoán càng lệch. Điểm nằm trên đường thẳng thì phần dư bằng 0.'
   - kind: chart
     id: mse-theo-w
     type: line
-    title: MSE thay đổi thế nào khi đổi w (giữ b cố định)
+    title: Đổi w thì MSE thay đổi thế nào?
     x: Hệ số w (tỷ đồng/m²)
     y: MSE
     data: |
@@ -37,7 +40,7 @@ visuals:
       0.035, 1.377
       0.040, 0.584
       0.045, 0.155
-      0.048, 0.072
+      0.048, 0.073
       0.050, 0.091
       0.055, 0.391
       0.060, 1.056
@@ -45,42 +48,46 @@ visuals:
       0.070, 3.479
       0.075, 5.238
       0.080, 7.360
-    caption: 'Hình 4. MSE là một "thung lũng" theo w; đáy thung lũng nằm quanh w ≈ 0,048 — đúng giá trị NumPy tìm ra.'
+    caption: 'Hình 5. Mình giữ nguyên b và thử vài giá trị của w. MSE nhỏ nhất trong số các lần thử này khi w bằng 0,048.'
 ---
 
-Nếu phải giải thích machine learning (học máy) trong một câu, mình sẽ nói: **thay vì tự viết luật, ta cho máy xem ví dụ và để nó tự tìm luật**. Bài này biến câu đó thành code: một mô hình dự đoán giá nhà từ diện tích, viết bằng NumPy trong khoảng 20 dòng.
+Mình có diện tích và giá bán của 20 căn nhà. Nếu bạn hỏi một căn 75 m² giá khoảng bao nhiêu, chắc mình sẽ tìm mấy căn rộng tầm đó trong bảng rồi áng chừng.
 
-Bạn cần biết Python cơ bản và nhớ phương trình đường thẳng $y = ax + b$ hồi cấp ba. Không cần thư viện ML nào.
+Giờ mình muốn viết một hàm Python. Nhập diện tích bất kỳ vào, nó trả về giá dự đoán. Viết hàm này thế nào?
 
-## Lập trình thường và machine learning khác nhau ở đâu
+## Lập trình thường và machine learning khác nhau ở đâu?
 
-Trong lập trình thường, bạn viết luật: "nếu diện tích lớn hơn 80 m² thì giá trên 5 tỷ". Với machine learning, bạn đưa dữ liệu kèm đáp án, và thuật toán tự rút ra luật — gọi là **mô hình** (model).
+Nếu tự đặt giá 50 triệu đồng một mét vuông, mình chỉ việc lấy diện tích nhân với 50 triệu. Viết code thì dễ rồi. Cái khó là **lấy đâu ra con số 50 triệu ấy?**
 
-```mermaid caption="Hình 1. Lập trình thường: người viết luật. Machine learning: dữ liệu và đáp án sinh ra luật."
+Mình có thể để máy tính ra con số đó từ 20 căn nhà trong bảng. Đấy là một ví dụ về học máy có giám sát (supervised learning). Gọi là “có giám sát” vì mỗi căn đã có sẵn giá bán để đối chiếu.
+
+```mermaid caption="Hình 1. Biết đơn giá thì tính được giá nhà. Có sẵn giá của nhiều căn thì mình thử làm ngược lại."
 graph LR
-  A[Dữ liệu] --> P[Chương trình do người viết]
-  R[Luật viết tay] --> P
-  P --> K[Kết quả]
-  D[Dữ liệu] --> L[Thuật toán học]
-  Y[Đáp án đúng] --> L
-  L --> M[Mô hình]
+  A[Diện tích] --> P[Tính theo công thức có sẵn]
+  R[Đơn giá] --> P
+  P --> K[Giá dự đoán]
+  D[Diện tích 20 căn] --> L[Huấn luyện]
+  Y[Giá bán 20 căn] --> L
+  L --> M[Mô hình dự đoán giá]
 ```
 
-Ba thuật ngữ sẽ đi theo bạn suốt series:
+Nếu đọc tài liệu tiếng Anh, bạn sẽ hay gặp mấy từ này.
 
-| Thuật ngữ | Nghĩa | Trong ví dụ này |
-| --- | --- | --- |
-| Đặc trưng (feature) | Thông tin đầu vào | Diện tích căn nhà |
-| Nhãn (label) | Đáp án cần dự đoán | Giá căn nhà |
-| Huấn luyện (training) | Quá trình tìm luật từ dữ liệu | Tìm hệ số $w$ và $b$ |
+| Từ trong tài liệu | Trong bài này |
+| --- | --- |
+| Feature (đặc trưng) | Diện tích căn nhà, tính bằng m² |
+| Label (nhãn) | Giá bán của căn nhà, tính bằng tỷ đồng |
+| Training (huấn luyện) | Dùng diện tích và giá bán đã biết để tìm các hệ số của đường thẳng |
 
-## Dữ liệu: 20 căn nhà
+## Dữ liệu 20 căn nhà
 
-Mình tạo dữ liệu giả lập để bạn chạy lại được và ra đúng số như trong bài. Giá "thật" theo quy luật *giá = 0,05 × diện tích + 0,4*, cộng thêm nhiễu ngẫu nhiên vì giá ngoài đời không bao giờ nằm gọn trên một đường thẳng.
+Mình tự tạo dữ liệu để lát nữa dễ kiểm tra kết quả. Cứ thêm 1 m² thì mình cộng 0,05 tỷ đồng, tức 50 triệu. Mỗi căn còn có một khoản cố định là 0,4 tỷ. Vậy căn 75 m² sẽ có giá $0{,}05 \times 75 + 0{,}4 = 4{,}15$ tỷ đồng.
+
+Nếu cứ thế mà tính thì cả 20 căn sẽ nằm trên cùng một đường thẳng. Mình cho giá mỗi căn xê dịch ngẫu nhiên một chút. Phần xê dịch này gọi là nhiễu.
 
 ```chart
 type: scatter
-title: Giá nhà theo diện tích (dữ liệu giả lập, seed 42)
+title: Diện tích và giá của 20 căn nhà giả lập
 x: Diện tích (m²)
 y: Giá (tỷ đồng)
 data: |
@@ -105,74 +112,98 @@ data: |
   107.3, 6.19
   113.4, 5.93
   117.8, 6.17
-caption: 'Hình 2. Nhìn bằng mắt đã thấy xu hướng: nhà càng rộng càng đắt, gần như theo một đường thẳng.'
+caption: 'Hình 2. Mỗi chấm là một căn nhà. Bạn thử nhìn ba chấm gần mốc 70 m² xem.'
 ```
 
-## Mô hình: một đường thẳng
+Chẳng hạn, căn 69,5 m² có giá 3,64 tỷ, còn căn 69,9 m² lại có giá 4,11 tỷ. Diện tích chênh nhau có 0,4 m² mà giá lệch tới 470 triệu.
 
-Mô hình đơn giản nhất cho xu hướng này là một đường thẳng:
+Nhìn cả biểu đồ thì nhà rộng hơn thường đắt hơn. Mình thử kẻ một đường thẳng qua giữa các điểm rồi đọc giá ở mốc 75 m² xem sao.
 
-$$
-\hat{y} = w \cdot x + b
-$$
+## Mô hình “một đường thẳng”
 
-Trong đó $x$ là diện tích, $\hat{y}$ (đọc là "y mũ") là giá mô hình dự đoán, còn $w$ (weight, trọng số) và $b$ (bias, hệ số chặn) là hai con số ta cần tìm. "Học" ở đây chỉ có nghĩa là **chọn $w$ và $b$ sao cho đường thẳng khớp dữ liệu nhất**.
-
-## Thế nào là "khớp nhất"?
-
-Ta cần một con số đo độ sai. Với mỗi căn nhà, lấy giá thật trừ giá dự đoán — gọi là **phần dư** (residual) — rồi bình phương lên để số âm không triệt tiêu số dương, và lấy trung bình. Đó là **sai số bình phương trung bình** (mean squared error, MSE):
+Bạn còn nhớ $y = ax + b$ hồi cấp ba không? Hồi quy tuyến tính với một đầu vào cũng dùng đúng dạng đó. Mình đổi ký hiệu một chút cho giống với code.
 
 $$
-\text{MSE}(w, b) = \frac{1}{n} \sum_{i=1}^{n} \left( y_i - (w x_i + b) \right)^2
+\hat{y} = w x + b
+$$
+
+- $x$ là diện tích. Chẳng hạn căn mình đang hỏi có $x = 75$.
+- $\hat{y}$ là giá dự đoán. Mình thêm cái mũ để phân biệt với $y$, là giá có sẵn trong bảng.
+- $w$ cho biết giá dự đoán thay đổi bao nhiêu khi diện tích tăng 1 m².
+- $b$ là hệ số chặn. Tăng $b$ lên 0,1 thì giá dự đoán của **mọi căn** đều tăng 100 triệu.
+
+Lúc tìm $w$ và $b$, NumPy chỉ được xem diện tích và giá sau khi thêm nhiễu. Liệu nó có tìm lại được hai số 0,05 và 0,4 ban đầu không?
+
+## Thế nào là “khớp nhất”?
+
+Giả sử có hai căn, một căn mình đoán cao hơn 300 triệu, căn còn lại đoán thấp hơn 300 triệu. Nếu cộng hai khoản chênh lệch rồi chia đôi thì ra 0. Nghe như đoán đúng hết, trong khi sai cả hai.
+
+Mình lấy giá trong bảng trừ giá dự đoán. Hiệu này gọi là **phần dư** (residual). Trước khi tính trung bình, mình bình phương từng phần dư. Tính bằng tỷ đồng thì hai căn trên cho kết quả như sau.
+
+$$
+\frac{(-0{,}3)^2 + (0{,}3)^2}{2} = 0{,}09
+$$
+
+Làm tương tự cho $n$ căn, mình có **sai số bình phương trung bình** (mean squared error, viết tắt là MSE).
+
+$$
+\text{MSE}(w,b) = \frac{1}{n} \sum_{i=1}^{n} \left(y_i - (w x_i + b)\right)^2
 $$
 
 <Visual id="phan-du" />
 
-> [!NOTE] Vì sao bình phương mà không lấy trị tuyệt đối?
-> Lấy trị tuyệt đối cũng được (gọi là MAE). Bình phương phạt nặng các điểm sai nhiều và cho một hàm trơn, dễ lấy đạo hàm — điều sẽ rất quan trọng ở bài 2 khi mình làm gradient descent.
+Trong bài này, đường thẳng khớp nhất là đường có MSE nhỏ nhất trên 20 căn.
 
-## Code: huấn luyện bằng NumPy
+> [!NOTE] Lấy trị tuyệt đối được không?
+> Được. Nếu lấy trị tuyệt đối của từng phần dư rồi tính trung bình, bạn có MAE. Với ví dụ trên, MAE là 0,3 tỷ, tức 300 triệu. Còn MSE là 0,09 **tỷ đồng bình phương**. Đọc số 0,09 thành 90 triệu là nhầm đơn vị.
 
-Với hồi quy tuyến tính, $w$ và $b$ tốt nhất có thể tính trực tiếp bằng phương pháp bình phương tối thiểu (least squares). NumPy làm sẵn việc này trong `np.linalg.lstsq`:
+## Code huấn luyện bằng NumPy
 
-```python title="hoi_quy_tuyen_tinh.py" {17-18}
+Mình dùng `np.linalg.lstsq` để tìm $w$ và $b$ sao cho tổng bình phương các phần dư nhỏ nhất. Đấy là phương pháp bình phương tối thiểu. Chia tổng này cho 20 thì được MSE. Chia cho cùng một số thì đường có tổng nhỏ nhất vẫn là đường có MSE nhỏ nhất.
+
+Bạn chỉ cần Python 3 và NumPy. Nếu máy chưa có NumPy, chạy `python -m pip install numpy` trước.
+
+```python title="hoi_quy_tuyen_tinh.py" {16-17}
 import numpy as np
 
-# 1. Tạo dữ liệu giả lập: giá nhà (tỷ đồng) theo diện tích (m²)
+# Đổi n nếu bạn muốn thử với nhiều căn hơn.
+n = 20
 rng = np.random.default_rng(seed=42)
-dien_tich = rng.uniform(30, 120, size=20)              # 20 căn nhà, 30–120 m²
-gia_that = 0.05 * dien_tich + 0.4                     # quy luật "thật" mà ta giả vờ không biết
-gia = gia_that + rng.normal(0, 0.35, size=20)          # cộng nhiễu: thế giới thật không hoàn hảo
+dien_tich = rng.uniform(30, 120, size=n)
+nhieu = rng.normal(0, 0.35, size=n)
+gia = 0.05 * dien_tich + 0.4 + nhieu
 
-# 2. Mô hình: gia_du_doan = w * dien_tich + b
 def du_doan(x, w, b):
     return w * x + b
 
 def mse(y, y_du_doan):
     return np.mean((y - y_du_doan) ** 2)
 
-# 3. "Học": tìm w, b làm MSE nhỏ nhất bằng bình phương tối thiểu
-X = np.column_stack([dien_tich, np.ones_like(dien_tich)])  # thêm cột 1 cho hệ số b
+X = np.column_stack([dien_tich, np.ones_like(dien_tich)])
 (w, b), *_ = np.linalg.lstsq(X, gia, rcond=None)
 
 print(f"w = {w:.4f} tỷ/m², b = {b:.4f} tỷ")
-print(f"MSE trên dữ liệu: {mse(gia, du_doan(dien_tich, w, b)):.4f}")
-print(f"Dự đoán căn 75 m²: {du_doan(75, w, b):.2f} tỷ đồng")
+print(f"MSE = {mse(gia, du_doan(dien_tich, w, b)):.4f}")
+print(f"Căn 75 m² có giá khoảng {du_doan(75, w, b):.2f} tỷ đồng")
 ```
 
-Chạy với Python 3 và NumPy 2, bạn sẽ thấy:
+Chạy `python hoi_quy_tuyen_tinh.py`, mình được kết quả này.
 
 ```text
 w = 0.0484 tỷ/m², b = 0.5707 tỷ
-MSE trên dữ liệu: 0.0719
-Dự đoán căn 75 m²: 4.20 tỷ đồng
+MSE = 0.0719
+Căn 75 m² có giá khoảng 4.20 tỷ đồng
 ```
 
-Mô hình tìm ra $w \approx 0{,}048$ và $b \approx 0{,}57$, khá gần quy luật thật ($0{,}05$ và $0{,}4$) dù chỉ thấy 20 điểm có nhiễu. Vẽ đường thẳng đó lên dữ liệu:
+Vậy là **khoảng 4,2 tỷ**. So với 4,15 tỷ tính theo công thức ban đầu, trước khi thêm nhiễu, thì chênh khoảng 50 triệu.
+
+Có một dòng mình muốn giải thích thêm. Đang có một cột diện tích, sao tự nhiên lại ghép thêm một cột toàn số 1?
+
+Vì mình muốn tìm cả $w$ lẫn $b$. Nếu viết một hàng của `X` là `[75, 1]`, nhân lần lượt với `[w, b]` rồi cộng lại thì được $75w + 1b$. Bỏ cột số 1 đi, hàm chỉ còn tìm được $w$, tức là mình đã ép đường thẳng đi qua gốc tọa độ.
 
 ```chart
 type: scatter
-title: Đường thẳng mô hình tìm được
+title: Giá dự đoán và giá trong dữ liệu
 x: Diện tích (m²)
 y: Giá (tỷ đồng)
 lines: Mô hình
@@ -200,32 +231,40 @@ data: |
   113.4, 5.93,
   117.8, 6.17,
   120, , 6.376
-caption: 'Hình 5. Đường thẳng ŷ = 0,0484·x + 0,57 đi qua "giữa" đám điểm.'
+caption: 'Hình 4. Với mỗi diện tích, nhìn lên đường thẳng là thấy giá mô hình dự đoán. Các chấm là giá mình đã tạo lúc đầu.'
 ```
 
-## Vì sao đây là "học"?
+## Vì sao đây là “học”?
 
-Hãy thử đổi $w$ và xem MSE thay đổi ra sao. Nếu $w$ quá nhỏ, đường thẳng quá thoải và đoán thấp; nếu $w$ quá lớn, đường thẳng quá dốc và đoán cao. Ở giữa có một điểm MSE nhỏ nhất — và đó chính là chỗ NumPy tìm ra.
+Nhìn lại đoạn code, mình đã viết sẵn hàm `du_doan` rồi. Vậy máy học cái gì nữa?
+
+Phần máy học ở đây là **hai con số** $w$ và $b$. Mình chọn dùng đường thẳng, còn đường đó nghiêng bao nhiêu, nằm cao hay thấp thì phụ thuộc vào 20 căn nhà mình đưa vào.
+
+Bạn có thể thử thay đổi độ nghiêng của đường thẳng. Thêm đoạn này vào cuối file, giữ nguyên $b$ và thay lần lượt vài giá trị của $w$.
+
+```python
+for w_thu in [0.03, 0.04, 0.048, 0.05, 0.06]:
+    gia_thu = du_doan(dien_tich, w_thu, b)
+    print(f"w = {w_thu:.3f}, MSE = {mse(gia, gia_thu):.3f}")
+```
 
 <Visual id="mse-theo-w" />
 
-Toàn bộ machine learning có giáo viên (supervised learning) đều theo khung này:
+Ở $w = 0{,}03$, MSE là 2,534. Tăng lên 0,048 thì MSE giảm còn khoảng 0,073. Tăng tiếp lên 0,06 thì MSE lại lên 1,056. Nếu chưa có hàm `lstsq`, làm thế nào để biết nên tăng hay giảm $w$ tiếp, và mỗi lần chỉnh bao nhiêu? Đấy là phần mình sẽ thử ở bài về gradient descent.
 
-<Steps>
-1. Chọn một họ mô hình có tham số (ở đây: đường thẳng, tham số $w$ và $b$).
-2. Chọn một hàm đo độ sai (ở đây: MSE).
-3. Tìm tham số làm hàm đó nhỏ nhất (ở đây: bình phương tối thiểu; bài sau: gradient descent).
-</Steps>
+Có một chỗ khá thú vị. Bạn thử đổi `n = 20` thành `n = 200` rồi chạy lại từ đầu xem. Có thêm dữ liệu thì $w$ và $b$ có gần 0,05 và 0,4 hơn không?
 
-Mạng nơ-ron hay LLM ở các chương sau chỉ thay mô hình phức tạp hơn và cách tìm tham số khác đi; khung ba bước vẫn giữ nguyên.
+| Số căn | $w$ | $b$ | Giá dự đoán cho căn 75 m² |
+| --- | --- | --- | --- |
+| 20 | 0,0484 | 0,5707 | 4,20 tỷ |
+| 200 | 0,0526 | 0,2149 | 4,16 tỷ |
 
-> [!TIP]
-> Thử sửa `size=20` thành `size=200` rồi chạy lại: $w$ và $b$ sẽ tiến gần $0{,}05$ và $0{,}4$ hơn. Nhiều dữ liệu hơn giúp mô hình nhìn xuyên qua nhiễu.
+Cả hai hệ số đều lệch xa hơn một chút, nhưng giá dự đoán cho căn 75 m² lại gần 4,15 tỷ hơn. Lần này $w$ cao hơn còn $b$ thấp hơn, nên khi tính $75w + b$ thì hai phần lệch bù nhau được khá nhiều.
 
 ## Giới hạn
 
-- Dữ liệu là giả lập và chỉ có một đặc trưng. Giá nhà thật phụ thuộc vị trí, số phòng, pháp lý…; bài 4 trở đi mới xử lý nhiều đặc trưng.
-- Mình mới đo MSE trên chính dữ liệu dùng để học. Mô hình tốt phải dự đoán đúng cả nhà nó chưa thấy — chuyện này để dành cho bài 3 về đánh giá mô hình.
-- `np.linalg.lstsq` giải đúng bài toán tuyến tính nhỏ, nhưng không mở rộng được cho mạng nơ-ron. Vì vậy bài tiếp theo mình sẽ tự cài đặt gradient descent từ đầu.
+Mình dùng dữ liệu giả lập và chỉ xét diện tích. Hai căn cùng 75 m² mà khác vị trí thì mô hình này vẫn báo cùng một giá.
 
-Code trong bài đã chạy với Python 3.12 và NumPy 2.5. Nếu bạn ra số khác, kiểm tra lại `seed=42` và thứ tự các lệnh gọi `rng`.
+Còn một chi tiết ở lần chạy với 200 căn. Khi đổi `n`, chương trình sinh lại cả dãy nhiễu. Tức là giá của 20 căn đầu cũng thay đổi. Nếu muốn thử xem thêm 180 căn có giúp mô hình đoán tốt hơn không, mình cần giữ nguyên 20 căn ban đầu và so hai mô hình trên cùng một nhóm nhà khác.
+
+Con số MSE 0,0719 ở trên chỉ cho biết mình đoán lệch thế nào trên chính 20 căn đã dùng để tìm $w$ và $b$. Còn với những căn chưa gặp bao giờ thì mình chưa kiểm tra.

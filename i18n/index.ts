@@ -1,13 +1,14 @@
 import type { Lang } from '@/config/site'
 import en from './en.json'
-import vi from './vi.json'
 
-export type Dictionary = typeof vi
+export type Dictionary = typeof en
 
-const dictionaries: Record<Lang, Dictionary> = { vi, en }
-
-export function getDictionary(lang: Lang): Dictionary {
-  return dictionaries[lang]
+/**
+ * Giao diện site chỉ còn tiếng Anh: trang của bài tiếng Việt cũng dùng chữ giao diện tiếng Anh.
+ * vi.json được giữ lại để tham khảo, không còn dùng.
+ */
+export function getDictionary(_lang?: Lang): Dictionary {
+  return en
 }
 
 /** Thay {key} trong chuỗi bằng giá trị tương ứng. */
@@ -24,14 +25,9 @@ const enDate = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC',
 })
 
-/**
- * Định dạng ngày theo ngôn ngữ (SPEC, mục Song ngữ, ý 6):
- * vi → "17 tháng 10, 2026", en → "Oct 17, 2026".
- */
-export function formatDate(iso: string, lang: Lang): string {
-  const date = new Date(iso)
-  if (lang === 'en') return enDate.format(date)
-  return `${date.getUTCDate()} tháng ${date.getUTCMonth() + 1}, ${date.getUTCFullYear()}`
+/** Ngày kiểu Mỹ trên toàn site: "Oct 17, 2026". */
+export function formatDate(iso: string, _lang?: Lang): string {
+  return enDate.format(new Date(iso))
 }
 
 /** Ngày dạng YYYY-MM-DD cho thuộc tính datetime của thẻ <time>. */

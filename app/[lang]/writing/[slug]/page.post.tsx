@@ -9,14 +9,14 @@ import { TableOfContents } from '@/components/toc'
 import { getSeries } from '@/config/series'
 import { enabledLangs, siteConfig, type Lang } from '@/config/site'
 import { formatDate, getDictionary, isoDay, t } from '@/i18n'
-import { getPost, getPosts, getPostTranslation, getRelated, getSeriesNeighbors } from '@/lib/content'
+import { getPost, getPostsIn, getPostTranslation, getRelated, getSeriesNeighbors } from '@/lib/content'
 import { buildMetadata } from '@/lib/metadata'
 import { absoluteUrl, routes } from '@/lib/urls'
 
 export const dynamicParams = false
 
 export function generateStaticParams() {
-  return enabledLangs.flatMap((lang) => getPosts(lang).map((post) => ({ lang, slug: post.slug })))
+  return enabledLangs.flatMap((lang) => getPostsIn(lang).map((post) => ({ lang, slug: post.slug })))
 }
 
 function postImage(post: { cover?: string; lang: Lang; slug: string }) {
@@ -71,7 +71,7 @@ export default async function PostPage({ params }: { params: Promise<{ lang: str
           image: absoluteUrl(postImage(post)),
           keywords: post.tags.join(', '),
           author: { '@type': 'Person', name: siteConfig.author, url: absoluteUrl(routes.about(lang)) },
-          ...(series ? { isPartOf: { '@type': 'CreativeWorkSeries', name: series.title[lang], url: absoluteUrl(routes.series(lang, series.slug)) } } : {}),
+          ...(series ? { isPartOf: { '@type': 'CreativeWorkSeries', name: series.title.en, url: absoluteUrl(routes.series(lang, series.slug)) } } : {}),
         }}
       />
 
@@ -79,12 +79,12 @@ export default async function PostPage({ params }: { params: Promise<{ lang: str
         <LangSwitch lang={lang} href={translation?.url} />
         {series && post.chapter && (
           <p className="post-series-line muted">
-            Series <Link href={routes.series(lang, series.slug)}>{series.title[lang]}</Link>
+            {dict.series.heading} <Link href={routes.series(lang, series.slug)}>{series.title.en}</Link>
             <span className="meta-sep" />
             {t(dict.series.chapter, { n: post.chapter })}
           </p>
         )}
-        <h1 className="page-title">
+        <h1 className="page-title" lang={post.lang}>
           {post.title}
           {post.draft && (
             <>
@@ -110,13 +110,19 @@ export default async function PostPage({ params }: { params: Promise<{ lang: str
           <span>{t(dict.post.readingTime, { n: Math.max(1, post.metadata.readingTime) })}</span>
           <span className="meta-sep" />
           <span>{dict.types[post.type]}</span>
+          {post.lang === 'vi' && (
+            <>
+              <span className="meta-sep" />
+              <span>{dict.post.inVietnamese}</span>
+            </>
+          )}
           <TagLinks tags={post.tags} lang={lang} />
         </div>
       </header>
 
-      <TableOfContents toc={post.toc} lang={lang} />
+      <TableOfContents toc={post.toc} lang={lang} contentLang={post.lang} />
 
-      <div className="prose" data-rss-content>
+      <div className="prose" data-rss-content lang={post.lang}>
         <MDXContent code={post.body} lang={lang} visuals={post.visuals as VisualBlock[]} />
       </div>
 
@@ -126,13 +132,13 @@ export default async function PostPage({ params }: { params: Promise<{ lang: str
             {prev && (
               <Link href={prev.url} rel="prev" className="series-nav-prev">
                 <small>← {dict.post.prev}</small>
-                {prev.title}
+                <span lang={prev.lang}>{prev.title}</span>
               </Link>
             )}
             {next && (
               <Link href={next.url} rel="next" className="series-nav-next">
                 <small>{dict.post.next} →</small>
-                {next.title}
+                <span lang={next.lang}>{next.title}</span>
               </Link>
             )}
           </nav>
@@ -143,7 +149,7 @@ export default async function PostPage({ params }: { params: Promise<{ lang: str
             <h2 id="related-title" className="section-title" style={{ marginTop: 0 }}>
               {dict.post.related}
             </h2>
-            <ul className="post-list">
+            <ul className="post-list" lang={lang}>
               {related.map((item) => (
                 <li key={item.url}>
                   <p className="post-item-title">
@@ -163,7 +169,7 @@ export default async function PostPage({ params }: { params: Promise<{ lang: str
           </a>
           {translation && (
             <Link href={translation.url} hrefLang={translation.lang} lang={translation.lang}>
-              {dict.post.readTranslation}
+              {translation.lang === 'vi' ? dict.post.readTranslation : dict.post.readEnglish}
             </Link>
           )}
         </div>

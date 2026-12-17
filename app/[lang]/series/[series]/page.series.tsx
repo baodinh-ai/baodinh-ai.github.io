@@ -1,6 +1,6 @@
 import { PostList } from '@/components/post-list'
 import { getSeries } from '@/config/series'
-import { enabledLangs, type Lang } from '@/config/site'
+import { defaultLang, type Lang } from '@/config/site'
 import { getDictionary, t } from '@/i18n'
 import { getSeriesChapters, getSeriesPages } from '@/lib/content'
 import { buildMetadata } from '@/lib/metadata'
@@ -10,22 +10,18 @@ import { notFound } from 'next/navigation'
 export const dynamicParams = false
 
 export function generateStaticParams() {
-  return enabledLangs.flatMap((lang) => getSeriesPages(lang).map((series) => ({ lang, series })))
+  return getSeriesPages(defaultLang).map((series) => ({ lang: defaultLang, series }))
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ lang: string; series: string }> }) {
   const { lang, series: slug } = (await params) as { lang: Lang; series: string }
   const series = getSeries(slug)
   if (!series) return {}
-  const translations = Object.fromEntries(
-    enabledLangs.filter((l) => getSeriesPages(l).includes(slug)).map((l) => [l, routes.series(l, slug)]),
-  )
   return buildMetadata({
     lang,
     title: series.title[lang],
     description: series.description[lang],
     path: routes.series(lang, slug),
-    translations,
   })
 }
 

@@ -20,7 +20,10 @@ media:
     rename: safe
 content:
   - name: posts-vi
-    label: Bài viết (VI)
+    label: Bài viết
+    icon: News01
+    create:
+      label: Viết bài mới
     type: collection
     path: content/posts/vi
     filename: "{fields.slug}.mdx"
@@ -29,11 +32,13 @@ content:
       fields:
         - title
         - date
-        - type
+        - updated
         - draft
+        - type
       primary: title
       sort:
         - date
+        - updated
         - title
       default:
         sort: date
@@ -41,6 +46,7 @@ content:
       search:
         - title
         - description
+        - slug
     fields:
       - name: title
         label: Tiêu đề
@@ -48,13 +54,38 @@ content:
         required: true
         options:
           maxlength: 120
+      - name: date
+        label: Ngày đăng
+        type: date
+        required: true
+        options:
+          format: yyyy-MM-dd
+        description: Bạn có thể sửa ngày này sau khi đăng. Blog và RSS xếp bài mới nhất lên đầu.
+      - name: updated
+        label: Ngày cập nhật
+        type: date
+        default: ""
+        options:
+          format: yyyy-MM-dd
+        description: Để trống nếu chưa sửa bài. Đổi ngày này vẫn giữ nguyên ngày đăng.
+      - name: draft
+        label: Nháp
+        type: boolean
+        default: true
+        description: Bật để ẩn bài. Tắt và lưu để đăng ngay, kể cả khi bạn chọn ngày trong tương lai.
       - name: description
         label: Mô tả ngắn
         type: text
         required: true
         options:
           maxlength: 200
-        description: Hiện trong danh sách bài, Google và khi chia sẻ. Tối đa 200 ký tự.
+        description: Viết một hoặc hai câu giới thiệu bài, tối đa 200 ký tự.
+      - name: body
+        label: Nội dung
+        type: code
+        options:
+          format: mdx
+        description: Viết bằng Markdown hoặc MDX. Để chèn hình, đặt `<Visual id="mã-hình" />` trên một dòng riêng. [Xem cách viết bài](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/docs/huong-dan-viet-bai.md)
       - name: slug
         label: Đường dẫn (slug)
         type: string
@@ -62,7 +93,7 @@ content:
         pattern:
           regex: ^[a-z0-9]+(-[a-z0-9]+)*$
           message: "Chỉ gồm chữ thường không dấu, số và dấu gạch ngang, ví dụ: ml-la-gi"
-        description: Phần cuối của URL, ví dụ ml-la-gi → /vi/writing/ml-la-gi/. Không đổi sau khi đăng.
+        description: Phần cuối của đường dẫn. Sau khi đăng, giữ nguyên để các link cũ vẫn mở được.
       - name: lang
         label: Ngôn ngữ
         type: string
@@ -76,28 +107,16 @@ content:
         options:
           values:
             - name: article
-              label: Bài — phân tích, chia sẻ quan điểm
+              label: Bài viết
             - name: guide
-              label: Hướng dẫn — làm theo từng bước
+              label: Hướng dẫn
             - name: note
-              label: Ghi chú — ngắn, ví dụ ghi chú paper
-      - name: date
-        label: Ngày đăng
-        type: date
-        required: true
-        options:
-          format: yyyy-MM-dd
-      - name: updated
-        label: Ngày cập nhật (tùy chọn)
-        type: date
-        default: ""
-        options:
-          format: yyyy-MM-dd
+              label: Ghi chú
       - name: tags
         label: Chủ đề
         type: select
         required: true
-        description: Chọn 1 đến 4 chủ đề. Thêm chủ đề mới trong config/tags.ts rồi chạy npm run cms:sync.
+        description: Chọn từ 1 đến 4 chủ đề. Chủ đề đầu tiên sẽ hiện trên thẻ bài viết ở trang chủ.
         options:
           multiple: true
           min: 1
@@ -135,11 +154,6 @@ content:
               label: Lộ trình học
             - name: blog
               label: Chuyện viết blog
-      - name: draft
-        label: Nháp
-        type: boolean
-        default: true
-        description: Bài nháp không hiện trên site. Bỏ chọn rồi lưu là đăng bài.
       - name: series
         label: Series (tùy chọn)
         type: select
@@ -169,6 +183,18 @@ content:
           max: 5
           value: "{fields.slug}"
           label: "{fields.title}"
+      - name: englishTitle
+        label: Tiêu đề tiếng Anh (tùy chọn)
+        type: string
+        options:
+          maxlength: 120
+        description: Hiện trong danh sách bài trên site tiếng Anh. Để trống thì dùng tiêu đề tiếng Việt.
+      - name: englishDescription
+        label: Mô tả tiếng Anh (tùy chọn)
+        type: text
+        options:
+          maxlength: 200
+        description: Hiện dưới tiêu đề trong danh sách bài trên site tiếng Anh.
       - name: cover
         label: Ảnh xem trước khi chia sẻ (tùy chọn)
         type: image
@@ -177,9 +203,12 @@ content:
         description: Ảnh 1200×630 hiện khi chia sẻ lên X. Bỏ trống thì site tự tạo ảnh từ tiêu đề.
       - name: visuals
         label: Hình minh họa
-        description: Thêm ảnh, bộ ảnh, biểu đồ, sơ đồ, video. Mỗi khối có "Mã hình"; chèn vào chỗ muốn hiện trong Nội dung bằng một dòng riêng <Visual id="mã-hình" />. Build sẽ báo lỗi nếu mã không tồn tại.
+        description: Thêm ảnh, biểu đồ, sơ đồ hoặc video rồi chèn `<Visual id="mã-hình" />` vào bài.
         type: block
-        list: true
+        list:
+          collapsible:
+            collapsed: true
+            summary: "{index}. {id}"
         blockKey: kind
         blocks:
           - name: image
@@ -389,14 +418,444 @@ content:
                 label: Tự phát, lặp lại, không tiếng (kiểu ảnh động)
                 type: boolean
                 default: false
+  - name: posts-en
+    label: Bài viết (EN)
+    icon: News01
+    create:
+      label: Viết bài mới
+    type: collection
+    path: content/posts/en
+    filename: "{fields.slug}.mdx"
+    format: yaml-frontmatter
+    view:
+      fields:
+        - title
+        - date
+        - updated
+        - draft
+        - type
+      primary: title
+      sort:
+        - date
+        - updated
+        - title
+      default:
+        sort: date
+        order: desc
+      search:
+        - title
+        - description
+        - slug
+    fields:
+      - name: title
+        label: Tiêu đề
+        type: string
+        required: true
+        options:
+          maxlength: 120
+      - name: date
+        label: Ngày đăng
+        type: date
+        required: true
+        options:
+          format: yyyy-MM-dd
+        description: Bạn có thể sửa ngày này sau khi đăng. Blog và RSS xếp bài mới nhất lên đầu.
+      - name: updated
+        label: Ngày cập nhật
+        type: date
+        default: ""
+        options:
+          format: yyyy-MM-dd
+        description: Để trống nếu chưa sửa bài. Đổi ngày này vẫn giữ nguyên ngày đăng.
+      - name: draft
+        label: Nháp
+        type: boolean
+        default: true
+        description: Bật để ẩn bài. Tắt và lưu để đăng ngay, kể cả khi bạn chọn ngày trong tương lai.
+      - name: description
+        label: Mô tả ngắn
+        type: text
+        required: true
+        options:
+          maxlength: 200
+        description: Viết một hoặc hai câu giới thiệu bài, tối đa 200 ký tự.
       - name: body
         label: Nội dung
         type: code
         options:
           format: mdx
-        description: 'Markdown/MDX thô. Ảnh: ![mô tả](/images/...) · Công thức: $x^2$ hoặc khối $$...$$ · Hộp lưu ý: dòng "> [!NOTE]" (TIP, IMPORTANT, WARNING, CAUTION) · Sơ đồ: khối ```mermaid · Biểu đồ: khối ```chart · Hình từ mục Hình minh họa: <Visual id="..." />. Hướng dẫn đầy đủ: docs/huong-dan-viet-bai.md trong repo.'
+        description: Viết bằng Markdown hoặc MDX. Để chèn hình, đặt `<Visual id="mã-hình" />` trên một dòng riêng. [Xem cách viết bài](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/docs/huong-dan-viet-bai.md)
+      - name: slug
+        label: Đường dẫn (slug)
+        type: string
+        required: true
+        pattern:
+          regex: ^[a-z0-9]+(-[a-z0-9]+)*$
+          message: "Chỉ gồm chữ thường không dấu, số và dấu gạch ngang, ví dụ: ml-la-gi"
+        description: Phần cuối của đường dẫn. Sau khi đăng, giữ nguyên để các link cũ vẫn mở được.
+      - name: lang
+        label: Ngôn ngữ
+        type: string
+        hidden: true
+        default: en
+      - name: type
+        label: Loại bài
+        type: select
+        required: true
+        default: article
+        options:
+          values:
+            - name: article
+              label: Bài viết
+            - name: guide
+              label: Hướng dẫn
+            - name: note
+              label: Ghi chú
+      - name: tags
+        label: Chủ đề
+        type: select
+        required: true
+        description: Chọn từ 1 đến 4 chủ đề. Chủ đề đầu tiên sẽ hiện trên thẻ bài viết ở trang chủ.
+        options:
+          multiple: true
+          min: 1
+          max: 4
+          values:
+            - name: ml
+              label: Machine learning
+            - name: deep-learning
+              label: Deep learning
+            - name: nlp
+              label: Xử lý ngôn ngữ
+            - name: llm
+              label: LLM
+            - name: ai-agent
+              label: AI Agent
+            - name: math
+              label: Toán cho ML
+            - name: optimization
+              label: Tối ưu hóa
+            - name: evaluation
+              label: Đánh giá mô hình
+            - name: python
+              label: Python
+            - name: numpy
+              label: NumPy
+            - name: algorithms
+              label: Thuật toán
+            - name: cs
+              label: Khoa học máy tính
+            - name: tools
+              label: Công cụ
+            - name: paper
+              label: Đọc paper
+            - name: roadmap
+              label: Lộ trình học
+            - name: blog
+              label: Chuyện viết blog
+      - name: series
+        label: Series (tùy chọn)
+        type: select
+        options:
+          values:
+            - name: ml-den-agent
+              label: Từ ML cơ bản đến AI Agent
+      - name: chapter
+        label: Chương (khi thuộc series)
+        type: number
+        options:
+          min: 1
+          max: 5
+        description: Bắt buộc nếu có chọn series.
+      - name: order
+        label: Thứ tự trong series
+        type: number
+        options:
+          min: 0
+        description: Bài 0, Bài 1, Bài 2… — bắt buộc nếu có chọn series.
+      - name: related
+        label: Bài liên quan
+        type: reference
+        options:
+          collection: posts-en
+          multiple: true
+          max: 5
+          value: "{fields.slug}"
+          label: "{fields.title}"
+      - name: translationOf
+        label: Bản dịch của bài (VI)
+        type: reference
+        options:
+          collection: posts-vi
+          value: "{fields.slug}"
+          label: "{fields.title}"
+      - name: cover
+        label: Ảnh xem trước khi chia sẻ (tùy chọn)
+        type: image
+        options:
+          media: images
+        description: Ảnh 1200×630 hiện khi chia sẻ lên X. Bỏ trống thì site tự tạo ảnh từ tiêu đề.
+      - name: visuals
+        label: Hình minh họa
+        description: Thêm ảnh, biểu đồ, sơ đồ hoặc video rồi chèn `<Visual id="mã-hình" />` vào bài.
+        type: block
+        list:
+          collapsible:
+            collapsed: true
+            summary: "{index}. {id}"
+        blockKey: kind
+        blocks:
+          - name: image
+            label: Ảnh
+            fields:
+              - name: id
+                label: Mã hình
+                type: string
+                required: true
+                pattern:
+                  regex: ^[a-z0-9]+(-[a-z0-9]+)*$
+                  message: "Chữ thường không dấu, số, gạch ngang, ví dụ: so-do-1"
+                description: 'Chèn hình vào nội dung bằng một dòng riêng: <Visual id="mã-hình" />'
+              - name: src
+                label: Ảnh
+                type: image
+                required: true
+                options:
+                  media: images
+              - name: srcDark
+                label: Ảnh cho chế độ tối (tùy chọn)
+                type: image
+                options:
+                  media: images
+                description: Dùng khi ảnh có nền trắng hoặc chữ tối, khó nhìn trên nền tối.
+              - name: alt
+                label: Mô tả ảnh (alt)
+                type: text
+                required: true
+                description: 'Tả nội dung ảnh cho người không nhìn thấy, ví dụ: "Biểu đồ loss giảm dần qua 10 epoch".'
+              - name: caption
+                label: Chú thích
+                type: string
+                description: 'Hiện dưới hình, ví dụ: "Hình 1. Đường hồi quy khớp với dữ liệu."'
+              - name: size
+                label: Kích thước
+                type: select
+                options:
+                  values:
+                    - name: full
+                      label: Rộng bằng cột chữ (mặc định)
+                    - name: medium
+                      label: Vừa (khoảng 2/3)
+                    - name: small
+                      label: Nhỏ (khoảng 1/2)
+          - name: gallery
+            label: Bộ ảnh (2–6 ảnh cạnh nhau)
+            fields:
+              - name: id
+                label: Mã hình
+                type: string
+                required: true
+                pattern:
+                  regex: ^[a-z0-9]+(-[a-z0-9]+)*$
+                  message: "Chữ thường không dấu, số, gạch ngang, ví dụ: so-do-1"
+                description: 'Chèn hình vào nội dung bằng một dòng riêng: <Visual id="mã-hình" />'
+              - name: images
+                label: Các ảnh
+                type: object
+                list:
+                  min: 2
+                  max: 6
+                fields:
+                  - name: src
+                    label: Ảnh
+                    type: image
+                    required: true
+                    options:
+                      media: images
+                  - name: alt
+                    label: Mô tả ảnh (alt)
+                    type: text
+                    required: true
+                  - name: caption
+                    label: Chú thích nhỏ
+                    type: string
+              - name: columns
+                label: Số cột
+                type: select
+                options:
+                  values:
+                    - name: "2"
+                      label: 2 cột
+                    - name: "3"
+                      label: 3 cột
+              - name: caption
+                label: Chú thích
+                type: string
+                description: 'Hiện dưới hình, ví dụ: "Hình 1. Đường hồi quy khớp với dữ liệu."'
+          - name: chart
+            label: Biểu đồ (vẽ từ số liệu)
+            fields:
+              - name: id
+                label: Mã hình
+                type: string
+                required: true
+                pattern:
+                  regex: ^[a-z0-9]+(-[a-z0-9]+)*$
+                  message: "Chữ thường không dấu, số, gạch ngang, ví dụ: so-do-1"
+                description: 'Chèn hình vào nội dung bằng một dòng riêng: <Visual id="mã-hình" />'
+              - name: type
+                label: Loại biểu đồ
+                type: select
+                required: true
+                default: line
+                options:
+                  values:
+                    - name: line
+                      label: Đường — xu hướng theo thời gian/bước (loss theo epoch)
+                    - name: scatter
+                      label: Phân tán — quan hệ giữa hai đại lượng
+                    - name: bar
+                      label: Cột — so sánh giữa các nhóm
+              - name: title
+                label: Tiêu đề biểu đồ
+                type: string
+              - name: x
+                label: Tên trục ngang
+                type: string
+                description: "Ví dụ: Epoch"
+              - name: y
+                label: Tên trục dọc
+                type: string
+                description: "Ví dụ: Loss"
+              - name: data
+                label: Số liệu (CSV)
+                type: text
+                required: true
+                description: |-
+                  Dòng đầu là tiêu đề: cột 1 là trục ngang, mỗi cột sau là một đường/nhóm (tối đa 6). Số thập phân dùng dấu chấm. Ô trống = không có điểm. Ví dụ:
+                  epoch, Train, Test
+                  1, 0.92, 0.95
+                  2, 0.61, 0.70
+                  3, 0.44, 0.58
+              - name: lines
+                label: Cột vẽ thành đường (chỉ cho biểu đồ phân tán)
+                type: string
+                description: "Tên cột, cách nhau bởi dấu phẩy. Ví dụ: Mô hình — để vẽ đường hồi quy trên các điểm."
+              - name: yMin
+                label: Trục dọc bắt đầu từ (tùy chọn)
+                type: number
+              - name: yMax
+                label: Trục dọc kết thúc ở (tùy chọn)
+                type: number
+              - name: caption
+                label: Chú thích
+                type: string
+                description: 'Hiện dưới hình, ví dụ: "Hình 1. Đường hồi quy khớp với dữ liệu."'
+          - name: diagram
+            label: Sơ đồ (Mermaid)
+            fields:
+              - name: id
+                label: Mã hình
+                type: string
+                required: true
+                pattern:
+                  regex: ^[a-z0-9]+(-[a-z0-9]+)*$
+                  message: "Chữ thường không dấu, số, gạch ngang, ví dụ: so-do-1"
+                description: 'Chèn hình vào nội dung bằng một dòng riêng: <Visual id="mã-hình" />'
+              - name: code
+                label: Mã Mermaid
+                type: text
+                required: true
+                description: |-
+                  Hỗ trợ: graph/flowchart, sequenceDiagram, stateDiagram-v2, classDiagram, erDiagram. Ví dụ:
+                  graph LR
+                    A[Dữ liệu] --> B[Mô hình]
+                    B --> C[Dự đoán]
+                  Thử trước tại https://mermaid.live
+              - name: caption
+                label: Chú thích
+                type: string
+                description: 'Hiện dưới hình, ví dụ: "Hình 1. Đường hồi quy khớp với dữ liệu."'
+          - name: video
+            label: Video ngắn
+            fields:
+              - name: id
+                label: Mã hình
+                type: string
+                required: true
+                pattern:
+                  regex: ^[a-z0-9]+(-[a-z0-9]+)*$
+                  message: "Chữ thường không dấu, số, gạch ngang, ví dụ: so-do-1"
+                description: 'Chèn hình vào nội dung bằng một dòng riêng: <Visual id="mã-hình" />'
+              - name: src
+                label: File video (.mp4, .webm)
+                type: file
+                required: true
+                options:
+                  media: videos
+                description: "Nên dưới 10 MB. Video dài hơn: đăng YouTube rồi dán link vào nội dung."
+              - name: poster
+                label: Ảnh bìa (tùy chọn)
+                type: image
+                options:
+                  media: images
+              - name: alt
+                label: Mô tả nội dung video
+                type: text
+                required: true
+                description: "Cho người không xem được video: video cho thấy điều gì."
+              - name: caption
+                label: Chú thích
+                type: string
+                description: 'Hiện dưới hình, ví dụ: "Hình 1. Đường hồi quy khớp với dữ liệu."'
+              - name: autoplay
+                label: Tự phát, lặp lại, không tiếng (kiểu ảnh động)
+                type: boolean
+                default: false
+  - name: about-vi
+    label: Giới thiệu
+    type: file
+    path: content/pages/about.vi.mdx
+    format: yaml-frontmatter
+    fields:
+      - name: title
+        label: Tiêu đề trang
+        type: string
+        required: true
+      - name: description
+        label: Mô tả ngắn
+        type: text
+        required: true
+      - name: body
+        label: Nội dung
+        type: code
+        options:
+          format: mdx
+        description: Markdown/MDX. Link mạng xã hội và email sửa trong config/site.ts.
+  - name: about-en
+    label: About (EN)
+    type: file
+    path: content/pages/about.en.mdx
+    format: yaml-frontmatter
+    fields:
+      - name: title
+        label: Tiêu đề trang
+        type: string
+        required: true
+      - name: description
+        label: Mô tả ngắn
+        type: text
+        required: true
+      - name: body
+        label: Nội dung
+        type: code
+        options:
+          format: mdx
+        description: Markdown/MDX. Link mạng xã hội và email sửa trong config/site.ts.
   - name: projects-vi
-    label: Dự án (chưa hiện trên site — bật cờ projects)
+    label: Dự án (đang ẩn)
+    create:
+      label: Thêm dự án
     type: collection
     path: content/projects/vi
     filename: "{fields.slug}.mdx"
@@ -434,7 +893,7 @@ content:
         pattern:
           regex: ^[a-z0-9]+(-[a-z0-9]+)*$
           message: "Chỉ gồm chữ thường không dấu, số và dấu gạch ngang, ví dụ: ml-la-gi"
-        description: Phần cuối của URL, ví dụ ml-la-gi → /vi/writing/ml-la-gi/. Không đổi sau khi đăng.
+        description: Phần cuối của đường dẫn. Sau khi đăng, giữ nguyên để các link cũ vẫn mở được.
       - name: lang
         label: Ngôn ngữ
         type: string
@@ -463,7 +922,7 @@ content:
         label: Chủ đề
         type: select
         required: true
-        description: Chọn 1 đến 4 chủ đề. Thêm chủ đề mới trong config/tags.ts rồi chạy npm run cms:sync.
+        description: Chọn từ 1 đến 4 chủ đề. Chủ đề đầu tiên sẽ hiện trên thẻ bài viết ở trang chủ.
         options:
           multiple: true
           min: 1
@@ -540,9 +999,12 @@ content:
         description: Ảnh 1200×630 hiện khi chia sẻ lên X. Bỏ trống thì site tự tạo ảnh từ tiêu đề.
       - name: visuals
         label: Hình minh họa
-        description: Thêm ảnh, bộ ảnh, biểu đồ, sơ đồ, video. Mỗi khối có "Mã hình"; chèn vào chỗ muốn hiện trong Nội dung bằng một dòng riêng <Visual id="mã-hình" />. Build sẽ báo lỗi nếu mã không tồn tại.
+        description: Thêm ảnh, biểu đồ, sơ đồ hoặc video rồi chèn `<Visual id="mã-hình" />` vào bài.
         type: block
-        list: true
+        list:
+          collapsible:
+            collapsed: true
+            summary: "{index}. {id}"
         blockKey: kind
         blocks:
           - name: image
@@ -757,27 +1219,7 @@ content:
         type: code
         options:
           format: mdx
-        description: 'Theo khung 4 mục: ## Bài toán · ## Cách làm · ## Kết quả và giới hạn · ## Code và demo. Markdown/MDX thô. Ảnh: ![mô tả](/images/...) · Công thức: $x^2$ hoặc khối $$...$$ · Hộp lưu ý: dòng "> [!NOTE]" (TIP, IMPORTANT, WARNING, CAUTION) · Sơ đồ: khối ```mermaid · Biểu đồ: khối ```chart · Hình từ mục Hình minh họa: <Visual id="..." />. Hướng dẫn đầy đủ: docs/huong-dan-viet-bai.md trong repo.'
-  - name: about-vi
-    label: Giới thiệu
-    type: file
-    path: content/pages/about.vi.mdx
-    format: yaml-frontmatter
-    fields:
-      - name: title
-        label: Tiêu đề trang
-        type: string
-        required: true
-      - name: description
-        label: Mô tả ngắn
-        type: text
-        required: true
-      - name: body
-        label: Nội dung
-        type: code
-        options:
-          format: mdx
-        description: Markdown/MDX. Link mạng xã hội và email sửa trong config/site.ts.
+        description: 'Theo khung 4 mục: ## Bài toán · ## Cách làm · ## Kết quả và giới hạn · ## Code và demo. Viết bằng Markdown hoặc MDX. Để chèn hình, đặt `<Visual id="mã-hình" />` trên một dòng riêng. [Xem cách viết bài](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/docs/huong-dan-viet-bai.md)'
 settings:
   content:
     merge: true

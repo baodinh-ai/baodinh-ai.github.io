@@ -1,6 +1,6 @@
 import { PostList } from '@/components/post-list'
 import { WritingFilter } from '@/components/writing-filter'
-import { enabledLangs, type Lang } from '@/config/site'
+import type { Lang } from '@/config/site'
 import { getDictionary } from '@/i18n'
 import { getPosts } from '@/lib/content'
 import { buildMetadata } from '@/lib/metadata'
@@ -17,7 +17,6 @@ export async function generateMetadata({ params }: PageProps<'/[lang]/writing'>)
     title: dict.writing.title,
     description: dict.writing.description,
     path: routes.writing(lang),
-    translations: Object.fromEntries(enabledLangs.map((l) => [l, routes.writing(l)])),
   })
 }
 

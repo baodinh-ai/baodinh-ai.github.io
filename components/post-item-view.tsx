@@ -18,14 +18,23 @@ export function PostItemView({
 }) {
   const dict = getDictionary(lang)
   const Heading = headingLevel === 2 ? 'h2' : 'h3'
+  // Bài tiếng Việt liệt kê trên site /en/: dùng tiêu đề/mô tả tiếng Anh nếu có, kèm ghi chú "In Vietnamese".
+  const foreign = post.lang !== lang
+  const title = (foreign && post.englishTitle) || post.title
+  const description = (foreign && post.englishDescription) || post.description
+  const textLang = title === post.title ? post.lang : lang
   return (
     <article className="post-item">
       {(card || post.cover) && <Thumbnail slug={post.slug} cover={post.cover} />}
       {card && <span className="post-topic">{post.tags.length ? tagLabel(post.tags[0], lang) : dict.types[post.type]}</span>}
       <Heading className="post-item-title">
-        <Link href={post.url}>{post.title}</Link>
+        <Link href={post.url} hrefLang={foreign ? post.lang : undefined} lang={textLang !== lang ? textLang : undefined}>
+          {title}
+        </Link>
       </Heading>
-      <p className="post-item-desc">{post.description}</p>
+      <p className="post-item-desc" lang={(description === post.description ? post.lang : lang) !== lang ? post.lang : undefined}>
+        {description}
+      </p>
       <p className="meta">
         {card && (
           <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" strokeWidth="1.8" fill="none">
@@ -56,6 +65,12 @@ export function PostItemView({
           )}
           {t(dict.post.readingTime, { n: Math.max(1, post.metadata.readingTime) })}
         </span>
+        {foreign && (
+          <span className="post-lang">
+            <span className="meta-sep" />
+            {dict.post.inVietnamese}
+          </span>
+        )}
         {post.draft && <span className="badge badge--draft">{dict.post.draft}</span>}
       </p>
     </article>

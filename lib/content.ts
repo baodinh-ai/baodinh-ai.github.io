@@ -8,7 +8,7 @@
 import { pages as allPages, posts as allPosts, projects as allProjects } from '#site/content'
 import type { Page, Post, Project } from '#site/content'
 import { getSeries, seriesList, type SeriesDef } from '@/config/series'
-import { enabledLangs, siteConfig, type Lang } from '@/config/site'
+import { defaultLang, enabledLangs, siteConfig, type Lang } from '@/config/site'
 
 export type { Page, Post, Project }
 
@@ -20,12 +20,25 @@ const visible = <T extends { draft: boolean }>(item: T) => showDrafts || !item.d
 const byDateDesc = (a: { date: string; order?: number; title: string }, b: { date: string; order?: number; title: string }) =>
   b.date.localeCompare(a.date) || (b.order ?? 0) - (a.order ?? 0) || a.title.localeCompare(b.title)
 
-export function getPosts(lang: Lang): Post[] {
+/** Bài viết đúng bằng ngôn ngữ này (dùng cho trang bài, bản dịch, bài trước/sau). */
+export function getPostsIn(lang: Lang): Post[] {
   return allPosts.filter((p) => p.lang === lang && visible(p)).sort(byDateDesc)
 }
 
+/**
+ * Bài được liệt kê trên site của một ngôn ngữ. Site mặc định (/en/) liệt kê cả bài tiếng Việt
+ * chưa có bản tiếng Anh; bài đã có bản dịch thì chỉ hiện bản tiếng Anh.
+ */
+export function getPosts(lang: Lang): Post[] {
+  const own = getPostsIn(lang)
+  if (lang !== defaultLang) return own
+  const translated = new Set(own.flatMap((p) => (p.translationOf ? [p.translationOf] : [])))
+  const others = allPosts.filter((p) => p.lang !== lang && visible(p) && !translated.has(p.slug))
+  return [...own, ...others].sort(byDateDesc)
+}
+
 export function getPost(lang: Lang, slug: string): Post | undefined {
-  return getPosts(lang).find((p) => p.slug === slug)
+  return getPostsIn(lang).find((p) => p.slug === slug)
 }
 
 export function getProjects(lang: Lang): Project[] {
@@ -75,19 +88,21 @@ export function getSeriesChapters(lang: Lang, seriesSlug: string): SeriesChapter
 /** Bài trước và bài sau trong cùng series (theo chương rồi order). */
 export function getSeriesNeighbors(post: Post): { prev?: Post; next?: Post } {
   if (!post.series) return {}
-  const list = getSeriesPosts(post.lang, post.series)
+  const list = getPostsIn(post.lang)
+    .filter((p) => p.series === post.series)
+    .sort((a, b) => (a.chapter ?? 0) - (b.chapter ?? 0) || (a.order ?? 0) - (b.order ?? 0))
   const index = list.findIndex((p) => p.slug === post.slug)
   if (index === -1) return {}
   return { prev: list[index - 1], next: list[index + 1] }
 }
 
 /**
- * Series được sinh trang trong một ngôn ngữ: series có bài; riêng bản vi luôn có series
+ * Series được sinh trang trong một ngôn ngữ: series có bài; riêng bản mặc định luôn có series
  * đầu tiên (để trang chủ có chỗ trỏ tới ngay cả khi chưa đăng bài nào).
  */
 export function getSeriesPages(lang: Lang): string[] {
   const active = getActiveSeries(lang)
-  if (lang === 'vi' && active.length === 0 && seriesList.length > 0) return [seriesList[0].slug]
+  if (lang === defaultLang && active.length === 0 && seriesList.length > 0) return [seriesList[0].slug]
   return active
 }
 
@@ -127,7 +142,7 @@ export function getPostTranslation(post: Post): Post | undefined {
   const other: Lang = post.lang === 'vi' ? 'en' : 'vi'
   if (!enabledLangs.includes(other)) return undefined
   if (post.translationOf) return getPost(other, post.translationOf)
-  return getPosts(other).find((p) => p.translationOf === post.slug)
+  return getPostsIn(other).find((p) => p.translationOf === post.slug)
 }
 
 export function getProjectTranslation(project: Project): Project | undefined {

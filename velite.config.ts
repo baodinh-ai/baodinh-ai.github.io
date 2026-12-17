@@ -119,6 +119,9 @@ const posts = defineCollection({
     .object({
       title: s.string().trim().min(1).max(120, 'title tối đa 120 ký tự'),
       description: s.string().trim().min(1).max(200, 'description tối đa 200 ký tự'),
+      /** Bài tiếng Việt: tiêu đề/mô tả tiếng Anh hiện trong danh sách bài trên site /en/ (tùy chọn). */
+      englishTitle: s.preprocess(empty, s.string().trim().max(120).optional()),
+      englishDescription: s.preprocess(empty, s.string().trim().max(200).optional()),
       slug: slug(),
       lang: s.preprocess(empty, s.enum(['vi', 'en']).optional()),
       type: s.enum(['article', 'note', 'guide']),

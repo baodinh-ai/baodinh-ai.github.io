@@ -5,7 +5,7 @@
 import Link from 'next/link'
 import { TagLinks } from '@/components/post-list'
 import { ProjectLinks } from '@/components/project-links'
-import { enabledLangs, type Lang } from '@/config/site'
+import type { Lang } from '@/config/site'
 import { getDictionary } from '@/i18n'
 import { getProjects } from '@/lib/content'
 import { buildMetadata } from '@/lib/metadata'
@@ -22,7 +22,6 @@ export async function generateMetadata({ params }: { params: Promise<{ lang: str
     title: dict.projects.title,
     description: dict.projects.description,
     path: routes.projects(lang),
-    translations: Object.fromEntries(enabledLangs.map((l) => [l, routes.projects(l)])),
   })
 }
 

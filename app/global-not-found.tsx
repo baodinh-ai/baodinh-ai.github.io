@@ -10,7 +10,7 @@ import { absoluteUrl, routes } from '@/lib/urls'
 const dict = getDictionary(defaultLang)
 
 export const metadata: Metadata = {
-  title: `404 · ${dict.notFound.title}`,
+  title: `${dict.notFound.title} — ${siteConfig.name}`,
   description: dict.notFound.description,
   robots: { index: false },
   icons: {
@@ -27,7 +27,7 @@ export const metadata: Metadata = {
   },
 }
 
-/** Trang 404 tiếng Việt cho mọi đường dẫn không tồn tại (GitHub Pages phục vụ file 404.html). */
+/** Trang 404 (tiếng Anh) cho mọi đường dẫn không tồn tại (GitHub Pages phục vụ file 404.html). */
 export default function GlobalNotFound() {
   return (
     <SiteShell lang={defaultLang}>
