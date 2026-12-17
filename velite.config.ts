@@ -130,7 +130,7 @@ const posts = defineCollection({
       tags: s.array(s.string()).min(1, 'Cần ít nhất 1 tag').max(4, 'Tối đa 4 tag'),
       draft: s.preprocess(empty, s.boolean().default(false)),
       series: optionalString(),
-      chapter: optionalInt(1, 5),
+      chapter: optionalInt(1, 8),
       order: optionalInt(0),
       related: stringList(),
       translationOf: optionalString(),
@@ -148,7 +148,7 @@ const posts = defineCollection({
         ctx.addIssue({ code: 'custom', message: `lang là "${post.lang}" nhưng file nằm trong thư mục ${fromPath}` })
       }
       if (post.series && (post.chapter === undefined || post.order === undefined)) {
-        ctx.addIssue({ code: 'custom', message: 'Bài thuộc series cần có chapter (1–5) và order' })
+        ctx.addIssue({ code: 'custom', message: 'Bài thuộc series cần có chapter (1–8) và order' })
       }
       if (!post.series && (post.chapter !== undefined || post.order !== undefined)) {
         ctx.addIssue({ code: 'custom', message: 'chapter và order chỉ dùng khi bài thuộc một series' })

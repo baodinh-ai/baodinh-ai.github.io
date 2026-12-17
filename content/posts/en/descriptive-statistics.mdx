@@ -1,0 +1,257 @@
+---
+title: 'Descriptive Statistics Before Fitting a Housing Model'
+description: 'Reproduce pandas describe() for 20,640 California block groups and check why the most frequent house value is also the maximum.'
+slug: descriptive-statistics
+lang: en
+type: guide
+date: 2026-12-18
+tags: [statistics, numpy, python, ml]
+draft: true
+series: ml-den-agent
+chapter: 1
+order: 5
+---
+
+The most common house value in California Housing is also the largest value in the file. If I fit a regression model first, I might miss that detail until I tried to explain why so many errors involved the same price.
+
+I'll use NumPy to reproduce the summary that pandas gives for the target column. The counts at the top of that column need a separate check.
+
+## What a row represents
+
+```python
+import numpy as np
+import pandas as pd
+from sklearn.datasets import fetch_california_housing
+
+housing = fetch_california_housing(as_frame=True)
+df = housing.frame[["MedInc", "HouseAge", "MedHouseVal"]]
+print(housing.frame.shape, df.shape)
+print(df.head(3).to_string(index=False))
+print(df.isna().sum().to_dict())
+```
+
+```text
+(20640, 9) (20640, 3)
+ MedInc  HouseAge  MedHouseVal
+ 8.3252      41.0        4.526
+ 8.3014      21.0        3.585
+ 7.2574      52.0        3.521
+{'MedInc': 0, 'HouseAge': 0, 'MedHouseVal': 0}
+```
+
+The dataset description in `housing.DESCR` says the data comes from the 1990 U.S. census. Each row represents a census block group. `MedInc` is the median income in that group, `HouseAge` is the median age of the houses and `MedHouseVal` is the median house value in units of 100,000 dollars.
+
+The word *median* matters here. In [the simulated example](/vi/writing/ml-la-gi-hoi-quy-tuyen-tinh/) (in Vietnamese), a row represented a house. Here an average over rows gives equal weight to each block group, even when the groups have different numbers of homes. We can't recover the price of an individual house from these columns.
+
+The full frame has 9 columns, including the target. I selected three columns so their summaries will fit side by side. The missing value counts are all zero for these columns. A recorded value can still tell us less than we'd like, as we'll see at the high end.
+
+## Three ways to describe the center
+
+I'll call the target array $y$ and its length $n$. The arithmetic **mean** is the sum of all entries divided by $n$. For the **median**, sort the values and read the middle entry. With an even number of rows, average the two middle entries. The **mode** is the value that occurs most often.
+
+```python
+y = df["MedHouseVal"].to_numpy()
+n = len(y)
+ordered = np.sort(y)
+mean = y.sum() / n
+median = (ordered[n // 2 - 1] + ordered[n // 2]) / 2
+values, counts = np.unique(y, return_counts=True)
+mode = values[counts.argmax()]
+print(n, round(mean, 6), median)
+print(mode, counts.max(), ordered[-1])
+print(pd.Series(y).mode().tolist())
+```
+
+```text
+20640 2.068558 1.797
+5.00001 965 5.00001
+[5.00001]
+```
+
+The average of the block group medians is about 206,856 dollars. The median of those medians is 179,700 dollars. Both central entries in the sorted array happen to equal 1.797. The subtraction by one in the first index accounts for Python counting from zero.
+
+Move a value that's already above the median much higher and the mean rises. The middle entries stay put as long as the ordering around them stays the same. That's one reason to look at the gap between these summaries before picking a single number to describe a typical row.
+
+The mode is 5.00001, with 965 occurrences. `np.unique` pairs each distinct value with its count. `argmax` returns the position of the first largest count, so this method alone would miss a tie. The pandas call returns all modes. Here there's only one.
+
+For a measured quantity the mode can depend heavily on how someone rounded or recorded the data. I'd want to know why so many block groups share exactly the maximum before describing it as a typical price.
+
+## A small difference between NumPy and pandas
+
+Subtract the mean $\bar y$ from each value. The signed differences sum to zero apart from floating-point error. To measure spread, square each difference before adding. Dividing that sum by $n$ gives the **variance** of the values in the file.
+
+The **standard deviation** is the square root of the variance. It has the same units as the target, so we can read it on the price axis. Variance has squared units.
+
+```python
+ss = ((y - mean) ** 2).sum()
+for ddof in [0, 1]:
+    variance = ss / (n - ddof)
+    print(ddof, round(variance, 6), round(np.sqrt(variance), 6))
+print(round(y.std(), 6), round(df["MedHouseVal"].std(), 6))
+```
+
+```text
+0 1.33155 1.153928
+1 1.331615 1.153956
+1.153928 1.153956
+```
+
+The argument `ddof` tells NumPy how much to subtract from the divisor. With `ddof=0`, the default for `y.std()`, we're describing the distribution obtained by giving every row equal probability. That's also the convention we'll use to scale a training feature to unit variance.
+
+With `ddof=1`, the default for the pandas Series method, the divisor is $n-1$. Once we use the sample mean, the deviations have to sum to zero. Knowing all but one fixes the last one. For independent observations drawn from the same distribution with finite variance, dividing by $n-1$ corrects the downward bias in the estimate of the population variance.
+
+That correction applies to variance. Taking a square root doesn't in general give an unbiased estimate of the population standard deviation. And choosing a divisor doesn't make nearby census blocks independent. Here I mainly need to match the convention used by `describe()`.
+
+## Rebuilding the summary
+
+A quantile at fraction $p$ describes a position in sorted data. I'll use the default linear interpolation in pandas. Count from position zero to position $n-1$, move a fraction $p$ of the way along that interval, then interpolate between the neighboring entries.
+
+For the first quartile $Q_1$, $p=0.25$. The position here is 5159.75. We take the value at index 5159 and add three quarters of the change to the next entry. Both are 1.196 in this case. The third quartile $Q_3$ uses $p=0.75$.
+
+```python
+def quantile(sorted_y, p):
+    at = (len(sorted_y) - 1) * p
+    lo, hi = int(np.floor(at)), int(np.ceil(at))
+    return sorted_y[lo] + (at - lo) * (sorted_y[hi] - sorted_y[lo])
+
+q1, q3 = [quantile(ordered, p) for p in (0.25, 0.75)]
+manual = [n, mean, np.sqrt(ss / (n - 1)), ordered[0],
+          q1, median, q3, ordered[-1]]
+summary = df.describe()
+print(summary.round(6).to_string())
+print(np.allclose(manual, summary["MedHouseVal"]))
+```
+
+```text
+             MedInc      HouseAge   MedHouseVal
+count  20640.000000  20640.000000  20640.000000
+mean       3.870671     28.639486      2.068558
+std        1.899822     12.585558      1.153956
+min        0.499900      1.000000      0.149990
+25%        2.563400     18.000000      1.196000
+50%        3.534800     29.000000      1.797000
+75%        4.743250     37.000000      2.647250
+max       15.000100     52.000000      5.000010
+True
+```
+
+The manual list follows the order of the rows in the printed summary. `np.allclose` compares it with the unrounded column. This check would be easy to get wrong by copying the rounded table into a new array, especially if we were trying to tell the two standard deviations apart.
+
+The **interquartile range** (IQR) is $Q_3-Q_1$. The middle half of the target values spans about 1.45125 units. A boxplot draws a box over this interval and marks the median inside it. I'll use the common rule that places fences 1.5 IQRs below and above the box. The whiskers reach the most extreme observed values still inside those fences.
+
+```python
+iqr = q3 - q1
+low, high = q1 - 1.5 * iqr, q3 + 1.5 * iqr
+inside = y[(y >= low) & (y <= high)]
+print(np.round([iqr, low, high], 6))
+print(inside.min(), inside.max(), n - inside.size)
+print(np.count_nonzero(y == 5.0), np.count_nonzero(y > 5.0))
+edges = np.arange(12) / 2
+hist, _ = np.histogram(y, bins=edges)
+print(hist)
+```
+
+```text
+[ 1.45125  -0.980875  4.824125]
+0.14999 4.822 1071
+27 965
+[ 199 3397 3960 4329 2926 1963 1214  881  477  302  992]
+```
+
+The upper fence is about 4.824125. The largest observation inside it is 4.822. The lower fence lies below zero, well below the smallest value in the file. All 1,071 points flagged by this rule are on the high side.
+
+Here's a compact boxplot using the same numbers. Each character occupies a fixed amount of the price axis. The brackets mark the quartiles and the vertical stroke inside them marks the median.
+
+```python
+def box_line(stats, flagged):
+    def pos(v):
+        return round(v * 14)
+
+    start, left, _, right, end = map(pos, stats)
+    line = [" "] * (pos(y.max()) + 1)
+    for i in range(start, end + 1):
+        line[i] = "-" if i < left or i > right else "="
+    for i, mark in zip(stats, "|[|]|"):
+        line[pos(i)] = mark
+    for v in flagged:
+        if line[pos(v)] == " ":
+            line[pos(v)] = "*"
+    return "".join(line)
+
+stats = [inside.min(), q1, median, q3, inside.max()]
+print(box_line(stats, y[(y < low) | (y > high)]))
+```
+
+```text
+  |--------------[=======|===========]------------------------------|**
+```
+
+*Boxplot of block group medians. At this resolution, an asterisk can represent several observations. The closest outliers overlap the right whisker. The whisker on the right extends farther than the one on the left.*
+
+## A closer look at the last bin
+
+The histogram uses half-unit bins. Each label gives the lower edge. For example, the bar labeled 1.5 includes values from 1.5 up to, but excluding, 2.0. NumPy includes the right endpoint of the final bin.
+
+```chart
+type: bar
+title: Median house values by block group
+x: Lower edge in units of 100,000 dollars
+y: Block groups
+data: |
+  Lower edge, Count
+  0.0, 199
+  0.5, 3397
+  1.0, 3960
+  1.5, 4329
+  2.0, 2926
+  2.5, 1963
+  3.0, 1214
+  3.5, 881
+  4.0, 477
+  4.5, 302
+  5.0, 992
+caption: "Counts decline toward the right until the last bin jumps from 302 to 992 block groups."
+```
+
+Of those 992 rows, 27 have a value of exactly 5.0. The remaining 965 all have the same value of 5.00001, or 500,001 dollars. That's evidence of a ceiling around 5.0. A check for equality with 5.0 alone would miss the pileup. The mean and quartiles gave little indication of it.
+
+An **outlier** here just means a point outside the fences I chose. Deleting the flagged rows would remove every observation at the ceiling. Keeping them has consequences too. A model trained on a capped target can learn to predict the recorded ceiling. It gets no examples of how far above that ceiling a value might have been.
+
+## Pearson correlation between columns
+
+For two arrays $a$ and $b$, subtract each array's own mean to get centered vectors $u$ and $v$. The Pearson correlation coefficient is their [cosine similarity](/en/writing/vectors-and-dot-products/).
+
+$$
+r = \frac{u\cdot v}{\sqrt{(u\cdot u)(v\cdot v)}}
+$$
+
+Centering makes the comparison about departures from each column's average. Dividing by the lengths removes the units. A constant column has zero length after centering, so its correlation is undefined.
+
+```python
+def pearson(a, b):
+    u, v = a - a.mean(), b - b.mean()
+    return (u @ v) / np.sqrt((u @ u) * (v @ v))
+
+income = df["MedInc"].to_numpy()
+print(round(pearson(income, y), 6))
+print(df.corr().round(4).to_string())
+below = y < y.max()
+print(round(pearson(income[below], y[below]), 6))
+```
+
+```text
+0.688075
+             MedInc  HouseAge  MedHouseVal
+MedInc       1.0000   -0.1190       0.6881
+HouseAge    -0.1190    1.0000       0.1056
+MedHouseVal  0.6881    0.1056       1.0000
+0.642611
+```
+
+Median income has a stronger positive linear association with recorded house value than median age does. Removing just the rows at the maximum changes the income correlation from about 0.688 to 0.643. That's a comparison with a selected subset. It doesn't estimate the correlation we'd have seen with uncapped values.
+
+Location could affect both the incomes of people living in an area and what homes there cost. These rows alone can't tell us what would happen to a particular home's value if its owner's income changed. Even as a way to select features, correlation has a limitation. A relationship that rises and then falls can have very little linear correlation.
+
+## Limits
+
+I've described the whole file without measuring prediction error. In chapter 2 we'll estimate scaling statistics on training rows alone and look at feature selection with regularization. The tabular project in chapter 4 will use histograms and summary statistics to check a new dataset before fitting a baseline model.

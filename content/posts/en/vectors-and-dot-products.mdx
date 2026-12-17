@@ -1,0 +1,224 @@
+---
+title: 'Vectors and Dot Products in NumPy'
+description: 'Calculate 20 house prices with one @ operation, check them against a Python loop, and see why two houses can have a cosine similarity of 1 despite differing in size.'
+slug: vectors-and-dot-products
+lang: en
+type: guide
+date: 2026-12-18
+tags: [linear-algebra, numpy, math]
+draft: true
+series: ml-den-agent
+chapter: 1
+order: 1
+---
+
+A house with 75 m² of floor space and 3 rooms fits in a NumPy array with two entries. I'll put the area first. That decision matters as soon as we try to calculate a price.
+
+```python
+import numpy as np
+
+a = np.array([75, 3])
+change = np.array([10, 1])
+c = a + change
+print(a.shape, c, 2 * a)
+print((a + c) / 2)
+```
+
+```text
+(2,) [85  4] [150   6]
+[80.   3.5]
+```
+
+The array `a` is a **feature vector**. A feature is something we know about the house when we make the prediction. The position of a number in the vector tells us which feature it represents. NumPy knows the array has two entries, as the shape `(2,)` tells us. It has no idea which entry counts rooms.
+
+I used a second vector, `change`, to describe an addition to the house. Adding it to `a` adds the floor areas and the room counts separately. The result, `c`, describes an 85 m² house with 4 rooms. Multiplying a vector by a single number, a scalar, applies the same factor to every entry. Doubling `a` gives us twice the floor space and twice the rooms.
+
+These operations also work for a collection of houses. Add the vectors and divide by the number of houses to get their mean. Here we get 80 m² and 3.5 rooms. There needn't be a house with exactly those features. In K-means, the algorithm we'll use to group similar examples, a group center can look like this.
+
+## From two features to one price
+
+I'll pick a weight for each feature. Prices are in billions of Vietnamese dong, so a weight of 0.05 on area adds 0.05 billion dong per square meter. I'll allow another 0.1 billion per room and a fixed amount of 0.4 billion per house.
+
+```python
+w = np.array([0.05, 0.1])
+b = 0.4
+print(a * w)
+print(a @ w, a @ w + b)
+print((c @ w + b) - (a @ w + b))
+```
+
+```text
+[3.75 0.3 ]
+4.05 4.45
+0.6000000000000005
+```
+
+The first line of output still has two entries. The area contributes 3.75 and the rooms contribute 0.3. The expression `a @ w` adds those contributions to get 4.05. That's a **dot product**. Adding the fixed amount, called the intercept $b$, brings the prediction $\hat y$ to 4.45.
+
+For a vector $a$ with $d$ features and a weight vector $w$ of the same length, use $j$ to index matching entries. The dot between the vectors stands for the multiplication and the sum together.
+
+$$
+\hat y = a \cdot w + b = \sum_{j=1}^{d} a_j w_j + b
+$$
+
+With the weights in the wrong order the prediction would be 8.05. There's no shape error to warn us. NumPy can multiply an area by a price per room just fine. If I change the order of the input columns, I have to put the weights in the same order.
+
+There's a way to check the last line of output without computing either price in full. The additional area contributes $10 \times 0.05$ and the extra room contributes $1 \times 0.1$. Together that's 0.6. The intercept cancels when we subtract the predictions. The extra digits in the Python result come from storing decimal fractions in binary floating point.
+
+## One dot product per house
+
+The [linear regression example](/vi/writing/ml-la-gi-hoi-quy-tuyen-tinh/) (in Vietnamese) has 20 simulated houses. We know each area $x$ and sale price $y$. There are no room counts in that data, so I'll go back to the model $\hat y = wx+b$, where $w$ is now a single price per square meter.
+
+I kept the original generator below. `dien_tich` means area, `nhieu` is the random noise added to the price, and `gia` means price. The comment marks where to change the number of houses. Run the blocks in order in the same Python session.
+
+```python
+import numpy as np
+
+# Đổi n nếu bạn muốn thử với nhiều căn hơn.
+n = 20
+rng = np.random.default_rng(seed=42)
+dien_tich = rng.uniform(30, 120, size=n)
+nhieu = rng.normal(0, 0.35, size=n)
+gia = 0.05 * dien_tich + 0.4 + nhieu
+
+x, y = dien_tich, gia
+X = np.column_stack([x, np.ones_like(x)])
+params = np.array([0.05, 0.4])
+pred = X @ params
+
+loop = []
+for area in x:
+    loop.append(area * params[0] + params[1])
+
+print(X.shape, pred.shape)
+print(np.allclose(pred, loop))
+print(np.column_stack([x, pred, y])[:3].round(3))
+```
+
+```text
+(20, 2) (20,)
+True
+[[ 99.656   5.383   5.318]
+ [ 69.499   3.875   3.637]
+ [107.274   5.764   6.192]]
+```
+
+Each row of the matrix `X` contains an area followed by a 1. I put the slope and the intercept in `params`. Taking a row's dot product with that pair gives $xw + 1b$. The constant feature lets us include the intercept in the same operation.
+
+The shape `(20, 2)` tells us there are 20 rows with two entries each. Multiplying by `params` reduces each row to one number per house. The loop spells out the same arithmetic. `np.allclose` checks that corresponding numbers agree up to a small floating-point tolerance.
+
+I printed the first few rows with area on the left, prediction in the middle and observed price on the right. The first house has an area of about 99.656 m². We get 5.383 for the prediction and 5.318 for the price. Even using the exact coefficients from the generator, we miss the sale price because we haven't included that house's random noise.
+
+This calculation assumes we know the coefficients. The regression post uses the observed prices to estimate them. Once we have estimates, the code to make a prediction stays the same.
+
+## Measuring a difference
+
+Back to the houses with room counts. The vector `c - a` records how much each feature changed. For a search for similar houses we might want a single number we can sort on.
+
+A **norm** measures the length of a vector. For a difference vector $u$, the L1 norm adds the absolute changes. The L2 norm squares the changes, adds them and takes the square root.
+
+$$
+\|u\|_1 = \sum_{j=1}^d |u_j|,\qquad
+\|u\|_2 = \sqrt{\sum_{j=1}^d u_j^2} = \sqrt{u \cdot u}
+$$
+
+```python
+delta = c - a
+print(np.linalg.norm(delta, ord=1))
+print(np.linalg.norm(delta))
+print(np.sqrt(delta @ delta))
+print(np.linalg.norm(delta * [0.1, 1]))
+```
+
+```text
+11.0
+10.04987562112089
+10.04987562112089
+1.4142135623730951
+```
+
+The L2 norm of the difference is the **Euclidean distance** between the two points. On a plot with area along the horizontal axis and rooms on the vertical axis, it's the length of the diagonal across a rectangle with sides 10 and 1 in coordinate units. Squaring the sides gives a sum of 101. That's where the 10.05 comes from.
+
+There's an awkward detail in that plot. We've given a change of one square meter the same length as a change of one room. If we record area in tens of square meters, the difference vector becomes `[1, 1]`. The distance drops to about 1.414. The houses haven't changed at all.
+
+Changing the units can even change which house is closest. I'll compare the original house with two candidates. One has nearly the same area and more rooms. The other has exactly the same room count and a little more space.
+
+```python
+candidates = np.array([[77, 5], [81, 3]])
+for units in [[1, 1], [0.1, 1]]:
+    diff = (candidates - a) * units
+    distances = np.linalg.norm(diff, axis=1)
+    print(distances.round(3), candidates[distances.argmin()])
+```
+
+```text
+[2.828 6.   ] [77  5]
+[2.01 0.6 ] [81  3]
+```
+
+Subtracting `a` from the table of candidates takes the difference with each row. The argument `axis=1` asks for a length across the entries of each row. Without it we'd get a single length for the entire table and have no distances left to compare. `argmin` gives the position of the smallest distance.
+
+```chart
+type: bar
+title: Distance from the 75 m² house
+x: Candidate
+y: Euclidean distance
+data: |
+  House, Area in m², Area in tens of m²
+  77 m², 2.828, 2.01
+  81 m², 6.0, 0.6
+caption: "Compare bars of the same color across the two candidates. The shorter bar switches houses when we rescale area."
+```
+
+With area in square meters, the 77 m² house is closer. Once we count area in tens of square meters, the 81 m² house is closer. The second calculation treats a difference of one room as equivalent to ten square meters. Either choice needs a reason if we're going to use it to estimate a price from neighboring houses.
+
+## Comparing directions
+
+Divide each nonzero vector by its L2 norm and it has length one. The dot product of these unit vectors is the cosine of the angle between the originals, also called **cosine similarity**. For nonzero vectors $u$ and $v$ it's
+
+$$
+\operatorname{cosine}(u,v) =
+\frac{u \cdot v}{\|u\|_2 \|v\|_2}.
+$$
+
+```python
+def cosine(u, v):
+    lengths = np.linalg.norm(u) * np.linalg.norm(v)
+    if lengths == 0:
+        raise ValueError("Cosine needs two nonzero vectors")
+    return (u @ v) / lengths
+
+for other in [c, 2 * a, -a, np.array([-3, 75])]:
+    print(other, f"{cosine(a, other):.7f}",
+          f"{np.linalg.norm(other - a):.3f}")
+```
+
+```text
+[85  4] 0.9999752 10.050
+[150   6] 1.0000000 75.060
+[-75  -3] -1.0000000 150.120
+[-3 75] 0.0000000 106.151
+```
+
+Each row shows the other vector followed by its cosine similarity to `a` and its distance from `a`. The last two vectors are just directions for checking the arithmetic. A vector pointing the opposite way gives −1. A perpendicular vector gives 0 because the products cancel. A zero vector has no direction, so the function raises an error before dividing.
+
+Look at the doubled house. It's farther away than `c` by Euclidean distance, yet its cosine similarity is exactly 1. Both coordinates grew in the same proportion. Dividing by length removes that factor.
+
+Changing the scale of just one feature is different. Here's the calculation again in tens of square meters.
+
+```python
+scale = np.array([0.1, 1])
+print(f"{cosine(a * scale, c * scale):.7f}")
+print((a * scale) @ (w / scale) + b)
+```
+
+```text
+0.9982401
+4.45
+```
+
+Even the angle changes. For the price calculation, we can compensate by dividing each weight by the scale applied to its feature. The product of each pair stays the same, which brings us back to 4.45.
+
+## Limits
+
+I chose the room weight by hand. The simulated prices give us no way to check it. The next post uses matrices to keep track of several features at once. Chapter 4 uses Euclidean distance to assign points to K-means centers, and chapter 6 uses cosine similarity to compare word embeddings.

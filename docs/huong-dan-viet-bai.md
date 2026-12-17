@@ -52,7 +52,7 @@ Vào **Bài viết** rồi bấm **Viết bài mới**.
 | Ngày đăng, Ngày cập nhật | Chọn ngày đăng. Có thể để trống ngày cập nhật. Cả hai lưu theo dạng `yyyy-MM-dd` |
 | Chủ đề | Chọn 1–4 chủ đề có sẵn. Thêm chủ đề mới: sửa `config/tags.ts`, chạy `npm run cms:sync`, commit |
 | Nháp | Mặc định bật. **Bỏ chọn rồi lưu là đăng bài** |
-| Series, Chương, Thứ tự | Chỉ điền khi bài thuộc series. Có series thì phải có chương (1–5) và thứ tự (0, 1, 2…) |
+| Series, Chương, Thứ tự | Chỉ điền khi bài thuộc series. Có series thì phải có chương (1–8) và thứ tự (0, 1, 2…) |
 | Bài liên quan | Chọn tối đa 5 bài, hiện ở cuối bài |
 | Ảnh xem trước khi chia sẻ | Tùy chọn. Bỏ trống thì site tự tạo ảnh 1200×630 từ tiêu đề |
 | Hình minh họa | Xem [mục 2](#2-thêm-hình-bằng-khối-hình-minh-họa) |
@@ -339,7 +339,7 @@ Build kiểm tra mọi ảnh: thiếu file, thiếu alt đều làm build thất
 | `Khối chart không phải YAML hợp lệ` | Giá trị có dấu `:` cần ngoặc kép |
 | `không tìm thấy file "/images/..." trong thư mục public/` | Tải ảnh lên hoặc sửa đường dẫn |
 | `related trỏ tới "x" nhưng không có bài ... mang slug này` | Sửa hoặc bỏ bài liên quan |
-| `Bài thuộc series cần có chapter (1–5) và order` | Điền Chương và Thứ tự |
+| `Bài thuộc series cần có chapter (1–8) và order` | Điền Chương và Thứ tự |
 | `link hỏng: /vi/writing/x/` | Sửa link trong nội dung |
 
 Sửa trong CMS rồi lưu lại là build chạy lần nữa.

@@ -134,6 +134,22 @@ content:
               label: AI Agent
             - name: math
               label: Toán cho ML
+            - name: linear-algebra
+              label: Đại số tuyến tính
+            - name: calculus
+              label: Giải tích
+            - name: probability
+              label: Xác suất
+            - name: statistics
+              label: Thống kê
+            - name: classification
+              label: Phân loại
+            - name: ensemble
+              label: Ensemble
+            - name: unsupervised
+              label: Học không giám sát
+            - name: interpretability
+              label: Giải thích mô hình
             - name: optimization
               label: Tối ưu hóa
             - name: evaluation
@@ -166,14 +182,14 @@ content:
         type: number
         options:
           min: 1
-          max: 5
+          max: 8
         description: Bắt buộc nếu có chọn series.
       - name: order
         label: Thứ tự trong series
         type: number
         options:
           min: 0
-        description: Bài 0, Bài 1, Bài 2… — bắt buộc nếu có chọn series.
+        description: "Thứ tự trong chương: 0, 1, 2… — bắt buộc nếu có chọn series."
       - name: related
         label: Bài liên quan
         type: reference
@@ -533,6 +549,22 @@ content:
               label: AI Agent
             - name: math
               label: Toán cho ML
+            - name: linear-algebra
+              label: Đại số tuyến tính
+            - name: calculus
+              label: Giải tích
+            - name: probability
+              label: Xác suất
+            - name: statistics
+              label: Thống kê
+            - name: classification
+              label: Phân loại
+            - name: ensemble
+              label: Ensemble
+            - name: unsupervised
+              label: Học không giám sát
+            - name: interpretability
+              label: Giải thích mô hình
             - name: optimization
               label: Tối ưu hóa
             - name: evaluation
@@ -565,14 +597,14 @@ content:
         type: number
         options:
           min: 1
-          max: 5
+          max: 8
         description: Bắt buộc nếu có chọn series.
       - name: order
         label: Thứ tự trong series
         type: number
         options:
           min: 0
-        description: Bài 0, Bài 1, Bài 2… — bắt buộc nếu có chọn series.
+        description: "Thứ tự trong chương: 0, 1, 2… — bắt buộc nếu có chọn series."
       - name: related
         label: Bài liên quan
         type: reference
@@ -940,6 +972,22 @@ content:
               label: AI Agent
             - name: math
               label: Toán cho ML
+            - name: linear-algebra
+              label: Đại số tuyến tính
+            - name: calculus
+              label: Giải tích
+            - name: probability
+              label: Xác suất
+            - name: statistics
+              label: Thống kê
+            - name: classification
+              label: Phân loại
+            - name: ensemble
+              label: Ensemble
+            - name: unsupervised
+              label: Học không giám sát
+            - name: interpretability
+              label: Giải thích mô hình
             - name: optimization
               label: Tối ưu hóa
             - name: evaluation

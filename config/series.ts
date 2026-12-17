@@ -32,41 +32,65 @@ export const seriesList: SeriesDef[] = [
     chapters: [
       {
         number: 1,
-        title: { vi: 'Nền tảng ML', en: 'Machine learning foundations' },
+        title: { vi: 'Toán nền cho ML', en: 'Mathematics for machine learning' },
         description: {
-          vi: 'Máy học được gì từ một bảng số liệu? Mình thử cho nó đoán giá nhà rồi kiểm tra xem nó đoán lệch bao nhiêu.',
-          en: 'Learning from data, linear regression, gradient descent, model evaluation, and classification.',
+          vi: 'Vector, ma trận, đạo hàm, thống kê mô tả, xác suất và entropy: phần toán mà các mô hình phía sau thật sự dùng.',
+          en: 'Vectors, matrices, derivatives, descriptive statistics, probability, and entropy: the math the later models actually use.',
         },
       },
       {
         number: 2,
-        title: { vi: 'Deep learning', en: 'Deep learning' },
+        title: { vi: 'Học có giám sát', en: 'Supervised learning' },
         description: {
-          vi: 'Mình sẽ thử viết một mạng nơ-ron nhỏ, xem nó sửa sai thế nào rồi dùng nó để phân loại ảnh.',
-          en: 'Neural networks, backpropagation, the practical details of training, and convolutional networks.',
+          vi: 'Hồi quy tuyến tính, gradient descent, overfitting và cách đánh giá mô hình, rồi logistic regression, cross-entropy và softmax.',
+          en: 'Linear regression, gradient descent, overfitting and evaluation, then logistic regression, cross-entropy, and softmax regression.',
         },
       },
       {
         number: 3,
-        title: { vi: 'Biểu diễn ngôn ngữ', en: 'Representing language' },
+        title: { vi: 'Cây quyết định và ensemble', en: 'Decision trees and ensembles' },
         description: {
-          vi: 'Cùng là chữ “đá”, sao “đá bóng” và “nước đá” lại khác nhau? Mình sẽ tìm hiểu cách Transformer dùng những từ xung quanh để phân biệt.',
-          en: 'Embeddings, attention, and the Transformer.',
+          vi: 'Decision tree, random forest, AdaBoost, gradient boosting, XGBoost, LightGBM, và giải thích mô hình bằng SHAP.',
+          en: 'Decision trees, random forests, AdaBoost, gradient boosting, XGBoost, LightGBM, and explaining predictions with SHAP.',
         },
       },
       {
         number: 4,
-        title: { vi: 'LLM', en: 'Large language models' },
+        title: { vi: 'Học không giám sát', en: 'Unsupervised learning' },
         description: {
-          vi: 'Mô hình ngôn ngữ lớn được huấn luyện thế nào? Nếu muốn nó trả lời dựa trên tài liệu của mình thì phải làm gì?',
-          en: 'Pretraining, fine-tuning, prompting, and retrieval-augmented generation.',
+          vi: 'K-means, PCA, và một dự án dữ liệu bảng làm từ đầu đến cuối.',
+          en: 'K-means, PCA, and an end-to-end project on tabular data.',
         },
       },
       {
         number: 5,
+        title: { vi: 'Deep learning', en: 'Deep learning' },
+        description: {
+          vi: 'Mạng nơ-ron, lan truyền ngược, các optimizer, và mạng tích chập để phân loại ảnh.',
+          en: 'Neural networks, backpropagation, optimizers, and convolutional networks.',
+        },
+      },
+      {
+        number: 6,
+        title: { vi: 'Biểu diễn ngôn ngữ', en: 'Representing language' },
+        description: {
+          vi: 'Cùng là chữ “đá”, sao “đá bóng” và “nước đá” lại khác nhau? Embedding, attention và Transformer.',
+          en: 'Embeddings, attention, and the Transformer.',
+        },
+      },
+      {
+        number: 7,
+        title: { vi: 'LLM', en: 'Large language models' },
+        description: {
+          vi: 'Pretraining, fine-tuning, prompting, và trả lời dựa trên tài liệu (RAG).',
+          en: 'Pretraining, fine-tuning, prompting, and retrieval-augmented generation.',
+        },
+      },
+      {
+        number: 8,
         title: { vi: 'AI Agent', en: 'AI Agents' },
         description: {
-          vi: 'Mình sẽ cho mô hình gọi công cụ, đọc kết quả rồi tự chọn bước tiếp theo. Cuối cùng là kiểm tra xem nó có làm đúng việc mình giao không.',
+          vi: 'Cho mô hình gọi công cụ, lập kế hoạch, nhớ, và kiểm tra xem nó có làm đúng việc được giao không.',
           en: 'Tool use, planning, memory, and how to evaluate an agent.',
         },
       },

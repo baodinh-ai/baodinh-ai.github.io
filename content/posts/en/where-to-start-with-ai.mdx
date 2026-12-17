@@ -1,0 +1,67 @@
+---
+title: 'Where to Start with AI'
+description: 'How I plan to get from predicting the price of a 75 m² house in Python to building an agent that can rerun the same experiment.'
+slug: where-to-start-with-ai
+lang: en
+type: article
+date: 2026-12-18
+tags: [roadmap, ml, ai-agent]
+draft: true
+series: ml-den-agent
+chapter: 1
+order: 0
+translationOf: lo-trinh-series-ml-den-agent
+---
+
+When I started studying AI on my own, I spent quite a while deciding what to read first. I'd start reading about the Transformer to understand how ChatGPT worked. Then I'd get to attention, run into vectors and matrices, and wonder how much math I needed before I could go back to the Transformer.
+
+I picked a smaller problem. Given the areas and sale prices of 20 houses, write a Python function that estimates the price of a 75 m² house.
+
+You can run [the linear regression example](/vi/writing/ml-la-gi-hoi-quy-tuyen-tinh/) (in Vietnamese) right away. One line of that example asks NumPy to estimate the price per square meter and the intercept. I'd like to work out how to write that part myself.
+
+## Who I'm writing for
+
+I'm writing for people who can already write a little code and are curious about what a program does when it “learns.” Basic Python is enough to start. If you can write a function and loop over a list, you can try the first example. I'll explain the NumPy operations as they come up.
+
+Chapter 1 covers the math. You can also keep the [series index](/en/series/ml-den-agent/) open and look things up as you need them. For instance, if you're comfortable fitting a line and want to change the code to take the number of rooms into account, start with the post on matrices. If you're wondering which way to adjust the slope when the predictions are off, see the one on gradients.
+
+## Eight chapters
+
+```mermaid caption="The order I plan to write in. The house price example comes back in several chapters."
+graph TD
+  A[1 · Mathematics for machine learning] --> B[2 · Supervised learning]
+  B --> C[3 · Decision trees and ensembles]
+  C --> D[4 · Unsupervised learning]
+  D --> E[5 · Deep learning]
+  E --> F[6 · Representing language]
+  F --> G[7 · Large language models]
+  G --> H[8 · AI Agents]
+```
+
+**1. Mathematics for machine learning.** A row of house data gives us a vector. We'll use derivatives to measure how a change in the slope affects prediction errors. The probability posts show how to decide how much to penalize a wrong prediction.
+
+**2. Supervised learning.** We'll fit a line to the house prices and check it on houses we set aside. Predicting a price is regression. Change the question to “Is this house over budget?” and we have a classification problem. We'll use logistic regression to estimate the probability that the house is over budget.
+
+**3. Decision trees and ensembles.** A tree can split the houses into two groups at a given floor area. We'll see how it picks that cutoff, then combine trees in a random forest and try boosting. I'll use SHAP to look at what contributed to one prediction.
+
+**4. Unsupervised learning.** We'll group similar colors in a photo with K-means and use principal component analysis (PCA) to plot handwritten digits on a plane. We can do both without labeling the groups in advance. A project on tabular data will bring the first few chapters together.
+
+**5. Deep learning.** Adding a hidden layer to the classifier from chapter 2 gives us a neural network. We'll work out how backpropagation calculates the effect of each hidden weight on the prediction error. Then we'll try a convolutional network on images.
+
+**6. Representing language.** In Vietnamese, *đá* means ice in *nước đá* and kick in *đá bóng*. I'll start by representing words as vectors called embeddings, then look at how attention in a Transformer lets nearby words affect the representation of *đá*.
+
+**7. Large language models.** I'd like to ask a language model questions about this blog. One option is to train it further, or fine-tune it. Another is to find relevant paragraphs each time I ask a question and include them in the prompt. That's retrieval-augmented generation (RAG).
+
+**8. AI Agents.** One task I'd like to give an agent is “Rerun the house price example with 500 houses and tell me how much the prediction changed.” The agent needs to find the code, plan the edits and use a tool to run it. It also needs to remember the original result. I can check the answer by running the code myself.
+
+## Reading the code first
+
+I usually read the code first, especially when a page has a lot of math. I recognize a mean as soon as I see `np.mean(...)`. With a long formula involving a sum, written $\sum$, I have to read it a piece at a time.
+
+Whenever I can run an example, I'll include the code and the output I got. Feel free to scroll past a formula, run the example and come back to it. At the end I'll say what I haven't tried.
+
+I plan to write a post or a shorter note about every two weeks. New posts will show up in [RSS](/en/rss.xml) and on [X](https://x.com/baodinh_ai).
+
+## Limits
+
+This order suits me because I want to implement the models from scratch. If you need to answer questions about a collection of documents, you can try retrieval first and work backward from wherever you get stuck. The next post starts with the dot product we'll use to calculate a house price.
