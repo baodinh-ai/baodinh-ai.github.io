@@ -1,0 +1,327 @@
+---
+title: 'Why Maximum Likelihood Gives Us Mean Squared Error'
+description: 'Estimate a coin bias from 10 tosses, then fit the same 20 house prices by least squares and by searching for the highest Gaussian likelihood.'
+slug: maximum-likelihood-estimation
+lang: en
+type: guide
+date: 2026-12-18
+tags: [probability, statistics, numpy, ml]
+draft: true
+series: ml-den-agent
+chapter: 1
+order: 8
+---
+
+Suppose a coin comes up heads 7 times in 10 tosses. I'll use that short sequence to estimate the coin's probability of heads. Then I'll make the same kind of estimate for the slope and intercept of a line through 20 house prices. The connection is the probability model we choose for the observations.
+
+## What stays fixed in a likelihood
+
+Let $p$ be the probability of heads on each toss. Assume the tosses are independent and $p$ stays the same. I'll write a head as 1 and a tail as 0. Each entry then has a [Bernoulli distribution](/en/writing/probability-distributions/).
+
+If we know $p$, we can compute the probability of any particular sequence. Multiply one factor of $p$ for each head and one factor of $1-p$ for each tail. For $k$ heads in $n$ tosses, the product is $p^k(1-p)^{n-k}$.
+
+Here we have the sequence in front of us. I'll keep it fixed and evaluate the same expression at different possible values of $p$. Viewed as a function of the parameter, that expression is the **likelihood** $L$.
+
+$$
+L(p) = p^k(1-p)^{n-k}
+$$
+
+There's no binomial coefficient in this expression because the example specifies the order of the tosses. If we had only the count, I'd need to include all the orderings with that many heads. They contribute a common factor independent of $p$, so either version picks the same best value.
+
+**Maximum likelihood estimation** (MLE) picks a parameter value that makes the observed data as likely as possible under the model. It doesn't assign a probability to the claim that the coin has that particular bias. To do that we'd need a distribution over the parameter itself.
+
+## Taking logs before multiplying
+
+The natural logarithm is increasing on positive inputs, so the value of $p$ that maximizes the likelihood also maximizes its logarithm. Write $\ell$ for the log-likelihood. Taking the log of a product turns it into a sum.
+
+$$
+\ell(p)=k\log p + (n-k)\log(1-p)
+$$
+
+```python
+import numpy as np
+
+tosses = np.array([1, 0, 1, 1, 0, 1, 1, 0, 1, 1])
+n = tosses.size
+k = tosses.sum()
+
+def log_likelihood(p):
+    return k * np.log(p) + (n - k) * np.log1p(-p)
+
+grid = np.arange(1, 100) / 100
+ll = log_likelihood(grid)
+print(k, n, tosses.mean(), grid[ll.argmax()])
+for p in [0.5, 0.7, 0.9]:
+    print(p, round(log_likelihood(p), 6),
+          round(np.exp(log_likelihood(p)), 8))
+```
+
+```text
+7 10 0.7 0.7
+0.5 -6.931472 0.00097656
+0.7 -6.108643 0.00222357
+0.9 -7.645279 0.0004783
+```
+
+The last three lines give the candidate probability followed by the log-likelihood and likelihood. Even at the best grid point, the probability of seeing this exact sequence is only about 0.00222. That's quite different from the estimated probability of heads, 0.7. Many other sequences could have occurred with the same coin.
+
+The ratio between likelihoods has a useful interpretation. Divide the likelihood at 0.7 by the likelihood at 0.5. The observed sequence is about 2.28 times as likely under the fitted bias as it is under a fair coin. We can get the same ratio by subtracting the two log-likelihoods and taking the exponential. That comparison concerns this particular sequence. It gives us no odds for whether the coin itself is fair without some assumptions about which coins we might encounter.
+
+```chart
+type: line
+title: Log-likelihood of the observed sequence
+x: Probability of heads
+y: Log-likelihood
+data: |
+  p, Log-likelihood
+  0.01, -32.26634
+  0.02, -27.44477
+  0.03, -24.63728
+  0.04, -22.6546
+  0.05, -21.12401
+  0.06, -19.8795
+  0.07, -18.83253
+  0.08, -17.93025
+  0.09, -17.13855
+  0.1, -16.43418
+  0.11, -15.80053
+  0.12, -15.22534
+  0.13, -14.69933
+  0.14, -14.21526
+  0.15, -13.7674
+  0.16, -13.35113
+  0.17, -12.96269
+  0.18, -12.59894
+  0.19, -12.25728
+  0.2, -11.9355
+  0.21, -11.6317
+  0.22, -11.34428
+  0.23, -11.07183
+  0.24, -10.81313
+  0.25, -10.56711
+  0.26, -10.33283
+  0.27, -10.10947
+  0.28, -9.89627
+  0.29, -9.69259
+  0.3, -9.49783
+  0.31, -9.31147
+  0.32, -9.13303
+  0.33, -8.96207
+  0.34, -8.79821
+  0.35, -8.6411
+  0.36, -8.49042
+  0.37, -8.34587
+  0.38, -8.2072
+  0.39, -8.07415
+  0.4, -7.94651
+  0.41, -7.82409
+  0.42, -7.70669
+  0.43, -7.59415
+  0.44, -7.48632
+  0.45, -7.38306
+  0.46, -7.28426
+  0.47, -7.18979
+  0.48, -7.09956
+  0.49, -7.01348
+  0.5, -6.93147
+  0.51, -6.85346
+  0.52, -6.77939
+  0.53, -6.70922
+  0.54, -6.64289
+  0.55, -6.58038
+  0.56, -6.52167
+  0.57, -6.46674
+  0.58, -6.41559
+  0.59, -6.36822
+  0.6, -6.32465
+  0.61, -6.2849
+  0.62, -6.249
+  0.63, -6.21701
+  0.64, -6.18896
+  0.65, -6.16495
+  0.66, -6.14504
+  0.67, -6.12933
+  0.68, -6.11794
+  0.69, -6.11099
+  0.7, -6.10864
+  0.71, -6.11106
+  0.72, -6.11843
+  0.73, -6.13098
+  0.74, -6.14896
+  0.75, -6.17266
+  0.76, -6.20241
+  0.77, -6.23858
+  0.78, -6.28161
+  0.79, -6.332
+  0.8, -6.39032
+  0.81, -6.45724
+  0.82, -6.53355
+  0.83, -6.62018
+  0.84, -6.71822
+  0.85, -6.82899
+  0.86, -6.9541
+  0.87, -7.0955
+  0.88, -7.25562
+  0.89, -7.43756
+  0.9, -7.64528
+  0.91, -7.88401
+  0.92, -8.16086
+  0.93, -8.48577
+  0.94, -8.87336
+  0.95, -9.34625
+  0.96, -9.94238
+  0.97, -10.73289
+  0.98, -11.87749
+  0.99, -13.88586
+caption: "The peak is at the sample mean, 0.7. The curve drops at both ends because the sequence contains both heads and tails."
+```
+
+I used `np.log1p(-p)` to evaluate $\log(1-p)$. This preserves precision when $p$ is so small that subtracting it from one would lose digits. The grid excludes both endpoints. At either endpoint at least one observed outcome is impossible, so the log-likelihood here would be negative infinity.
+
+There's another reason to take logs early. Consider a particular sequence of 2,000 tosses of a fair coin. Every toss contributes a factor of 0.5, whichever face came up.
+
+```python
+print(0.5 ** 2000)
+print(round(2000 * np.log(0.5), 4))
+```
+
+```text
+0.0
+-1386.2944
+```
+
+The probability is positive mathematically. The product is too small to represent in this floating-point calculation, so it rounds to zero. Taking a log after that has happened can't recover the lost value. Summing log probabilities directly gives a finite answer.
+
+## Finding the peak off the grid
+
+A grid could miss the maximum between neighboring points. For this example we can locate it exactly using the [derivative of the logarithm](/en/writing/derivatives-and-gradients/).
+
+$$
+\ell'(p)=\frac{k}{p}-\frac{n-k}{1-p}
+=\frac{k-np}{p(1-p)}
+$$
+
+Inside the interval from zero to one the denominator is positive. The derivative is positive when $p$ is below $k/n$ and negative when it's above. With both outcomes present, the maximum is therefore at $\hat p=k/n$, where the hat marks the estimate.
+
+This is also the sample mean. Adding up the array of zeros and ones counts heads. If every toss is heads, the maximum moves to the boundary at one. With only tails it's at zero. In those cases omit the term for the outcome with zero count before evaluating any logs. In floating point, multiplying zero by negative infinity gives an invalid result.
+
+## A likelihood for house prices
+
+The [linear regression post](/vi/writing/ml-la-gi-hoi-quy-tuyen-tinh/) (in Vietnamese) generated each price $y_i$ from the area $x_i$ of house $i$ and an independent noise term $\varepsilon_i$. With slope $w$ and intercept $b$, the model is
+
+$$
+y_i=wx_i+b+\varepsilon_i,\qquad
+\varepsilon_i\sim\mathcal N(0,\sigma^2).
+$$
+
+The notation $\mathcal N(0,\sigma^2)$ means a normal distribution with mean zero and variance $\sigma^2$. I'll use the generator's standard deviation $\sigma=0.35$ billion dong for every house. I'll also treat the areas as fixed. We're modeling the distribution of prices given those areas.
+
+For any proposed line, the residual $r_i=y_i-(wx_i+b)$ is the noise that would account for the observed price. The zero-mean Gaussian noise density puts its highest value at zero and gives less weight to larger residuals in either direction. As prices are continuous, the likelihood here is a product of **densities** evaluated at the observations.
+
+With $n$ now counting houses, add the log densities to get
+
+$$
+\ell(w,b) =
+-n\log(\sigma\sqrt{2\pi})
+-\frac{1}{2\sigma^2}\sum_{i=1}^n r_i^2.
+$$
+
+Here $\pi$ is the circle constant. The first term is identical for every line. In the second term the sum is $n$ times the mean squared error (MSE). Increasing MSE subtracts more from the log-likelihood. The line with the smallest MSE must have the largest log-likelihood.
+
+## Checking the fit two ways
+
+I'll keep the original names in the generator. `dien_tich` holds the areas, `nhieu` the noise and `gia` the prices. The parameter vector `theta` stores the slope followed by the intercept. The column of ones in `X` applies the intercept to every house.
+
+```python
+import numpy as np
+
+# Đổi n nếu bạn muốn thử với nhiều căn hơn.
+n = 20
+rng = np.random.default_rng(seed=42)
+dien_tich = rng.uniform(30, 120, size=n)
+nhieu = rng.normal(0, 0.35, size=n)
+gia = 0.05 * dien_tich + 0.4 + nhieu
+
+x, y = dien_tich, gia
+sigma = 0.35
+X = np.column_stack([x, np.ones(n)])
+fit = np.linalg.lstsq(X, y, rcond=None)[0]
+
+def mse(theta):
+    return np.mean((y - X @ theta) ** 2)
+
+def gaussian_ll(theta):
+    r = (y - X @ theta) / sigma
+    return np.sum(-0.5 * r**2 - np.log(sigma * np.sqrt(2 * np.pi)))
+
+print(fit.round(7))
+for theta in [fit, [0.05, 0.4], [0.04, 0.4]]:
+    print(round(mse(theta), 6), round(gaussian_ll(theta), 6))
+```
+
+```text
+[0.0483787 0.570683 ]
+0.07192 -3.253329
+0.075025 -3.506822
+0.846285 -66.466811
+```
+
+The least squares line has a lower MSE on this sample than the line that generated the data. We picked the fitted coefficients after seeing these particular noisy prices. That doesn't tell us which line would predict a new set of prices more accurately.
+
+For a separate numerical check I'll search for the highest log-likelihood without calling `lstsq` in the search. We can eliminate one parameter. For any fixed $w$, the intercept that maximizes the log-likelihood makes the residuals sum to zero. That's the intercept derivative from the gradient post. Solving for $b$ gives the mean of $y_i-wx_i$.
+
+This leaves a single curve to search. Substituting that intercept centers both the areas and prices. The remaining sum of squares is quadratic in the slope, and since the areas vary, the log-likelihood has a single peak. I'll bracket it between 0 and 0.1 and compare two interior points at a time.
+
+```python
+def best_intercept(w):
+    return np.mean(y - w * x)
+
+def score(w):
+    return gaussian_ll([w, best_intercept(w)])
+
+lo, hi = 0.0, 0.1
+for _ in range(70):
+    left = lo + (hi - lo) / 3
+    right = hi - (hi - lo) / 3
+    if score(left) < score(right):
+        lo = left
+    else:
+        hi = right
+
+w = (lo + hi) / 2
+mle = np.array([w, best_intercept(w)])
+print(mle.round(7))
+print(np.allclose(fit, mle, rtol=0, atol=1e-6))
+print(round(gaussian_ll(mle), 6), round(mse(mle), 6))
+```
+
+```text
+[0.0483787 0.570683 ]
+True
+-3.253329 0.07192
+```
+
+When the left score is smaller, the peak can't be to the left of that point, so the search discards the left third. The other branch discards the right third. Both methods give $w$ about 0.0483787 and $b$ about 0.570683. The check compares the unrounded answers with an absolute tolerance of $10^{-6}$.
+
+## Changing the noise assumption
+
+Even a wrong choice of the common positive standard deviation leaves the ranking of the lines alone. It changes how much the likelihood favors one line over another. The last column below gives the log-likelihood advantage of the fitted line over the generating line, computed from their difference in MSE.
+
+```python
+for s in [0.2, 0.35, 0.7]:
+    penalty = n / (2 * s**2)
+    print(s, round(penalty, 3),
+          round(penalty * (mse([0.05, 0.4]) - mse(fit)), 6))
+```
+
+```text
+0.2 250.0 0.776324
+0.35 81.633 0.253494
+0.7 20.408 0.063373
+```
+
+If each house had a different known noise level, each squared residual would get its own multiplier. A large residual on a house with very little expected noise would count more. Ordinary least squares would generally give a different fit from that weighted calculation.
+
+## Limits
+
+I treated the noise level as fixed and put no prior on the coefficients. **Maximum a posteriori** estimation (MAP) adds the log of a [prior](/en/writing/probability-and-bayes-rule/) to the log-likelihood before maximizing. A zero-centered Gaussian prior on the weights produces the squared penalty we'll use in Ridge regression in chapter 2. The cross-entropy loss post there will start from Bernoulli observations and take the negative log-likelihood for a classifier.

@@ -1,0 +1,208 @@
+---
+title: 'Conditional Probability and Bayes’ Rule in a Million Simulated Tests'
+description: 'A hypothetical test detects 95% of cases. Calculate the chance of disease given a positive result, then check the denominator in a NumPy simulation.'
+slug: probability-and-bayes-rule
+lang: en
+type: guide
+date: 2026-12-18
+tags: [probability, numpy, statistics]
+draft: true
+series: ml-den-agent
+chapter: 1
+order: 6
+---
+
+A test that detects 95% of cases can still produce many more false positives than true positives. In the example below, about 16% of the people who test positive have the disease. The difference comes from which people we count in the denominator.
+
+The rates below are hypothetical. I chose them so we can check the calculation by counting people.
+
+## Four possible outcomes
+
+Pick one person at random from a population and record whether they have the disease and whether they test positive. The set of all possible results is the **sample space**. Here we can write it as a small table.
+
+| | Positive test | Negative test |
+| --- | --- | --- |
+| Disease present | True positive | False negative |
+| Disease absent | False positive | True negative |
+
+An **event** is a subset of the sample space. I'll call the event that the person has the disease $D$ and the event that the test is positive $T$. The event $D$ covers the first row. The event $T$ covers the first column. Their intersection $D\cap T$ is the top left cell.
+
+Write $P(D)$ for the probability of disease. I'll set it to 0.01, meaning 1% of this population has the disease. That's the prevalence. The complement $D^c$ covers everyone without the disease and has probability $1-P(D)$.
+
+Suppose we learn that the person has the disease. We can now restrict the sample space to the first row. The fraction of the probability in that row that belongs to the positive cell is a **conditional probability**.
+
+$$
+P(T\mid D) = \frac{P(T\cap D)}{P(D)}
+$$
+
+Read the bar as “given.” The event to its right tells us what we're taking as known. This ratio requires a positive denominator. With a zero-probability condition there's no mass left to divide up using this rule.
+
+## Count the positive results two ways
+
+I'll give the test a sensitivity $P(T\mid D)$ of 0.95. Among people without the disease the false positive rate $P(T\mid D^c)$ is 0.05. To see how these rates interact with prevalence, consider the expected counts in a million tests.
+
+```mermaid caption="Expected counts under the assumed rates. True and false positives both contribute to the final count."
+graph TD
+  A[1,000,000 tests] --> B[10,000 · D]
+  A --> C[990,000 · Dᶜ]
+  B --> D[9,500 true]
+  C --> F[49,500 false]
+  D --> G[59,000 positive]
+  F --> G
+```
+
+Along the first branch we multiply the probability of disease by the chance of a positive test given disease. That's the intersection probability from the previous equation, rearranged. Along the other branch a much smaller fraction tests positive, but that branch starts with 990,000 people.
+
+We can add the two positive counts because nobody belongs to both branches. In probability notation this is the **law of total probability** for a split into an event and its complement.
+
+$$
+P(T)=P(T\mid D)P(D)+P(T\mid D^c)P(D^c)
+$$
+
+For someone chosen from the positive results, the denominator is now 59,000. Of those, 9,500 came from the disease branch. The calculation $9{,}500/59{,}000$ gives about 0.161. We used the very same top left cell as when we computed sensitivity. We just divided by the column total this time.
+
+## Bayes’ rule
+
+Equating the two ways of writing the joint probability gives $P(D\mid T)P(T)=P(T\mid D)P(D)$. Divide by the probability of a positive test to get **Bayes’ rule**.
+
+$$
+P(D\mid T)=\frac{P(T\mid D)P(D)}{P(T)}
+$$
+
+The prevalence gives us the **prior** probability of disease, the probability we assign before seeing the result. The conditional probability after seeing the result is the **posterior**. The term $P(T\mid D)$ tells us how likely this evidence is under the disease hypothesis.
+
+```python
+import numpy as np
+
+prevalence = 0.01
+sensitivity = 0.95
+false_positive = 0.05
+joint = prevalence * sensitivity
+other = (1 - prevalence) * false_positive
+positive_rate = joint + other
+posterior = joint / positive_rate
+print(joint, other, positive_rate)
+print(f"{posterior:.4%}")
+```
+
+```text
+0.0095 0.0495 0.059000000000000004
+16.1017%
+```
+
+A positive result changes the probability considerably from its starting value of 1%. It's still quite possible for most positives to come from the group without the disease. Sensitivity alone leaves out both the size of that group and the rate at which it produces positives.
+
+## Simulating the rows
+
+For each person I'll draw a random number uniformly between zero and one. The fraction that falls below the prevalence should be close to the prevalence. Then I'll use the person's disease status to choose the probability for a second draw.
+
+```python
+rng = np.random.default_rng(seed=42)
+n = 1_000_000
+disease = rng.random(n) < prevalence
+rates = np.where(disease, sensitivity, false_positive)
+positive = rng.random(n) < rates
+
+print(disease.sum(), positive.sum())
+print((disease & positive).sum(), (np.logical_not(disease) & positive).sum())
+print(f"{positive[disease].mean():.4%}")
+print(f"{disease[positive].mean():.4%}")
+```
+
+```text
+10064 58843
+9511 49332
+94.5052%
+16.1633%
+```
+
+The Boolean array `disease` selects a row of the table. In `positive[disease]`, Python keeps the test results for people who have the disease. NumPy treats a true value as one and a false value as zero when taking the mean. The result is the fraction of that row who tested positive.
+
+In `disease[positive]` the same arrays trade places. Now we keep the disease statuses of people who tested positive. Dividing 9,511 by 58,843 gives 16.1633%, close to the 16.1017% from Bayes’ rule. The sample has slightly different totals from the expected counts in the diagram.
+
+I can also recover the table one row at a time. Each output row gives the group size followed by its positive and negative counts.
+
+```python
+for group in [disease, np.logical_not(disease)]:
+    print(group.sum(), positive[group].sum(), np.sum(group & np.logical_not(positive)))
+```
+
+```text
+10064 9511 553
+989936 49332 940604
+```
+
+The second random draw matters. If we reused the first draw for both comparisons, everyone selected by the 0.01 cutoff would also pass the 0.95 cutoff. The simulated sensitivity would be perfect even though the code still contained the number 0.95.
+
+Here's the faulty version so you can compare the estimates. I reset the seed and use a single array for both decisions. The disease statuses will match the original run exactly.
+
+```python
+same_rng = np.random.default_rng(seed=42)
+draw = same_rng.random(n)
+status = draw < prevalence
+wrong = draw < np.where(status, sensitivity, false_positive)
+print(wrong[status].mean())
+print(f"{status[wrong].mean():.4%}")
+```
+
+```text
+1.0
+20.2113%
+```
+
+The second number is now 20.2113%. If I checked only that final fraction, I might suspect a mistake in the Bayes calculation. The conditional rate on the first line points to the cause: every person with the disease tests positive, because both decisions used the same draw.
+
+## Independence and the base rate
+
+Two events are **independent** when knowing one leaves the probability of the other unchanged. For events with positive probabilities we can check whether $P(T\mid D)=P(T)$. An equivalent definition that also handles zero probabilities is $P(T\cap D)=P(T)P(D)$.
+
+In the original simulation we drew the two arrays of random numbers independently. Disease status and the test result are dependent because status determines which cutoff we use. Under independence the joint probability would be $0.059 \times 0.01 = 0.00059$. The model gives 0.0095.
+
+Keep the conditional test rates fixed and change only the prevalence. Each line below shows the prior and the probability after a positive result.
+
+```python
+for p in [0.001, 0.01, 0.1, 0.5]:
+    hit = p * sensitivity
+    false_alarm = (1 - p) * false_positive
+    print(f"{p:.1%} {hit / (hit + false_alarm):.2%}")
+```
+
+```text
+0.1% 1.87%
+1.0% 16.10%
+10.0% 67.86%
+50.0% 95.00%
+```
+
+At a base rate of 0.1%, 1.87% of positives come from the disease group. At 50% prevalence the two groups start out equally large. The posterior there happens to match sensitivity because the two conditional positive rates in this example add to one. That equality won't generally hold for another test.
+
+## From events to a random variable
+
+A **random variable** assigns a number to each outcome. Let $X$ be the indicator of a positive test. It takes the value 1 in either positive cell and 0 in either negative cell. Its expectation $E[X]$ is the sum of its possible values weighted by their probabilities.
+
+Call the probability of a positive test $p$. Then $E[X]=1\cdot p+0\cdot(1-p)=p$. This explains why taking the mean of a Boolean array estimates a probability. For a variable with more possible values we'd have one term for each value.
+
+The variance $\operatorname{Var}(X)$ is the expected squared distance from the expectation. A positive result is $1-p$ above the mean and a negative result is $p$ below it.
+
+$$
+\operatorname{Var}(X) = p(1-p)^2 + (1-p)p^2 = p(1-p)
+$$
+
+```python
+indicator = positive.astype(float)
+print(indicator.mean(), round(indicator.var(), 6))
+print(round(positive_rate * (1 - positive_rate), 6))
+print(round(n * positive_rate), round(np.sqrt(n * positive_rate * (1 - positive_rate))))
+```
+
+```text
+0.058843 0.055381
+0.055519
+59000 236
+```
+
+The first line gives the [empirical mean and variance](/en/writing/descriptive-statistics/) of the indicators. The second is the theoretical variance for one draw. For $n$ independent tests the expected count is $np$ and the variance of the count is $np(1-p)$, since independent variables have additive variances. Taking the square root gives a standard deviation of about 236 positive results. That puts the difference between 58,843 observed and 59,000 expected in context.
+
+## Limits
+
+I assumed the population rate and both test rates were known. The post on maximum likelihood will estimate an unknown probability from observed outcomes. The Naive Bayes note in chapter 2 will combine evidence from several words in a message, which requires an extra assumption about their independence given the class.

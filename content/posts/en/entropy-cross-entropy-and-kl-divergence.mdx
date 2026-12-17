@@ -1,0 +1,267 @@
+---
+title: 'Entropy, Cross-Entropy, and KL Divergence'
+description: 'Score a decision tree split with entropy and Gini impurity, then measure the cost of predicting the wrong probabilities for three price bands.'
+slug: entropy-cross-entropy-and-kl-divergence
+lang: en
+type: guide
+date: 2026-12-18
+tags: [probability, classification, math, numpy]
+draft: true
+series: ml-den-agent
+chapter: 1
+order: 9
+---
+
+Suppose a model gives a house a 90% chance of going over budget. If the house does go over budget, the model assigned the observed outcome a probability of 0.9. If it stays within budget, that probability was only 0.1. We can score the prediction by taking the negative logarithm of whichever probability the outcome received.
+
+I'll use that same calculation to measure how mixed the labels are in a decision tree and how much we lose when we use one probability distribution in place of another.
+
+## Information in one outcome
+
+For an outcome with probability $p$, its **information content**, sometimes called surprisal, is $-\log p$. I'll use natural logarithms, which measure information in units called nats. Base-two logarithms give bits. Observing one toss of a fair coin gives exactly one bit of information.
+
+An outcome we assigned probability one carries zero information under this rule. An outcome with probability 0.1 carries about 2.303 nats. At probability 0.01 that doubles to about 4.605 nats.
+
+The logarithm gives us a useful way to combine observations. For independent events with positive probabilities $a$ and $b$, the probability of both is $ab$. The information in seeing both is $-\log(ab)=-\log a-\log b$. We can add the two scores. This is the same property that let us sum [log-likelihoods](/en/writing/maximum-likelihood-estimation/).
+
+## Before we see the outcome
+
+For a discrete distribution $p$ with probabilities $p_i$ indexed by outcome $i$, the **entropy** $H(p)$ is the expected information content. Multiply the information for each outcome by how often we expect to see it, then add.
+
+$$
+H(p)=-\sum_{i:p_i>0}p_i\log p_i
+$$
+
+If an outcome has probability zero it contributes nothing to this average. The limit of $p_i\log p_i$ as $p_i$ approaches zero from above is zero. In code I select positive entries before taking logs so NumPy never has to evaluate `0 * np.log(0)`.
+
+For a coin, use $p$ as a single number for the probability of heads. The distribution in the code is the pair $[1-p,p]$. At either extreme we know the result in advance. In between we have to average the information from both heads and tails.
+
+I'll also calculate **Gini impurity**, which a decision tree can use in place of entropy. Draw two labels independently from the same distribution. For label $i$ the probability that both draws give that label is $p_i^2$. Subtract the total probability of a match from one to get the chance of disagreement.
+
+$$
+G(p)=1-\sum_i p_i^2
+$$
+
+```python
+import numpy as np
+
+def entropy(p):
+    p = np.asarray(p, dtype=float)
+    active = p > 0
+    return -(p[active] @ np.log(p[active]))
+
+def gini(p):
+    p = np.asarray(p, dtype=float)
+    return 1 - p @ p
+
+grid = np.linspace(0, 1, 51)
+coins = np.column_stack([1 - grid, grid])
+for row in coins[[0, 5, 25, 45, 50]]:
+    print(round(row[1], 2), round(entropy(row), 6),
+          round(gini(row), 6))
+```
+
+```text
+0.0 -0.0 0.0
+0.1 0.325083 0.18
+0.5 0.693147 0.5
+0.9 0.325083 0.18
+1.0 -0.0 0.0
+```
+
+```chart
+type: line
+title: Uncertainty in a binary outcome
+x: Probability of heads
+y: Score
+yMin: 0
+data: |
+  p, Entropy in nats, Gini impurity
+  0.0, 0.0, 0.0
+  0.02, 0.098039, 0.0392
+  0.04, 0.167944, 0.0768
+  0.06, 0.226968, 0.1128
+  0.08, 0.278769, 0.1472
+  0.1, 0.325083, 0.18
+  0.12, 0.366925, 0.2112
+  0.14, 0.404963, 0.2408
+  0.16, 0.43967, 0.2688
+  0.18, 0.471393, 0.2952
+  0.2, 0.500402, 0.32
+  0.22, 0.526908, 0.3432
+  0.24, 0.55108, 0.3648
+  0.26, 0.573057, 0.3848
+  0.28, 0.592953, 0.4032
+  0.3, 0.610864, 0.42
+  0.32, 0.626869, 0.4352
+  0.34, 0.641035, 0.4488
+  0.36, 0.653418, 0.4608
+  0.38, 0.664064, 0.4712
+  0.4, 0.673012, 0.48
+  0.42, 0.680292, 0.4872
+  0.44, 0.68593, 0.4928
+  0.46, 0.689944, 0.4968
+  0.48, 0.692347, 0.4992
+  0.5, 0.693147, 0.5
+  0.52, 0.692347, 0.4992
+  0.54, 0.689944, 0.4968
+  0.56, 0.68593, 0.4928
+  0.58, 0.680292, 0.4872
+  0.6, 0.673012, 0.48
+  0.62, 0.664064, 0.4712
+  0.64, 0.653418, 0.4608
+  0.66, 0.641035, 0.4488
+  0.68, 0.626869, 0.4352
+  0.7, 0.610864, 0.42
+  0.72, 0.592953, 0.4032
+  0.74, 0.573057, 0.3848
+  0.76, 0.55108, 0.3648
+  0.78, 0.526908, 0.3432
+  0.8, 0.500402, 0.32
+  0.82, 0.471393, 0.2952
+  0.84, 0.43967, 0.2688
+  0.86, 0.404963, 0.2408
+  0.88, 0.366925, 0.2112
+  0.9, 0.325083, 0.18
+  0.92, 0.278769, 0.1472
+  0.94, 0.226968, 0.1128
+  0.96, 0.167944, 0.0768
+  0.98, 0.098039, 0.0392
+  1.0, 0.0, 0.0
+caption: "Both scores peak at a fair coin and fall to zero at the endpoints. Entropy rises more sharply near zero."
+```
+
+For a fair coin the information is the same whichever side comes up, about 0.693 nats. Two independent tosses disagree half the time, giving Gini impurity 0.5. The heights have different meanings. For choosing a split we compare the reduction in one score across candidate splits.
+
+The symmetry in the graph comes from exchanging the names of the two outcomes. A coin that almost always comes up tails is as predictable as one that almost always comes up heads. And although a rare head would carry a lot of information, it contributes to the average only as often as it happens.
+
+## Scoring a split in a decision tree
+
+A node in a decision tree holds the examples that passed the same sequence of tests. Consider a node containing 10 houses. Six are within budget and four are over. Suppose a rule based on floor area sends five within budget and one over budget to the left child. The remaining four go to the right.
+
+I'll write counts in the order `[within, over]`. To get probabilities at a node, divide each count by the number of houses at that node.
+
+```python
+parent = np.array([6, 4])
+left = np.array([5, 1])
+right = parent - left
+
+def impurity(counts, metric):
+    return metric(counts / counts.sum())
+
+for metric in [entropy, gini]:
+    before = impurity(parent, metric)
+    after = sum(group.sum() * impurity(group, metric)
+                for group in [left, right]) / parent.sum()
+    print(metric.__name__, np.round([before, after, before - after], 6))
+```
+
+```text
+entropy [0.673012 0.495271 0.177741]
+gini [0.48     0.316667 0.163333]
+```
+
+The output for each score gives the impurity before the split, the weighted impurity afterward and the reduction. For entropy that reduction is **information gain**, about 0.177741 nats per house.
+
+The weights come from how we're sampling. Pick a house uniformly from the parent. It lands on the left with probability $6/10$ and on the right with probability $4/10$. Before we know which way it went, our expected uncertainty after the split is the average of the two child entropies with those probabilities.
+
+An ordinary average of the child scores would give equal say to both groups regardless of size. That would make it too easy to earn a good score by isolating a tiny group containing only one class while leaving almost everyone else in a mixed node.
+
+## Using someone else's probabilities
+
+So far we've used the same distribution to decide how often an outcome occurs and how much information it carries. Now suppose houses fall into the three [price bands](/en/writing/probability-distributions/) below, near and above budget. I'll use $p$ for the distribution that generates the labels and $q$ for the probabilities a model reports, with matching entries for each band.
+
+When outcome $i$ occurs, the model incurs a loss of $-\log q_i$. Over many draws from $p$, the expected loss is the **cross-entropy** $H(p,q)$.
+
+$$
+H(p,q)=-\sum_{i:p_i>0}p_i\log q_i
+$$
+
+The function below assumes valid probability vectors in the same order. It treats a zero prediction for an outcome that can occur as an infinite cost.
+
+```python
+def cross_entropy(p, q):
+    p, q = np.asarray(p, float), np.asarray(q, float)
+    active = p > 0
+    if np.any(q[active] == 0):
+        return np.inf
+    return -(p[active] @ np.log(q[active]))
+
+p = np.array([0.5, 0.2, 0.3])
+q = np.array([0.8, 0.1, 0.1])
+print(round(entropy(p), 6), round(cross_entropy(p, q), 6))
+print((-p * np.log(q)).round(6))
+```
+
+```text
+1.029653 1.262864
+[0.111572 0.460517 0.690776]
+```
+
+The last line breaks the expected cost down by band. The model gives the first band probability 0.8, so observations in that band are cheap. It gives each of the other bands 0.1. The third contributes more to the total because it occurs more often under $p$.
+
+Using $p$ itself for the predictions costs about 1.030 nats per observation. Switching to $q$ raises that to about 1.263. In this example we know $p$ because we chose it. With a real classifier we usually see just one recorded label per example.
+
+## The extra cost of using the model
+
+The **Kullback–Leibler divergence** from $p$ to $q$, written $D_{\mathrm{KL}}(p\|q)$, measures the difference between those two expected costs. Subtracting the sums and combining the logs gives
+
+$$
+D_{\mathrm{KL}}(p\|q)
+=H(p,q)-H(p)
+=\sum_{i:p_i>0} p_i\log\frac{p_i}{q_i}.
+$$
+
+```python
+def kl(p, q):
+    active = p > 0
+    if np.any(q[active] == 0):
+        return np.inf
+    return p[active] @ (np.log(p[active]) - np.log(q[active]))
+
+for a, b in [(p, q), (q, p), (p, p)]:
+    gap = cross_entropy(a, b) - entropy(a)
+    print(round(kl(a, b), 6), np.isclose(kl(a, b), gap))
+
+print(cross_entropy([1, 0], [1, 0]))
+print(cross_entropy([0, 1], [1, 0]))
+```
+
+```text
+0.233211 True
+0.196827 True
+0.0 True
+-0.0
+inf
+```
+
+The first two rows compare the direct calculation with the difference of the entropies. Using $q$ for observations drawn from $p$ costs an extra 0.233211 nats on average. Reversing the roles gives 0.196827. Now the first band gets much more weight in the average. KL divergence is asymmetric, so we can't treat it as a distance like the Euclidean distance between points.
+
+Individual terms in the sum can be negative. For example, the first term is negative because $0.5/0.8$ is less than one. The total is always nonnegative in exact arithmetic. A short way to see why uses the inequality $\log t\le t-1$ for $t>0$. The line on the right touches the logarithm at one and stays above it elsewhere.
+
+When both probabilities are positive, apply the inequality with $t=q_i/p_i$ and multiply by $-p_i$. Each term in KL is at least $p_i-q_i$. Summing over the positive entries of $p$ gives at least zero because those $p_i$ sum to one and the corresponding $q_i$ sum to at most one. With matching distributions every log ratio is zero.
+
+The final two outputs illustrate the difference between two kinds of zero. An outcome absent from $p$ can be skipped. The printed `-0.0` is just zero with a floating-point sign. If $p$ gives an outcome positive weight and $q$ rules it out, the expected cost is infinite. Clipping a probability to a small positive value makes the result finite and changes the score.
+
+## One observed label
+
+For a house known to be over budget, put all the weight on the observed class. The target vector is `[0, 1]`. This is called a one-hot label. Only the second prediction enters the cross-entropy.
+
+```python
+actual = np.array([0, 1])
+for over in [0.1, 0.5, 0.9, 0.99]:
+    print(over, round(cross_entropy(actual, [1 - over, over]), 6))
+```
+
+```text
+0.1 2.302585
+0.5 0.693147
+0.9 0.105361
+0.99 0.01005
+```
+
+A prediction of 0.9 for the observed class costs about 0.105 nats. A prediction of 0.1 costs about 2.303. Averaging these individual losses over the training data gives the empirical cross-entropy. On each row the one-hot vector records what happened. It doesn't tell us the underlying probability of going over budget for every house with those features.
+
+## Limits
+
+I scored one split without searching for a cutoff. The decision tree post in chapter 3 will compare candidate splits. Chapter 2 will derive cross-entropy loss for logistic regression and compute it directly from model scores to avoid taking the log of a rounded zero. In chapter 7, KL divergence will compare a student model with a teacher in distillation and a trained model with a reference in reinforcement learning from human feedback (RLHF).

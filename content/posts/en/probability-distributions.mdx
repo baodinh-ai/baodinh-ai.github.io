@@ -1,0 +1,321 @@
+---
+title: 'Five Probability Distributions Used in Machine Learning'
+description: 'Sample 10,000 outcomes from each distribution and compare histograms of single uniform draws with averages of up to 36 draws.'
+slug: probability-distributions
+lang: en
+type: guide
+date: 2026-12-18
+tags: [probability, statistics, numpy]
+draft: true
+series: ml-den-agent
+chapter: 1
+order: 7
+---
+
+A house either costs more than the budget or it doesn't. We can record that answer as a zero or a one. If we look at several houses, we can also count how many are over budget. We can use the same probability for each house in both experiments. What changes is the set of possible answers.
+
+A **probability distribution** specifies how probability is spread over the possible values of a [random variable](/en/writing/probability-and-bayes-rule/). I'll use the same random number generator throughout, so run the examples in order to reproduce the histograms.
+
+## One decision and a count
+
+Let $Y$ be 1 for a house over budget and 0 otherwise. Write $p$ for the probability of going over budget. A **Bernoulli** distribution assigns probability $p$ to 1 and $1-p$ to 0. The expected value is $p$.
+
+For a second experiment, draw five houses independently with the same chance of going over budget. Call the number over budget $K$. This count has a **binomial** distribution. NumPy can generate both examples with the same function. Its first argument is the number of trials in each experiment. The `size` argument tells it how many experiments to run.
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(seed=42)
+size = 10_000
+p = 0.3
+one = rng.binomial(1, p, size=size)
+five = rng.binomial(5, p, size=size)
+print(np.bincount(one))
+print(np.bincount(five))
+print(round(one.mean(), 4), round(five.mean(), 4))
+```
+
+```text
+[7058 2942]
+[1648 3568 3144 1346  264   30]
+0.2942 1.51
+```
+
+```chart
+type: bar
+title: Bernoulli draws
+x: Over budget
+y: Experiments
+data: |
+  Outcome, Count
+  0, 7058
+  1, 2942
+caption: "Each draw describes one house. Of the 10,000 draws, 2,942 went over budget."
+```
+
+```chart
+type: bar
+title: Binomial counts
+x: Houses over budget out of five
+y: Experiments
+data: |
+  Count, Experiments
+  0, 1648
+  1, 3568
+  2, 3144
+  3, 1346
+  4, 264
+  5, 30
+caption: "Each bar now counts groups of five houses. Only 30 groups had all five over budget."
+```
+
+A count of one is the most common result in the second plot, yet the average is 1.51. The theoretical mean is $5p=1.5$ because we're adding five indicators with expectation 0.3 each. There doesn't have to be an individual experiment whose count matches that average.
+
+A **probability mass function** (PMF) gives the probability of each individual value of a discrete variable. For $n$ independent Bernoulli trials with the same probability $p$, the probability of exactly $k$ successes is
+
+$$
+P(K=k)=\binom{n}{k}p^k(1-p)^{n-k}.
+$$
+
+For instance, an over-budget house followed by another over-budget house and then three within budget has probability $p^2(1-p)^3$. Every ordering with exactly two over budget has that same probability. The binomial coefficient counts the orderings. Here we can choose the two positions in 10 ways.
+
+```python
+from math import comb
+
+mass = np.array([comb(5, k) * p**k * (1 - p)**(5 - k)
+                 for k in range(6)])
+print(mass.round(5))
+print(round(mass.sum(), 6), round(np.mean(five == 2), 4))
+```
+
+```text
+[0.16807 0.36015 0.3087  0.1323  0.02835 0.00243]
+1.0 0.3144
+```
+
+The probability at index 2 is 0.3087, close to the observed fraction 0.3144. The probabilities sum to one because the count has to land somewhere between zero and five.
+
+Logistic regression in chapter 2 will give each house its own value of $p$ based on its features. We can still model each answer with a Bernoulli distribution. The simple binomial formula for their sum would require a common probability as well as independence.
+
+## One of several labels
+
+Suppose I want to distinguish a house near the budget from one well below it. I'll define three mutually exclusive price bands called `below`, `near` and `above`. A **categorical** distribution gives each label its own probability. The entries have to be nonnegative and add up to one.
+
+```python
+labels = np.array(["below", "near", "above"])
+probs = np.array([0.5, 0.2, 0.3])
+category = rng.choice(labels, size=size, p=probs)
+print([int(np.sum(category == label)) for label in labels])
+```
+
+```text
+[4983, 1952, 3065]
+```
+
+```chart
+type: bar
+title: Categorical draws
+x: Price band
+y: Houses
+data: |
+  Band, Count
+  below, 4983
+  near, 1952
+  above, 3065
+caption: "The middle band has probability 0.2. It received 1,952 of the 10,000 draws."
+```
+
+The order matters when we pair the labels with the probabilities. Beyond that, the categorical distribution has no notion of how far apart the labels are. It would work just as well with names of colors. Coding the names as integers wouldn't give their average a useful meaning.
+
+In the softmax regression post we'll use this distribution for the identity of a handwritten digit. Each image has one label. The model will return a vector with one probability per possible label. If several labels could apply at once, we'd need a different description of the outcome.
+
+## Uniform draws and probability density
+
+For a continuous variable we'll use intervals. A uniform draw between zero and one is as likely to land in any given interval as in another interval of the same width inside that range.
+
+```python
+uniform = rng.uniform(0, 1, size=size)
+edges = np.linspace(0, 1, 11)
+print(np.histogram(uniform, bins=edges)[0])
+print(round(np.mean((uniform >= 0.2) & (uniform < 0.5)), 4))
+```
+
+```text
+[ 996 1014 1000  939  983 1027 1001 1049  967 1024]
+0.2922
+```
+
+```chart
+type: bar
+title: Uniform draws on the unit interval
+x: Lower edge
+y: Draws
+data: |
+  Edge, Count
+  0.0, 996
+  0.1, 1014
+  0.2, 1000
+  0.3, 939
+  0.4, 983
+  0.5, 1027
+  0.6, 1001
+  0.7, 1049
+  0.8, 967
+  0.9, 1024
+caption: "Each bar covers a width of 0.1. The variation between bars comes from sampling."
+```
+
+For the uniform distribution on this interval, the probability of a draw between 0.2 and 0.5 equals the width of that range, 0.3. In the sample the fraction was 0.2922. The uniform **probability density function** (PDF) has height one across the unit interval and zero outside it. The probability of landing in an interval is the area under the density there.
+
+For the continuous model, an individual point has zero width and zero probability. The density can still be positive there. NumPy stores draws with finite precision. Rounding two draws to the same decimal value puts them in the same small interval.
+
+The uniform histogram uses counts on the vertical axis. To estimate a density from a bin, divide the count by the total number of draws and by the bin width. Then multiplying the height by the width recovers the fraction of draws in that interval. This distinction matters when comparing histograms with different bin sizes.
+
+## Normal noise in the house price model
+
+In [the regression example](/vi/writing/ml-la-gi-hoi-quy-tuyen-tinh/) (in Vietnamese), the generator adds a random amount to each price. I'll draw just that noise here, using the same mean of zero and standard deviation of 0.35 billion dong.
+
+The **normal** or **Gaussian** distribution with mean $\mu$ and positive standard deviation $\sigma$ has density $f$ at a value $x$ given by
+
+$$
+f(x)=\frac{1}{\sigma\sqrt{2\pi}}
+\exp\left(-\frac{(x-\mu)^2}{2\sigma^2}\right).
+$$
+
+Here $\exp$ is the exponential function and $\pi$ is the circle constant. Equal distances on either side of the mean give the same density because the distance is squared.
+
+```python
+sigma = 0.35
+noise = rng.normal(0, sigma, size=size)
+limits = np.arange(-6, 7) * sigma / 2
+counts, _ = np.histogram(noise, bins=limits)
+print(counts)
+print(size - counts.sum())
+print(round(1 / (sigma * np.sqrt(2 * np.pi)), 4))
+```
+
+```text
+[  48  167  451  891 1594 1952 1855 1519  891  393  171   39]
+29
+1.1398
+```
+
+```chart
+type: bar
+title: Gaussian price noise
+x: Lower edge in standard deviations
+y: Draws
+data: |
+  Edge, Count
+  -3.0, 48
+  -2.5, 167
+  -2.0, 451
+  -1.5, 891
+  -1.0, 1594
+  -0.5, 1952
+  0.0, 1855
+  0.5, 1519
+  1.0, 891
+  1.5, 393
+  2.0, 171
+  2.5, 39
+caption: "Each bin spans half a standard deviation. The plot covers three standard deviations on either side of zero and leaves out 29 draws."
+```
+
+The last printed number is the density at the mean. It's about 1.1398 per billion dong. A density greater than one is fine. The whole area under the curve must be one. A smaller standard deviation concentrates that area into a narrower range and raises the peak.
+
+## Averaging uniform draws
+
+The last experiment starts with a rectangular array of uniform draws. Each row is a separate experiment. I'll average the first $n$ entries in each row and keep the same bin edges as $n$ increases.
+
+```python
+samples = rng.uniform(size=(size, 36))
+for n in [1, 2, 6, 36]:
+    means = samples[:, :n].mean(axis=1)
+    expected_sd = 1 / np.sqrt(12 * n)
+    print(n, round(means.mean(), 4), round(means.std(), 4),
+          round(expected_sd, 4))
+    print(np.histogram(means, bins=edges)[0])
+```
+
+```text
+1 0.5004 0.2901 0.2887
+[1037 1005  979  968  990  980 1005 1021 1021  994]
+2 0.5008 0.2048 0.2041
+[ 191  625  964 1413 1799 1788 1405  999  622  194]
+6 0.4996 0.118 0.1179
+[   2   41  411 1640 2897 2965 1600  403   41    0]
+36 0.4996 0.0484 0.0481
+[   0    0    0  215 4799 4798  187    1    0    0]
+```
+
+```chart
+type: bar
+title: Distribution of the row means
+x: Lower edge
+y: Row means
+data: |
+  Edge, n = 1, n = 2, n = 6, n = 36
+  0.0, 1037, 191, 2, 0
+  0.1, 1005, 625, 41, 0
+  0.2, 979, 964, 411, 0
+  0.3, 968, 1413, 1640, 215
+  0.4, 990, 1799, 2897, 4799
+  0.5, 980, 1788, 2965, 4798
+  0.6, 1005, 1405, 1600, 187
+  0.7, 1021, 999, 403, 1
+  0.8, 1021, 622, 41, 0
+  0.9, 994, 194, 0, 0
+caption: "The broad, nearly flat histogram narrows around 0.5. At 36 draws per mean, the two central bars contain almost all the rows."
+```
+
+For each row length the first output line gives $n$, the average of the means, their measured standard deviation and the theoretical standard deviation. A uniform draw on this interval has variance $1/12$. Adding $n$ independent draws multiplies that variance by $n$. Dividing the sum by $n$ divides its variance by $n^2$, leaving $1/(12n)$.
+
+There are two effects in the plot. The means concentrate around 0.5, and the shape starts to resemble a bell. The **central limit theorem** makes the second statement precise. For independent draws from the same distribution with finite positive variance, subtract the population mean from the sample mean and divide by its theoretical standard deviation. The distribution of that standardized quantity approaches a normal distribution with mean zero and variance one as $n$ grows.
+
+The distribution of the raw means keeps getting narrower. To compare their shapes without that change in width, we can plot the standardized quantities on common axes.
+
+```python
+bins = np.arange(-3, 3.5, 0.5)
+for n in [1, 2, 6, 36]:
+    means = samples[:, :n].mean(axis=1)
+    standard = (means - 0.5) * np.sqrt(12 * n)
+    print(n, np.histogram(standard, bins=bins)[0])
+```
+
+```text
+1 [   0    0  706 1445 1385 1443 1420 1462 1486  653    0    0]
+2 [   0  170  592  969 1423 1838 1827 1404 1013  610  154    0]
+6 [  41  171  479  993 1482 1818 1852 1551  946  462  154   37]
+36 [  57  169  437  925 1489 1918 1961 1434  922  449  156   48]
+```
+
+```chart
+type: bar
+title: Row means after standardization
+x: Lower edge in standard deviations
+y: Row means
+data: |
+  Edge, n = 1, n = 2, n = 6, n = 36
+  -3.0, 0, 0, 41, 57
+  -2.5, 0, 170, 171, 169
+  -2.0, 706, 592, 479, 437
+  -1.5, 1445, 969, 993, 925
+  -1.0, 1385, 1423, 1482, 1489
+  -0.5, 1443, 1838, 1818, 1918
+  0.0, 1420, 1827, 1852, 1961
+  0.5, 1462, 1404, 1551, 1434
+  1.0, 1486, 1013, 946, 922
+  1.5, 653, 610, 462, 449
+  2.0, 0, 154, 154, 156
+  2.5, 0, 0, 37, 48
+caption: "The standardized means for 6 and 36 draws have similar shapes. A single standardized uniform draw still has a flat middle and abrupt ends."
+```
+
+Read the bars at the far left. A single draw can't get that far below its mean in standard deviation units. The smallest possible value on the original scale is zero. Subtracting 0.5 and dividing by the standard deviation of one draw puts that lower bound at about $-1.732$ on the standardized scale.
+
+For an average of 36 draws, the mean is still 0.5 but the standard deviation has dropped to about 0.0481. The leftmost bin, from $-3$ to $-2.5$ on the standardized scale, is now within reach. In this run 57 averages landed there. The chart cuts off at three standard deviations on either side. Standardizing has made the tails easier to compare even though we've used the same random draws as in the previous plot.
+
+## Limits
+
+This simulation uses independent draws. Repeating the same observation across a row would leave the mean as variable as a single draw. The next post assumes Gaussian noise in a regression model and uses the squared term in its density to derive mean squared error as a loss.

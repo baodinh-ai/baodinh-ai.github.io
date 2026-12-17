@@ -1,0 +1,409 @@
+---
+title: 'Matrices, Shapes, and Matrix Multiplication in NumPy'
+description: 'Predict prices with two features, track down a subtraction that produces nine errors for three houses, and rotate a square with a matrix.'
+slug: matrices-and-matrix-multiplication
+lang: en
+type: guide
+date: 2026-12-18
+tags: [linear-algebra, numpy, math]
+draft: true
+series: ml-den-agent
+chapter: 1
+order: 2
+---
+
+Three houses, each with an area and a room count, give us a matrix with three rows and two columns. I'll use the same order as in [the dot product example](/en/writing/vectors-and-dot-products/). The first column measures area in square meters. The second counts rooms.
+
+```python
+import numpy as np
+
+X = np.array([[75, 3], [85, 4], [60, 2]])
+w = np.array([0.05, 0.1])
+b = 0.4
+print(X.shape, w.shape)
+print(X @ w + b)
+print(X * w)
+```
+
+```text
+(3, 2) (2,)
+[4.45 5.05 3.6 ]
+[[3.75 0.3 ]
+ [4.25 0.4 ]
+ [3.   0.2 ]]
+```
+
+Each row of `X` describes a house. The entries of `w` give a price per square meter and a price per room, in billions of dong. The intercept `b` adds the same amount to every prediction. I picked these numbers so we can check the first prediction by hand.
+
+$$
+75 \times 0.05 + 3 \times 0.1 + 0.4 = 4.45
+$$
+
+The last array shows what happens if we replace `@` with `*` and leave off the intercept. There are still two numbers for each house. Adding across each row would finish the dot product.
+
+## Read the shapes before the numbers
+
+I'll use $n$ for the number of observations and $d$ for the number of features. The data matrix $X$ has shape $n \times d$. To use one weight per feature, we need a vector $w$ with $d$ entries. Each row of $X$ gives one dot product with $w$, so `X @ w` has length $n$.
+
+Now suppose we want to compare two sets of weights on every house. Put each set in a column of a new matrix $W$. There are still $d$ weights going down each column. Call the number of columns $k$. The shape calculation for the product is
+
+$$
+(n \times d)\,(d \times k) \longrightarrow n \times k.
+$$
+
+The inside dimensions have to agree. They tell us how many products to add for one entry of the result. The outside dimensions give the shape we'll get back.
+
+```python
+W = np.column_stack([w, [0.04, 0.2]])
+offsets = np.array([b, 0.3])
+print(W)
+print((X @ W + offsets).round(2))
+print(X.T.shape, (X.T @ X).shape)
+print(w.T.shape, w[:, None].shape)
+```
+
+```text
+[[0.05 0.04]
+ [0.1  0.2 ]]
+[[4.45 3.9 ]
+ [5.05 4.5 ]
+ [3.6  3.1 ]]
+(2, 3) (2, 2)
+(2,) (2, 1)
+```
+
+The first column of the predicted prices matches the original result. To find the top right entry, follow the first row of `X` across and the second column of `W` down. The sum is $75 \times 0.04 + 3 \times 0.2 = 3.6$. The second offset adds 0.3, giving 3.9.
+
+Labeling the axes in words helps when two dimensions happen to have the same size. Here `W` is square. We could accidentally use its rows for the competing sets of weights and the multiplication would still run. Checking a single entry by hand catches a mistake that checking the shape alone would miss.
+
+## Transposing a table
+
+The transpose $X^\top$, written `X.T`, exchanges rows and columns. Now the first row contains all the areas. In $X^\top X$, the top left entry is the dot product of the area column with itself. The entry to its right is the sum of area times room count over the houses.
+
+In general $X^\top X$ has shape $d \times d$. If we reverse the order, $XX^\top$ has shape $n \times n$ and compares pairs of houses. This distinction comes up in the normal equation for linear regression. We'll need a system with one equation per coefficient, so it's the first product we'll see there.
+
+> [!NOTE] A vector with one axis
+> Transposing `w` leaves its shape at `(2,)`. There's no second axis to exchange with the first. Use `w[:, None]` for a column of shape `(2, 1)` or `w[None, :]` for a row of shape `(1, 2)`.
+
+## How three houses produce nine errors
+
+I'll give these houses some example sale prices `y`. To compute the residual for each house I want to subtract its prediction from its price. This time I'll keep the weights in a column.
+
+```python
+y = np.array([4.3, 5.2, 3.5])
+column = X @ w[:, None] + b
+print((y - column).round(2))
+print((y - column[:, 0]).round(2))
+print(X.mean(axis=0))
+print(X - X.mean(axis=0))
+```
+
+```text
+[[-0.15  0.75 -0.95]
+ [-0.75  0.15 -1.55]
+ [ 0.7   1.6  -0.1 ]]
+[-0.15  0.15 -0.1 ]
+[73.33333333  3.        ]
+[[  1.66666667   0.        ]
+ [ 11.66666667   1.        ]
+ [-13.33333333  -1.        ]]
+```
+
+The diagonal of the first result contains the three residuals I wanted. Every other entry compares the price of one house with the prediction for another. For example, the 0.75 in the first row came from subtracting the first prediction, 4.45, from the second price, 5.2.
+
+This is **broadcasting**, the rule NumPy uses to combine arrays of different shapes in elementwise operations. Read dimensions from the right. A pair of dimensions is compatible if the sizes agree or one size is 1. Treat a missing dimension on the left as 1. The size of 1 lets NumPy reuse a value along that axis.
+
+```mermaid caption="Broadcasting reuses each price down a column and each prediction across a row. Subtraction then computes every pair."
+graph TD
+  A["Prices (3,)"] --> B["Row (1, 3)"]
+  B --> D["Differences (3, 3)"]
+  C["Fit (3, 1)"] --> D
+```
+
+Taking a mean over that whole array would quietly give us one number. By then we'd have lost the shape that told us something went wrong. In the second subtraction I selected the only column with `[:, 0]` so both arrays have shape `(3,)`.
+
+The last two lines use broadcasting on purpose. `axis=0` tells NumPy to average down the rows, leaving one mean per feature. Subtracting that pair from every row **centers** the columns. A negative entry now means the house is below the average for that feature. We'll use the same calculation to find directions of variation in a point cloud.
+
+## Moving the corners of a square
+
+A matrix can also act on a point. Take a point with horizontal coordinate $u$ and vertical coordinate $v$. The rotation matrix $R$ below sends it to $(-v,u)$, a quarter turn counterclockwise around the origin. The scaling matrix $S$ doubles the horizontal coordinate and halves the vertical one.
+
+```python
+square = np.array([[1, 0], [2, 0], [2, 1], [1, 1]])
+R = np.array([[0, -1], [1, 0]])
+S = np.diag([2, 0.5])
+turned = square @ R.T
+stretched = square @ S.T
+print(turned)
+print(stretched)
+print(R @ S @ square[0], S @ R @ square[0])
+```
+
+```text
+[[ 0  1]
+ [ 0  2]
+ [-1  2]
+ [-1  1]]
+[[2.  0. ]
+ [4.  0. ]
+ [4.  0.5]
+ [2.  0.5]]
+[0. 2.] [0.  0.5]
+```
+
+For one point stored as a column $p$, the rotation is $Rp$. Here each point occupies a row of `square`. Transposing the equation gives $(Rp)^\top = p^\top R^\top$. That's why the code multiplies on the right by `R.T`. Dropping the transpose would rotate this square clockwise.
+
+```chart
+type: scatter
+title: Two transformations of the same square
+x: Horizontal coordinate
+y: Vertical coordinate
+yMin: -0.25
+yMax: 2.25
+data: |
+  u, Original, Rotated, Scaled
+  1.0, 0.0, ,
+  1.0714, 0.0, ,
+  1.1429, 0.0, ,
+  1.2143, 0.0, ,
+  1.2857, 0.0, ,
+  1.3571, 0.0, ,
+  1.4286, 0.0, ,
+  1.5, 0.0, ,
+  1.5714, 0.0, ,
+  1.6429, 0.0, ,
+  1.7143, 0.0, ,
+  1.7857, 0.0, ,
+  1.8571, 0.0, ,
+  1.9286, 0.0, ,
+  2.0, 0.0, ,
+  2.0, 0.0714, ,
+  2.0, 0.1429, ,
+  2.0, 0.2143, ,
+  2.0, 0.2857, ,
+  2.0, 0.3571, ,
+  2.0, 0.4286, ,
+  2.0, 0.5, ,
+  2.0, 0.5714, ,
+  2.0, 0.6429, ,
+  2.0, 0.7143, ,
+  2.0, 0.7857, ,
+  2.0, 0.8571, ,
+  2.0, 0.9286, ,
+  2.0, 1.0, ,
+  1.9286, 1.0, ,
+  1.8571, 1.0, ,
+  1.7857, 1.0, ,
+  1.7143, 1.0, ,
+  1.6429, 1.0, ,
+  1.5714, 1.0, ,
+  1.5, 1.0, ,
+  1.4286, 1.0, ,
+  1.3571, 1.0, ,
+  1.2857, 1.0, ,
+  1.2143, 1.0, ,
+  1.1429, 1.0, ,
+  1.0714, 1.0, ,
+  1.0, 1.0, ,
+  1.0, 0.9286, ,
+  1.0, 0.8571, ,
+  1.0, 0.7857, ,
+  1.0, 0.7143, ,
+  1.0, 0.6429, ,
+  1.0, 0.5714, ,
+  1.0, 0.5, ,
+  1.0, 0.4286, ,
+  1.0, 0.3571, ,
+  1.0, 0.2857, ,
+  1.0, 0.2143, ,
+  1.0, 0.1429, ,
+  1.0, 0.0714, ,
+  0.0, , 1.0,
+  0.0, , 1.0714,
+  0.0, , 1.1429,
+  0.0, , 1.2143,
+  0.0, , 1.2857,
+  0.0, , 1.3571,
+  0.0, , 1.4286,
+  0.0, , 1.5,
+  0.0, , 1.5714,
+  0.0, , 1.6429,
+  0.0, , 1.7143,
+  0.0, , 1.7857,
+  0.0, , 1.8571,
+  0.0, , 1.9286,
+  0.0, , 2.0,
+  -0.0714, , 2.0,
+  -0.1429, , 2.0,
+  -0.2143, , 2.0,
+  -0.2857, , 2.0,
+  -0.3571, , 2.0,
+  -0.4286, , 2.0,
+  -0.5, , 2.0,
+  -0.5714, , 2.0,
+  -0.6429, , 2.0,
+  -0.7143, , 2.0,
+  -0.7857, , 2.0,
+  -0.8571, , 2.0,
+  -0.9286, , 2.0,
+  -1.0, , 2.0,
+  -1.0, , 1.9286,
+  -1.0, , 1.8571,
+  -1.0, , 1.7857,
+  -1.0, , 1.7143,
+  -1.0, , 1.6429,
+  -1.0, , 1.5714,
+  -1.0, , 1.5,
+  -1.0, , 1.4286,
+  -1.0, , 1.3571,
+  -1.0, , 1.2857,
+  -1.0, , 1.2143,
+  -1.0, , 1.1429,
+  -1.0, , 1.0714,
+  -1.0, , 1.0,
+  -0.9286, , 1.0,
+  -0.8571, , 1.0,
+  -0.7857, , 1.0,
+  -0.7143, , 1.0,
+  -0.6429, , 1.0,
+  -0.5714, , 1.0,
+  -0.5, , 1.0,
+  -0.4286, , 1.0,
+  -0.3571, , 1.0,
+  -0.2857, , 1.0,
+  -0.2143, , 1.0,
+  -0.1429, , 1.0,
+  -0.0714, , 1.0,
+  2.0, , , 0.0
+  2.0714, , , 0.0
+  2.1429, , , 0.0
+  2.2143, , , 0.0
+  2.2857, , , 0.0
+  2.3571, , , 0.0
+  2.4286, , , 0.0
+  2.5, , , 0.0
+  2.5714, , , 0.0
+  2.6429, , , 0.0
+  2.7143, , , 0.0
+  2.7857, , , 0.0
+  2.8571, , , 0.0
+  2.9286, , , 0.0
+  3.0, , , 0.0
+  3.0714, , , 0.0
+  3.1429, , , 0.0
+  3.2143, , , 0.0
+  3.2857, , , 0.0
+  3.3571, , , 0.0
+  3.4286, , , 0.0
+  3.5, , , 0.0
+  3.5714, , , 0.0
+  3.6429, , , 0.0
+  3.7143, , , 0.0
+  3.7857, , , 0.0
+  3.8571, , , 0.0
+  3.9286, , , 0.0
+  4.0, , , 0.0
+  4.0, , , 0.0714
+  4.0, , , 0.1429
+  4.0, , , 0.2143
+  4.0, , , 0.2857
+  4.0, , , 0.3571
+  4.0, , , 0.4286
+  4.0, , , 0.5
+  3.9286, , , 0.5
+  3.8571, , , 0.5
+  3.7857, , , 0.5
+  3.7143, , , 0.5
+  3.6429, , , 0.5
+  3.5714, , , 0.5
+  3.5, , , 0.5
+  3.4286, , , 0.5
+  3.3571, , , 0.5
+  3.2857, , , 0.5
+  3.2143, , , 0.5
+  3.1429, , , 0.5
+  3.0714, , , 0.5
+  3.0, , , 0.5
+  2.9286, , , 0.5
+  2.8571, , , 0.5
+  2.7857, , , 0.5
+  2.7143, , , 0.5
+  2.6429, , , 0.5
+  2.5714, , , 0.5
+  2.5, , , 0.5
+  2.4286, , , 0.5
+  2.3571, , , 0.5
+  2.2857, , , 0.5
+  2.2143, , , 0.5
+  2.1429, , , 0.5
+  2.0714, , , 0.5
+  2.0, , , 0.5
+  2.0, , , 0.4286
+  2.0, , , 0.3571
+  2.0, , , 0.2857
+  2.0, , , 0.2143
+  2.0, , , 0.1429
+  2.0, , , 0.0714
+caption: "The dots trace the edges between the computed corners. Rotation moves the square to the left of the vertical axis. Scaling turns it into a wide rectangle."
+```
+
+The last line of output applies both operations to the first corner. Read the products from right to left. Scaling first takes $(1,0)$ to $(2,0)$, which rotates to $(0,2)$. Rotating first puts the point on the vertical axis, where scaling cuts its distance from the origin in half. Even when both products are legal, their order matters.
+
+## Undoing a transformation
+
+The identity matrix $I$ has ones on the diagonal and zeros everywhere else. Each row picks out the matching coordinate unchanged. For a square matrix $A$, an inverse $A^{-1}$ undoes its action, so $A^{-1}A = AA^{-1} = I$.
+
+```python
+I = np.eye(2)
+print(np.allclose(R.T @ R, I))
+print(np.linalg.inv(S))
+print(np.linalg.solve(S, stretched[2]))
+flat = np.diag([1, 0])
+print(square @ flat.T)
+print(np.linalg.matrix_rank(flat))
+```
+
+```text
+True
+[[0.5 0. ]
+ [0.  2. ]]
+[2. 1.]
+[[1 0]
+ [2 0]
+ [2 0]
+ [1 0]]
+1
+```
+
+For this rotation the transpose is the inverse. For the scaling matrix, the inverse halves the horizontal coordinate and doubles the vertical one. Given the transformed corner, `solve` recovers the original by solving the linear equations directly. There's no need to form the inverse to do that.
+
+The last transformation throws away the vertical coordinate. Two distinct corners now land at each endpoint of a line segment. Given an endpoint, no calculation can tell which corner it came from. The matrix is **singular**. Its rank, the number of independent output directions, is only 1. A square matrix needs full rank to have an inverse.
+
+## Two weights for the same information
+
+A similar loss of information can happen before we even start fitting a model. Suppose I record the floor area in one column and twice the area in another. To keep the calculation short I'll leave out the intercept. I can give you two different pairs of weights that make identical predictions for every row.
+
+```python
+duplicate = np.column_stack([X[:, 0], 2 * X[:, 0]])
+first = np.array([0.04, 0.0])
+second = np.array([0.02, 0.01])
+print(duplicate @ first)
+print(duplicate @ second)
+print(np.linalg.matrix_rank(duplicate.T @ duplicate))
+```
+
+```text
+[3.  3.4 2.4]
+[3.  3.4 2.4]
+1
+```
+
+Call the area $x$ and the two weights $w_1$ and $w_2$. The prediction is $xw_1 + 2xw_2 = x(w_1+2w_2)$. All the prices can tell us about the weights is the value of that sum in parentheses. Increasing the second weight and decreasing the first by twice as much leaves every prediction alone.
+
+In this example `duplicate` is rectangular, so asking for its ordinary inverse wouldn't make sense. Multiplying by its transpose in the order shown gives a square matrix with one row and column per weight. Even then the rank is only one. Making the matrix square didn't restore the missing information.
+
+We could add more houses and the ambiguity would persist as long as the second column kept that exact relationship to the first. Dropping either copy would leave one weight to estimate. Adding a genuinely different measurement such as the room count would change the model we can fit.
+
+## Limits
+
+The duplicate column was exact. When two features are almost identical, the matrix can still be invertible, yet a small change in the data can cause a large change in the fitted weights. The post on the normal equation in chapter 2 will compare ways to solve that problem. In chapter 5, `X @ W + offsets` will compute the outputs of a neural network layer.
