@@ -1,4 +1,4 @@
-import { Geist, JetBrains_Mono } from 'next/font/google'
+import { Geist, JetBrains_Mono, Newsreader } from 'next/font/google'
 import type { ReactNode } from 'react'
 import { siteConfig, type Lang } from '@/config/site'
 import { getDictionary } from '@/i18n'
@@ -14,6 +14,13 @@ const sans = Geist({
   subsets: ['latin', 'vietnamese'],
   display: 'swap',
   variable: '--font-geist',
+})
+
+/* Serif cho tiêu đề và thân bài đọc. Chỉ bản đứng, không trục opsz: giảm dung lượng tải sẵn (chữ nghiêng hiếm, trình duyệt tự nghiêng). */
+const serif = Newsreader({
+  subsets: ['latin', 'vietnamese'],
+  display: 'swap',
+  variable: '--font-newsreader',
 })
 
 const mono = JetBrains_Mono({
@@ -34,7 +41,7 @@ export function SiteShell({ lang, children }: { lang: Lang; children: ReactNode 
   const dict = getDictionary(lang)
   const beacon = siteConfig.cloudflareBeaconToken
   return (
-    <html lang={lang} className={`${sans.variable} ${mono.variable}`} suppressHydrationWarning>
+    <html lang={lang} className={`${sans.variable} ${serif.variable} ${mono.variable}`} suppressHydrationWarning>
       {/* App Router: <head> trong root layout là cách chuẩn; quy tắc no-head-element chỉ dành cho Pages Router. */}
       {/* eslint-disable-next-line @next/next/no-head-element */}
       <head>

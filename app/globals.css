@@ -161,6 +161,7 @@
   --color-accent: var(--color-accent);
   --color-accent-soft: var(--color-accent-soft);
   --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-newsreader), ui-serif, Georgia, serif;
   --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
@@ -1852,4 +1853,42 @@ main:has(> .home) {
   .social-links {
     column-gap: 12px;
   }
+}
+
+/* ===== Kiểu chữ: Newsreader cho tiêu đề và thân bài; Geist cho giao diện; JetBrains Mono cho code ===== */
+.site-name,
+.page-title,
+.section-title,
+.post-item-title,
+.chapter h2,
+.prose :where(h2, h3, h4) {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.site-name {
+  letter-spacing: -0.02em;
+}
+
+.intro .page-title {
+  letter-spacing: -0.025em;
+  font-weight: 560;
+}
+
+.post-item-title {
+  font-size: 1.375rem;
+  line-height: 1.25;
+}
+
+.prose {
+  font-family: var(--font-serif);
+  font-size: clamp(1.125rem, 1.06rem + 0.25vw, 1.25rem);
+  line-height: 1.7;
+}
+
+/* Hình, sơ đồ, bảng số liệu, khung chú thích: giữ sans cho số và nhãn dễ dò */
+.prose :where(.figure, .diagram, .table-wrap, .steps-wrap, .callout-title) {
+  font-family: var(--font-sans);
+  font-size: 0.9em;
 }
