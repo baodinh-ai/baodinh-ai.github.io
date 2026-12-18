@@ -18,8 +18,15 @@
     }
   }
 
+  var transitionTimer
   function applyTheme(theme) {
     var dark = theme === 'dark'
+    // Chỉ khi đổi theme lúc đang xem mới cho cảnh rừng chuyển ngày/đêm (lần tải trang thì không).
+    root.classList.add('theme-changing')
+    clearTimeout(transitionTimer)
+    transitionTimer = setTimeout(function () {
+      root.classList.remove('theme-changing')
+    }, 1400)
     root.classList.toggle('dark', dark)
     root.style.colorScheme = dark ? 'dark' : 'light'
   }
