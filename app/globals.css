@@ -46,6 +46,41 @@
   --callout-important: #513db7;
   --callout-warning: #754c00;
   --callout-caution: #a61f1f;
+
+  /* Cảnh rừng buổi sớm (components/forest-scene.tsx). */
+  --forest-sky-top: #d9e4dc;
+  --forest-sky-horizon: #f3f0dc;
+  --forest-glow: #fff3c4;
+  --forest-orb: #fffbe8;
+  --forest-mist: #f4f4e6;
+  --forest-1a: #c6d6c2;
+  --forest-1b: #bccfba;
+  --forest-1l: #d3e0cf;
+  --forest-2a: #a9c2a6;
+  --forest-2b: #9eb99d;
+  --forest-2l: #bcd1b6;
+  --forest-3a: #87a98a;
+  --forest-3b: #7a9f80;
+  --forest-3l: #a2c09f;
+  --forest-4a: #628b6c;
+  --forest-4b: #557f61;
+  --forest-4l: #7fa585;
+  --forest-5a: #3e6a50;
+  --forest-5b: #355e47;
+  --forest-5l: #5a8466;
+  --forest-trunk: #8b6a52;
+  --forest-star: #ffffff;
+  --forest-firefly: #f2f7b5;
+
+  /* Kính mờ */
+  --glass-shell: rgb(250 251 246 / 58%);
+  --glass-shell-reading: rgb(250 251 246 / 90%);
+  --glass-panel: rgb(255 255 255 / 52%);
+  --glass-panel-hover: rgb(255 255 255 / 72%);
+  --glass-edge: rgb(255 255 255 / 70%);
+  --glass-highlight: rgb(255 255 255 / 85%);
+  --glass-shadow: 0 20px 80px rgb(29 57 37 / 14%);
+  --glass-blur: 26px;
 }
 
 .dark {
@@ -82,6 +117,39 @@
   --callout-important: #a49bf0;
   --callout-warning: #e0a526;
   --callout-caution: #f07a7a;
+
+  /* Cùng khu rừng lúc nửa đêm. */
+  --forest-sky-top: #08121d;
+  --forest-sky-horizon: #1a2f33;
+  --forest-glow: #9fb8c4;
+  --forest-orb: #eef2df;
+  --forest-mist: #2a4344;
+  --forest-1a: #213839;
+  --forest-1b: #1f3436;
+  --forest-1l: #284243;
+  --forest-2a: #1a2f2f;
+  --forest-2b: #182c2b;
+  --forest-2l: #213a38;
+  --forest-3a: #142624;
+  --forest-3b: #122321;
+  --forest-3l: #1b302c;
+  --forest-4a: #0f1f1b;
+  --forest-4b: #0d1c18;
+  --forest-4l: #152823;
+  --forest-5a: #0a1712;
+  --forest-5b: #091510;
+  --forest-5l: #0f201a;
+  --forest-trunk: #1c1a16;
+  --forest-star: #e8eedc;
+  --forest-firefly: #e6f28a;
+
+  --glass-shell: rgb(22 33 27 / 64%);
+  --glass-shell-reading: rgb(24 35 29 / 92%);
+  --glass-panel: rgb(255 255 255 / 5%);
+  --glass-panel-hover: rgb(255 255 255 / 9%);
+  --glass-edge: rgb(255 255 255 / 10%);
+  --glass-highlight: rgb(255 255 255 / 14%);
+  --glass-shadow: 0 20px 80px rgb(0 0 0 / 35%);
 }
 
 @theme inline {
@@ -101,8 +169,8 @@
 /* ------------------------------------------------------------------ */
 html {
   -webkit-text-size-adjust: 100%;
-  scroll-padding-top: 1.5rem;
-  background-color: var(--bg-outer);
+  scroll-padding-top: 6rem;
+  background-color: var(--forest-sky-horizon);
 }
 
 body {
@@ -112,26 +180,121 @@ body {
   overflow-wrap: anywhere;
 }
 
-/* Cảnh rừng nằm ngoài khung đọc và không cuộn theo nội dung. */
-body::before {
-  content: '';
+/* Cảnh rừng (components/forest-scene.tsx) nằm cố định sau khung kính. */
+.forest {
   position: fixed;
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background:
-    url('/images/mist.webp') center / 100% 100% no-repeat,
-    linear-gradient(var(--bg-outer-light), var(--bg-outer-mid) 48%, var(--bg-outer));
+  background: var(--forest-sky-horizon);
 }
 
-.dark body::before {
-  opacity: 0.35;
+.forest svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
-@media (max-aspect-ratio: 1 / 1) {
-  body::before {
-    background-size: cover;
+.forest-stars circle {
+  fill: var(--forest-star);
+  opacity: 0;
+}
+
+.dark .forest-stars circle {
+  opacity: 0.75;
+}
+
+.forest-orb {
+  fill: var(--forest-orb);
+}
+
+.forest-sun,
+.forest-moon,
+.forest-stars circle {
+  transform-box: view-box;
+}
+
+.forest-moon,
+.dark .forest-sun {
+  opacity: 0;
+  transform: translateY(380px);
+}
+
+.dark .forest-moon {
+  opacity: 1;
+  transform: none;
+}
+
+.forest-trunk {
+  fill: var(--forest-trunk);
+}
+
+.forest-layer-1 .forest-tone-a { fill: var(--forest-1a); }
+.forest-layer-1 .forest-tone-b { fill: var(--forest-1b); }
+.forest-layer-1 .forest-lit { fill: var(--forest-1l); }
+.forest-layer-2 .forest-tone-a { fill: var(--forest-2a); }
+.forest-layer-2 .forest-tone-b { fill: var(--forest-2b); }
+.forest-layer-2 .forest-lit { fill: var(--forest-2l); }
+.forest-layer-3 .forest-tone-a { fill: var(--forest-3a); }
+.forest-layer-3 .forest-tone-b { fill: var(--forest-3b); }
+.forest-layer-3 .forest-lit { fill: var(--forest-3l); }
+.forest-layer-4 .forest-tone-a { fill: var(--forest-4a); }
+.forest-layer-4 .forest-tone-b { fill: var(--forest-4b); }
+.forest-layer-4 .forest-lit { fill: var(--forest-4l); }
+.forest-layer-5 .forest-tone-a { fill: var(--forest-5a); }
+.forest-layer-5 .forest-tone-b { fill: var(--forest-5b); }
+.forest-layer-5 .forest-lit { fill: var(--forest-5l); }
+
+.forest-fireflies circle {
+  fill: var(--forest-firefly);
+  opacity: 0;
+}
+
+/* Đổi theme khi đang xem: mặt trời lặn, trăng lên, rừng chuyển màu (site.js thêm .theme-changing). */
+@media (prefers-reduced-motion: no-preference) {
+  .theme-changing .forest-sun,
+  .theme-changing .forest-moon {
+    transition: transform 1.2s cubic-bezier(0.45, 0, 0.2, 1), opacity 1.2s ease;
   }
+
+  .theme-changing .forest path,
+  .theme-changing .forest-stars circle {
+    transition: fill 1.1s ease, opacity 1.1s ease;
+  }
+
+  .theme-changing .forest stop {
+    transition: stop-color 1.1s ease;
+  }
+
+  .dark .forest-fireflies circle {
+    animation: firefly 6s ease-in-out infinite;
+  }
+
+  /* Parallax: lớp gần trôi nhiều hơn lớp xa khi cuộn trang. */
+  @supports (animation-timeline: scroll()) {
+    .forest-layer {
+      animation: forest-drift linear both;
+      animation-timeline: scroll(root);
+    }
+
+    .forest-layer-1 { --drift: -6px; }
+    .forest-layer-2 { --drift: -14px; }
+    .forest-layer-3 { --drift: -26px; }
+    .forest-layer-4 { --drift: -42px; }
+    .forest-layer-5 { --drift: -64px; }
+  }
+}
+
+@keyframes forest-drift {
+  to {
+    transform: translateY(var(--drift, 0));
+  }
+}
+
+@keyframes firefly {
+  0%, 100% { opacity: 0; transform: translate(0, 0); }
+  45% { opacity: 0.95; }
+  60% { opacity: 0.85; transform: translate(6px, -10px); }
 }
 
 a {
@@ -714,6 +877,33 @@ a:hover {
   box-shadow: 0 12px 48px rgb(19 34 23 / 12%);
 }
 
+/* Liquid glass: khung kính mờ để rừng hiện qua. Trình duyệt không hỗ trợ thì giữ nền đục ở trên. */
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .site {
+    background-color: var(--glass-shell);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
+    backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
+    border: 1px solid var(--glass-edge);
+    box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow);
+  }
+
+  /* Trang đọc bài: kính gần như đục để đọc lâu không mỏi mắt. */
+  .site:has(.reading),
+  .site:has(.prose) {
+    background-color: var(--glass-shell-reading);
+  }
+
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    border-radius: var(--radius-shell) var(--radius-shell) 0 0;
+    background: color-mix(in srgb, var(--color-bg) 62%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    backdrop-filter: blur(18px) saturate(1.4);
+  }
+}
+
 main {
   flex: 1;
   padding-block: var(--section-gap);
@@ -753,7 +943,7 @@ main:has(> .post-list) {
 
 .site-header {
   padding-inline: var(--inset);
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--glass-edge);
 }
 
 .site-nav ul,
@@ -806,8 +996,15 @@ main:has(> .post-list) {
 }
 
 .site-nav a[aria-current='page'] {
-  background: var(--color-accent-soft);
+  background: var(--color-fg);
+  color: var(--color-bg);
   font-weight: 600;
+  box-shadow: 0 4px 14px rgb(19 34 23 / 18%);
+}
+
+.site-nav a[aria-current='page']:hover {
+  background: var(--color-fg);
+  color: var(--color-bg);
 }
 
 .header-tools {
@@ -835,7 +1032,8 @@ main:has(> .post-list) {
 }
 
 .header-tools .social-links a {
-  background: var(--bg-topic-band);
+  background: var(--glass-panel);
+  border: 1px solid var(--glass-edge);
 }
 
 .site-nav a:hover,
@@ -856,7 +1054,7 @@ main:has(> .post-list) {
 
 .site-footer {
   justify-content: space-between;
-  border-top: 1px solid var(--color-border);
+  border-top: 1px solid var(--glass-edge);
   color: var(--color-muted);
   font-size: 0.875rem;
   padding-block: 16px;
@@ -1041,8 +1239,8 @@ main:has(> .home) {
 }
 
 .chip[aria-pressed='true'] {
-  color: var(--on-accent);
-  background: var(--color-accent);
+  color: var(--color-bg);
+  background: var(--color-fg);
   border-color: transparent;
 }
 
@@ -1060,8 +1258,8 @@ main:has(> .home) {
 .home .filters {
   padding: 16px var(--inset);
   margin-bottom: 0;
-  background: var(--bg-topic-band);
-  border-block: 1px solid color-mix(in srgb, var(--color-border) 55%, transparent);
+  background: var(--glass-panel);
+  border-block: 1px solid var(--glass-edge);
 }
 
 .home .filter-group {
@@ -1081,7 +1279,8 @@ main:has(> .home) {
 }
 
 .home .chip:not([aria-pressed='true']):not(:hover) {
-  background-color: color-mix(in srgb, var(--color-surface) 55%, transparent);
+  background-color: var(--glass-panel);
+  border-color: var(--glass-edge);
 }
 
 .home .chip {
@@ -1164,20 +1363,21 @@ main:has(> .home) {
   align-items: start;
   height: 100%;
   padding: 12px 16px 16px;
-  background: var(--color-surface);
-  border: 1px solid color-mix(in srgb, var(--color-border) 55%, transparent);
+  background: var(--glass-panel);
+  border: 1px solid var(--glass-edge);
   border-radius: var(--radius-card);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
 }
 
 .latest .post-item:hover,
 .latest .post-item:focus-within {
-  border-color: var(--color-border);
-  box-shadow: 0 4px 14px rgb(19 34 23 / 6%);
+  background: var(--glass-panel-hover);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 8px 24px rgb(19 34 23 / 10%);
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .latest .post-item {
-    transition: border-color 180ms ease-out, box-shadow 180ms ease-out;
+    transition: background-color 180ms ease-out, box-shadow 180ms ease-out, transform 180ms ease-out;
   }
 }
 
@@ -1430,7 +1630,8 @@ main:has(> .home) {
 
   .toc {
     position: sticky;
-    top: 24px;
+    /* Dưới header dính (72px) */
+    top: 96px;
     align-self: start;
     grid-column: 2;
     grid-row: 1 / span 3;
@@ -1547,6 +1748,7 @@ main:has(> .home) {
     --inset: 20px;
     --section-gap: 28px;
     --radius-shell: 16px;
+    --glass-blur: 16px;
   }
 
   .site-header-inner {

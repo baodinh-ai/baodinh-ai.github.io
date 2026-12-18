@@ -2,6 +2,7 @@ import { Geist, JetBrains_Mono } from 'next/font/google'
 import type { ReactNode } from 'react'
 import { siteConfig, type Lang } from '@/config/site'
 import { getDictionary } from '@/i18n'
+import { ForestScene } from './forest-scene'
 import { SiteFooter } from './site-footer'
 import { SiteHeader } from './site-header'
 
@@ -46,6 +47,7 @@ export function SiteShell({ lang, children }: { lang: Lang; children: ReactNode 
         <a href="#main" className="skip-link">
           {dict.skipToContent}
         </a>
+        <ForestScene />
         <div className="site">
           <SiteHeader lang={lang} />
           <main id="main" tabIndex={-1}>
