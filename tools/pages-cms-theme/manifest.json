@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Bao Dinh · Pages CMS",
+  "version": "1.0.1",
+  "description": "Bảng màu sáng và tối của baodinhai.cv cho trang quản lý bài viết.",
+  "content_scripts": [
+    {
+      "matches": ["https://app.pagescms.org/github/baodinh-ai/baodinh-ai.github.io/*"],
+      "css": ["theme.css"]
+    }
+  ]
+}

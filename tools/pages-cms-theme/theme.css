@@ -1,0 +1,64 @@
+/* Pages CMS dùng các biến màu trong src/styles.css. Giữ nguyên bố cục và trạng thái lỗi. */
+:root:not(.dark) {
+  --background: #f5f7fa;
+  --foreground: #15232d;
+  --card: #fcfdfe;
+  --primary: #076657;
+  --primary-foreground: #f9fffd;
+  --secondary: #dceeea;
+  --muted: #edf1f5;
+  --muted-foreground: #54636f;
+  --accent: #e5efef;
+  --border: #d9e0e6;
+  --input: #758490;
+  --ring: #087969;
+  --sidebar: #edf1f5;
+}
+
+:root.dark {
+  --background: #202c23;
+  --foreground: #e7ecdd;
+  --card: #27362b;
+  --primary: #b7cea2;
+  --primary-foreground: #1b291b;
+  --secondary: #354638;
+  --muted: #304135;
+  --muted-foreground: #a7b6a1;
+  --accent: #354638;
+  --border: #425345;
+  --input: #84947e;
+  --ring: #b7cea2;
+  --sidebar: #1c2d23;
+}
+
+html:root {
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --secondary-foreground: var(--foreground);
+  --accent-foreground: var(--foreground);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--secondary);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --radius: 0.625rem;
+}
+
+input[type='date'],
+input[type='text'],
+textarea {
+  background-color: var(--card);
+  accent-color: var(--primary);
+}
+
+input[type='date'] {
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
