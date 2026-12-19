@@ -1,5 +1,5 @@
 /*
- * JavaScript duy nhất của site (SPEC: "JavaScript chỉ thêm bộ lọc, nút chuyển theme và nút copy code").
+ * JavaScript duy nhất của site (SPEC: "JavaScript chỉ thêm bộ lọc, nút chuyển theme và nút copy code"; thêm phần in đậm mục đang đọc trong mục lục).
  * Mọi trang đã đọc được đầy đủ khi tắt JavaScript; file này chỉ thêm tương tác.
  * Theme được đặt sớm bằng đoạn script nhỏ trong <head> (xem components/site-shell.tsx) để không nhấp nháy.
  */
@@ -179,10 +179,65 @@
     fromUrl()
   }
 
+  /* ---------------- Mục lục: in đậm mục đang đọc ---------------- */
+  function initTocSpy() {
+    var toc = document.querySelector('.toc')
+    if (!toc) return
+    var links = toc.querySelectorAll('a[href^="#"]')
+    var entries = []
+    for (var i = 0; i < links.length; i++) {
+      var id = decodeURIComponent(links[i].getAttribute('href').slice(1))
+      var heading = document.getElementById(id)
+      if (heading) entries.push({ link: links[i], heading: heading })
+    }
+    if (!entries.length) return
+    var current = null
+    var ticking = false
+
+    function update() {
+      ticking = false
+      // Mục đang đọc: heading cuối cùng đã đi qua mép trên (dưới header dính).
+      var line = 140
+      var active = null
+      for (var j = 0; j < entries.length; j++) {
+        if (entries[j].heading.getBoundingClientRect().top - line <= 0) active = entries[j]
+        else break
+      }
+      // Cuối trang mà heading cuối chưa chạm mép trên: coi như đang đọc mục cuối.
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) {
+        active = entries[entries.length - 1]
+      }
+      if (active === current) return
+      if (current) current.link.removeAttribute('aria-current')
+      current = active
+      if (!current) return
+      current.link.setAttribute('aria-current', 'true')
+      // Mục lục dài hơn màn hình: cuộn riêng mục lục để mục đang đọc luôn nhìn thấy.
+      if (toc.scrollHeight > toc.clientHeight) {
+        var box = toc.getBoundingClientRect()
+        var rect = current.link.getBoundingClientRect()
+        if (rect.top < box.top || rect.bottom > box.bottom) {
+          toc.scrollTop += rect.top - box.top - box.height / 3
+        }
+      }
+    }
+
+    function onScroll() {
+      if (!ticking) {
+        ticking = true
+        window.requestAnimationFrame(update)
+      }
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onScroll)
+    update()
+  }
+
   function init() {
     initThemeToggle()
     initCopyButtons()
     initWritingFilter()
+    initTocSpy()
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init)

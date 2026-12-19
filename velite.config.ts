@@ -191,6 +191,7 @@ const projects = defineCollection({
       visuals: visuals(),
       path: s.path(),
       raw: s.raw(),
+      toc: s.toc({ maxDepth: 3 }),
       body: s.mdx(),
     })
     .transform((project) => ({
