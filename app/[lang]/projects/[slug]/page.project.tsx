@@ -1,3 +1,4 @@
+import { TableOfContents } from '@/components/toc'
 import { notFound } from 'next/navigation'
 import { LangSwitch } from '@/components/lang-switch'
 import { MDXContent } from '@/components/mdx/mdx-content'
@@ -42,7 +43,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ lang: 
   const cover = projectCover(project)
 
   return (
-    <article>
+    <article className="reading">
       <header className="post-header">
         <LangSwitch lang={lang} href={translation?.url} />
         <h1 className="page-title">{project.title}</h1>
@@ -61,6 +62,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ lang: 
         // eslint-disable-next-line @next/next/no-img-element -- WebP tĩnh, tỉ lệ khung ảnh do CSS quyết định.
         <img className="project-hero" src={cover} width="896" height="504" alt="" aria-hidden="true" />
       )}
+      <TableOfContents toc={project.toc} lang={lang} contentLang={project.lang} />
       <div className="prose">
         <MDXContent code={project.body} lang={lang} visuals={project.visuals as VisualBlock[]} />
       </div>
