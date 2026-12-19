@@ -1,0 +1,309 @@
+---
+title: 'TrialMatch-RAG: Matching Patients to Clinical Trials with LLM Eligibility Checks'
+description: 'Hybrid retrieval over 375,580 trials, then an LLM reads eligibility criteria. A controlled test shows one whole-trial judgment ranks better than criterion by criterion.'
+slug: trialmatch-rag
+lang: en
+date: 2026-12-17
+status: done
+tags:
+  - retrieval
+  - llm
+  - evaluation
+links:
+  repo: 'https://github.com/AIVIETNAM-AIO-TruongDogki/Proposal_TrialMatch-RAG'
+  demo: 'https://trialmatch-rag.onrender.com'
+  paper: 'https://github.com/AIVIETNAM-AIO-TruongDogki/Proposal_TrialMatch-RAG/blob/main/paper/main.pdf'
+featured: true
+draft: false
+---
+
+Take a 52-year-old woman with HER2-positive breast cancer that has spread to her liver. She has
+already been treated with trastuzumab and paclitaxel, and the cancer is still growing. Her doctor
+wants to know which clinical trials she could join.
+
+Searching a trial registry for "metastatic breast cancer" returns hundreds of studies, and most of
+them really are about her disease. That is the problem. A trial for HR-positive, HER2-negative
+breast cancer matches every keyword in her note, yet its first inclusion criterion rules her out.
+Someone has to open each trial, read a long list of inclusion and exclusion criteria, and check them
+against her record one by one.
+
+TrialMatch-RAG is a system that does a first pass of that reading. You give it a patient
+description in plain text, it searches about 375,000 trials, and it returns them ranked by whether
+the patient is likely to be eligible, with a quote behind every decision.
+
+<Figure
+  src="/images/projects/trialmatch-rag/criterion-evidence.webp"
+  alt="Criterion evidence for one trial. Inclusion criterion 'Diagnosed with HR+/HER2- ABC' is marked Not met against the narrative quote 'HER2-positive metastatic breast cancer'. The age criterion is marked Met against 'A 52-year-old woman'."
+  caption="The same patient in the live demo. The trial matches her disease, but the model marks its first inclusion criterion as not met and quotes both sides."
+/>
+
+## The task
+
+The input is a short patient narrative, the kind a doctor writes in a case note. The output is a
+ranked list of trials. A good list puts trials the patient can actually join at the top.
+
+To measure that, the project uses the TREC Clinical Trials track, a public benchmark with
+de-identified patient narratives and about 375,000 trial records from ClinicalTrials.gov. For each
+narrative, human assessors labeled many patient–trial pairs as one of three things:
+
+- **Eligible**: the trial is relevant and the patient qualifies.
+- **Excluded**: the trial is relevant, but some criterion rules the patient out.
+- **Not relevant**: the trial is about something else.
+
+The excluded label is the interesting one. Ordinary search treats an excluded trial as a good
+result, because the topic matches. So two numbers matter most here:
+
+- **Eligible nDCG@10** scores the top 10 results and gives credit only for eligible trials.
+- **Contamination@10** is the share of the top 10 that is relevant but excludes the patient. Lower
+  is better.
+
+The 75 narratives from 2021 were used for development, and the 50 from 2022 were held out and
+scored once at the end. A third set from 2023 (37 narratives) was added later as a preregistered
+test.
+
+## What this post covers
+
+This is a walkthrough of how the system was built, one component at a time, and what each component
+did to those two numbers. Some steps helped, one was dropped because it didn't, and the last
+experiment changed what I think the eligibility step is good for. The code, the specs for every
+phase and the frozen runs are in the repository, and there is a demo you can try.
+
+## Building it step by step
+
+The project was built as a ladder. Each rung adds exactly one component and is scored on the same
+development topics, so every change in the numbers can be traced to that component. A rung that
+can't beat the one below it doesn't stay.
+
+```mermaid
+flowchart LR
+  A[Patient narrative] --> B[Extract profile]
+  B --> C[BM25 + dense retrieval, RRF]
+  C --> D[LLM eligibility check]
+  D --> E[Ranked trials]
+```
+
+### 1. Data and a scoring harness first
+
+Before any model, the trial records had to become something searchable. All 375,580 XML files were
+parsed into two stores: one with each trial's title, summary and conditions for retrieval, and one
+with every inclusion and exclusion criterion as a separate row for the eligibility step later. The
+full build takes 94 seconds with no parse failures.
+
+The second piece was a single command that takes a list of results and prints every metric,
+including the eligible-only nDCG and contamination that standard tools don't report, plus a paired
+bootstrap test. With only 50 test narratives, differences under about 0.02 nDCG are noise, so every
+comparison in this post comes with a significance test.
+
+### 2. A strong keyword baseline
+
+The first rung is BM25, the classic keyword ranking function. It is easy to treat it as a straw man,
+and it would have been one with default settings. Tuning its two parameters on the development topics
+more than doubled eligible nDCG@10:
+
+| BM25 configuration (2021 dev) | Eligible nDCG@10 |
+| --- | --- |
+| Default settings (k1 = 0.9, b = 0.4) | 0.111 |
+| First tuning (k1 = 4.0, b = 0.75) | 0.160 |
+| Final, indexing criteria fields too (k1 = 1.8, b = 1.0) | 0.240 |
+
+Every later component is measured against this line.
+
+### 3. Reading the patient
+
+Narratives are messy. They mix the diagnosis, the history, test results and things the patient does
+*not* have. An LLM (Gemini) turns each narrative into a structured profile: age, sex, conditions,
+biomarkers and prior treatments.
+
+The hard part is negation. "No known brain metastases" is clinical information, and it is different
+from a narrative that never mentions the brain. The extractor keeps three cases apart: stated,
+negated and absent.
+
+Negated terms are kept out of the search query. Sending "brain metastases" to BM25 would bring back
+trials about exactly the condition the patient doesn't have. The eligibility step still needs them,
+though: a trial that excludes patients with brain metastases should count that criterion as
+satisfied.
+
+<Figure
+  src="/images/projects/trialmatch-rag/extracted-profile.webp"
+  alt="Extracted profile: age 52 years, sex female, conditions metastatic breast cancer, liver metastases, disease progression, and brain metastases marked as negated; biomarker HER2; prior treatments trastuzumab and paclitaxel."
+  caption="The profile extracted from the demo patient. Brain metastases are kept as a negation."
+  size="medium"
+/>
+
+### 4. Searching by meaning
+
+Keyword search misses trials that describe the same condition in other words, so the second rung
+adds dense retrieval: every trial and every query becomes a vector, and the search looks for nearby
+vectors. Three embedding models (bge-m3, Qwen3-Embedding-0.6B and the biomedical MedCPT) were
+compared on a sample of the corpus before encoding all of it, because encoding 375,000 trials with
+the wrong model costs days of GPU time.
+
+The biomedical model (MedCPT) lost to both general-purpose models and even to BM25. The winner was
+Qwen3-Embedding-0.6B. Encoding the full corpus produced 395,147 chunks in an 816 MB index. On the
+development topics, dense retrieval found far more of the eligible trials in its top 1,000 than BM25
+did (recall 0.605 against 0.418), but it was not clearly better at the top 10.
+
+### 5. Combining the two
+
+BM25 and dense retrieval find different trials, so the third rung fuses their rankings with
+reciprocal rank fusion: a trial gets points for ranking high in either list. On the development
+topics, eligible nDCG@10 rose to 0.350 and recall@1000 to 0.649, both better than either search
+alone.
+
+### 6. A reranker that didn't help
+
+The usual next step is a reranker, a model that reads the query and each candidate together and
+reorders the top 100. Three kinds were tried on the development topics:
+
+| Reranker | Type | Eligible nDCG@10 | Seconds per topic |
+| --- | --- | --- | --- |
+| None (hybrid input) |  | **0.350** |  |
+| MedCPT-Cross-Encoder | biomedical cross-encoder | 0.336 | 0.62 |
+| bge-reranker-v2-m3 | general cross-encoder | 0.278 | 1.85 |
+| Qwen3-Reranker-0.6B | small LLM | 0.328 | 8.31 |
+
+None of them beat the fused ranking, and the LLM reranker was 13 times slower than the cross-encoder
+while still being worse. Rerankers judge topical relevance, and topical relevance was already the
+part that worked. So this rung was dropped.
+
+### 7. Reading the criteria
+
+The last rung is the one the project is named for. For each of the top candidates, an LLM reads the
+trial's criteria against the patient profile and narrative. Three rules keep it honest:
+
+- **Every decision quotes its evidence.** The model must copy the exact criterion text and the
+  exact span of the narrative it relied on. A program then checks that both quotes really appear
+  in the source, and drops decisions whose quotes don't.
+- **Missing is not the same as failing.** If the narrative doesn't mention something, the criterion
+  is *unverifiable*, and an unverifiable criterion never disqualifies a patient.
+- **The model may not guess.** The prompt forbids inferring anything from what is typical for
+  patients like this one.
+
+Trials are then reranked by the share of their criteria the patient satisfies.
+
+### 8. A demo you can try
+
+The [demo](https://trialmatch-rag.onrender.com) runs the profile extraction and the criterion checks
+on any narrative you type in. To fit a free host, it searches ClinicalTrials.gov live instead of the
+BM25 and dense indexes over the benchmark snapshot, and it keeps only trials that are open to
+patients today. For the breast cancer patient above, it ranked 5 trials in 14.6 seconds.
+
+<Figure
+  src="/images/projects/trialmatch-rag/ranked-trials.webp"
+  alt="Two ranked trials in the demo. Trial 1 is potentially eligible with 4 met, 0 not met, 9 unverifiable and 13 not assessed criteria. Trial 2 is likely ineligible with 4 met, 1 not met and 23 unverifiable criteria."
+  caption="Ranked results in the demo. Each bar shows how many criteria were met, not met, unverifiable or not assessed."
+/>
+
+## Results
+
+### The full ladder on unseen patients
+
+With every choice frozen on the development topics, the 2022 test set was scored once:
+
+| Rung | Configuration | Eligible nDCG@10 | Recall@1000 | Contamination@10 ↓ |
+| --- | --- | --- | --- | --- |
+| 1 | BM25 | 0.319 | 0.567 | 0.210 |
+| 2 | Dense (Qwen3) | 0.362 | 0.612 | 0.182 |
+| 3 | Hybrid (RRF) | 0.400 | **0.691** | 0.246 |
+| 4 | + reranking, not adopted | 0.410 | n/a | 0.188 |
+| 5 | **+ eligibility check** | **0.464** | **0.691** | **0.160** |
+
+```chart
+type: bar
+title: Ablation ladder on TREC 2022 (50 topics)
+y: Score
+data: |
+  Rung, Eligible nDCG@10, Contamination@10
+  BM25, 0.319, 0.210
+  Dense, 0.362, 0.182
+  Hybrid, 0.400, 0.246
+  Rerank, 0.410, 0.188
+  LLM check, 0.464, 0.160
+caption: Rungs left to right; LLM check is hybrid retrieval plus the eligibility check. Higher is better for eligible nDCG@10, lower is better for contamination@10.
+```
+
+The eligibility check did what it was built for. Compared with hybrid retrieval, it lowered
+contamination@10 from 0.246 to 0.160 (*p* < 0.0001) and raised eligible nDCG@10 from 0.400 to 0.464
+(*p* = 0.0048). Recall did not change, because the check only reorders the candidates that retrieval
+already found. Reranking again improved no relevance metric (*p* ≥ 0.37). Its recall@1000 is not
+comparable, since a reranker only keeps the top of the list.
+
+### Does splitting eligibility into criteria help?
+
+The ladder shows that reading the criteria helps. It doesn't show *why*. Checking criteria one at a
+time is appealing because each decision can be audited, but a simpler design is possible: show the
+model the whole trial and ask for one verdict with supporting quotes.
+
+To compare the two fairly, I held everything else fixed: the same LLM (gemini-3.5-flash-lite), the
+same patient text, the same criteria text, the same candidate trials and the same evidence rules.
+Only the form of the judgment changed.
+
+```chart
+type: bar
+title: Eligible nDCG@10 on identical candidates
+y: Eligible nDCG@10
+yMin: 0
+data: |
+  Year, Hybrid (no LLM), Criterion-level, Whole-trial
+  2021 dev, 0.351, 0.421, 0.476
+  2022, 0.403, 0.471, 0.505
+  2023 test, 0.385, 0.446, 0.485
+caption: Both ways of reading the criteria beat the hybrid retriever every year. One judgment per trial ranked higher in all three.
+```
+
+| Criterion-level minus whole-trial | Δ eligible nDCG@10 [95% CI] | *p* (Holm) |
+| --- | --- | --- |
+| 2021 dev, 75 topics | −0.055 [−0.082, −0.028] | 0.0005 |
+| 2022, 50 topics | −0.035 [−0.067, −0.003] | 0.079 |
+| 2023 preregistered, 37 topics in 8 templates | −0.040 [−0.087, +0.005] | 0.31 |
+
+The whole-trial version ranked higher every year. On the development topics, the criterion-level
+version was not even significantly better than a simple rule with no LLM that only checks age and sex
+(0.421 against 0.387, *p* = 0.10). On the 2023 test, neither hypothesis in favor of splitting was
+confirmed. That set has only 8 condition templates, so it rules out a large advantage for splitting
+rather than proving the opposite.
+
+The whole-trial version was also far cheaper. The table counts LLM output tokens, and the last column
+is the share of whole-trial quotes found word for word in the criterion text and in the narrative:
+
+| Year | Criterion-level tokens | Whole-trial tokens | Whole-trial quotes verbatim |
+| --- | --- | --- | --- |
+| 2021 | 2,028,547 | 286,710 | 99.8% / 98.6% |
+| 2022 | 1,118,560 | 171,208 | 99.7% / 99.3% |
+| 2023 | 922,428 | 131,847 | 99.6% / 99.9% |
+
+### Where it breaks
+
+- **Some errors come from the ranking rule.** Of the 80 contaminated top-10 trials on 2022, about 40%
+  were reasoning mistakes. About 31% were trials the model had correctly disqualified but the
+  ranking still kept in the top 10, and about 25% were cases where the narrative was silent, which by
+  design never disqualifies. These shares come from simple rules, not human annotation, so treat them
+  as rough.
+- **A verbatim quote can still be irrelevant.** The grounding check confirms that a quote exists in
+  the text, not that it supports the decision. A real but unrelated quote passes.
+- **One claim was withdrawn.** An early ablation seemed to show that the *unverifiable* state helps.
+  Its comparison branch reused a prompt that made *unverifiable* the default, so the result was
+  confounded. The repository keeps an errata table with this and ten other issues found in an audit
+  of the code and the first report.
+
+## Conclusion
+
+Search alone gets the topic right and the patient wrong about a quarter of the time in the top 10.
+Having an LLM read the eligibility criteria fixes a meaningful part of that, and it does so without
+touching recall, because it only reorders what retrieval already found.
+
+The more useful lesson came from the controlled comparison. I expected checking criteria one by one
+to rank better, since it looks more careful. It didn't: asking for one judgment per trial ranked
+higher every year at about a seventh of the tokens. What criterion-level output still offers is a
+record a clinician can check line by line, as in the first figure. That is a reason to keep it in the
+interface. It is not a reason to rank with it.
+
+## Code and demo
+
+- [Live demo](https://trialmatch-rag.onrender.com). Use synthetic cases only, since the text is sent
+  to the Gemini API. The free tier can take about 40 seconds to wake up and caps Gemini calls per day.
+- [Repository](https://github.com/AIVIETNAM-AIO-TruongDogki/Proposal_TrialMatch-RAG): specs for every
+  phase, frozen runs, prompts, the errata, and a resumable pipeline.
+- [Paper draft](https://github.com/AIVIETNAM-AIO-TruongDogki/Proposal_TrialMatch-RAG/blob/main/paper/main.pdf):
+  *Does Decomposing Eligibility Help? A Controlled Comparison of Criterion-Level and Whole-Trial LLM
+  Reasoning for Clinical Trial Retrieval.*

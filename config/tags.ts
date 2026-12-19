@@ -11,6 +11,8 @@ export type TagDef = {
 }
 
 export const tags: TagDef[] = [
+  { slug: 'computer-vision', label: { vi: 'Thị giác máy tính', en: 'Computer Vision' } },
+  { slug: 'retrieval', label: { vi: 'Truy hồi thông tin', en: 'Information Retrieval' } },
   { slug: 'ml', label: { vi: 'Machine learning', en: 'Machine Learning' } },
   { slug: 'deep-learning', label: { vi: 'Deep learning', en: 'Deep Learning' } },
   { slug: 'nlp', label: { vi: 'Xử lý ngôn ngữ', en: 'NLP' } },
