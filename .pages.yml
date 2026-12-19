@@ -122,6 +122,10 @@ content:
           min: 1
           max: 4
           values:
+            - name: computer-vision
+              label: Thị giác máy tính
+            - name: retrieval
+              label: Truy hồi thông tin
             - name: ml
               label: Machine learning
             - name: deep-learning
@@ -537,6 +541,10 @@ content:
           min: 1
           max: 4
           values:
+            - name: computer-vision
+              label: Thị giác máy tính
+            - name: retrieval
+              label: Truy hồi thông tin
             - name: ml
               label: Machine learning
             - name: deep-learning
@@ -885,7 +893,7 @@ content:
           format: mdx
         description: Markdown/MDX. Link mạng xã hội và email sửa trong config/site.ts.
   - name: projects-vi
-    label: Dự án (đang ẩn)
+    label: Dự án
     create:
       label: Thêm dự án
     type: collection
@@ -960,6 +968,10 @@ content:
           min: 1
           max: 4
           values:
+            - name: computer-vision
+              label: Thị giác máy tính
+            - name: retrieval
+              label: Truy hồi thông tin
             - name: ml
               label: Machine learning
             - name: deep-learning
