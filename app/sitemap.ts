@@ -1,7 +1,7 @@
 import type { MetadataRoute } from 'next'
 import { getSeries } from '@/config/series'
 import { defaultLang, enabledLangs } from '@/config/site'
-import { getPage, getSeriesPages, getPostTranslation, getPosts, getPostsIn, getProjects, getUsedTags } from '@/lib/content'
+import { getPage, getSeriesPages, getPostTranslation, getPosts, getPostsIn, getProjects, getProjectsIn, getUsedTags } from '@/lib/content'
 import { absoluteUrl, languageAlternates, routes } from '@/lib/urls'
 
 export const dynamic = 'force-static'
@@ -42,7 +42,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
         translation && !translation.draft ? { [postLang]: post.url, [translation.lang]: translation.url } : undefined,
       )
     }
-    for (const project of getProjects(postLang).filter((p) => !p.draft)) add(project.url, project.date)
+    for (const project of getProjectsIn(postLang).filter((p) => !p.draft)) add(project.url, project.date)
   }
   return entries
 }

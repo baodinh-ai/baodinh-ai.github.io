@@ -41,15 +41,25 @@ export function getPost(lang: Lang, slug: string): Post | undefined {
   return getPostsIn(lang).find((p) => p.slug === slug)
 }
 
-export function getProjects(lang: Lang): Project[] {
+/** Dự án viết đúng bằng ngôn ngữ này (trang chi tiết, bản dịch, sitemap). Nổi bật trước, rồi mới nhất. */
+export function getProjectsIn(lang: Lang): Project[] {
   if (!siteConfig.flags.projects) return []
   return allProjects
     .filter((p) => p.lang === lang && visible(p))
     .sort((a, b) => Number(b.featured) - Number(a.featured) || byDateDesc(a, b))
 }
 
+/** Dự án được liệt kê: như getPosts, site mặc định liệt kê cả dự án tiếng Việt chưa có bản tiếng Anh. */
+export function getProjects(lang: Lang): Project[] {
+  const own = getProjectsIn(lang)
+  if (lang !== defaultLang || !siteConfig.flags.projects) return own
+  const translated = new Set(own.flatMap((p) => (p.translationOf ? [p.translationOf] : [])))
+  const others = allProjects.filter((p) => p.lang !== lang && visible(p) && !translated.has(p.slug))
+  return [...own, ...others].sort((a, b) => Number(b.featured) - Number(a.featured) || byDateDesc(a, b))
+}
+
 export function getProject(lang: Lang, slug: string): Project | undefined {
-  return getProjects(lang).find((p) => p.slug === slug)
+  return getProjectsIn(lang).find((p) => p.slug === slug)
 }
 
 export function getPage(name: string, lang: Lang): Page | undefined {
@@ -149,5 +159,5 @@ export function getProjectTranslation(project: Project): Project | undefined {
   const other: Lang = project.lang === 'vi' ? 'en' : 'vi'
   if (!enabledLangs.includes(other)) return undefined
   if (project.translationOf) return getProject(other, project.translationOf)
-  return getProjects(other).find((p) => p.translationOf === project.slug)
+  return getProjectsIn(other).find((p) => p.translationOf === project.slug)
 }

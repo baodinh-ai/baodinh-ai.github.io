@@ -2,17 +2,17 @@ import { notFound } from 'next/navigation'
 import { LangSwitch } from '@/components/lang-switch'
 import { MDXContent } from '@/components/mdx/mdx-content'
 import type { VisualBlock } from '@/components/mdx/visual'
-import { PostList, TagLinks } from '@/components/post-list'
+import { PostList } from '@/components/post-list'
+import { ProjectActions, ProjectStatus, ProjectTags, projectCover } from '@/components/project-card'
 import { enabledLangs, type Lang } from '@/config/site'
 import { formatDate, getDictionary, isoDay } from '@/i18n'
-import { getProject, getProjects, getProjectTranslation, getPostsRelatedTo } from '@/lib/content'
+import { getProject, getProjectsIn, getProjectTranslation, getPostsRelatedTo } from '@/lib/content'
 import { buildMetadata } from '@/lib/metadata'
-import { ProjectLinks } from '@/components/project-links'
 
 export const dynamicParams = false
 
 export function generateStaticParams() {
-  return enabledLangs.flatMap((lang) => getProjects(lang).map((project) => ({ lang, slug: project.slug })))
+  return enabledLangs.flatMap((lang) => getProjectsIn(lang).map((project) => ({ lang, slug: project.slug })))
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ lang: string; slug: string }> }) {
@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: { params: Promise<{ lang: str
     title: project.title,
     description: project.description,
     path: project.url,
-    image: project.cover,
+    image: projectCover(project),
     translations: translation ? { [lang]: project.url, [translation.lang]: translation.url } : undefined,
     noindex: project.draft,
   })
@@ -39,6 +39,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ lang: 
   const dict = getDictionary(lang)
   const relatedPosts = getPostsRelatedTo(lang, project.slug)
   const translation = getProjectTranslation(project)
+  const cover = projectCover(project)
 
   return (
     <article>
@@ -49,13 +50,17 @@ export default async function ProjectPage({ params }: { params: Promise<{ lang: 
           {project.description}
         </p>
         <div className="post-meta meta">
-          <span className="badge">{dict.projects.status[project.status]}</span>
+          <ProjectStatus status={project.status} lang={lang} />
           <span className="meta-sep" />
           <time dateTime={isoDay(project.date)}>{formatDate(project.date, lang)}</time>
-          <TagLinks tags={project.tags} lang={lang} />
         </div>
-        <ProjectLinks links={project.links} lang={lang} />
+        <ProjectTags tags={project.tags} />
+        <ProjectActions links={project.links} lang={lang} />
       </header>
+      {cover && (
+        // eslint-disable-next-line @next/next/no-img-element -- WebP tĩnh, tỉ lệ khung ảnh do CSS quyết định.
+        <img className="project-hero" src={cover} width="896" height="504" alt="" aria-hidden="true" />
+      )}
       <div className="prose">
         <MDXContent code={project.body} lang={lang} visuals={project.visuals as VisualBlock[]} />
       </div>

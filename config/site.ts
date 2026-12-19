@@ -36,8 +36,8 @@ export const siteConfig = {
   },
   /** Cờ bật/tắt tính năng (SPEC: "Code sẵn cho trang Dự án và nhánh /en, tắt bằng cờ cấu hình"). */
   flags: {
-    /** Bật trang /vi/projects và mục Dự án trên menu. */
-    projects: false,
+    /** Bật trang /en/projects và mục Projects trên menu. */
+    projects: true,
     /** Bật nhánh /en (mặc định của site) và mục Bài viết (EN) trong Pages CMS. */
     english: true,
   },
