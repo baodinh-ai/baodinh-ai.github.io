@@ -1,0 +1,266 @@
+---
+title: 'Understanding Machine Learning through Linear Regression'
+description: 'Given the size and price of 20 houses, what should a 75 m² house cost? Fitting a line with least squares in NumPy and measuring how far off it is.'
+slug: machine-learning-with-linear-regression
+lang: en
+type: guide
+date: 2026-12-18
+tags: [ml, math, numpy, python]
+draft: false
+series: ml-den-agent
+chapter: 2
+order: 10
+translationOf: ml-la-gi-hoi-quy-tuyen-tinh
+related:
+  - where-to-start-with-ai
+visuals:
+  - kind: image
+    id: residuals
+    src: /images/posts/ml-la-gi/residuals-en.svg
+    srcDark: /images/posts/ml-la-gi/residuals-en-dark.svg
+    alt: 'Each dot is a house. A dashed segment connects the price of each house to the price the line predicts at the same area.'
+    caption: 'Figure 3. The longer the dashed segment, the further off the prediction. A point on the line has a residual of zero.'
+  - kind: chart
+    id: mse-by-w
+    type: line
+    title: How MSE changes with w
+    x: Slope w (billion dong per m²)
+    y: MSE
+    data: |
+      w, MSE
+      0.020, 5.942
+      0.025, 4.056
+      0.030, 2.534
+      0.035, 1.377
+      0.040, 0.584
+      0.045, 0.155
+      0.048, 0.073
+      0.050, 0.091
+      0.055, 0.391
+      0.060, 1.056
+      0.065, 2.086
+      0.070, 3.479
+      0.075, 5.238
+      0.080, 7.360
+    caption: 'Figure 5. I kept b fixed and tried several values of w. Among these, MSE is smallest at w = 0.048.'
+---
+
+I have the floor area and sale price of 20 houses. If you asked me what a 75 m² house should cost, I'd probably find a few houses of about that size in the table and make a guess.
+
+I'd like to write a Python function instead. It takes any area and returns a predicted price. How should that function work?
+
+## Ordinary programming and machine learning
+
+If I decided on a price of 50 million dong per square meter myself, I'd multiply the area by 50 million. The code is easy. The hard part is **where that 50 million comes from**.
+
+I can have the computer work out that number from the 20 houses in the table. That's an example of supervised learning. It's “supervised” because every house already has a sale price to check against.
+
+```mermaid caption="Figure 1. With a known price per square meter we can compute a price. With many known prices we try to work backward."
+graph LR
+  A[Area] --> P[Apply a known formula]
+  R[Price per m²] --> P
+  P --> K[Predicted price]
+  D[Areas of 20 houses] --> L[Training]
+  Y[Prices of 20 houses] --> L
+  L --> M[Price model]
+```
+
+Here's how the usual terms map onto this example.
+
+| Term | In this post |
+| --- | --- |
+| Feature | Floor area of the house, in m² |
+| Label | Sale price of the house, in billions of dong |
+| Training | Using known areas and prices to find the coefficients of a line |
+
+## Data for 20 houses
+
+I generated the data myself so the result will be easy to check. Each additional square meter adds 0.05 billion dong, or 50 million. Each house also has a fixed amount of 0.4 billion. A 75 m² house would then cost $0.05 \times 75 + 0.4 = 4.15$ billion dong.
+
+With that formula alone, all 20 houses would lie on one straight line. I shifted each price by a small random amount. That random shift is called noise.
+
+```chart
+type: scatter
+title: Area and price of 20 simulated houses
+x: Area (m²)
+y: Price (billion dong)
+data: |
+  x, Price
+  35.7, 1.89
+  38.5, 2.17
+  41.5, 2.62
+  50.5, 3.32
+  63.4, 4.32
+  69.5, 3.64
+  69.9, 4.11
+  70.5, 4.08
+  79.9, 4.36
+  86.8, 4.97
+  87.9, 4.62
+  92.8, 4.98
+  98.5, 5.51
+  99.7, 5.32
+  100.7, 5.57
+  104.0, 5.32
+  104.5, 5.34
+  107.3, 6.19
+  113.4, 5.93
+  117.8, 6.17
+caption: 'Figure 2. Each dot is a house. Look at the three dots near 70 m².'
+```
+
+The 69.5 m² house costs 3.64 billion and the 69.9 m² house costs 4.11 billion. Their areas differ by 0.4 m², yet the prices are 470 million apart.
+
+Across the whole plot, larger houses tend to cost more. I'll try drawing a straight line through the middle of the points and reading off the price at 75 m².
+
+## A one-line model
+
+You may remember $y = ax + b$ from high school. Linear regression with a single input uses exactly that form. I'll change the symbols slightly to match the code.
+
+$$
+\hat{y} = w x + b
+$$
+
+- $x$ is the area. For the house we're asking about, $x = 75$.
+- $\hat{y}$ is the predicted price. The hat distinguishes it from $y$, the price in the table.
+- $w$ tells us how much the predicted price changes when the area increases by 1 m².
+- $b$ is the intercept. Raising $b$ by 0.1 raises the predicted price of **every house** by 100 million.
+
+When finding $w$ and $b$, NumPy only sees the areas and the prices after the noise was added. Can it recover the original 0.05 and 0.4?
+
+## What counts as the best fit
+
+Suppose there are two houses. For one, my prediction is 300 million too high. For the other, it's 300 million too low. If I add the two errors and divide by two, I get zero. That looks like a perfect score even though both predictions were wrong.
+
+I'll subtract the predicted price from the price in the table. That difference is called the **residual**. Before averaging, I square each residual. In billions of dong, the two houses above give
+
+$$
+\frac{(-0.3)^2 + (0.3)^2}{2} = 0.09
+$$
+
+Doing the same for $n$ houses gives the **mean squared error** (MSE).
+
+$$
+\text{MSE}(w,b) = \frac{1}{n} \sum_{i=1}^{n} \left(y_i - (w x_i + b)\right)^2
+$$
+
+<Visual id="residuals" />
+
+In this post, the best line is the one with the smallest MSE over the 20 houses.
+
+> [!NOTE] What about absolute values?
+> That works too. Averaging the absolute value of each residual gives the MAE. For the example above, the MAE is 0.3 billion, or 300 million. The MSE is 0.09 **billion dong squared**. Reading 0.09 as 90 million mixes up the units.
+
+## Training with NumPy
+
+I'll use `np.linalg.lstsq` to find the $w$ and $b$ that make the sum of squared residuals as small as possible. That's the method of least squares. Dividing the sum by 20 gives the MSE. Dividing every candidate by the same number doesn't change which line has the smallest value.
+
+You only need Python 3 and NumPy. If NumPy isn't installed yet, run `python -m pip install numpy` first.
+
+The variable names are Vietnamese, and I've kept them in the later posts of the series too. `dien_tich` is area, `nhieu` is noise and `gia` is price.
+
+```python title="linear_regression.py" {16-17}
+import numpy as np
+
+# Change n to try more houses.
+n = 20
+rng = np.random.default_rng(seed=42)
+dien_tich = rng.uniform(30, 120, size=n)
+nhieu = rng.normal(0, 0.35, size=n)
+gia = 0.05 * dien_tich + 0.4 + nhieu
+
+def predict(x, w, b):
+    return w * x + b
+
+def mse(y, y_pred):
+    return np.mean((y - y_pred) ** 2)
+
+X = np.column_stack([dien_tich, np.ones_like(dien_tich)])
+(w, b), *_ = np.linalg.lstsq(X, gia, rcond=None)
+
+print(f"w = {w:.4f} billion/m², b = {b:.4f} billion")
+print(f"MSE = {mse(gia, predict(dien_tich, w, b)):.4f}")
+print(f"A 75 m² house costs about {predict(75, w, b):.2f} billion dong")
+```
+
+Running `python linear_regression.py` gives this output.
+
+```text
+w = 0.0484 billion/m², b = 0.5707 billion
+MSE = 0.0719
+A 75 m² house costs about 4.20 billion dong
+```
+
+So the answer is **about 4.2 billion**. That's around 50 million more than the 4.15 billion from the original formula before noise.
+
+One line deserves a closer look. We have a column of areas. Why attach a column of ones to it?
+
+Because we want both $w$ and $b$. If a row of `X` is `[75, 1]`, multiplying it entry by entry with `[w, b]` and adding gives $75w + 1b$. Without the column of ones, the function could only find $w$. That would force the line through the origin.
+
+```chart
+type: scatter
+title: Predicted and observed prices
+x: Area (m²)
+y: Price (billion dong)
+lines: Model
+data: |
+  x, Data, Model
+  30, , 2.022
+  35.7, 1.89,
+  38.5, 2.17,
+  41.5, 2.62,
+  50.5, 3.32,
+  63.4, 4.32,
+  69.5, 3.64,
+  69.9, 4.11,
+  70.5, 4.08,
+  79.9, 4.36,
+  86.8, 4.97,
+  87.9, 4.62,
+  92.8, 4.98,
+  98.5, 5.51,
+  99.7, 5.32,
+  100.7, 5.57,
+  104.0, 5.32,
+  104.5, 5.34,
+  107.3, 6.19,
+  113.4, 5.93,
+  117.8, 6.17,
+  120, , 6.376
+caption: 'Figure 4. For any area, the line gives the predicted price. The dots are the prices I generated.'
+```
+
+## Why we call this learning
+
+Looking back at the code, I wrote the `predict` function myself. So what did the machine learn?
+
+It learned **two numbers**, $w$ and $b$. I chose to use a line. How steep it is and how high it sits depend on the 20 houses we gave it.
+
+You can try changing the slope yourself. Add this to the end of the file. It keeps $b$ fixed and tries several values of $w$.
+
+```python
+for w_try in [0.03, 0.04, 0.048, 0.05, 0.06]:
+    price_try = predict(dien_tich, w_try, b)
+    print(f"w = {w_try:.3f}, MSE = {mse(gia, price_try):.3f}")
+```
+
+<Visual id="mse-by-w" />
+
+At $w = 0.03$ the MSE is 2.534. At 0.048 it drops to about 0.073. At 0.06 it's back up to 1.056. Without `lstsq`, how would we know whether to raise or lower $w$ next, and by how much? That's what I'll try in the post on gradient descent.
+
+Here's something I found interesting. Change `n = 20` to `n = 200` and run the whole script again. With more data, do $w$ and $b$ get closer to 0.05 and 0.4?
+
+| Houses | $w$ | $b$ | Predicted price at 75 m² |
+| --- | --- | --- | --- |
+| 20 | 0.0484 | 0.5707 | 4.20 billion |
+| 200 | 0.0526 | 0.2149 | 4.16 billion |
+
+Both coefficients moved a little further away, yet the prediction at 75 m² got closer to 4.15 billion. This time $w$ is higher and $b$ is lower, so in $75w + b$ the two errors largely cancel.
+
+## Limits
+
+I used simulated data and only one feature. Two 75 m² houses in different locations get the same price from this model.
+
+There's also a detail in the 200-house run. Changing `n` regenerates the whole noise sequence, so the prices of the first 20 houses change too. To test whether 180 extra houses help, I'd need to keep the original 20 fixed and compare both models on the same separate group of houses.
+
+The MSE of 0.0719 only tells us how far off the predictions are on the same 20 houses used to find $w$ and $b$. I haven't checked houses the model hasn't seen.

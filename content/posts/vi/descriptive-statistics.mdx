@@ -1,0 +1,257 @@
+---
+title: 'Thống kê mô tả trước khi fit mô hình giá nhà'
+description: 'Tự tính lại bảng describe() của pandas cho 20.640 khu dân cư ở California, rồi xem vì sao giá nhà hay gặp nhất cũng là giá cao nhất.'
+slug: descriptive-statistics
+lang: vi
+type: guide
+date: 2026-11-24
+tags: [statistics, numpy, python, ml]
+draft: false
+series: ml-den-agent
+chapter: 1
+order: 5
+---
+
+Giá trị nhà xuất hiện nhiều nhất trong bộ California Housing cũng là giá trị lớn nhất trong file. Nếu fit mô hình hồi quy trước, có khi mình chỉ nhận ra chi tiết này lúc đang loay hoay giải thích vì sao có quá nhiều sai số dính tới cùng một mức giá.
+
+Mình dùng NumPy để tự tính lại bảng tóm tắt mà pandas đưa ra cho cột mục tiêu. Riêng các con số đếm ở đầu cột đó cần kiểm tra thêm.
+
+## Một hàng đại diện cho cái gì
+
+```python
+import numpy as np
+import pandas as pd
+from sklearn.datasets import fetch_california_housing
+
+housing = fetch_california_housing(as_frame=True)
+df = housing.frame[["MedInc", "HouseAge", "MedHouseVal"]]
+print(housing.frame.shape, df.shape)
+print(df.head(3).to_string(index=False))
+print(df.isna().sum().to_dict())
+```
+
+```text
+(20640, 9) (20640, 3)
+ MedInc  HouseAge  MedHouseVal
+ 8.3252      41.0        4.526
+ 8.3014      21.0        3.585
+ 7.2574      52.0        3.521
+{'MedInc': 0, 'HouseAge': 0, 'MedHouseVal': 0}
+```
+
+Phần mô tả trong `housing.DESCR` cho biết dữ liệu lấy từ cuộc điều tra dân số Mỹ năm 1990. Mỗi hàng là một nhóm khối điều tra (census block group), tạm gọi là một khu dân cư. `MedInc` là trung vị thu nhập của khu đó, `HouseAge` là trung vị tuổi nhà, còn `MedHouseVal` là trung vị giá trị nhà, tính theo đơn vị 100.000 đô la.
+
+Chữ *trung vị* ở đây quan trọng. Trong [ví dụ giả lập](/vi/writing/ml-la-gi-hoi-quy-tuyen-tinh/), mỗi hàng là một căn nhà. Ở bộ này, lấy trung bình theo hàng là coi mỗi khu nặng như nhau, kể cả khi số căn trong các khu chênh lệch nhau. Từ mấy cột này, mình không thể suy ra giá của từng căn nhà cụ thể.
+
+Bảng đầy đủ có 9 cột, tính cả cột mục tiêu. Mình chọn ba cột để bảng tóm tắt vừa đặt cạnh nhau. Số giá trị thiếu ở cả ba cột đều bằng 0. Nhưng một giá trị đã ghi nhận vẫn có thể nói ít hơn mình mong, như sẽ thấy ở đầu giá cao.
+
+## Ba cách mô tả điểm giữa
+
+Mình gọi mảng mục tiêu là $y$ và độ dài của nó là $n$. **Trung bình cộng** (mean) là tổng mọi phần tử chia cho $n$. Muốn tìm **trung vị** (median) thì sắp xếp các giá trị rồi đọc phần tử ở giữa. Nếu số hàng chẵn, lấy trung bình hai phần tử ở giữa. **Mốt** (mode) là giá trị xuất hiện nhiều lần nhất.
+
+```python
+y = df["MedHouseVal"].to_numpy()
+n = len(y)
+ordered = np.sort(y)
+mean = y.sum() / n
+median = (ordered[n // 2 - 1] + ordered[n // 2]) / 2
+values, counts = np.unique(y, return_counts=True)
+mode = values[counts.argmax()]
+print(n, round(mean, 6), median)
+print(mode, counts.max(), ordered[-1])
+print(pd.Series(y).mode().tolist())
+```
+
+```text
+20640 2.068558 1.797
+5.00001 965 5.00001
+[5.00001]
+```
+
+Trung bình của các trung vị theo khu là khoảng 206.856 đô la. Trung vị của các trung vị đó là 179.700 đô la. Hai phần tử ở giữa mảng đã sắp xếp tình cờ đều bằng 1,797. Chỉ số đầu tiên phải trừ một vì Python đếm từ 0.
+
+Đẩy một giá trị vốn đã cao hơn trung vị lên cao hơn nữa thì trung bình tăng. Còn hai phần tử ở giữa thì đứng yên, miễn thứ tự quanh chúng không đổi. Đó là một lý do nên nhìn khoảng chênh giữa các con số tóm tắt này trước khi chọn một con số duy nhất để mô tả một hàng điển hình.
+
+Mốt là 5,00001, xuất hiện 965 lần. `np.unique` ghép mỗi giá trị khác nhau với số lần xuất hiện của nó. `argmax` trả về vị trí của số đếm lớn nhất đầu tiên, nên nếu chỉ dùng cách này thì sẽ bỏ sót trường hợp hòa. Hàm của pandas trả về mọi mốt. Ở đây chỉ có một.
+
+Với một đại lượng đo đạc, mốt có thể phụ thuộc nhiều vào cách người ta làm tròn hay ghi chép. Trước khi gọi nó là một mức giá điển hình, mình muốn biết vì sao nhiều khu đến vậy có đúng bằng giá trị lớn nhất.
+
+## Một chỗ khác nhau nhỏ giữa NumPy và pandas
+
+Lấy mỗi giá trị trừ trung bình $\bar y$. Tổng các hiệu có dấu bằng 0, nếu không tính sai số dấu phẩy động. Muốn đo độ trải, bình phương từng hiệu trước khi cộng. Chia tổng đó cho $n$ thì được **phương sai** (variance) của các giá trị trong file.
+
+**Độ lệch chuẩn** (standard deviation) là căn bậc hai của phương sai. Nó cùng đơn vị với cột mục tiêu nên đọc được trên trục giá. Phương sai thì có đơn vị bình phương.
+
+```python
+ss = ((y - mean) ** 2).sum()
+for ddof in [0, 1]:
+    variance = ss / (n - ddof)
+    print(ddof, round(variance, 6), round(np.sqrt(variance), 6))
+print(round(y.std(), 6), round(df["MedHouseVal"].std(), 6))
+```
+
+```text
+0 1.33155 1.153928
+1 1.331615 1.153956
+1.153928 1.153956
+```
+
+Tham số `ddof` cho NumPy biết phải trừ bao nhiêu ở mẫu số. Với `ddof=0`, mặc định của `y.std()`, mình đang mô tả phân phối có được khi cho mỗi hàng xác suất bằng nhau. Đây cũng là quy ước mình sẽ dùng khi chuẩn hóa một đặc trưng huấn luyện về phương sai bằng 1.
+
+Với `ddof=1`, mặc định của phương thức trên Series của pandas, mẫu số là $n-1$. Khi đã dùng trung bình mẫu, tổng các độ lệch buộc phải bằng 0. Biết hết trừ một thì cái cuối cùng đã bị cố định. Với các quan sát độc lập lấy từ cùng một phân phối có phương sai hữu hạn, chia cho $n-1$ sửa được độ chệch về phía thấp khi ước lượng phương sai tổng thể.
+
+Phép sửa đó áp dụng cho phương sai. Lấy căn bậc hai nói chung không cho ra ước lượng không chệch của độ lệch chuẩn tổng thể. Và chọn mẫu số nào thì các khu điều tra nằm cạnh nhau cũng không vì thế mà độc lập. Ở đây mình chủ yếu cần khớp với quy ước mà `describe()` dùng.
+
+## Dựng lại bảng tóm tắt
+
+Phân vị (quantile) tại tỉ lệ $p$ mô tả một vị trí trong dữ liệu đã sắp xếp. Mình dùng cách nội suy tuyến tính mặc định của pandas: đếm từ vị trí 0 đến vị trí $n-1$, đi một phần $p$ của khoảng đó, rồi nội suy giữa hai phần tử kề nhau.
+
+Với tứ phân vị thứ nhất $Q_1$, $p=0{,}25$. Vị trí ở đây là 5159,75. Mình lấy giá trị ở chỉ số 5159 rồi cộng ba phần tư khoảng chênh tới phần tử kế tiếp. Trong trường hợp này cả hai đều là 1,196. Tứ phân vị thứ ba $Q_3$ dùng $p=0{,}75$.
+
+```python
+def quantile(sorted_y, p):
+    at = (len(sorted_y) - 1) * p
+    lo, hi = int(np.floor(at)), int(np.ceil(at))
+    return sorted_y[lo] + (at - lo) * (sorted_y[hi] - sorted_y[lo])
+
+q1, q3 = [quantile(ordered, p) for p in (0.25, 0.75)]
+manual = [n, mean, np.sqrt(ss / (n - 1)), ordered[0],
+          q1, median, q3, ordered[-1]]
+summary = df.describe()
+print(summary.round(6).to_string())
+print(np.allclose(manual, summary["MedHouseVal"]))
+```
+
+```text
+             MedInc      HouseAge   MedHouseVal
+count  20640.000000  20640.000000  20640.000000
+mean       3.870671     28.639486      2.068558
+std        1.899822     12.585558      1.153956
+min        0.499900      1.000000      0.149990
+25%        2.563400     18.000000      1.196000
+50%        3.534800     29.000000      1.797000
+75%        4.743250     37.000000      2.647250
+max       15.000100     52.000000      5.000010
+True
+```
+
+Danh sách `manual` theo đúng thứ tự các hàng trong bảng in ra. `np.allclose` so nó với cột chưa làm tròn. Phép kiểm tra này dễ hỏng nếu chép bảng đã làm tròn vào một mảng mới, nhất là khi mình đang cố phân biệt hai độ lệch chuẩn.
+
+**Khoảng tứ phân vị** (IQR) là $Q_3-Q_1$. Nửa giữa của các giá trị mục tiêu trải trên khoảng 1,45125 đơn vị. Biểu đồ hộp (boxplot) vẽ một cái hộp trên khoảng này và đánh dấu trung vị bên trong. Mình dùng quy tắc phổ biến: đặt hàng rào cách hộp 1,5 IQR về hai phía. Hai râu kéo tới giá trị quan sát xa nhất còn nằm trong hàng rào.
+
+```python
+iqr = q3 - q1
+low, high = q1 - 1.5 * iqr, q3 + 1.5 * iqr
+inside = y[(y >= low) & (y <= high)]
+print(np.round([iqr, low, high], 6))
+print(inside.min(), inside.max(), n - inside.size)
+print(np.count_nonzero(y == 5.0), np.count_nonzero(y > 5.0))
+edges = np.arange(12) / 2
+hist, _ = np.histogram(y, bins=edges)
+print(hist)
+```
+
+```text
+[ 1.45125  -0.980875  4.824125]
+0.14999 4.822 1071
+27 965
+[ 199 3397 3960 4329 2926 1963 1214  881  477  302  992]
+```
+
+Hàng rào trên vào khoảng 4,824125. Quan sát lớn nhất còn nằm trong nó là 4,822. Hàng rào dưới nằm dưới 0, thấp hơn hẳn giá trị nhỏ nhất trong file. Cả 1.071 điểm bị quy tắc này đánh dấu đều nằm ở phía cao.
+
+Đây là một boxplot gọn dùng đúng các con số trên. Mỗi ký tự chiếm một khoảng cố định trên trục giá. Hai dấu ngoặc vuông đánh dấu tứ phân vị, nét dọc ở giữa là trung vị.
+
+```python
+def box_line(stats, flagged):
+    def pos(v):
+        return round(v * 14)
+
+    start, left, _, right, end = map(pos, stats)
+    line = [" "] * (pos(y.max()) + 1)
+    for i in range(start, end + 1):
+        line[i] = "-" if i < left or i > right else "="
+    for i, mark in zip(stats, "|[|]|"):
+        line[pos(i)] = mark
+    for v in flagged:
+        if line[pos(v)] == " ":
+            line[pos(v)] = "*"
+    return "".join(line)
+
+stats = [inside.min(), q1, median, q3, inside.max()]
+print(box_line(stats, y[(y < low) | (y > high)]))
+```
+
+```text
+  |--------------[=======|===========]------------------------------|**
+```
+
+*Boxplot của các trung vị theo khu. Ở độ phân giải này, một dấu sao có thể đại diện cho nhiều quan sát. Những điểm ngoại lai gần nhất trùng với râu bên phải. Râu bên phải dài hơn râu bên trái.*
+
+## Nhìn kỹ cột cuối cùng
+
+Histogram dùng các khoảng rộng nửa đơn vị. Mỗi nhãn là cận dưới của khoảng. Chẳng hạn cột có nhãn 1,5 gồm các giá trị từ 1,5 đến dưới 2,0. NumPy tính cả đầu mút bên phải vào khoảng cuối cùng.
+
+```chart
+type: bar
+title: Trung vị giá trị nhà theo khu
+x: Cận dưới, đơn vị 100.000 đô la
+y: Số khu
+data: |
+  Cận dưới, Số khu
+  0.0, 199
+  0.5, 3397
+  1.0, 3960
+  1.5, 4329
+  2.0, 2926
+  2.5, 1963
+  3.0, 1214
+  3.5, 881
+  4.0, 477
+  4.5, 302
+  5.0, 992
+caption: "Số khu giảm dần về bên phải, cho tới khi cột cuối nhảy từ 302 lên 992."
+```
+
+Trong 992 hàng đó, 27 hàng có giá trị đúng bằng 5,0. 965 hàng còn lại có chung một giá trị 5,00001, tức 500.001 đô la. Đó là dấu hiệu của một mức trần quanh 5,0. Chỉ kiểm tra bằng với 5,0 thì sẽ không thấy chỗ dồn này. Trung bình và các tứ phân vị cũng gần như không cho thấy gì.
+
+**Điểm ngoại lai** (outlier) ở đây chỉ có nghĩa là điểm nằm ngoài hàng rào mình đã chọn. Xóa các hàng bị đánh dấu là xóa mọi quan sát ở mức trần. Giữ lại cũng có hệ quả. Mô hình huấn luyện trên một cột mục tiêu bị chặn trên có thể học cách dự đoán đúng mức trần đã ghi. Nó không có ví dụ nào cho biết giá trị thật có thể cao hơn mức trần bao nhiêu.
+
+## Hệ số tương quan Pearson giữa các cột
+
+Với hai mảng $a$ và $b$, lấy mỗi mảng trừ trung bình của chính nó để được hai vector đã căn giữa $u$ và $v$. Hệ số tương quan Pearson là [cosine similarity](/vi/writing/vectors-and-dot-products/) của chúng.
+
+$$
+r = \frac{u\cdot v}{\sqrt{(u\cdot u)(v\cdot v)}}
+$$
+
+Căn giữa giúp phép so sánh xoay quanh độ lệch khỏi trung bình của từng cột. Chia cho độ dài thì mất đơn vị. Một cột hằng số có độ dài bằng 0 sau khi căn giữa, nên hệ số tương quan của nó không xác định.
+
+```python
+def pearson(a, b):
+    u, v = a - a.mean(), b - b.mean()
+    return (u @ v) / np.sqrt((u @ u) * (v @ v))
+
+income = df["MedInc"].to_numpy()
+print(round(pearson(income, y), 6))
+print(df.corr().round(4).to_string())
+below = y < y.max()
+print(round(pearson(income[below], y[below]), 6))
+```
+
+```text
+0.688075
+             MedInc  HouseAge  MedHouseVal
+MedInc       1.0000   -0.1190       0.6881
+HouseAge    -0.1190    1.0000       0.1056
+MedHouseVal  0.6881    0.1056       1.0000
+0.642611
+```
+
+Trung vị thu nhập có liên hệ tuyến tính dương với giá trị nhà mạnh hơn trung vị tuổi nhà. Chỉ cần bỏ các hàng ở mức lớn nhất, hệ số tương quan với thu nhập đổi từ khoảng 0,688 xuống 0,643. Đó là so sánh với một tập con đã chọn lọc, không phải ước lượng của hệ số tương quan nếu giá trị không bị chặn trên.
+
+Vị trí có thể ảnh hưởng cả thu nhập của người sống trong khu lẫn giá nhà ở đó. Chỉ với các hàng này, mình không biết được giá một căn nhà cụ thể sẽ thay đổi thế nào nếu thu nhập của chủ nhà thay đổi. Ngay cả khi dùng để chọn đặc trưng, tương quan cũng có hạn chế: một quan hệ tăng rồi giảm có thể có hệ số tương quan tuyến tính rất nhỏ.
+
+## Giới hạn
+
+Mình mới mô tả cả file mà chưa đo sai số dự đoán nào. Ở chương 2, mình sẽ ước lượng các thống kê dùng để chuẩn hóa chỉ trên các hàng huấn luyện, và xem cách chọn đặc trưng bằng regularization. Dự án dữ liệu bảng ở chương 4 sẽ dùng histogram và thống kê tóm tắt để kiểm tra một bộ dữ liệu mới trước khi fit mô hình cơ sở.

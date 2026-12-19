@@ -1,0 +1,226 @@
+---
+title: 'FaceTrace: cách lưu file có thể đánh lừa bộ phát hiện khuôn mặt do AI tạo'
+description: 'Bộ phát hiện khuôn mặt do AI tạo chấm điểm file chứ không chấm khuôn mặt. Lưu lại ảnh một lần có thể khiến nó từ chối ảnh thật hoặc cho ảnh giả lọt qua.'
+slug: facetrace
+lang: vi
+date: 2026-12-10
+status: ongoing
+tags:
+  - computer-vision
+  - deep-learning
+  - evaluation
+links:
+  repo: 'https://github.com/Johnlrr/FaceTrace'
+featured: false
+draft: false
+---
+
+Thử hình dung một trang web kiểm tra mọi ảnh đại diện mới xem có phải khuôn mặt do mô hình sinh ảnh
+tạo ra không. Một bộ phát hiện chấm điểm từng ảnh tải lên, ảnh nào vượt ngưỡng thì bị từ chối vì bị
+coi là ảnh AI.
+
+Nhưng thật ra bộ phát hiện chẳng bao giờ nhìn thấy khuôn mặt. Nó nhìn thấy một file, và người tải
+file lên mới là người quyết định file được lưu thế nào: JPEG hay PNG, chất lượng bao nhiêu, kích thước
+bao nhiêu. Điện thoại và các ứng dụng đưa ra những lựa chọn này suốt, nên chẳng ai để ý. Nếu điểm số
+phụ thuộc vào chúng, người tải lên có thể lái quyết định mà không cần động vào khuôn mặt.
+
+Hóa ra chuyện này ảnh hưởng rất nhiều. Chỉ cần lưu lại một lần là một bộ phát hiện từ chối tới hai
+phần ba số ảnh thật. Còn một bộ phát hiện mạnh đã công bố, trông như miễn nhiễm với mọi thứ này, vẫn
+có thể bị đẩy tới mức chấp nhận một nửa số ảnh giả từ một mô hình sinh ảnh mà bình thường nó bắt được.
+
+## Bắt đầu thế nào
+
+FaceTrace khởi đầu là đồ án cuối Module 4 của AIO2026. Tụi mình muốn biết đặc trưng patch của DINOv3
+và đặc trưng Fourier có bổ sung gì cho đặc trưng toàn ảnh của DINOv3 không, khi ảnh giả đến từ một
+mô hình sinh ảnh mà bộ phát hiện chưa từng gặp. Trên một bản thử 32.000 ảnh lấy từ benchmark AI-Face,
+câu trả lời trông như "có" rất rõ, AUROC khoảng 0,99 trên các mô hình sinh ảnh để riêng ra kiểm tra.
+
+Rồi có hai chuyện bắt đầu làm tụi mình thấy không ổn. Lưu ảnh test thành JPEG chất lượng 70 thì mô
+hình kết hợp của tụi mình tụt xuống 0,74. Và khi mở các file ra xem, mọi ảnh thật đều là JPEG, mọi ảnh
+giả trong tập test đều là PNG. Một quy tắc một dòng, không cần mở ảnh, cũng đạt ngang mô hình:
+
+| Quy tắc (bản thử v1) | Balanced accuracy trên tập test |
+| --- | --- |
+| "File PNG là ảnh AI" | 1,000 |
+| "PNG, hoặc không phải 244×244, là ảnh AI" | 1,000 |
+
+Vậy nên phiên bản thứ hai của dự án đi thẳng vào câu hỏi hiển nhiên: bộ phát hiện đang nhận ra khuôn
+mặt, hay nhận ra file?
+
+## Bài toán
+
+Dữ liệu là AI-Face. Ảnh mặt thật lấy từ IMDB-WIKI, đều lưu dưới dạng JPEG 244 pixel, còn mỗi nguồn ảnh
+giả (StyleGAN3, Stable Diffusion, các công cụ thương mại và nhiều nguồn khác) có định dạng và kích
+thước riêng. Tụi mình dùng khoảng 47.000 ảnh từ 14 nguồn ảnh giả, cộng thêm 1.000 ảnh FFHQ làm tập
+mặt thật thứ hai mà không mô hình nào được huấn luyện trên đó.
+
+Bộ phát hiện tụi mình nghiên cứu nhiều nhất thuộc loại mà các bài báo gần đây cho là tổng quát hóa
+tốt: một mô hình DINOv3 đóng băng, bên trên là một bộ phân loại tuyến tính đơn giản. Ba thước đo xuất
+hiện xuyên suốt:
+
+- **AUROC**: điểm số tách ảnh giả khỏi mặt thật tốt đến đâu. 0,5 là tung đồng xu, 1,0 là hoàn hảo.
+- **APCER**: tỉ lệ ảnh giả được chấp nhận là thật.
+- **BPCER**: tỉ lệ ảnh thật bị từ chối vì bị coi là giả.
+
+Một cổng kiểm duyệt thật chạy ở một ngưỡng cố định, nên ở đây bộ phát hiện nào cũng có một ngưỡng,
+đặt sao cho từ chối 5% mặt thật.
+
+## Bài này có gì
+
+Tụi mình đã đi từ một nghi ngờ về định dạng file đến một cuộc tấn công đo đạc được như thế nào: một
+phép thử đổi cách lưu giữa ảnh thật và ảnh giả, một thí nghiệm huấn luyện làm dịch chuyển lối tắt,
+và chuyện gì xảy ra khi kẻ tấn công dùng nó với bảy bộ phát hiện.
+
+## Quá trình làm
+
+Nhóm có ba người. Mình điều phối và lo phần dữ liệu: dựng bộ ảnh, xử lý, trích đặc trưng và chạy mô
+hình trên GPU của Kaggle. Hai bạn còn lại phụ trách thống kê và các thước đo tấn công.
+
+### Kiểm tra file trước
+
+Trước khi đụng tới mô hình, tụi mình rà metadata của cả benchmark, hơn 900.000 file. Mỗi nguồn có
+đúng một định dạng và một kích thước. Một cây quyết định nhỏ chỉ đọc metadata của file đã nhận ra
+hoàn hảo ảnh giả của 13 trên 14 mô hình sinh ảnh. StyleGAN là nguồn duy nhất nó không bắt được, vì
+file của nó tình cờ trông giống ảnh thật.
+
+Tụi mình cũng chốt trước phân tích chính, đăng ký trên OSF trước khi chấm điểm bất cứ thứ gì. Với một
+hiệu ứng dễ vô tình bị lái như thế này, tụi mình không muốn chọn cách phân tích sau khi đã thấy số.
+
+### Phép thử hoán đổi
+
+Ý tưởng đơn giản: giữ nguyên ảnh, chỉ đổi cách lưu của từng lớp. Trong benchmark, ảnh thật là JPEG,
+ảnh giả là PNG, ảnh thật 244 pixel còn nhiều ảnh giả nhỏ hơn. Vậy thì lưu ngược lại xem sao.
+
+<Figure
+  src="/images/projects/facetrace/swap-test.webp"
+  alt="Sơ đồ bốn cách gán xử lý trên cùng một bộ ảnh: Matched R (cả hai lớp lưu như ảnh thật), Benchmark (ảnh thật lưu kiểu R, ảnh giả lưu kiểu F), Reversed (ảnh thật kiểu F, ảnh giả kiểu R) và Matched F (cả hai lưu như ảnh giả)."
+  caption="Bốn cách lưu cùng một bộ ảnh. A(x, y) là AUROC khi ảnh thật lưu ở mức x và ảnh giả ở mức y."
+/>
+
+Nếu bộ phát hiện chỉ nhìn khuôn mặt, đổi cách lưu sẽ không ảnh hưởng gì. Nhưng ảnh hưởng rất nhiều.
+AUROC giảm trung bình 0,32 khi đổi mức nén và 0,44 khi đổi kích thước, và giảm ở mọi nhóm mô hình
+sinh ảnh để riêng. Chỉ đổi cách lưu ảnh thật, không động vào ảnh giả, điểm số cũng đã thay đổi. Ở
+ngưỡng cố định, tỉ lệ mặt thật bị từ chối tăng từ 5% lên 38%.
+
+### Lối tắt đến từ đâu
+
+Nếu bộ phát hiện học được "ảnh nhỏ là ảnh giả" từ dữ liệu huấn luyện, thì đổi dữ liệu huấn luyện sẽ
+đổi luôn lối tắt. Tụi mình lưu mọi ảnh huấn luyện ở cả hai kích thước, chỉ thay đổi mỗi lớp nghiêng
+về kích thước nào.
+
+Cân bằng hai kích thước làm khoảng chênh hoán đổi giảm từ 0,31 xuống 0,11 mà không làm phát hiện kém
+đi. Rồi tụi mình đẩy xa hơn, tới tận "ảnh nhỏ là ảnh thật", trên bốn backbone khác nhau:
+
+<Figure
+  src="/images/projects/facetrace/weight-sweep.webp"
+  alt="Các biểu đồ đường của khoảng chênh hoán đổi độ phân giải theo trọng số huấn luyện w từ 0,1 đến 0,9, cho DINOv3 ViT-B/16, DINOv3 ViT-L/16, DINOv2 ViT-L/14 và CLIP ViT-L/14, trên ảnh thật FFHQ và IMDB-WIKI. Khoảng chênh tăng theo w ở mọi backbone."
+  caption="Khoảng chênh đi theo đúng mối liên hệ mà dữ liệu huấn luyện dạy. Trên các backbone DINO, nó đổi dấu khi mối liên hệ bị đảo ngược."
+/>
+
+Thiên lệch đi theo dữ liệu huấn luyện. Dạy mô hình rằng ảnh nhỏ là ảnh thật, thì trên các backbone
+DINO nó lật sang phía ngược lại. Dữ liệu huấn luyện nghiêng về đâu, bộ phát hiện nghiêng theo đó.
+
+### Biến nó thành một cuộc tấn công
+
+AUROC giảm chỉ là một con số thống kê. Người vận hành cổng kiểm duyệt muốn biết kẻ tấn công thật sự
+làm được gì ở ngưỡng. Vậy nên tụi mình cho kẻ tấn công 18 cách lưu lại ảnh rất bình thường: JPEG và
+WebP ở nhiều mức chất lượng, thu nhỏ ảnh, và vài cách kết hợp. Không có gì ai để ý được.
+
+Có hai cách dùng. **Tẩy trắng** (laundering) là làm ảnh giả được chấp nhận là thật. **Bôi nhọ**
+(discrediting) là làm ảnh thật bị gắn cờ là giả, theo một nghĩa nào đó còn tệ hơn, vì nó nhắm vào một
+người thật. Tụi mình thử cả hai trên bảy bộ phát hiện: các head của tụi mình trên bốn backbone đóng
+băng, và ba bộ phát hiện đã công bố với trọng số được phát hành, trong đó có một bộ 7 tỷ tham số.
+Tụi mình cũng sinh thêm 1.000 ảnh chân dung bằng SDXL-Turbo, một mô hình sinh ảnh chưa bộ nào từng gặp.
+
+<Figure
+  src="/images/projects/facetrace/attack-heatmap.webp"
+  alt="Hai heatmap tỉ lệ lỗi của bảy bộ phát hiện qua 18 cách xử lý. Trái: tỉ lệ ảnh giả AI-Face được chấp nhận (APCER). Phải: tỉ lệ mặt thật IMDB-WIKI bị từ chối (BPCER). NPR đỏ sẫm ở hầu hết các cách JPEG và WebP bên trái và ở các cách thu nhỏ bên phải."
+  caption="Tỉ lệ lỗi trên mọi cách lưu lại. Trái: ảnh giả được chấp nhận. Phải: mặt thật bị từ chối. Càng sẫm càng tệ."
+  size="full"
+/>
+
+## Kết quả
+
+### Ảnh thật rất dễ bị bôi nhọ
+
+Với những bộ phát hiện có điểm số chạy theo cách lưu, chỉ cần lưu lại một lần:
+
+```chart
+type: bar
+title: Mặt thật bị từ chối (%)
+y: BPCER (%)
+yMin: 0
+data: |
+  Hệ thống, File gốc, Cách lưu lại tệ nhất
+  B/16, 5.4, 67.9
+  L/16, 5.4, 57.0
+  v2, 5.0, 32.8
+  CLIP, 5.4, 100.0
+  NPR, 5.3, 100.0
+  UFD, 4.3, 9.3
+  7B, 4.6, 12.1
+caption: B/16 và L/16 là các head DINOv3, v2 là DINOv2, UFD là UnivFD, còn 7B là bộ phát hiện DINOv3-Linear 7 tỷ tham số.
+```
+
+Head DINOv3 của tụi mình đi từ từ chối 5% mặt thật lên 68%. CLIP và NPR từ chối toàn bộ ở cách lưu
+tệ nhất của chúng. Ảnh giả thì lúc nào cũng sinh thêm được, còn ảnh thật của chính mình thì không thay
+được, nên đây là kiểu tấn công làm mình lo nhất.
+
+### Bộ phát hiện mạnh vẫn có thể bị lừa
+
+Bộ phát hiện 7B thì khác. Nó gần như không phản ứng với phép thử hoán đổi và khó bị bôi nhọ. Theo các
+phép kiểm tra thông thường, nó có vẻ ổn. Rồi tụi mình cho kẻ tấn công dò nó bằng vài ảnh giả khác và
+chọn một cách lưu lại:
+
+```chart
+type: bar
+title: Bộ phát hiện 7B, ảnh giả SDXL-Turbo được chấp nhận (%)
+y: APCER (%)
+yMin: 0
+data: |
+  Kẻ tấn công, Ảnh giả được chấp nhận
+  Không tấn công, 4.9
+  Mù, 1.3
+  Thử lại, 5.0
+  Cách nhẹ, 12.3
+  Cách bất kỳ, 53.6
+caption: Mù là dùng lại một cách đã hiệu quả với bộ phát hiện khác. Thử lại là gửi lại một lần dưới dạng JPEG. Cách nhẹ và Cách bất kỳ chọn một cách lưu bằng cách dò bộ phát hiện với các ảnh giả khác.
+```
+
+Thu nhỏ ảnh rồi lưu thành JPEG đã đẩy tỉ lệ chấp nhận từ 5% lên 54%, và để tìm ra cách đó chỉ tốn vài
+trăm lượt truy vấn thử. Đây cũng không chỉ là chuyện ngưỡng: nén mạnh thật sự khiến ảnh giả khó phân
+biệt với ảnh thật hơn.
+
+Thứ có tác dụng là cửa vào. Một cổng từ chối file nhỏ hoặc nén nặng, và mã hóa lại mọi file còn lại
+trước khi chấm điểm, đã kéo phần lợi của kẻ tấn công xuống chỉ còn vài điểm phần trăm.
+
+### Phần lớn cách phòng thủ đổi kiểu tấn công này lấy kiểu khác
+
+Tụi mình cũng thử sửa chính bộ phát hiện: ép mọi đầu vào về một định dạng trước, hoặc huấn luyện trên
+cả 18 cách lưu lại. Cả hai đều làm việc bôi nhọ khó hơn nhiều, nhưng không cách nào chặn được tẩy
+trắng, và cả hai đều bỏ sót nhiều ảnh giả hơn ngay từ đầu. Kẻ tấn công chỉ việc chuyển sang cách khác.
+
+Lối tắt cũng không phải toàn bộ câu chuyện. Một phần việc tẩy trắng trên các head của tụi mình đến từ
+những điểm số nằm sát ngưỡng, thay đổi nhỏ gì cũng làm chúng lật. Bôi nhọ thì không như vậy: thủ phạm
+là cách lưu file.
+
+## Kết luận
+
+Phiên bản đầu của dự án đo đúng thứ tụi mình yêu cầu và trông như thành công. Benchmark đã âm thầm
+trả lời trước một câu hỏi dễ hơn: file nào là PNG. Phần lớn công việc sau đó là tìm xem bao nhiêu phần
+quyết định của bộ phát hiện thuộc về file chứ không phải khuôn mặt.
+
+Con số này tùy bộ phát hiện, và các phép kiểm tra độ bền thông thường không bắt được. Một bộ phát hiện
+có thể qua phép thử hoán đổi mà vẫn để lọt một nửa số ảnh giả sau một lần lưu lại được chọn khéo. Nếu
+mình vận hành một cổng như vậy, mình sẽ kiểm tra nó ở đúng ngưỡng thật, trên những file mà kẻ tấn công
+có thể chọn, và từ chối các ảnh tải lên đã bị làm giảm chất lượng trước khi bộ phát hiện kịp nhìn thấy.
+
+## Code
+
+[Repository](https://github.com/Johnlrr/FaceTrace) có thiết kế thí nghiệm, các script chạy job trên
+Kaggle và code cho phép thử hoán đổi, thí nghiệm huấn luyện và các cách lưu lại. Ảnh khuôn mặt không có
+trong repo, vì giấy phép của các bộ dữ liệu không cho phép phân phối lại.
+
+Hai khuôn mặt trên ảnh bìa là ảnh sinh ra từ AI-Face (StyleGAN3 và latent diffusion), giữ nguyên định
+dạng và kích thước gốc. AI-Face là của Lin và cộng sự, cấp phép theo
+[CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/).

@@ -1,0 +1,233 @@
+---
+title: 'TrialMatch-RAG: ghép bệnh nhân với thử nghiệm lâm sàng bằng LLM đọc tiêu chí tham gia'
+description: 'Tìm kiếm lai trên 375.580 thử nghiệm, rồi LLM đọc tiêu chí tham gia. Một thí nghiệm có kiểm soát cho thấy một kết luận cho cả thử nghiệm xếp hạng tốt hơn chấm từng tiêu chí.'
+slug: trialmatch-rag
+lang: vi
+date: 2026-12-17
+status: done
+tags:
+  - retrieval
+  - llm
+  - evaluation
+links:
+  repo: 'https://github.com/AIVIETNAM-AIO-TruongDogki/Proposal_TrialMatch-RAG'
+  demo: 'https://trialmatch-rag.onrender.com'
+  paper: 'https://github.com/AIVIETNAM-AIO-TruongDogki/Proposal_TrialMatch-RAG/blob/main/paper/main.pdf'
+featured: true
+draft: false
+---
+
+Lấy ví dụ một phụ nữ 52 tuổi bị ung thư vú HER2 dương tính đã di căn gan. Bà đã dùng trastuzumab và
+paclitaxel, nhưng khối u vẫn tiến triển. Bác sĩ muốn biết bà có thể tham gia những thử nghiệm lâm sàng
+nào.
+
+Tìm "metastatic breast cancer" trên một cơ sở dữ liệu thử nghiệm thì ra hàng trăm nghiên cứu, phần lớn
+đúng là về bệnh của bà. Rắc rối nằm ở chỗ đó. Một thử nghiệm cho ung thư vú HR dương tính, HER2 âm tính
+khớp mọi từ khóa trong hồ sơ của bà, vậy mà ngay tiêu chí tham gia đầu tiên đã loại bà. Vẫn phải có
+người mở từng thử nghiệm ra và đối chiếu các tiêu chí với hồ sơ.
+
+TrialMatch-RAG làm lượt đọc đầu tiên đó. Bạn dán mô tả bệnh nhân vào, hệ thống tìm trong khoảng 375.000
+thử nghiệm và xếp hạng chúng theo khả năng bệnh nhân đủ điều kiện, kèm trích dẫn bằng chứng cho từng
+quyết định.
+
+<Figure
+  src="/images/projects/trialmatch-rag/criterion-evidence.webp"
+  alt="Bằng chứng theo tiêu chí cho một thử nghiệm. Tiêu chí tham gia 'Diagnosed with HR+/HER2- ABC' được đánh dấu Not met, đối chiếu với trích dẫn 'HER2-positive metastatic breast cancer' trong hồ sơ. Tiêu chí tuổi được đánh dấu Met, đối chiếu với 'A 52-year-old woman'."
+  caption="Cùng bệnh nhân đó trên bản demo. Đúng bệnh, sai phân nhóm: tiêu chí tham gia đầu tiên bị đánh dấu không đạt, có trích dẫn cả hai phía."
+/>
+
+## Bài toán
+
+Đầu vào là một đoạn mô tả ca bệnh ngắn. Đầu ra là danh sách thử nghiệm đã xếp hạng, và một danh sách
+tốt là danh sách đặt những thử nghiệm bà thật sự tham gia được lên đầu.
+
+Để chấm điểm, dự án dùng TREC Clinical Trials track. Bộ này có các mô tả bệnh nhân đã ẩn danh, một bản
+chụp ClinicalTrials.gov, và nhãn do người gán cho nhiều cặp bệnh nhân–thử nghiệm: đủ điều kiện, bị loại,
+hoặc không liên quan. Nhãn "bị loại" mới là cái thú vị. Với một công cụ tìm kiếm bình thường, thử nghiệm
+bị loại là kết quả hoàn hảo, vì chủ đề khớp.
+
+Vậy nên mình theo dõi hai con số. **Eligible nDCG@10** chỉ thưởng điểm cho top 10 khi đó là thử nghiệm
+bệnh nhân đủ điều kiện. **Contamination@10** đếm xem bao nhiêu phần của top 10 đúng chủ đề nhưng lại
+đóng cửa với bà. Giai đoạn phát triển dùng 75 bệnh nhân của năm 2021, còn 50 bệnh nhân của năm 2022
+được để riêng cho một lần chạy cuối duy nhất.
+
+## Bài này có gì
+
+Pipeline được xây thế nào, từng phần một, và mỗi phần đã làm gì với hai con số đó. Có một phần không
+xứng đáng giữ lại và đã bị bỏ. Thí nghiệm cuối cùng làm mình đổi ý về cách bước kiểm tra điều kiện nên
+hoạt động.
+
+## Quá trình làm
+
+Pipeline lớn lên từng nấc một. Mỗi nấc thêm đúng một thành phần và được chấm trên cùng nhóm bệnh nhân
+phát triển, nên con số thay đổi thì biết ngay nguyên nhân. Nấc nào không vượt được nấc bên dưới thì bị
+bỏ.
+
+```mermaid
+flowchart LR
+  A[Mô tả bệnh nhân] --> B[Trích hồ sơ]
+  B --> C[BM25 + tìm kiếm dense, RRF]
+  C --> D[LLM kiểm tra điều kiện]
+  D --> E[Thử nghiệm đã xếp hạng]
+```
+
+### Dữ liệu và cách chấm điểm trước
+
+375.580 file thử nghiệm được đưa vào hai kho: một kho chứa tiêu đề, tóm tắt và bệnh để tìm kiếm, một
+kho để mỗi tiêu chí tham gia và tiêu chí loại trừ trên một hàng riêng, dành cho bước kiểm tra điều kiện
+sau này. Tiếp theo là một lệnh duy nhất chấm điểm mọi lần chạy, kể cả các chỉ số chỉ tính thử nghiệm đủ
+điều kiện mà công cụ chuẩn không báo cáo. Với 50 bệnh nhân test, khác biệt nhỏ phần lớn là nhiễu, nên
+phép so sánh nào cũng có kèm kiểm định ý nghĩa thống kê.
+
+### Một baseline từ khóa không phải bù nhìn
+
+Nấc đầu tiên là BM25. Để cài đặt mặc định thì nó yếu, và sẽ làm mọi thứ phía sau trông tốt hơn thực
+tế. Tinh chỉnh nó, cộng thêm việc đánh chỉ mục cả phần tiêu chí, đã đưa eligible nDCG@10 từ 0,11 lên
+0,24 trên tập phát triển. Đó là vạch mà mọi thứ khác phải vượt qua.
+
+### Đọc hồ sơ bệnh nhân
+
+Mô tả ca bệnh trộn lẫn chẩn đoán, tiền sử, kết quả xét nghiệm và cả những thứ bệnh nhân *không* có.
+Một LLM (Gemini) chuyển mỗi mô tả thành một hồ sơ có cấu trúc: tuổi, giới tính, bệnh, dấu ấn sinh học,
+các điều trị đã dùng.
+
+Phủ định là chỗ tinh tế. "Không ghi nhận di căn não" cho mình biết một điều; còn một hồ sơ chẳng nhắc
+gì đến não thì không. Hồ sơ giữ hai trường hợp này tách biệt. Các thuật ngữ bị phủ định không đưa vào
+truy vấn tìm kiếm, vì tìm "brain metastases" sẽ kéo về các thử nghiệm cho đúng thứ bà không mắc, nhưng
+bước kiểm tra điều kiện về sau vẫn dùng chúng.
+
+<Figure
+  src="/images/projects/trialmatch-rag/extracted-profile.webp"
+  alt="Hồ sơ trích xuất: 52 tuổi, nữ, các bệnh gồm ung thư vú di căn, di căn gan, bệnh tiến triển, và di căn não được đánh dấu là phủ định; dấu ấn sinh học HER2; đã điều trị trastuzumab và paclitaxel."
+  caption="Hồ sơ trích từ bệnh nhân trên bản demo. Di căn não được giữ lại dưới dạng phủ định."
+  size="medium"
+/>
+
+### Tìm theo nghĩa
+
+Tìm theo từ khóa bỏ sót những thử nghiệm nói cùng một điều bằng từ khác, nên nấc thứ hai thêm tìm kiếm
+dense. Trước khi mã hóa cả kho, mình thử ba mô hình embedding trên một mẫu nhỏ. Mình đã nghĩ mô hình
+chuyên y sinh, MedCPT, sẽ thắng. Nó về bét, sau hai mô hình đa dụng và thậm chí sau cả BM25.
+Qwen3-Embedding-0.6B được chọn thay thế.
+
+Tìm kiếm dense tìm được nhiều thử nghiệm đủ điều kiện hơn hẳn ở đâu đó trong top 1.000, nhưng ở top 10
+thì không rõ là tốt hơn. Ghép thứ hạng của nó với thứ hạng của BM25 (reciprocal rank fusion) thì tốt
+hơn thật: eligible nDCG@10 lên 0,35 trên tập phát triển.
+
+### Reranker bị bỏ
+
+Bình thường bước tiếp theo là thêm reranker, một mô hình đọc truy vấn cùng từng ứng viên rồi sắp xếp
+lại top 100. Mình thử ba cái:
+
+| Reranker | Eligible nDCG@10 | Giây mỗi bệnh nhân |
+| --- | --- | --- |
+| Không dùng (thứ hạng đã ghép) | **0,350** |  |
+| MedCPT-Cross-Encoder | 0,336 | 0,62 |
+| bge-reranker-v2-m3 | 0,278 | 1,85 |
+| Qwen3-Reranker-0.6B | 0,328 | 8,31 |
+
+Không cái nào giúp được. Nghĩ lại thì cũng hợp lý: reranker đánh giá xem thử nghiệm có đúng chủ đề
+không, mà chủ đề vốn là phần tìm kiếm đã làm đúng. Vấn đề nằm ở điều kiện tham gia.
+
+### Đọc các tiêu chí
+
+Nấc cuối là nấc đặt tên cho dự án. Với mỗi ứng viên đứng đầu, một LLM đọc tiêu chí của thử nghiệm đối
+chiếu với bệnh nhân và đánh dấu từng tiêu chí là đạt, không đạt, hoặc không xác minh được. Mỗi quyết
+định phải trích dẫn tiêu chí và phần hồ sơ mà nó dựa vào, và một bước kiểm tra sẽ loại những quyết định
+có trích dẫn không thật sự xuất hiện trong văn bản. Nếu hồ sơ không nói gì về một tiêu chí thì tiêu chí
+đó là không xác minh được, và điều đó không bao giờ bị tính là bất lợi cho bà. Sau đó các thử nghiệm
+được xếp lại theo mức độ bà đáp ứng từng thử nghiệm.
+
+### Bản demo
+
+[Bản demo](https://trialmatch-rag.onrender.com) chạy đúng bước trích hồ sơ và kiểm tra tiêu chí đó trên
+bất cứ gì bạn gõ vào. Nó chạy trên một host miễn phí, nên thay vì dùng chỉ mục của benchmark, nó tìm
+trực tiếp trên ClinicalTrials.gov các thử nghiệm đang tuyển người. Với bệnh nhân ở trên, nó trả về năm
+thử nghiệm trong khoảng 15 giây.
+
+<Figure
+  src="/images/projects/trialmatch-rag/ranked-trials.webp"
+  alt="Hai thử nghiệm đã xếp hạng trên bản demo. Thử nghiệm 1 có thể đủ điều kiện, với 4 tiêu chí đạt, 0 không đạt, 9 không xác minh được và 13 chưa đánh giá. Thử nghiệm 2 nhiều khả năng không đủ điều kiện, với 4 đạt, 1 không đạt và 23 không xác minh được."
+  caption="Kết quả xếp hạng trên bản demo, kèm bảng chia nhỏ các tiêu chí của từng thử nghiệm."
+/>
+
+## Kết quả
+
+### Toàn bộ pipeline trên bệnh nhân mới
+
+Khi mọi thứ đã chốt trên tập phát triển, các bệnh nhân năm 2022 được chấm đúng một lần:
+
+| Nấc | Eligible nDCG@10 | Contamination@10 ↓ |
+| --- | --- | --- |
+| BM25 | 0,319 | 0,210 |
+| Dense | 0,362 | 0,182 |
+| Hybrid | 0,400 | 0,246 |
+| Hybrid + reranker (đã bỏ) | 0,410 | 0,188 |
+| **Hybrid + kiểm tra điều kiện** | **0,464** | **0,160** |
+
+```chart
+type: bar
+title: Từng nấc trên TREC 2022 (50 bệnh nhân)
+y: Điểm số
+data: |
+  Nấc, Eligible nDCG@10, Contamination@10
+  BM25, 0.319, 0.210
+  Dense, 0.362, 0.182
+  Hybrid, 0.400, 0.246
+  Rerank, 0.410, 0.188
+  LLM kiểm tra, 0.464, 0.160
+caption: Với eligible nDCG@10 thì càng cao càng tốt, với contamination@10 thì càng thấp càng tốt.
+```
+
+Bước kiểm tra điều kiện làm đúng việc của nó. So với tìm kiếm hybrid thuần, nó giảm tỉ lệ nhiễm trong
+top 10 từ khoảng một phần tư xuống 16% và đẩy eligible nDCG@10 từ 0,40 lên 0,46, cả hai đều có ý nghĩa
+thống kê rõ ràng. Nó không tìm được gì mới, chỉ sắp xếp lại những gì tìm kiếm đã tìm thấy, nên recall
+giữ nguyên.
+
+### Một kết luận hay nhiều kết luận?
+
+Còn lại câu hỏi mình quan tâm nhất. Kiểm tra từng tiêu chí một nghe có vẻ là cách cẩn thận, và nó cho
+một bản ghi chi tiết từng dòng. Nhưng mình cũng có thể đưa cả thử nghiệm cho mô hình và xin một kết
+luận duy nhất kèm trích dẫn. Chia nhỏ ra có thật sự tốt hơn không?
+
+Mình dựng một phép so sánh công bằng: cùng mô hình, cùng hồ sơ bệnh nhân, cùng tiêu chí, cùng các thử
+nghiệm ứng viên, cùng quy tắc về bằng chứng. Chỉ có hình thức đánh giá là thay đổi.
+
+```chart
+type: bar
+title: Eligible nDCG@10 trên cùng các ứng viên
+y: Eligible nDCG@10
+yMin: 0
+data: |
+  Năm, Hybrid (không LLM), Theo từng tiêu chí, Cả thử nghiệm
+  2021 dev, 0.351, 0.421, 0.476
+  2022, 0.403, 0.471, 0.505
+  2023 test, 0.385, 0.446, 0.485
+caption: Cả hai cách đọc tiêu chí đều hơn tìm kiếm thuần. Một kết luận cho mỗi thử nghiệm dẫn trước ở mọi năm.
+```
+
+Kết luận duy nhất thắng cả ba năm, mà chỉ tốn khoảng một phần bảy số token đầu ra. Trên tập phát triển,
+cách chấm từng tiêu chí thậm chí không rõ là hơn một quy tắc ngây ngô chỉ kiểm tra tuổi và giới tính.
+
+Nó cũng không hoàn hảo. Khoảng một phần ba số thử nghiệm sai còn sót lại trong top 10 là những thử
+nghiệm mô hình đã loại đúng, nhưng quy tắc xếp hạng vẫn giữ chúng. Một phần tư khác đến từ những hồ sơ
+đơn giản là không nhắc tới chi tiết quyết định. Cả hai trường hợp đều không phải do mô hình suy luận
+kém.
+
+## Kết luận
+
+Tìm kiếm bắt đúng bệnh nhưng sai bệnh nhân thường xuyên hơn mình mong. Để một LLM đọc các tiêu chí tham
+gia sửa được một phần đáng kể chuyện đó.
+
+Điều làm mình bất ngờ là phép so sánh. Lúc đầu mình nghĩ cách cẩn thận, từng tiêu chí một, sẽ xếp hạng
+tốt hơn, và hóa ra không phải. Bảng chia nhỏ theo tiêu chí vẫn đáng để hiển thị, vì bác sĩ có thể kiểm
+tra từng dòng, như ở hình đầu tiên. Chỉ là mình sẽ không dùng nó để xếp hạng.
+
+## Code và demo
+
+- [Bản demo](https://trialmatch-rag.onrender.com). Chỉ nên dùng ca bệnh tự đặt ra, vì văn bản sẽ được
+  gửi tới Gemini API. Server miễn phí cần chút thời gian để khởi động.
+- [Repository](https://github.com/AIVIETNAM-AIO-TruongDogki/Proposal_TrialMatch-RAG), có đặc tả, prompt
+  và các lần chạy đã chốt.
+- [Bản nháp bài báo](https://github.com/AIVIETNAM-AIO-TruongDogki/Proposal_TrialMatch-RAG/blob/main/paper/main.pdf)
+  với phép so sánh đầy đủ.

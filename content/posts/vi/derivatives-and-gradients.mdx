@@ -1,0 +1,392 @@
+---
+title: 'Kiểm tra gradient của MSE bằng NumPy'
+description: 'Lấy đạo hàm hàm mất mát của 20 căn nhà theo hệ số góc và hệ số chặn, kiểm tra cả hai bằng số, rồi vẽ gradient trên một đường đồng mức.'
+slug: derivatives-and-gradients
+lang: vi
+type: guide
+date: 2026-11-19
+tags: [calculus, numpy, optimization, math]
+draft: false
+series: ml-den-agent
+chapter: 1
+order: 4
+---
+
+Đổi hệ số góc của đường thẳng đi 0,001 thì giá dự đoán của mọi căn nhà đều đổi. Còn sai số bình phương trung bình thay đổi ra sao thì tùy đường thẳng đang nằm ở đâu. Nâng một đường vốn đã nằm trên mọi mức giá thì sai số tệ thêm. Nâng một đường đang chạy qua giữa dữ liệu thì có căn đoán tốt lên, có căn tệ đi.
+
+Đạo hàm đo tác động cục bộ của một thay đổi. Mình bắt đầu với một biến, rồi dùng đúng phép tính đó hai lần để kiểm tra gradient của hàm mất mát trong [ví dụ hồi quy tuyến tính](/vi/writing/ml-la-gi-hoi-quy-tuyen-tinh/).
+
+## Độ dốc trên một khoảng ngắn
+
+Với hàm $f$ của một số $x$, dịch sang hai bên $x$ một khoảng $h$. Lấy chênh lệch độ cao chia cho khoảng cách giữa hai đầu vào thì được độ dốc của đoạn thẳng nối hai điểm đó. Nếu hàm khả vi, giá trị này tiến tới đạo hàm $f'(x)$ khi $h$ tiến về 0.
+
+$$
+f'(x) = \lim_{h\to 0} \frac{f(x+h)-f(x-h)}{2h}
+$$
+
+Với $f(x)=x^2$, khai triển các bình phương ở tử số thì còn lại $4xh$. Chia cho $2h$ được $2x$ với mọi bước khác không. Trường hợp này tiện bất thường. Với đa số hàm, mình dùng một bước nhỏ và nhận về một giá trị xấp xỉ gọi là **sai phân trung tâm** (central difference).
+
+```python
+import numpy as np
+
+def slope(f, x, h):
+    return (f(x + h) - f(x - h)) / (2 * h)
+
+for f in [np.square, np.exp, np.log]:
+    print(f.__name__, round(slope(f, 2.0, 1e-5), 6))
+```
+
+```text
+square 4.0
+exp 7.389056
+log 0.5
+```
+
+Đây là những đạo hàm mình cần cho sai số bình phương, và sau này cho likelihood. Ở đây $e$ là cơ số của logarit tự nhiên, còn $\log$ là logarit tự nhiên.
+
+| Hàm | Đạo hàm | Tại $x=2$ |
+| --- | --- | --- |
+| $x^2$ | $2x$ | 4 |
+| $e^x$ | $e^x$ | 7,389056 |
+| $\log x$ với $x>0$ | $1/x$ | 0,5 |
+
+Đạo hàm của logarit rất lớn khi gần 0. Khi lấy log của một xác suất, chỉ cần một xác suất vốn đã rất nhỏ thay đổi chút xíu là kết quả có thể thay đổi nhiều. Sai phân hữu hạn cũng cần cả hai đầu vào đều dương.
+
+```python
+for h in [0.5, 1e-5, 1e-16]:
+    print(h, round(slope(np.log, 2.0, h), 8))
+```
+
+```text
+0.5 0.51082562
+1e-05 0.5
+1e-16 0.0
+```
+
+Với bước 0,5, mình đang đo độ dốc trên một đoạn cong đủ dài để thấy lệch. Ở đầu bên kia, Python làm tròn cả hai đầu vào về cùng một số dấu phẩy động, nên tử số bằng 0. Bước càng nhỏ không phải lúc nào cũng kiểm tra càng tốt.
+
+## Hai cách thay đổi một giá dự đoán
+
+Giờ $x_i$ là diện tích căn $i$ tính bằng mét vuông, $y_i$ là giá của nó tính bằng tỷ đồng. Giá dự đoán là $\hat y_i=wx_i+b$, với hệ số góc $w$ và hệ số chặn $b$. Mình viết phần dư là $r_i=y_i-\hat y_i$. Trên $n$ căn, sai số bình phương trung bình (MSE) là một hàm của hai tham số.
+
+$$
+L(w,b)=\frac{1}{n}\sum_{i=1}^{n}r_i^2
+$$
+
+Lấy **đạo hàm riêng** (partial derivative) theo $w$ nghĩa là thay đổi $w$ và giữ nguyên $b$. Diện tích và giá cũng giữ nguyên. Tăng $w$ một đơn vị thì giá dự đoán tăng $x_i$, nên tốc độ thay đổi của phần dư là $-x_i$. Theo $b$ thì căn nào cũng là $-1$.
+
+Mình dùng ký hiệu $\partial$ cho đạo hàm riêng. **Quy tắc dây chuyền** (chain rule) cho biết cách đưa thay đổi đó đi qua phép bình phương. Nếu $r$ phụ thuộc vào $w$, đạo hàm của $r^2$ theo $w$ bằng đạo hàm của phép bình phương theo $r$, nhân với đạo hàm của $r$ theo $w$.
+
+$$
+\frac{\partial (r_i^2)}{\partial w}
+= 2r_i \frac{\partial r_i}{\partial w}
+= -2r_i x_i
+$$
+
+Lấy trung bình kết quả đó qua các căn. Làm lại cho hệ số chặn thì được phần tử thứ hai của **gradient**, ký hiệu $\nabla L$. Các phần tử của nó là các đạo hàm riêng, xếp theo thứ tự tham số.
+
+$$
+\nabla L =
+\begin{bmatrix}
+\partial L/\partial w\\
+\partial L/\partial b
+\end{bmatrix}
+= -\frac{2}{n}
+\begin{bmatrix}
+\sum_i r_i x_i\\
+\sum_i r_i
+\end{bmatrix}
+$$
+
+Nếu hai căn có phần dư bằng nhau nhưng trái dấu, phần đóng góp của chúng vào đạo hàm theo hệ số chặn triệt tiêu nhau. Với hệ số góc thì chỉ triệt tiêu khi hai căn rộng bằng nhau hoặc cả hai phần dư bằng 0. Căn rộng hơn có trọng số lớn hơn trong đạo hàm theo hệ số góc.
+
+## Kiểm tra cả hai phần tử
+
+Mình giữ nguyên đoạn sinh dữ liệu của bài hồi quy. Mảng `theta` chứa các tham số theo thứ tự $w,b$.
+
+```python
+import numpy as np
+
+# Đổi n nếu bạn muốn thử với nhiều căn hơn.
+n = 20
+rng = np.random.default_rng(seed=42)
+dien_tich = rng.uniform(30, 120, size=n)
+nhieu = rng.normal(0, 0.35, size=n)
+gia = 0.05 * dien_tich + 0.4 + nhieu
+
+x, y = dien_tich, gia
+
+def mse(theta):
+    w, b = theta
+    return np.mean((y - (w * x + b)) ** 2)
+
+def grad(theta):
+    w, b = theta
+    r = y - (w * x + b)
+    return -2 * np.array([np.mean(r * x), np.mean(r)])
+
+theta = np.array([0.04, 0.4])
+print(round(mse(theta), 6))
+print(grad(theta).round(6))
+```
+
+```text
+0.846285
+[-150.015995   -1.709539]
+```
+
+Cả hai phần tử đều âm. Tại điểm này, tăng nhẹ một tham số và giữ nguyên tham số kia thì hàm mất mát sẽ giảm. Ước lượng nhanh cho việc tăng $w$ thêm 0,001 là thay đổi khoảng $-150{,}016 \times 0{,}001$, tức $-0{,}150$. Thay đổi thật là khoảng $-0{,}143$. Đạo hàm mô tả độ dốc tại điểm xuất phát, còn bản thân độ dốc thì thay đổi khi mình di chuyển.
+
+Hàm tiếp theo chỉ cần một cách tính hàm mất mát. Nó làm việc với mảng tham số một chiều. Với mỗi vị trí, nó tạo một vector toàn số 0 với đúng một phần tử khác 0, nên các tham số khác đứng yên.
+
+```python
+def numerical_grad(f, theta, h=1e-5):
+    theta = np.asarray(theta, dtype=float)
+    result = np.empty_like(theta)
+    for j in range(theta.size):
+        step = np.zeros_like(theta)
+        step[j] = h
+        result[j] = (f(theta + step) - f(theta - step)) / (2 * h)
+    return result
+
+for point in [theta, [0.06, 0.4], [0.05, 0.7]]:
+    exact = grad(point)
+    approx = numerical_grad(mse, point)
+    print(approx.round(6), np.allclose(exact, approx))
+```
+
+```text
+[-150.015995   -1.709539] True
+[141.544044   1.556292] True
+[44.751503  0.523377] True
+```
+
+Kiểm tra ở nhiều chỗ là cần thiết. Thiếu hệ số 2 có thể lọt qua nếu chỉ kiểm tra tại điểm cực tiểu, vì ở đó cả hai phiên bản đều cho 0. Ở đây đạo hàm theo hệ số góc còn đổi dấu giữa lần kiểm tra thứ nhất và thứ hai.
+
+Khi kiểm tra không khớp, mình so từng phần tử riêng. Nếu hệ số chặn khớp mà hệ số góc lệch, phần chỉ hệ số góc mới có là phép nhân với diện tích. Nếu cả hai đều ngược dấu, việc đầu tiên là xem phần dư được định nghĩa là giá thật trừ giá dự đoán hay ngược lại. Phép bình phương che mất lựa chọn dấu này trong hàm mất mát.
+
+## Hướng tăng nhanh nhất
+
+Gọi $u$ là một [vector đơn vị](/vi/writing/vectors-and-dot-products/) trong mặt phẳng tham số. Đi một khoảng nhỏ $t$ theo $u$ thì hàm mất mát thay đổi xấp xỉ $t\,\nabla L\cdot u$. Tích vô hướng bằng độ dài gradient nhân cosin của góc giữa hai vector. Với gradient khác không, giá trị này lớn nhất khi hai vector cùng hướng.
+
+Vậy gradient chỉ về hướng tăng nhanh nhất tại chỗ, tính theo mỗi đơn vị khoảng cách Euclid trong hệ tọa độ hiện tại. Hướng ngược lại là hướng giảm nhanh nhất. Ở đây mình chia cho độ dài gradient để chọn quãng đường đi riêng.
+
+```python
+g = grad(theta)
+direction = g / np.linalg.norm(g)
+for length in [-0.001, 0, 0.001, -0.03]:
+    print(length, round(mse(theta + length * direction), 6))
+```
+
+```text
+-0.001 0.703549
+0 0.846285
+0.001 1.003601
+-0.03 2.906437
+```
+
+Bước âm ngắn làm MSE giảm từ 0,846285 xuống 0,703549. Bước âm dài hơn lại đẩy nó lên 2,906437. Đạo hàm đúng đến mấy cũng không cho biết mình đi được bao xa trước khi hàm mất mát bắt đầu tăng trở lại.
+
+## Một đường đồng mức của hàm mất mát
+
+Đường đồng mức nối các cặp tham số có cùng giá trị mất mát. Với đơn vị ban đầu, tăng hệ số góc một chút có thể bù cho hệ số chặn giảm rất nhiều, nên các đường đồng mức dài và hẹp. Để vẽ, mình đổi tọa độ: lấy mỗi diện tích trừ diện tích trung bình rồi chia cho 50 m². Gọi đầu vào mới là $z$. Trên hình này, $w$ đo giá thay đổi bao nhiêu khi diện tích tăng 50 m², còn $b$ là giá dự đoán tại diện tích trung bình.
+
+```python
+z = (x - x.mean()) / 50
+design = np.column_stack([z, np.ones(n)])
+w0, b0 = np.linalg.lstsq(design, y, rcond=None)[0]
+
+def scaled_loss(w, b):
+    return np.mean((y - (w * z + b)) ** 2)
+
+minimum = scaled_loss(w0, b0)
+print(np.round([w0, b0, minimum], 5))
+for db in [-0.5, 0.5]:
+    r = y - (w0 * z + b0 + db)
+    print(round(scaled_loss(w0, b0 + db), 5),
+          np.round([-2 * np.mean(r * z), -2 * r.mean()], 5))
+```
+
+```text
+[2.41894 4.5206  0.07192]
+0.32192 [ 0. -1.]
+0.32192 [0. 1.]
+```
+
+Cặp $(w_0,b_0)$ tìm bằng `lstsq` cực tiểu hóa hàm mất mát trong hệ tọa độ này. Căn giữa làm trung bình của $z$ bằng 0. Nếu dời khỏi điểm cực tiểu một lượng $\Delta w$ và $\Delta b$, phần MSE tăng thêm rút gọn thành
+
+$$
+L(w_0+\Delta w,b_0+\Delta b)-L(w_0,b_0)
+= \operatorname{mean}(z^2)(\Delta w)^2+(\Delta b)^2.
+$$
+
+Muốn biết các số hạng khác đi đâu, khai triển bình phương của phần dư mới, $r_i-\Delta w\,z_i-\Delta b$, với $r_i$ tính tại điểm cực tiểu. Các số hạng bậc nhất theo thay đổi biến mất vì cả hai đạo hàm ở đó đều bằng 0. Số hạng chéo chứa trung bình của $z$ nên cũng biến mất. Mình dùng mức tăng 0,25 để vẽ hình elip dưới đây.
+
+```chart
+type: line
+title: Các cặp tham số có MSE gần 0,32192
+x: Hệ số góc theo 50 m²
+y: Hệ số chặn
+data: |
+  w, Nửa trên, Nửa dưới, Gradient ở đỉnh trên, Gradient ở đỉnh dưới
+  3.420568, 4.520602, , ,
+  3.41748, 4.559831, , ,
+  3.408236, 4.598819, , ,
+  3.392893, 4.637324, , ,
+  3.371545, 4.67511, , ,
+  3.344323, 4.711943, , ,
+  3.311397, 4.747597, , ,
+  3.272968, 4.781851, , ,
+  3.229273, 4.814494, , ,
+  3.180583, 4.845326, , ,
+  3.127197, 4.874155, , ,
+  3.069444, 4.900805, , ,
+  3.00768, 4.92511, , ,
+  2.942287, 4.946922, , ,
+  2.873667, 4.966105, , ,
+  2.802244, 4.982541, , ,
+  2.728457, 4.99613, , ,
+  2.652762, 5.006787, , ,
+  2.575625, 5.014446, , ,
+  2.497523, 5.01906, , ,
+  2.418936, 5.020602, , ,
+  2.340349, 5.01906, , ,
+  2.262246, 5.014446, , ,
+  2.185109, 5.006787, , ,
+  2.109414, 4.99613, , ,
+  2.035628, 4.982541, , ,
+  1.964204, 4.966105, , ,
+  1.895584, 4.946922, , ,
+  1.830191, 4.92511, , ,
+  1.768428, 4.900805, , ,
+  1.710675, 4.874155, , ,
+  1.657289, 4.845326, , ,
+  1.608598, 4.814494, , ,
+  1.564904, 4.781851, , ,
+  1.526475, 4.747597, , ,
+  1.493548, 4.711943, , ,
+  1.466327, 4.67511, , ,
+  1.444979, 4.637324, , ,
+  1.429635, 4.598819, , ,
+  1.420391, 4.559831, , ,
+  1.417303, 4.520602, , ,
+  2.278936, , , 5.230602,
+  2.289705, , , 5.241371,
+  2.300474, , , 5.25214,
+  2.311243, , , 5.262909,
+  2.322013, , , 5.273679,
+  2.332782, , , 5.284448,
+  2.343551, , , 5.295217,
+  2.35432, , , 5.305986,
+  2.36509, , , 5.316755,
+  2.375859, , , 5.327525,
+  2.386628, , , 5.338294,
+  2.397397, , , 5.349063,
+  2.408166, , , 5.359832,
+  2.418936, , , 5.370602,
+  2.418936, , , 5.020602,
+  2.418936, , , 5.370602,
+  2.429705, , , 5.359832,
+  2.440474, , , 5.349063,
+  2.451243, , , 5.338294,
+  2.462013, , , 5.327525,
+  2.472782, , , 5.316755,
+  2.483551, , , 5.305986,
+  2.49432, , , 5.295217,
+  2.50509, , , 5.284448,
+  2.515859, , , 5.273679,
+  2.526628, , , 5.262909,
+  2.537397, , , 5.25214,
+  2.548166, , , 5.241371,
+  2.558936, , , 5.230602,
+  3.420568, , 4.520602, ,
+  3.41748, , 4.481372, ,
+  3.408236, , 4.442384, ,
+  3.392893, , 4.403879, ,
+  3.371545, , 4.366093, ,
+  3.344323, , 4.32926, ,
+  3.311397, , 4.293606, ,
+  3.272968, , 4.259352, ,
+  3.229273, , 4.226709, ,
+  3.180583, , 4.195878, ,
+  3.127197, , 4.167048, ,
+  3.069444, , 4.140399, ,
+  3.00768, , 4.116093, ,
+  2.942287, , 4.094282, ,
+  2.873667, , 4.075098, ,
+  2.802244, , 4.058662, ,
+  2.728457, , 4.045073, ,
+  2.652762, , 4.034417, ,
+  2.575625, , 4.026757, ,
+  2.497523, , 4.022143, ,
+  2.418936, , 4.020602, ,
+  2.340349, , 4.022143, ,
+  2.262246, , 4.026757, ,
+  2.185109, , 4.034417, ,
+  2.109414, , 4.045073, ,
+  2.035628, , 4.058662, ,
+  1.964204, , 4.075098, ,
+  1.895584, , 4.094282, ,
+  1.830191, , 4.116093, ,
+  1.768428, , 4.140399, ,
+  1.710675, , 4.167048, ,
+  1.657289, , 4.195878, ,
+  1.608598, , 4.226709, ,
+  1.564904, , 4.259352, ,
+  1.526475, , 4.293606, ,
+  1.493548, , 4.32926, ,
+  1.466327, , 4.366093, ,
+  1.444979, , 4.403879, ,
+  1.429635, , 4.442384, ,
+  1.420391, , 4.481372, ,
+  1.417303, , 4.520602, ,
+  2.278936, , , , 3.810602
+  2.289705, , , , 3.799832
+  2.300474, , , , 3.789063
+  2.311243, , , , 3.778294
+  2.322013, , , , 3.767525
+  2.332782, , , , 3.756755
+  2.343551, , , , 3.745986
+  2.35432, , , , 3.735217
+  2.36509, , , , 3.724448
+  2.375859, , , , 3.713679
+  2.386628, , , , 3.702909
+  2.397397, , , , 3.69214
+  2.408166, , , , 3.681371
+  2.418936, , , , 3.670602
+  2.418936, , , , 4.020602
+  2.418936, , , , 3.670602
+  2.429705, , , , 3.681371
+  2.440474, , , , 3.69214
+  2.451243, , , , 3.702909
+  2.462013, , , , 3.713679
+  2.472782, , , , 3.724448
+  2.483551, , , , 3.735217
+  2.49432, , , , 3.745986
+  2.50509, , , , 3.756755
+  2.515859, , , , 3.767525
+  2.526628, , , , 3.778294
+  2.537397, , , , 3.789063
+  2.548166, , , , 3.799832
+  2.558936, , , , 3.810602
+caption: "Ở đỉnh trên và đỉnh dưới của elip, đạo hàm theo hệ số góc bằng 0. Hai mũi tên là hai gradient đã thu nhỏ cho vừa hình. Cả hai đều chỉ ra xa điểm cực tiểu."
+```
+
+Trước khi so với bài hồi quy, nên đổi các tham số đã fit về lại đơn vị mét vuông. Thay định nghĩa của $z$ vào $w_0z+b_0$ rồi gom các số hạng nhân với diện tích gốc. Hệ số góc chia cho 50. Hệ số chặn cũng phải đổi, vì gốc 0 của trục diện tích ban đầu giờ nằm bên trái giá trị trung bình.
+
+```python
+raw = np.array([w0 / 50, b0 - w0 * x.mean() / 50])
+print(raw.round(5))
+print(np.allclose(raw[0] * x + raw[1], w0 * z + b0))
+```
+
+```text
+[0.04838 0.57068]
+True
+```
+
+Hệ số chặn giảm từ 4,5206 xuống khoảng 0,57068, vậy mà cả 20 giá dự đoán vẫn khớp. Hai hệ số chặn trả lời hai câu hỏi khác nhau về cùng một đường thẳng. Chỉ hệ số chặn đã căn giữa mới cho giá dự đoán của một căn có diện tích gần giữa bộ dữ liệu này.
+
+## Giới hạn
+
+Sai phân hữu hạn tốn hai lần tính hàm mất mát cho mỗi tham số. Với mô hình nhỏ như thế này thì dùng để kiểm tra được. Chương 2 sẽ dùng lại `numerical_grad` để kiểm tra gradient descent và so sánh các cỡ bước. Chương 5 dùng quy tắc dây chuyền nhiều lần trong lan truyền ngược để tính đạo hàm qua nhiều lớp.

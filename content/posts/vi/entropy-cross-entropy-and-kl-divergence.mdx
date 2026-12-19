@@ -1,0 +1,267 @@
+---
+title: 'Entropy, cross-entropy và KL divergence'
+description: 'Chấm điểm một phép chia của cây quyết định bằng entropy và Gini impurity, rồi đo cái giá của việc dự đoán sai xác suất cho ba khoảng giá.'
+slug: entropy-cross-entropy-and-kl-divergence
+lang: vi
+type: guide
+date: 2026-12-13
+tags: [probability, classification, math, numpy]
+draft: false
+series: ml-den-agent
+chapter: 1
+order: 9
+---
+
+Giả sử một mô hình cho một căn nhà 90% khả năng vượt ngân sách. Nếu căn đó vượt thật, mô hình đã gán cho kết quả quan sát được xác suất 0,9. Nếu nó nằm trong ngân sách, xác suất đó chỉ là 0,1. Mình có thể chấm điểm dự đoán bằng cách lấy logarit âm của xác suất mà kết quả thực tế nhận được.
+
+Mình sẽ dùng đúng phép tính đó để đo mức độ lẫn lộn của các nhãn trong một cây quyết định, và để đo mình mất bao nhiêu khi dùng một phân phối xác suất thay cho phân phối khác.
+
+## Lượng thông tin của một kết quả
+
+Với một kết quả có xác suất $p$, **lượng thông tin** (information content) của nó, đôi khi gọi là độ bất ngờ (surprisal), là $-\log p$. Mình dùng logarit tự nhiên, khi đó thông tin được đo bằng đơn vị nat. Logarit cơ số hai thì cho đơn vị bit. Quan sát một lần tung đồng xu cân đối cho đúng một bit thông tin.
+
+Theo quy tắc này, kết quả được gán xác suất 1 mang lượng thông tin bằng 0. Kết quả có xác suất 0,1 mang khoảng 2,303 nat. Ở xác suất 0,01 thì con số đó gấp đôi, khoảng 4,605 nat.
+
+Logarit cho mình một cách tiện để gộp các quan sát. Với hai biến cố độc lập có xác suất dương $a$ và $b$, xác suất xảy ra cả hai là $ab$. Lượng thông tin khi thấy cả hai là $-\log(ab)=-\log a-\log b$, tức là cộng hai điểm số lại được. Đây cũng chính là tính chất cho phép mình cộng các [log-likelihood](/vi/writing/maximum-likelihood-estimation/).
+
+## Trước khi thấy kết quả
+
+Với một phân phối rời rạc $p$ có các xác suất $p_i$ đánh số theo kết quả $i$, **entropy** $H(p)$ là lượng thông tin kỳ vọng. Nhân lượng thông tin của mỗi kết quả với tần suất kỳ vọng gặp nó, rồi cộng lại.
+
+$$
+H(p)=-\sum_{i:p_i>0}p_i\log p_i
+$$
+
+Kết quả có xác suất bằng 0 không đóng góp gì vào trung bình này. Giới hạn của $p_i\log p_i$ khi $p_i$ tiến về 0 từ phía dương là 0. Trong code, mình chọn các phần tử dương trước khi lấy log để NumPy không bao giờ phải tính `0 * np.log(0)`.
+
+Với đồng xu, mình dùng $p$ như một con số duy nhất là xác suất ra ngửa. Phân phối trong code là cặp $[1-p,p]$. Ở hai đầu, mình biết trước kết quả. Ở giữa, mình phải lấy trung bình lượng thông tin của cả ngửa lẫn sấp.
+
+Mình cũng tính **Gini impurity**, một thước đo mà cây quyết định có thể dùng thay cho entropy. Rút độc lập hai nhãn từ cùng một phân phối. Với nhãn $i$, xác suất cả hai lần đều ra nhãn đó là $p_i^2$. Lấy 1 trừ tổng xác suất trùng nhau thì được xác suất hai nhãn khác nhau.
+
+$$
+G(p)=1-\sum_i p_i^2
+$$
+
+```python
+import numpy as np
+
+def entropy(p):
+    p = np.asarray(p, dtype=float)
+    active = p > 0
+    return -(p[active] @ np.log(p[active]))
+
+def gini(p):
+    p = np.asarray(p, dtype=float)
+    return 1 - p @ p
+
+grid = np.linspace(0, 1, 51)
+coins = np.column_stack([1 - grid, grid])
+for row in coins[[0, 5, 25, 45, 50]]:
+    print(round(row[1], 2), round(entropy(row), 6),
+          round(gini(row), 6))
+```
+
+```text
+0.0 -0.0 0.0
+0.1 0.325083 0.18
+0.5 0.693147 0.5
+0.9 0.325083 0.18
+1.0 -0.0 0.0
+```
+
+```chart
+type: line
+title: Độ bất định của một kết quả nhị phân
+x: Xác suất ra ngửa
+y: Điểm số
+yMin: 0
+data: |
+  p, Entropy (nat), Gini impurity
+  0.0, 0.0, 0.0
+  0.02, 0.098039, 0.0392
+  0.04, 0.167944, 0.0768
+  0.06, 0.226968, 0.1128
+  0.08, 0.278769, 0.1472
+  0.1, 0.325083, 0.18
+  0.12, 0.366925, 0.2112
+  0.14, 0.404963, 0.2408
+  0.16, 0.43967, 0.2688
+  0.18, 0.471393, 0.2952
+  0.2, 0.500402, 0.32
+  0.22, 0.526908, 0.3432
+  0.24, 0.55108, 0.3648
+  0.26, 0.573057, 0.3848
+  0.28, 0.592953, 0.4032
+  0.3, 0.610864, 0.42
+  0.32, 0.626869, 0.4352
+  0.34, 0.641035, 0.4488
+  0.36, 0.653418, 0.4608
+  0.38, 0.664064, 0.4712
+  0.4, 0.673012, 0.48
+  0.42, 0.680292, 0.4872
+  0.44, 0.68593, 0.4928
+  0.46, 0.689944, 0.4968
+  0.48, 0.692347, 0.4992
+  0.5, 0.693147, 0.5
+  0.52, 0.692347, 0.4992
+  0.54, 0.689944, 0.4968
+  0.56, 0.68593, 0.4928
+  0.58, 0.680292, 0.4872
+  0.6, 0.673012, 0.48
+  0.62, 0.664064, 0.4712
+  0.64, 0.653418, 0.4608
+  0.66, 0.641035, 0.4488
+  0.68, 0.626869, 0.4352
+  0.7, 0.610864, 0.42
+  0.72, 0.592953, 0.4032
+  0.74, 0.573057, 0.3848
+  0.76, 0.55108, 0.3648
+  0.78, 0.526908, 0.3432
+  0.8, 0.500402, 0.32
+  0.82, 0.471393, 0.2952
+  0.84, 0.43967, 0.2688
+  0.86, 0.404963, 0.2408
+  0.88, 0.366925, 0.2112
+  0.9, 0.325083, 0.18
+  0.92, 0.278769, 0.1472
+  0.94, 0.226968, 0.1128
+  0.96, 0.167944, 0.0768
+  0.98, 0.098039, 0.0392
+  1.0, 0.0, 0.0
+caption: "Cả hai điểm số đạt đỉnh ở đồng xu cân đối và về 0 ở hai đầu. Entropy tăng dốc hơn khi gần 0."
+```
+
+Với đồng xu cân đối, ra mặt nào thì lượng thông tin cũng như nhau, khoảng 0,693 nat. Hai lần tung độc lập khác nhau một nửa số lần, nên Gini impurity là 0,5. Độ cao của hai đường có ý nghĩa khác nhau. Khi chọn phép chia, mình so mức giảm của cùng một điểm số giữa các phép chia ứng viên.
+
+Đồ thị đối xứng là vì có thể đổi tên hai kết quả cho nhau. Một đồng xu gần như luôn ra sấp cũng dễ đoán như một đồng xu gần như luôn ra ngửa. Và dù một lần ngửa hiếm hoi mang nhiều thông tin, nó chỉ góp vào trung bình đúng bằng tần suất nó xảy ra.
+
+## Chấm điểm một phép chia trong cây quyết định
+
+Một nút trong cây quyết định chứa các mẫu đã đi qua cùng một chuỗi phép kiểm tra. Xét một nút có 10 căn nhà: sáu căn trong ngân sách, bốn căn vượt. Giả sử một quy tắc dựa trên diện tích đưa năm căn trong ngân sách và một căn vượt sang nút con bên trái. Bốn căn còn lại sang bên phải.
+
+Mình viết số đếm theo thứ tự `[within, over]` (trong, vượt ngân sách). Muốn có xác suất tại một nút, chia mỗi số đếm cho số căn ở nút đó.
+
+```python
+parent = np.array([6, 4])
+left = np.array([5, 1])
+right = parent - left
+
+def impurity(counts, metric):
+    return metric(counts / counts.sum())
+
+for metric in [entropy, gini]:
+    before = impurity(parent, metric)
+    after = sum(group.sum() * impurity(group, metric)
+                for group in [left, right]) / parent.sum()
+    print(metric.__name__, np.round([before, after, before - after], 6))
+```
+
+```text
+entropy [0.673012 0.495271 0.177741]
+gini [0.48     0.316667 0.163333]
+```
+
+Với mỗi điểm số, kết quả in ra độ hỗn tạp trước khi chia, độ hỗn tạp có trọng số sau khi chia, và mức giảm. Với entropy, mức giảm đó là **information gain**, khoảng 0,177741 nat mỗi căn.
+
+Trọng số đến từ cách mình lấy mẫu. Chọn đều một căn từ nút cha. Nó rơi sang trái với xác suất $6/10$ và sang phải với xác suất $4/10$. Trước khi biết nó đi đường nào, độ bất định kỳ vọng sau khi chia là trung bình entropy của hai nút con theo đúng các xác suất đó.
+
+Nếu lấy trung bình thường của hai nút con thì hai nhóm có tiếng nói ngang nhau, bất kể to nhỏ. Như vậy sẽ quá dễ kiếm điểm tốt: chỉ cần tách ra một nhóm tí hon chỉ có một lớp, còn gần như mọi căn khác vẫn nằm trong một nút lẫn lộn.
+
+## Dùng xác suất của người khác
+
+Từ đầu đến giờ, mình dùng cùng một phân phối để quyết định một kết quả xảy ra thường xuyên đến đâu và nó mang bao nhiêu thông tin. Giờ giả sử các căn nhà rơi vào ba [khoảng giá](/vi/writing/probability-distributions/): dưới, sát và trên ngân sách. Mình dùng $p$ cho phân phối sinh ra nhãn và $q$ cho các xác suất mà mô hình đưa ra, phần tử tương ứng theo từng khoảng.
+
+Khi kết quả $i$ xảy ra, mô hình chịu mất mát $-\log q_i$. Qua nhiều lần rút từ $p$, mất mát kỳ vọng là **cross-entropy** $H(p,q)$.
+
+$$
+H(p,q)=-\sum_{i:p_i>0}p_i\log q_i
+$$
+
+Hàm dưới đây giả định đầu vào là các vector xác suất hợp lệ, cùng thứ tự. Nếu mô hình dự đoán xác suất 0 cho một kết quả có thể xảy ra, hàm coi cái giá là vô cùng.
+
+```python
+def cross_entropy(p, q):
+    p, q = np.asarray(p, float), np.asarray(q, float)
+    active = p > 0
+    if np.any(q[active] == 0):
+        return np.inf
+    return -(p[active] @ np.log(q[active]))
+
+p = np.array([0.5, 0.2, 0.3])
+q = np.array([0.8, 0.1, 0.1])
+print(round(entropy(p), 6), round(cross_entropy(p, q), 6))
+print((-p * np.log(q)).round(6))
+```
+
+```text
+1.029653 1.262864
+[0.111572 0.460517 0.690776]
+```
+
+Dòng cuối tách cái giá kỳ vọng theo từng khoảng. Mô hình cho khoảng đầu xác suất 0,8, nên các quan sát rơi vào khoảng đó rất rẻ. Hai khoảng còn lại mỗi khoảng được 0,1. Khoảng thứ ba góp vào tổng nhiều hơn vì nó xảy ra thường hơn theo $p$.
+
+Dùng chính $p$ để dự đoán thì tốn khoảng 1,030 nat mỗi quan sát. Chuyển sang $q$ thì con số đó lên khoảng 1,263. Trong ví dụ này mình biết $p$ vì chính mình chọn nó. Với một bộ phân loại thật, thường mình chỉ thấy một nhãn đã ghi cho mỗi mẫu.
+
+## Cái giá tăng thêm khi dùng mô hình
+
+**Kullback–Leibler divergence** từ $p$ tới $q$, viết là $D_{\mathrm{KL}}(p\|q)$, đo khoảng chênh giữa hai cái giá kỳ vọng đó. Trừ hai tổng rồi gộp các log lại thì được
+
+$$
+D_{\mathrm{KL}}(p\|q)
+=H(p,q)-H(p)
+=\sum_{i:p_i>0} p_i\log\frac{p_i}{q_i}.
+$$
+
+```python
+def kl(p, q):
+    active = p > 0
+    if np.any(q[active] == 0):
+        return np.inf
+    return p[active] @ (np.log(p[active]) - np.log(q[active]))
+
+for a, b in [(p, q), (q, p), (p, p)]:
+    gap = cross_entropy(a, b) - entropy(a)
+    print(round(kl(a, b), 6), np.isclose(kl(a, b), gap))
+
+print(cross_entropy([1, 0], [1, 0]))
+print(cross_entropy([0, 1], [1, 0]))
+```
+
+```text
+0.233211 True
+0.196827 True
+0.0 True
+-0.0
+inf
+```
+
+Hai dòng đầu so phép tính trực tiếp với hiệu của hai entropy. Dùng $q$ cho các quan sát rút từ $p$ tốn thêm trung bình 0,233211 nat. Đổi vai hai phân phối thì ra 0,196827, vì giờ khoảng đầu được tính nặng hơn nhiều trong trung bình. KL divergence không đối xứng, nên không thể coi nó như một khoảng cách kiểu khoảng cách Euclid giữa hai điểm.
+
+Từng số hạng trong tổng có thể âm. Chẳng hạn số hạng đầu âm vì $0{,}5/0{,}8$ nhỏ hơn 1. Nhưng nếu tính chính xác thì tổng luôn không âm. Một cách ngắn để thấy điều này là dùng bất đẳng thức $\log t\le t-1$ với $t>0$: đường thẳng bên phải tiếp xúc với logarit tại 1 và nằm trên nó ở mọi chỗ khác.
+
+Khi cả hai xác suất đều dương, áp bất đẳng thức với $t=q_i/p_i$ rồi nhân với $-p_i$. Mỗi số hạng của KL ít nhất bằng $p_i-q_i$. Cộng qua các phần tử dương của $p$ thì được ít nhất 0, vì các $p_i$ đó cộng lại bằng 1 còn các $q_i$ tương ứng cộng lại không quá 1. Khi hai phân phối trùng nhau, mọi log tỉ số đều bằng 0.
+
+Hai kết quả cuối minh họa hai loại số 0 khác nhau. Một kết quả không có mặt trong $p$ thì bỏ qua được. `-0.0` in ra chỉ là số 0 mang dấu của dấu phẩy động. Còn nếu $p$ cho một kết quả trọng số dương mà $q$ loại hẳn nó, cái giá kỳ vọng là vô cùng. Kẹp xác suất về một giá trị dương nhỏ thì kết quả hữu hạn, nhưng điểm số cũng thay đổi theo.
+
+## Một nhãn quan sát được
+
+Với một căn đã biết là vượt ngân sách, dồn toàn bộ trọng số vào lớp quan sát được. Vector mục tiêu là `[0, 1]`, gọi là nhãn one-hot. Chỉ xác suất dự đoán thứ hai đi vào cross-entropy.
+
+```python
+actual = np.array([0, 1])
+for over in [0.1, 0.5, 0.9, 0.99]:
+    print(over, round(cross_entropy(actual, [1 - over, over]), 6))
+```
+
+```text
+0.1 2.302585
+0.5 0.693147
+0.9 0.105361
+0.99 0.01005
+```
+
+Dự đoán 0,9 cho lớp quan sát được tốn khoảng 0,105 nat. Dự đoán 0,1 tốn khoảng 2,303. Lấy trung bình các mất mát riêng lẻ này trên dữ liệu huấn luyện thì được cross-entropy thực nghiệm. Ở mỗi hàng, vector one-hot ghi lại chuyện đã xảy ra. Nó không cho biết xác suất vượt ngân sách thật sự của mọi căn có cùng đặc trưng đó.
+
+## Giới hạn
+
+Mình mới chấm điểm một phép chia mà chưa tìm ngưỡng chia. Bài về cây quyết định ở chương 3 sẽ so sánh các phép chia ứng viên. Chương 2 sẽ suy ra hàm mất mát cross-entropy cho logistic regression và tính nó trực tiếp từ điểm số của mô hình, để khỏi phải lấy log của một số đã bị làm tròn về 0. Ở chương 7, KL divergence sẽ dùng để so một mô hình học trò với mô hình thầy trong distillation, và so một mô hình đã huấn luyện với mô hình tham chiếu trong học tăng cường từ phản hồi của con người (RLHF).

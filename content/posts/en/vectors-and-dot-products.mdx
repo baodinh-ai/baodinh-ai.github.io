@@ -10,6 +10,7 @@ draft: false
 series: ml-den-agent
 chapter: 1
 order: 1
+translationOf: vectors-and-dot-products
 ---
 
 A house with 75 m² of floor space and 3 rooms fits in a NumPy array with two entries. I'll put the area first. That decision matters as soon as we try to calculate a price.
@@ -67,7 +68,7 @@ There's a way to check the last line of output without computing either price in
 
 ## One dot product per house
 
-The [linear regression example](/vi/writing/ml-la-gi-hoi-quy-tuyen-tinh/) (in Vietnamese) has 20 simulated houses. We know each area $x$ and sale price $y$. There are no room counts in that data, so I'll go back to the model $\hat y = wx+b$, where $w$ is now a single price per square meter.
+The [linear regression example](/en/writing/machine-learning-with-linear-regression/) has 20 simulated houses. We know each area $x$ and sale price $y$. There are no room counts in that data, so I'll go back to the model $\hat y = wx+b$, where $w$ is now a single price per square meter.
 
 I kept the original generator below. `dien_tich` means area, `nhieu` is the random noise added to the price, and `gia` means price. The comment marks where to change the number of houses. Run the blocks in order in the same Python session.
 

@@ -1,0 +1,224 @@
+---
+title: 'Vector và tích vô hướng trong NumPy'
+description: 'Tính giá 20 căn nhà bằng một phép @, đối chiếu với vòng lặp Python, rồi xem vì sao hai căn rộng khác nhau vẫn có cosine similarity bằng 1.'
+slug: vectors-and-dot-products
+lang: vi
+type: guide
+date: 2026-11-06
+tags: [linear-algebra, numpy, math]
+draft: false
+series: ml-den-agent
+chapter: 1
+order: 1
+---
+
+Một căn nhà rộng 75 m² có 3 phòng thì gói gọn trong một mảng NumPy hai phần tử. Mình để diện tích đứng trước. Thứ tự này nghe thì vặt, nhưng đến lúc tính giá là thấy nó quan trọng ngay.
+
+```python
+import numpy as np
+
+a = np.array([75, 3])
+change = np.array([10, 1])
+c = a + change
+print(a.shape, c, 2 * a)
+print((a + c) / 2)
+```
+
+```text
+(2,) [85  4] [150   6]
+[80.   3.5]
+```
+
+Mảng `a` là một **vector đặc trưng** (feature vector). Đặc trưng là những gì mình biết về căn nhà tại lúc dự đoán. Vị trí của một con số trong vector cho biết nó là đặc trưng nào. NumPy biết mảng có hai phần tử, nhìn shape `(2,)` là thấy. Còn phần tử nào là số phòng thì nó chịu.
+
+Vector thứ hai, `change`, mô tả phần cơi nới thêm vào căn nhà. Cộng nó vào `a` thì diện tích cộng với diện tích, số phòng cộng với số phòng. Kết quả `c` là một căn 85 m² có 4 phòng. Nhân vector với một số (gọi là vô hướng, scalar) thì mọi phần tử đều nhân với số đó. Nhân đôi `a` là gấp đôi diện tích và gấp đôi số phòng.
+
+Các phép này cũng dùng được cho cả một nhóm nhà. Cộng các vector lại rồi chia cho số căn là ra trung bình, ở đây là 80 m² và 3,5 phòng. Không cần có căn nào đúng như thế. Trong K-means, thuật toán gom các mẫu giống nhau thành nhóm mà series sẽ dùng sau này, tâm của một nhóm cũng có thể trông như vậy.
+
+## Từ hai đặc trưng ra một mức giá
+
+Mình chọn cho mỗi đặc trưng một trọng số. Giá tính bằng tỷ đồng, nên trọng số 0,05 cho diện tích nghĩa là mỗi mét vuông thêm 0,05 tỷ. Mỗi phòng thêm 0,1 tỷ, và căn nào cũng có một khoản cố định 0,4 tỷ.
+
+```python
+w = np.array([0.05, 0.1])
+b = 0.4
+print(a * w)
+print(a @ w, a @ w + b)
+print((c @ w + b) - (a @ w + b))
+```
+
+```text
+[3.75 0.3 ]
+4.05 4.45
+0.6000000000000005
+```
+
+Dòng đầu vẫn có hai phần tử: diện tích đóng góp 3,75, số phòng đóng góp 0,3. Biểu thức `a @ w` cộng hai phần đó lại thành 4,05. Đấy là **tích vô hướng** (dot product). Cộng thêm khoản cố định, tức hệ số chặn $b$, thì giá dự đoán $\hat y$ là 4,45.
+
+Với vector $a$ có $d$ đặc trưng và vector trọng số $w$ cùng độ dài, mình dùng $j$ để chỉ các phần tử tương ứng. Dấu chấm giữa hai vector gộp cả phép nhân lẫn phép cộng.
+
+$$
+\hat y = a \cdot w + b = \sum_{j=1}^{d} a_j w_j + b
+$$
+
+Nếu để trọng số sai thứ tự, giá dự đoán sẽ là 8,05. Không có lỗi shape nào báo cho mình biết, vì NumPy vẫn nhân diện tích với giá mỗi phòng bình thường. Đổi thứ tự các cột đầu vào thì phải đổi thứ tự trọng số theo.
+
+Dòng cuối có thể kiểm tra mà không cần tính trọn giá căn nào. Phần diện tích thêm vào đóng góp $10 \times 0{,}05$, phòng thêm đóng góp $1 \times 0{,}1$, cộng lại là 0,6. Khi trừ hai giá dự đoán thì hệ số chặn triệt tiêu. Mấy chữ số lẻ ở cuối kết quả Python là do số thập phân được lưu dưới dạng dấu phẩy động nhị phân.
+
+## Mỗi căn một tích vô hướng
+
+[Bài hồi quy tuyến tính](/vi/writing/ml-la-gi-hoi-quy-tuyen-tinh/) có 20 căn nhà giả lập, biết diện tích $x$ và giá bán $y$ của từng căn. Dữ liệu đó không có số phòng, nên mình quay về mô hình $\hat y = wx+b$, với $w$ giờ chỉ là giá mỗi mét vuông.
+
+Đoạn sinh dữ liệu bên dưới giữ nguyên như trong bài đó. Chạy các khối code theo thứ tự trong cùng một phiên Python.
+
+```python
+import numpy as np
+
+# Đổi n nếu bạn muốn thử với nhiều căn hơn.
+n = 20
+rng = np.random.default_rng(seed=42)
+dien_tich = rng.uniform(30, 120, size=n)
+nhieu = rng.normal(0, 0.35, size=n)
+gia = 0.05 * dien_tich + 0.4 + nhieu
+
+x, y = dien_tich, gia
+X = np.column_stack([x, np.ones_like(x)])
+params = np.array([0.05, 0.4])
+pred = X @ params
+
+loop = []
+for area in x:
+    loop.append(area * params[0] + params[1])
+
+print(X.shape, pred.shape)
+print(np.allclose(pred, loop))
+print(np.column_stack([x, pred, y])[:3].round(3))
+```
+
+```text
+(20, 2) (20,)
+True
+[[ 99.656   5.383   5.318]
+ [ 69.499   3.875   3.637]
+ [107.274   5.764   6.192]]
+```
+
+Mỗi hàng của ma trận `X` là một diện tích kèm số 1. Hệ số góc và hệ số chặn nằm trong `params`. Lấy tích vô hướng của một hàng với cặp này thì được $xw + 1b$. Nhờ cột hằng số, hệ số chặn nằm gọn trong cùng một phép tính.
+
+Shape `(20, 2)` nghĩa là có 20 hàng, mỗi hàng hai phần tử. Nhân với `params` thì mỗi hàng rút lại thành một con số cho một căn. Vòng lặp viết tường minh đúng phép tính đó. `np.allclose` kiểm tra các số tương ứng có bằng nhau không, cho phép sai lệch nhỏ do dấu phẩy động.
+
+Mình in vài hàng đầu: diện tích bên trái, giá dự đoán ở giữa, giá thực tế bên phải. Căn đầu tiên rộng khoảng 99,656 m², dự đoán 5,383, giá thật 5,318. Dù dùng đúng hệ số của bộ sinh dữ liệu, mình vẫn đoán lệch, vì chưa tính phần nhiễu ngẫu nhiên của căn đó.
+
+Ở đây mình coi như đã biết hệ số. Bài hồi quy dùng giá quan sát được để ước lượng chúng. Có hệ số ước lượng rồi thì code dự đoán vẫn y như trên.
+
+## Đo một khoảng chênh lệch
+
+Quay lại mấy căn có số phòng. Vector `c - a` ghi lại mỗi đặc trưng thay đổi bao nhiêu. Nếu muốn tìm những căn giống nhau, mình cần một con số duy nhất để sắp xếp.
+
+**Chuẩn** (norm) đo độ dài của một vector. Với vector chênh lệch $u$, chuẩn L1 cộng các thay đổi theo trị tuyệt đối. Chuẩn L2 bình phương từng thay đổi, cộng lại rồi lấy căn.
+
+$$
+\|u\|_1 = \sum_{j=1}^d |u_j|,\qquad
+\|u\|_2 = \sqrt{\sum_{j=1}^d u_j^2} = \sqrt{u \cdot u}
+$$
+
+```python
+delta = c - a
+print(np.linalg.norm(delta, ord=1))
+print(np.linalg.norm(delta))
+print(np.sqrt(delta @ delta))
+print(np.linalg.norm(delta * [0.1, 1]))
+```
+
+```text
+11.0
+10.04987562112089
+10.04987562112089
+1.4142135623730951
+```
+
+Chuẩn L2 của vector chênh lệch chính là **khoảng cách Euclid** giữa hai điểm. Trên một đồ thị có trục ngang là diện tích và trục dọc là số phòng, đó là đường chéo của hình chữ nhật có hai cạnh 10 và 1 đơn vị tọa độ. Bình phương hai cạnh rồi cộng lại được 101, căn bậc hai ra 10,05.
+
+Đồ thị này có một chỗ hơi kỳ. Mình đang coi thay đổi 1 m² dài bằng thay đổi 1 phòng. Nếu đo diện tích theo đơn vị chục mét vuông, vector chênh lệch thành `[1, 1]` và khoảng cách tụt xuống khoảng 1,414. Hai căn nhà thì vẫn y nguyên.
+
+Đổi đơn vị thậm chí có thể đổi luôn căn nào gần nhất. Mình so căn ban đầu với hai ứng viên. Một căn gần như cùng diện tích nhưng nhiều phòng hơn. Căn kia đúng bằng số phòng và rộng hơn một chút.
+
+```python
+candidates = np.array([[77, 5], [81, 3]])
+for units in [[1, 1], [0.1, 1]]:
+    diff = (candidates - a) * units
+    distances = np.linalg.norm(diff, axis=1)
+    print(distances.round(3), candidates[distances.argmin()])
+```
+
+```text
+[2.828 6.   ] [77  5]
+[2.01 0.6 ] [81  3]
+```
+
+Lấy bảng ứng viên trừ `a` thì NumPy trừ với từng hàng. Tham số `axis=1` yêu cầu tính độ dài trên các phần tử của mỗi hàng. Thiếu nó, mình nhận về đúng một độ dài cho cả bảng và chẳng còn gì để so. `argmin` trả về vị trí của khoảng cách nhỏ nhất.
+
+```chart
+type: bar
+title: Khoảng cách tới căn 75 m²
+x: Ứng viên
+y: Khoảng cách Euclid
+data: |
+  Căn, Diện tích theo m², Diện tích theo chục m²
+  77 m², 2.828, 2.01
+  81 m², 6.0, 0.6
+caption: "So hai cột cùng màu của hai ứng viên. Đổi đơn vị diện tích thì cột ngắn hơn chuyển sang căn kia."
+```
+
+Tính diện tích theo mét vuông thì căn 77 m² gần hơn. Tính theo chục mét vuông thì căn 81 m² gần hơn. Cách thứ hai coi chênh một phòng tương đương chênh mười mét vuông. Nếu định ước giá một căn từ các căn lân cận, cách nào thì cũng cần có lý do.
+
+## So sánh hướng
+
+Chia mỗi vector khác không cho chuẩn L2 của nó thì được vector độ dài một. Tích vô hướng của hai vector đơn vị này là cosin của góc giữa hai vector ban đầu, còn gọi là **cosine similarity**. Với hai vector khác không $u$ và $v$:
+
+$$
+\operatorname{cosine}(u,v) =
+\frac{u \cdot v}{\|u\|_2 \|v\|_2}.
+$$
+
+```python
+def cosine(u, v):
+    lengths = np.linalg.norm(u) * np.linalg.norm(v)
+    if lengths == 0:
+        raise ValueError("Cosine needs two nonzero vectors")
+    return (u @ v) / lengths
+
+for other in [c, 2 * a, -a, np.array([-3, 75])]:
+    print(other, f"{cosine(a, other):.7f}",
+          f"{np.linalg.norm(other - a):.3f}")
+```
+
+```text
+[85  4] 0.9999752 10.050
+[150   6] 1.0000000 75.060
+[-75  -3] -1.0000000 150.120
+[-3 75] 0.0000000 106.151
+```
+
+Mỗi dòng in vector kia, cosine similarity của nó với `a`, rồi khoảng cách tới `a`. Hai vector cuối chỉ là hướng để kiểm tra phép tính. Vector ngược chiều cho −1. Vector vuông góc cho 0 vì các tích triệt tiêu nhau. Vector không thì không có hướng, nên hàm báo lỗi trước khi chia.
+
+Nhìn căn nhân đôi. Theo khoảng cách Euclid nó xa hơn `c`, vậy mà cosine similarity đúng bằng 1. Cả hai tọa độ tăng cùng một tỉ lệ, và phép chia cho độ dài đã loại tỉ lệ đó đi.
+
+Đổi thang đo của chỉ một đặc trưng thì khác. Đây là phép tính lại, với diện tích theo chục mét vuông.
+
+```python
+scale = np.array([0.1, 1])
+print(f"{cosine(a * scale, c * scale):.7f}")
+print((a * scale) @ (w / scale) + b)
+```
+
+```text
+0.9982401
+4.45
+```
+
+Lần này đến góc cũng đổi. Với phép tính giá, mình bù lại được bằng cách chia mỗi trọng số cho đúng hệ số đã nhân vào đặc trưng của nó. Tích từng cặp không đổi, nên giá vẫn về 4,45.
+
+## Giới hạn
+
+Trọng số cho số phòng là mình tự chọn, và dữ liệu giả lập không cho cách nào kiểm tra nó. Bài sau dùng ma trận để theo dõi nhiều đặc trưng cùng lúc. Chương 4 dùng khoảng cách Euclid để gán điểm vào tâm K-means, còn chương 6 dùng cosine similarity để so sánh word embedding.

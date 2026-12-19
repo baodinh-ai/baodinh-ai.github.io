@@ -1,0 +1,321 @@
+---
+title: 'Năm phân phối xác suất hay gặp trong machine learning'
+description: 'Rút 10.000 mẫu từ mỗi phân phối, rồi so histogram của từng lần rút đều riêng lẻ với histogram của trung bình tối đa 36 lần rút.'
+slug: probability-distributions
+lang: vi
+type: guide
+date: 2026-12-04
+tags: [probability, statistics, numpy]
+draft: false
+series: ml-den-agent
+chapter: 1
+order: 7
+---
+
+Một căn nhà hoặc vượt ngân sách, hoặc không. Câu trả lời đó ghi được bằng số 0 hoặc 1. Nếu xem nhiều căn, mình cũng có thể đếm xem bao nhiêu căn vượt ngân sách. Trong cả hai thí nghiệm, mỗi căn có thể có cùng một xác suất. Cái thay đổi là tập các câu trả lời có thể có.
+
+Một **phân phối xác suất** (probability distribution) cho biết xác suất được chia thế nào cho các giá trị có thể của một [biến ngẫu nhiên](/vi/writing/probability-and-bayes-rule/). Mình dùng chung một bộ sinh số ngẫu nhiên cho cả bài, nên hãy chạy các ví dụ theo thứ tự nếu muốn ra đúng các histogram.
+
+## Một quyết định và một phép đếm
+
+Gọi $Y$ bằng 1 nếu căn nhà vượt ngân sách và bằng 0 nếu không. Viết $p$ là xác suất vượt ngân sách. Phân phối **Bernoulli** gán xác suất $p$ cho giá trị 1 và $1-p$ cho giá trị 0. Giá trị kỳ vọng là $p$.
+
+Ở thí nghiệm thứ hai, mình chọn độc lập năm căn, căn nào cũng có cùng khả năng vượt ngân sách. Gọi số căn vượt ngân sách là $K$. Số đếm này có phân phối **nhị thức** (binomial). NumPy sinh được cả hai ví dụ bằng cùng một hàm. Tham số đầu là số lần thử trong mỗi thí nghiệm. Tham số `size` cho biết chạy bao nhiêu thí nghiệm.
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(seed=42)
+size = 10_000
+p = 0.3
+one = rng.binomial(1, p, size=size)
+five = rng.binomial(5, p, size=size)
+print(np.bincount(one))
+print(np.bincount(five))
+print(round(one.mean(), 4), round(five.mean(), 4))
+```
+
+```text
+[7058 2942]
+[1648 3568 3144 1346  264   30]
+0.2942 1.51
+```
+
+```chart
+type: bar
+title: Các lần rút Bernoulli
+x: Vượt ngân sách
+y: Số thí nghiệm
+data: |
+  Kết quả, Số thí nghiệm
+  0, 7058
+  1, 2942
+caption: "Mỗi lần rút mô tả một căn nhà. Trong 10.000 lần rút, có 2.942 căn vượt ngân sách."
+```
+
+```chart
+type: bar
+title: Số đếm nhị thức
+x: Số căn vượt ngân sách trong năm căn
+y: Số thí nghiệm
+data: |
+  Số căn, Số thí nghiệm
+  0, 1648
+  1, 3568
+  2, 3144
+  3, 1346
+  4, 264
+  5, 30
+caption: "Giờ mỗi cột đếm các nhóm năm căn. Chỉ 30 nhóm có cả năm căn vượt ngân sách."
+```
+
+Ở biểu đồ thứ hai, số đếm bằng 1 hay gặp nhất, nhưng trung bình lại là 1,51. Trung bình lý thuyết là $5p=1{,}5$, vì mình đang cộng năm biến chỉ báo, mỗi biến có kỳ vọng 0,3. Không nhất thiết phải có thí nghiệm nào cho đúng số đếm bằng trung bình đó.
+
+**Hàm khối xác suất** (probability mass function, PMF) cho xác suất của từng giá trị của một biến rời rạc. Với $n$ lần thử Bernoulli độc lập có cùng xác suất $p$, xác suất có đúng $k$ lần thành công là
+
+$$
+P(K=k)=\binom{n}{k}p^k(1-p)^{n-k}.
+$$
+
+Chẳng hạn, một căn vượt ngân sách, tiếp theo một căn nữa vượt, rồi ba căn trong ngân sách thì có xác suất $p^2(1-p)^3$. Mọi thứ tự có đúng hai căn vượt ngân sách đều có cùng xác suất đó. Hệ số nhị thức đếm số thứ tự. Ở đây có 10 cách chọn hai vị trí.
+
+```python
+from math import comb
+
+mass = np.array([comb(5, k) * p**k * (1 - p)**(5 - k)
+                 for k in range(6)])
+print(mass.round(5))
+print(round(mass.sum(), 6), round(np.mean(five == 2), 4))
+```
+
+```text
+[0.16807 0.36015 0.3087  0.1323  0.02835 0.00243]
+1.0 0.3144
+```
+
+Xác suất ở chỉ số 2 là 0,3087, gần với tỉ lệ quan sát được 0,3144. Tổng các xác suất bằng 1 vì số đếm kiểu gì cũng rơi vào đâu đó từ 0 đến 5.
+
+Logistic regression ở chương 2 sẽ cho mỗi căn một giá trị $p$ riêng dựa trên đặc trưng của nó. Mình vẫn mô hình hóa từng câu trả lời bằng phân phối Bernoulli được. Còn muốn dùng công thức nhị thức đơn giản cho tổng của chúng thì cần cả xác suất chung lẫn tính độc lập.
+
+## Một trong nhiều nhãn
+
+Giả sử mình muốn phân biệt căn sát ngân sách với căn thấp hơn hẳn. Mình định nghĩa ba khoảng giá loại trừ nhau, đặt tên là `below`, `near` và `above` (dưới, sát và trên ngân sách). Phân phối **categorical** cho mỗi nhãn một xác suất riêng. Các xác suất phải không âm và cộng lại bằng 1.
+
+```python
+labels = np.array(["below", "near", "above"])
+probs = np.array([0.5, 0.2, 0.3])
+category = rng.choice(labels, size=size, p=probs)
+print([int(np.sum(category == label)) for label in labels])
+```
+
+```text
+[4983, 1952, 3065]
+```
+
+```chart
+type: bar
+title: Các lần rút categorical
+x: Khoảng giá
+y: Số căn
+data: |
+  Khoảng, Số căn
+  below, 4983
+  near, 1952
+  above, 3065
+caption: "Khoảng ở giữa có xác suất 0,2 và nhận 1.952 trong 10.000 lần rút."
+```
+
+Thứ tự quan trọng khi ghép nhãn với xác suất. Ngoài chuyện đó, phân phối categorical không có khái niệm hai nhãn cách nhau bao xa. Thay bằng tên màu sắc thì nó vẫn chạy y như vậy. Mã hóa các tên thành số nguyên cũng không làm cho trung bình của chúng có ý nghĩa gì.
+
+Trong bài về softmax regression, mình sẽ dùng phân phối này cho chữ số viết tay mà một ảnh thể hiện. Mỗi ảnh có đúng một nhãn. Mô hình sẽ trả về một vector, mỗi nhãn có thể có một xác suất. Nếu một mẫu có thể mang nhiều nhãn cùng lúc thì cần một cách mô tả kết quả khác.
+
+## Rút đều và mật độ xác suất
+
+Với biến liên tục, mình dùng các khoảng. Một lần rút đều trong khoảng từ 0 đến 1 có khả năng rơi vào một khoảng con bất kỳ ngang với một khoảng con khác cùng độ rộng trong phạm vi đó.
+
+```python
+uniform = rng.uniform(0, 1, size=size)
+edges = np.linspace(0, 1, 11)
+print(np.histogram(uniform, bins=edges)[0])
+print(round(np.mean((uniform >= 0.2) & (uniform < 0.5)), 4))
+```
+
+```text
+[ 996 1014 1000  939  983 1027 1001 1049  967 1024]
+0.2922
+```
+
+```chart
+type: bar
+title: Rút đều trên khoảng đơn vị
+x: Cận dưới
+y: Số lần rút
+data: |
+  Cận, Số lần rút
+  0.0, 996
+  0.1, 1014
+  0.2, 1000
+  0.3, 939
+  0.4, 983
+  0.5, 1027
+  0.6, 1001
+  0.7, 1049
+  0.8, 967
+  0.9, 1024
+caption: "Mỗi cột rộng 0,1. Các cột chênh nhau là do lấy mẫu."
+```
+
+Với phân phối đều trên khoảng này, xác suất rút được một số từ 0,2 đến 0,5 bằng độ rộng của khoảng đó, tức 0,3. Trong mẫu, tỉ lệ là 0,2922. **Hàm mật độ xác suất** (probability density function, PDF) của phân phối đều có độ cao bằng 1 trên khoảng đơn vị và bằng 0 bên ngoài. Xác suất rơi vào một khoảng là diện tích dưới đường mật độ trên khoảng đó.
+
+Với mô hình liên tục, một điểm riêng lẻ có độ rộng bằng 0 nên xác suất bằng 0. Mật độ tại đó thì vẫn có thể dương. NumPy lưu các lần rút với độ chính xác hữu hạn. Làm tròn hai lần rút về cùng một giá trị thập phân là đặt chúng vào cùng một khoảng nhỏ.
+
+Histogram phân phối đều ở trên dùng số đếm trên trục dọc. Muốn ước lượng mật độ từ một cột, chia số đếm cho tổng số lần rút và cho độ rộng của cột. Khi đó nhân độ cao với độ rộng là lấy lại được tỉ lệ số lần rút rơi vào khoảng đó. Phân biệt này quan trọng khi so các histogram có độ rộng cột khác nhau.
+
+## Nhiễu chuẩn trong mô hình giá nhà
+
+Trong [ví dụ hồi quy](/vi/writing/ml-la-gi-hoi-quy-tuyen-tinh/), bộ sinh dữ liệu cộng một khoản ngẫu nhiên vào giá mỗi căn. Ở đây mình chỉ rút riêng phần nhiễu đó, với cùng trung bình bằng 0 và độ lệch chuẩn 0,35 tỷ đồng.
+
+Phân phối **chuẩn** (normal), hay **Gauss**, với trung bình $\mu$ và độ lệch chuẩn dương $\sigma$ có mật độ $f$ tại giá trị $x$ là
+
+$$
+f(x)=\frac{1}{\sigma\sqrt{2\pi}}
+\exp\left(-\frac{(x-\mu)^2}{2\sigma^2}\right).
+$$
+
+Ở đây $\exp$ là hàm mũ và $\pi$ là hằng số pi. Hai điểm cách đều trung bình về hai phía có cùng mật độ, vì khoảng cách được bình phương.
+
+```python
+sigma = 0.35
+noise = rng.normal(0, sigma, size=size)
+limits = np.arange(-6, 7) * sigma / 2
+counts, _ = np.histogram(noise, bins=limits)
+print(counts)
+print(size - counts.sum())
+print(round(1 / (sigma * np.sqrt(2 * np.pi)), 4))
+```
+
+```text
+[  48  167  451  891 1594 1952 1855 1519  891  393  171   39]
+29
+1.1398
+```
+
+```chart
+type: bar
+title: Nhiễu Gauss trong giá nhà
+x: Cận dưới, tính theo độ lệch chuẩn
+y: Số lần rút
+data: |
+  Cận, Số lần rút
+  -3.0, 48
+  -2.5, 167
+  -2.0, 451
+  -1.5, 891
+  -1.0, 1594
+  -0.5, 1952
+  0.0, 1855
+  0.5, 1519
+  1.0, 891
+  1.5, 393
+  2.0, 171
+  2.5, 39
+caption: "Mỗi cột rộng nửa độ lệch chuẩn. Biểu đồ phủ ba độ lệch chuẩn về mỗi phía của 0 và bỏ ra ngoài 29 lần rút."
+```
+
+Con số cuối cùng in ra là mật độ tại trung bình, khoảng 1,1398 trên mỗi tỷ đồng. Mật độ lớn hơn 1 không có gì sai. Chỉ cần tổng diện tích dưới đường cong bằng 1. Độ lệch chuẩn càng nhỏ thì diện tích đó càng dồn vào một khoảng hẹp và đỉnh càng cao.
+
+## Lấy trung bình các lần rút đều
+
+Thí nghiệm cuối bắt đầu với một mảng chữ nhật các lần rút đều. Mỗi hàng là một thí nghiệm riêng. Mình lấy trung bình $n$ phần tử đầu của mỗi hàng và giữ nguyên các cận của cột khi tăng $n$.
+
+```python
+samples = rng.uniform(size=(size, 36))
+for n in [1, 2, 6, 36]:
+    means = samples[:, :n].mean(axis=1)
+    expected_sd = 1 / np.sqrt(12 * n)
+    print(n, round(means.mean(), 4), round(means.std(), 4),
+          round(expected_sd, 4))
+    print(np.histogram(means, bins=edges)[0])
+```
+
+```text
+1 0.5004 0.2901 0.2887
+[1037 1005  979  968  990  980 1005 1021 1021  994]
+2 0.5008 0.2048 0.2041
+[ 191  625  964 1413 1799 1788 1405  999  622  194]
+6 0.4996 0.118 0.1179
+[   2   41  411 1640 2897 2965 1600  403   41    0]
+36 0.4996 0.0484 0.0481
+[   0    0    0  215 4799 4798  187    1    0    0]
+```
+
+```chart
+type: bar
+title: Phân phối của trung bình theo hàng
+x: Cận dưới
+y: Số hàng
+data: |
+  Cận, n = 1, n = 2, n = 6, n = 36
+  0.0, 1037, 191, 2, 0
+  0.1, 1005, 625, 41, 0
+  0.2, 979, 964, 411, 0
+  0.3, 968, 1413, 1640, 215
+  0.4, 990, 1799, 2897, 4799
+  0.5, 980, 1788, 2965, 4798
+  0.6, 1005, 1405, 1600, 187
+  0.7, 1021, 999, 403, 1
+  0.8, 1021, 622, 41, 0
+  0.9, 994, 194, 0, 0
+caption: "Histogram rộng và gần như phẳng dần thu hẹp quanh 0,5. Với 36 lần rút mỗi trung bình, hai cột giữa chứa gần hết các hàng."
+```
+
+Với mỗi độ dài hàng, dòng đầu in ra $n$, trung bình của các trung bình, độ lệch chuẩn đo được của chúng và độ lệch chuẩn lý thuyết. Một lần rút đều trên khoảng này có phương sai $1/12$. Cộng $n$ lần rút độc lập thì phương sai nhân lên $n$ lần. Chia tổng cho $n$ thì phương sai chia cho $n^2$, còn lại $1/(12n)$.
+
+Biểu đồ cho thấy hai hiệu ứng. Các trung bình dồn quanh 0,5, và hình dạng bắt đầu giống một cái chuông. **Định lý giới hạn trung tâm** (central limit theorem) phát biểu chính xác điều thứ hai. Với các lần rút độc lập từ cùng một phân phối có phương sai hữu hạn và dương, lấy trung bình mẫu trừ trung bình tổng thể rồi chia cho độ lệch chuẩn lý thuyết của nó. Khi $n$ tăng, phân phối của đại lượng đã chuẩn hóa này tiến tới phân phối chuẩn có trung bình 0 và phương sai 1.
+
+Phân phối của các trung bình gốc thì cứ hẹp dần. Muốn so hình dạng mà không bị độ rộng thay đổi làm rối, mình vẽ các đại lượng đã chuẩn hóa trên cùng một hệ trục.
+
+```python
+bins = np.arange(-3, 3.5, 0.5)
+for n in [1, 2, 6, 36]:
+    means = samples[:, :n].mean(axis=1)
+    standard = (means - 0.5) * np.sqrt(12 * n)
+    print(n, np.histogram(standard, bins=bins)[0])
+```
+
+```text
+1 [   0    0  706 1445 1385 1443 1420 1462 1486  653    0    0]
+2 [   0  170  592  969 1423 1838 1827 1404 1013  610  154    0]
+6 [  41  171  479  993 1482 1818 1852 1551  946  462  154   37]
+36 [  57  169  437  925 1489 1918 1961 1434  922  449  156   48]
+```
+
+```chart
+type: bar
+title: Trung bình theo hàng sau khi chuẩn hóa
+x: Cận dưới, tính theo độ lệch chuẩn
+y: Số hàng
+data: |
+  Cận, n = 1, n = 2, n = 6, n = 36
+  -3.0, 0, 0, 41, 57
+  -2.5, 0, 170, 171, 169
+  -2.0, 706, 592, 479, 437
+  -1.5, 1445, 969, 993, 925
+  -1.0, 1385, 1423, 1482, 1489
+  -0.5, 1443, 1838, 1818, 1918
+  0.0, 1420, 1827, 1852, 1961
+  0.5, 1462, 1404, 1551, 1434
+  1.0, 1486, 1013, 946, 922
+  1.5, 653, 610, 462, 449
+  2.0, 0, 154, 154, 156
+  2.5, 0, 0, 37, 48
+caption: "Trung bình chuẩn hóa của 6 và 36 lần rút có hình dạng giống nhau. Một lần rút đều đã chuẩn hóa vẫn phẳng ở giữa và dừng đột ngột ở hai đầu."
+```
+
+Nhìn các cột ở tận cùng bên trái. Một lần rút đơn lẻ không thể nằm xa dưới trung bình đến mức đó, tính theo đơn vị độ lệch chuẩn. Trên thang đo gốc, giá trị nhỏ nhất có thể là 0. Trừ 0,5 rồi chia cho độ lệch chuẩn của một lần rút thì cận dưới này nằm ở khoảng $-1{,}732$ trên thang chuẩn hóa.
+
+Với trung bình của 36 lần rút, trung bình vẫn là 0,5 nhưng độ lệch chuẩn đã giảm còn khoảng 0,0481. Cột ngoài cùng bên trái, từ $-3$ đến $-2{,}5$ trên thang chuẩn hóa, giờ đã với tới được. Trong lần chạy này có 57 trung bình rơi vào đó. Biểu đồ cắt ở ba độ lệch chuẩn về mỗi phía. Chuẩn hóa giúp so phần đuôi dễ hơn, dù mình vẫn dùng đúng các lần rút ngẫu nhiên như ở biểu đồ trước.
+
+## Giới hạn
+
+Phép giả lập này dùng các lần rút độc lập. Nếu cả hàng chỉ lặp lại một quan sát, trung bình sẽ dao động y như một lần rút. Bài tiếp theo giả định nhiễu Gauss trong mô hình hồi quy và dùng số hạng bình phương trong mật độ của nó để suy ra sai số bình phương trung bình làm hàm mất mát.

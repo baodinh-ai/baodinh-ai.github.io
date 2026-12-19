@@ -10,6 +10,7 @@ draft: false
 series: ml-den-agent
 chapter: 1
 order: 5
+translationOf: descriptive-statistics
 ---
 
 The most common house value in California Housing is also the largest value in the file. If I fit a regression model first, I might miss that detail until I tried to explain why so many errors involved the same price.
@@ -41,7 +42,7 @@ print(df.isna().sum().to_dict())
 
 The dataset description in `housing.DESCR` says the data comes from the 1990 U.S. census. Each row represents a census block group. `MedInc` is the median income in that group, `HouseAge` is the median age of the houses and `MedHouseVal` is the median house value in units of 100,000 dollars.
 
-The word *median* matters here. In [the simulated example](/vi/writing/ml-la-gi-hoi-quy-tuyen-tinh/) (in Vietnamese), a row represented a house. Here an average over rows gives equal weight to each block group, even when the groups have different numbers of homes. We can't recover the price of an individual house from these columns.
+The word *median* matters here. In [the simulated example](/en/writing/machine-learning-with-linear-regression/), a row represented a house. Here an average over rows gives equal weight to each block group, even when the groups have different numbers of homes. We can't recover the price of an individual house from these columns.
 
 The full frame has 9 columns, including the target. I selected three columns so their summaries will fit side by side. The missing value counts are all zero for these columns. A recorded value can still tell us less than we'd like, as we'll see at the high end.
 

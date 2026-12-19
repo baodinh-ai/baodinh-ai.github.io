@@ -1,0 +1,208 @@
+---
+title: 'Xác suất có điều kiện và định lý Bayes qua một triệu lượt xét nghiệm giả lập'
+description: 'Một xét nghiệm giả định phát hiện được 95% ca bệnh. Dương tính thì khả năng mắc bệnh là bao nhiêu? Mình tính rồi kiểm tra mẫu số bằng NumPy.'
+slug: probability-and-bayes-rule
+lang: vi
+type: guide
+date: 2026-11-30
+tags: [probability, numpy, statistics]
+draft: false
+series: ml-den-agent
+chapter: 1
+order: 6
+---
+
+Một xét nghiệm phát hiện được 95% ca bệnh vẫn có thể cho ra dương tính giả nhiều hơn hẳn dương tính thật. Trong ví dụ dưới đây, chỉ khoảng 16% người có kết quả dương tính thật sự mắc bệnh. Khác biệt nằm ở chỗ mình đếm những ai ở mẫu số.
+
+Các tỉ lệ dưới đây là giả định. Mình chọn chúng để có thể kiểm tra phép tính bằng cách đếm người.
+
+## Bốn kết quả có thể xảy ra
+
+Chọn ngẫu nhiên một người trong một nhóm dân số rồi ghi lại hai điều: người đó có mắc bệnh không, và xét nghiệm có dương tính không. Tập hợp mọi kết quả có thể xảy ra là **không gian mẫu** (sample space). Ở đây mình viết nó thành một bảng nhỏ.
+
+| | Xét nghiệm dương tính | Xét nghiệm âm tính |
+| --- | --- | --- |
+| Có bệnh | Dương tính thật | Âm tính giả |
+| Không bệnh | Dương tính giả | Âm tính thật |
+
+Một **biến cố** (event) là một tập con của không gian mẫu. Mình gọi biến cố người đó mắc bệnh là $D$, biến cố xét nghiệm dương tính là $T$. Biến cố $D$ là hàng đầu. Biến cố $T$ là cột đầu. Giao của chúng, $D\cap T$, là ô góc trên bên trái.
+
+Viết $P(D)$ là xác suất mắc bệnh. Mình đặt nó bằng 0,01, tức 1% nhóm dân số này mắc bệnh. Đó là tỉ lệ hiện mắc (prevalence). Phần bù $D^c$ gồm mọi người không mắc bệnh và có xác suất $1-P(D)$.
+
+Giả sử mình biết người đó mắc bệnh. Giờ không gian mẫu thu lại chỉ còn hàng đầu. Phần xác suất của hàng đó rơi vào ô dương tính là một **xác suất có điều kiện** (conditional probability).
+
+$$
+P(T\mid D) = \frac{P(T\cap D)}{P(D)}
+$$
+
+Dấu gạch đứng đọc là “biết rằng”. Biến cố bên phải nó là điều mình coi như đã biết. Tỉ số này cần mẫu số dương. Điều kiện có xác suất bằng 0 thì chẳng còn gì để chia theo quy tắc này.
+
+## Đếm số ca dương tính theo hai cách
+
+Mình cho xét nghiệm độ nhạy $P(T\mid D)$ bằng 0,95. Ở người không mắc bệnh, tỉ lệ dương tính giả $P(T\mid D^c)$ là 0,05. Để thấy các tỉ lệ này tương tác với tỉ lệ hiện mắc ra sao, mình xét số người kỳ vọng trong một triệu lượt xét nghiệm.
+
+```mermaid caption="Số người kỳ vọng theo các tỉ lệ đã giả định. Cả dương tính thật lẫn dương tính giả đều góp vào con số cuối."
+graph TD
+  A[1.000.000 lượt] --> B[10.000 · D]
+  A --> C[990.000 · Dᶜ]
+  B --> D[9.500 thật]
+  C --> F[49.500 giả]
+  D --> G[59.000 dương tính]
+  F --> G
+```
+
+Theo nhánh thứ nhất, mình nhân xác suất mắc bệnh với khả năng dương tính khi có bệnh. Đó chính là xác suất giao ở phương trình trên, chỉ sắp xếp lại. Ở nhánh kia, tỉ lệ dương tính nhỏ hơn nhiều, nhưng nhánh này bắt đầu với 990.000 người.
+
+Mình cộng được hai số ca dương tính vì không ai thuộc cả hai nhánh. Viết bằng ký hiệu xác suất, đây là **công thức xác suất toàn phần** (law of total probability) khi chia không gian thành một biến cố và phần bù của nó.
+
+$$
+P(T)=P(T\mid D)P(D)+P(T\mid D^c)P(D^c)
+$$
+
+Với một người được chọn từ những ca dương tính, mẫu số giờ là 59.000. Trong đó, 9.500 người đến từ nhánh có bệnh. Phép tính $9.500/59.000$ ra khoảng 0,161. Mình dùng đúng ô góc trên bên trái như lúc tính độ nhạy, chỉ là lần này chia cho tổng của cột.
+
+## Định lý Bayes
+
+Cho hai cách viết xác suất đồng thời bằng nhau, mình được $P(D\mid T)P(T)=P(T\mid D)P(D)$. Chia cho xác suất dương tính thì ra **định lý Bayes**.
+
+$$
+P(D\mid T)=\frac{P(T\mid D)P(D)}{P(T)}
+$$
+
+Tỉ lệ hiện mắc cho mình xác suất **tiên nghiệm** (prior) của việc mắc bệnh, tức xác suất mình gán trước khi thấy kết quả. Xác suất có điều kiện sau khi thấy kết quả là **hậu nghiệm** (posterior). Số hạng $P(T\mid D)$ cho biết bằng chứng này có khả năng xảy ra đến đâu nếu giả thuyết có bệnh là đúng.
+
+```python
+import numpy as np
+
+prevalence = 0.01
+sensitivity = 0.95
+false_positive = 0.05
+joint = prevalence * sensitivity
+other = (1 - prevalence) * false_positive
+positive_rate = joint + other
+posterior = joint / positive_rate
+print(joint, other, positive_rate)
+print(f"{posterior:.4%}")
+```
+
+```text
+0.0095 0.0495 0.059000000000000004
+16.1017%
+```
+
+Kết quả dương tính làm xác suất thay đổi đáng kể so với mức ban đầu 1%. Nhưng phần lớn ca dương tính vẫn hoàn toàn có thể đến từ nhóm không mắc bệnh. Chỉ nhìn độ nhạy thì bỏ qua cả quy mô của nhóm đó lẫn tỉ lệ dương tính mà nhóm đó tạo ra.
+
+## Giả lập từng hàng
+
+Với mỗi người, mình rút một số ngẫu nhiên phân phối đều trong khoảng từ 0 đến 1. Tỉ lệ số rơi xuống dưới tỉ lệ hiện mắc sẽ gần bằng tỉ lệ hiện mắc. Sau đó mình dùng tình trạng bệnh của người đó để chọn xác suất cho lần rút thứ hai.
+
+```python
+rng = np.random.default_rng(seed=42)
+n = 1_000_000
+disease = rng.random(n) < prevalence
+rates = np.where(disease, sensitivity, false_positive)
+positive = rng.random(n) < rates
+
+print(disease.sum(), positive.sum())
+print((disease & positive).sum(), (np.logical_not(disease) & positive).sum())
+print(f"{positive[disease].mean():.4%}")
+print(f"{disease[positive].mean():.4%}")
+```
+
+```text
+10064 58843
+9511 49332
+94.5052%
+16.1633%
+```
+
+Mảng boolean `disease` chọn ra một hàng của bảng. Trong `positive[disease]`, Python giữ lại kết quả xét nghiệm của những người mắc bệnh. Khi lấy trung bình, NumPy coi giá trị đúng là 1 và sai là 0, nên kết quả là tỉ lệ người trong hàng đó có xét nghiệm dương tính.
+
+Trong `disease[positive]`, hai mảng đổi chỗ cho nhau. Giờ mình giữ lại tình trạng bệnh của những người dương tính. Lấy 9.511 chia cho 58.843 được 16,1633%, gần với 16,1017% tính bằng định lý Bayes. Tổng trong mẫu giả lập hơi khác số kỳ vọng trên sơ đồ.
+
+Mình cũng có thể dựng lại bảng theo từng hàng. Mỗi dòng in ra quy mô nhóm, rồi đến số ca dương tính và âm tính.
+
+```python
+for group in [disease, np.logical_not(disease)]:
+    print(group.sum(), positive[group].sum(), np.sum(group & np.logical_not(positive)))
+```
+
+```text
+10064 9511 553
+989936 49332 940604
+```
+
+Lần rút ngẫu nhiên thứ hai rất quan trọng. Nếu dùng lại lần rút đầu cho cả hai phép so sánh, ai đã lọt dưới ngưỡng 0,01 thì chắc chắn cũng lọt dưới ngưỡng 0,95. Độ nhạy giả lập sẽ hoàn hảo, dù trong code vẫn ghi con số 0,95.
+
+Đây là phiên bản sai để bạn so sánh các ước lượng. Mình đặt lại seed và dùng một mảng duy nhất cho cả hai quyết định. Tình trạng bệnh sẽ khớp hoàn toàn với lần chạy đầu.
+
+```python
+same_rng = np.random.default_rng(seed=42)
+draw = same_rng.random(n)
+status = draw < prevalence
+wrong = draw < np.where(status, sensitivity, false_positive)
+print(wrong[status].mean())
+print(f"{status[wrong].mean():.4%}")
+```
+
+```text
+1.0
+20.2113%
+```
+
+Con số thứ hai giờ là 20,2113%. Nếu chỉ nhìn tỉ lệ cuối cùng này, có khi mình lại nghi phép tính Bayes bị sai. Tỉ lệ có điều kiện ở dòng đầu mới chỉ ra nguyên nhân: mọi người mắc bệnh đều dương tính, vì cả hai quyết định dùng chung một lần rút.
+
+## Tính độc lập và tỉ lệ nền
+
+Hai biến cố **độc lập** khi biết biến cố này không làm thay đổi xác suất của biến cố kia. Với các biến cố có xác suất dương, mình kiểm tra xem $P(T\mid D)=P(T)$ hay không. Một định nghĩa tương đương, dùng được cả khi xác suất bằng 0, là $P(T\cap D)=P(T)P(D)$.
+
+Trong lần giả lập đầu, hai mảng số ngẫu nhiên được rút độc lập với nhau. Vậy mà tình trạng bệnh và kết quả xét nghiệm lại phụ thuộc nhau, vì tình trạng bệnh quyết định mình dùng ngưỡng nào. Nếu độc lập, xác suất đồng thời sẽ là $0{,}059 \times 0{,}01 = 0{,}00059$. Mô hình cho ra 0,0095.
+
+Giữ nguyên các tỉ lệ có điều kiện của xét nghiệm và chỉ thay đổi tỉ lệ hiện mắc. Mỗi dòng dưới đây in xác suất tiên nghiệm và xác suất sau khi có kết quả dương tính.
+
+```python
+for p in [0.001, 0.01, 0.1, 0.5]:
+    hit = p * sensitivity
+    false_alarm = (1 - p) * false_positive
+    print(f"{p:.1%} {hit / (hit + false_alarm):.2%}")
+```
+
+```text
+0.1% 1.87%
+1.0% 16.10%
+10.0% 67.86%
+50.0% 95.00%
+```
+
+Với tỉ lệ nền 0,1%, chỉ 1,87% ca dương tính đến từ nhóm mắc bệnh. Với tỉ lệ hiện mắc 50%, hai nhóm bắt đầu với quy mô bằng nhau. Xác suất hậu nghiệm ở đó tình cờ bằng độ nhạy, vì trong ví dụ này hai tỉ lệ dương tính có điều kiện cộng lại bằng 1. Với một xét nghiệm khác, đẳng thức này thường không còn đúng.
+
+## Từ biến cố đến biến ngẫu nhiên
+
+Một **biến ngẫu nhiên** (random variable) gán một con số cho mỗi kết quả. Gọi $X$ là biến chỉ báo của việc xét nghiệm dương tính: nó bằng 1 ở cả hai ô dương tính và bằng 0 ở cả hai ô âm tính. Kỳ vọng $E[X]$ là tổng các giá trị có thể của nó, mỗi giá trị nhân với xác suất của nó.
+
+Gọi xác suất dương tính là $p$. Khi đó $E[X]=1\cdot p+0\cdot(1-p)=p$. Đây là lý do lấy trung bình một mảng boolean lại ước lượng được một xác suất. Với biến có nhiều giá trị hơn thì mỗi giá trị có một số hạng.
+
+Phương sai $\operatorname{Var}(X)$ là kỳ vọng của bình phương khoảng cách tới kỳ vọng. Kết quả dương tính nằm trên trung bình một khoảng $1-p$, kết quả âm tính nằm dưới một khoảng $p$.
+
+$$
+\operatorname{Var}(X) = p(1-p)^2 + (1-p)p^2 = p(1-p)
+$$
+
+```python
+indicator = positive.astype(float)
+print(indicator.mean(), round(indicator.var(), 6))
+print(round(positive_rate * (1 - positive_rate), 6))
+print(round(n * positive_rate), round(np.sqrt(n * positive_rate * (1 - positive_rate))))
+```
+
+```text
+0.058843 0.055381
+0.055519
+59000 236
+```
+
+Dòng đầu là [trung bình và phương sai thực nghiệm](/vi/writing/descriptive-statistics/) của các biến chỉ báo. Dòng thứ hai là phương sai lý thuyết cho một lần rút. Với $n$ lượt xét nghiệm độc lập, số ca kỳ vọng là $np$ và phương sai của số ca là $np(1-p)$, vì phương sai của các biến độc lập cộng được với nhau. Lấy căn bậc hai được độ lệch chuẩn khoảng 236 ca dương tính. Khoảng chênh giữa 58.843 ca quan sát và 59.000 ca kỳ vọng còn chưa tới một độ lệch chuẩn.
+
+## Giới hạn
+
+Mình đã giả định biết trước tỉ lệ trong dân số và cả hai tỉ lệ của xét nghiệm. Bài về ước lượng hợp lý cực đại sẽ ước lượng một xác suất chưa biết từ các kết quả quan sát được. Ghi chú về Naive Bayes ở chương 2 sẽ kết hợp bằng chứng từ nhiều từ trong một tin nhắn, và việc đó cần thêm một giả định: các từ độc lập với nhau khi đã biết lớp.
