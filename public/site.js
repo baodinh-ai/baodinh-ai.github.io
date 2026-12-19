@@ -59,6 +59,24 @@
     }
   }
 
+  /* ---------------- Nút EN / VI trên header ---------------- */
+  // Chỉ hiện khi trang có bản dịch: link lấy từ <link rel="alternate" hreflang> trong <head>.
+  function initLangToggle() {
+    var toggle = document.querySelector('[data-lang-toggle]')
+    if (!toggle) return
+    // <html lang> luôn là en (giao diện chỉ có tiếng Anh), nên nhận ra bản đang xem bằng đường dẫn.
+    var links = toggle.querySelectorAll('[data-lang]')
+    for (var i = 0; i < links.length; i++) {
+      var code = links[i].getAttribute('data-lang')
+      var alt = document.querySelector('link[rel="alternate"][hreflang="' + code + '"]')
+      if (!alt) return
+      var target = new URL(alt.getAttribute('href'), location.href).pathname
+      links[i].setAttribute('href', target)
+      if (target === location.pathname) links[i].setAttribute('aria-current', 'true')
+    }
+    toggle.hidden = false
+  }
+
   /* ---------------- Nút sao chép code ---------------- */
   function initCopyButtons() {
     var buttons = document.querySelectorAll('[data-copy-code]')
@@ -234,6 +252,7 @@
   }
 
   function init() {
+    initLangToggle()
     initThemeToggle()
     initCopyButtons()
     initWritingFilter()

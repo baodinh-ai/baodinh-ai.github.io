@@ -978,6 +978,12 @@ main:has(> .post-list) {
 .site-nav ul {
   gap: 4px;
   justify-content: center;
+  /* Menu luôn nằm trên một dòng. */
+  flex-wrap: nowrap;
+}
+
+.site-nav a {
+  white-space: nowrap;
 }
 
 .site-nav a,
@@ -1042,6 +1048,40 @@ main:has(> .post-list) {
 .header-tools .social-links a:hover {
   background: var(--bg-hover);
   color: var(--accent-hover);
+}
+
+.lang-toggle:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 6px;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--glass-panel);
+  border: 1px solid var(--glass-edge);
+}
+
+.lang-toggle a {
+  display: grid;
+  place-items: center;
+  min-width: 36px;
+  min-height: 32px;
+  padding-inline: 8px;
+  border-radius: var(--radius-pill);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--color-muted);
+}
+
+.lang-toggle a:hover {
+  background: var(--bg-hover);
+  color: var(--accent-hover);
+}
+
+.lang-toggle a[aria-current='true'] {
+  background: var(--color-fg);
+  color: var(--color-bg);
 }
 
 .theme-toggle .icon-sun,
@@ -1863,7 +1903,8 @@ main:has(> .home) {
   }
 }
 
-@media (max-width: 539px) {
+/* Dưới 768 px không đủ chỗ cho logo, menu và các nút trên một hàng: menu xuống hàng riêng, chia đều bề ngang. */
+@media (max-width: 767px) {
   .site-header-inner {
     grid-template-columns: 1fr auto;
     gap: 4px;
@@ -1875,15 +1916,21 @@ main:has(> .home) {
     grid-row: 2;
   }
 
+  .site-nav ul {
+    gap: 2px;
+  }
+
   .site-nav li {
-    flex: 1 0 auto;
-    max-width: 100%;
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
   .site-nav a {
     padding-inline: 6px;
   }
+}
 
+@media (max-width: 539px) {
   .filter-label {
     flex-basis: 4rem;
   }
@@ -1905,6 +1952,11 @@ main:has(> .home) {
 @media (max-width: 374px) {
   .social-links {
     column-gap: 12px;
+  }
+
+  .site-nav a {
+    padding-inline: 4px;
+    font-size: 0.8125rem;
   }
 }
 
