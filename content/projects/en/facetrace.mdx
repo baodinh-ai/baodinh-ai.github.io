@@ -1,0 +1,224 @@
+---
+title: 'FaceTrace: How File Storage Can Fool AI-Generated Face Detectors'
+description: 'Detectors of AI-generated faces score files, not faces. Re-saving an image can make a detector reject genuine photos or accept fakes.'
+slug: facetrace
+lang: en
+date: 2026-12-10
+status: ongoing
+tags:
+  - computer-vision
+  - deep-learning
+  - evaluation
+links:
+  repo: 'https://github.com/Johnlrr/FaceTrace'
+featured: false
+draft: false
+---
+
+Picture a site that checks every new profile photo for faces made by an image generator. A detector
+scores each upload, and anything above the threshold gets rejected as AI-generated.
+
+The detector never actually sees a face, though. It sees a file, and whoever uploads the file
+decides how it's saved: JPEG or PNG, what quality, what size. Phones and apps make those choices all
+the time, so nobody would think twice about them. If the score depends on them, the person uploading
+can steer the decision without touching the face.
+
+That turned out to matter a lot. One re-save was enough to make a detector reject two thirds of
+genuine photos, and a strong published detector that looked immune to all this could still be pushed
+into accepting half the fakes from a generator it normally catches.
+
+## How it started
+
+FaceTrace began as our final project for Module 4 of AIO2026. We wanted to know whether DINOv3 patch
+features and Fourier features add anything to DINOv3's whole-image feature when the fakes come from
+a generator the detector has never seen. On a 32,000-image pilot from the AI-Face benchmark, the
+answer looked like a clear yes, with AUROC around 0.99 on the held-out generators.
+
+Then two things started to bother us. Saving the test images as JPEG at quality 70 dropped our
+combined model to 0.74. And when we looked at the files, every real image was a JPEG and every test fake was a
+PNG. A one-line rule that never opens the image would have matched our model:
+
+| Rule (v1 pilot) | Balanced accuracy on test |
+| --- | --- |
+| "A PNG file is AI-generated" | 1.000 |
+| "PNG, or not 244×244, is AI-generated" | 1.000 |
+
+So the second version of the project went after the obvious question: is the detector recognizing
+the face, or the file?
+
+## The task
+
+The data is AI-Face. Its real faces come from IMDB-WIKI, all stored as 244-pixel JPEGs, and each of
+its fake sources (StyleGAN3, Stable Diffusion, commercial tools and more) arrives in a format and
+size of its own. We used about 47,000 images from 14 fake sources, plus 1,000 FFHQ photos as a second
+set of real faces that no model ever trains on.
+
+The detector we studied most is the kind recent papers say generalizes well: a frozen DINOv3 model
+with a simple linear classifier on top. Three measures come up throughout:
+
+- **AUROC**: how well the scores separate fakes from real faces. 0.5 is a coin flip, 1.0 is perfect.
+- **APCER**: the share of fakes that get accepted as real.
+- **BPCER**: the share of genuine photos that get rejected as fake.
+
+A real gate runs at one fixed threshold, so every detector here gets one too, set to reject 5% of
+real faces.
+
+## What's in this post
+
+How we went from a suspicion about file formats to a measured attack: a test that swaps storage
+between real and fake, a training experiment that moves the shortcut around, and what happens when
+an attacker uses it against seven detectors.
+
+## Building it
+
+There were three of us. I coordinated and handled the data side: building the image set, processing
+it, extracting features and running the models on Kaggle GPUs. My two teammates took the statistics
+and the attack metrics.
+
+### Checking the files first
+
+Before touching a model, we went through the metadata of the whole benchmark, more than 900,000
+files. Every source has exactly one format and one size. A small decision tree that reads only the
+file's metadata picks out the fakes perfectly for 13 of 14 generators. StyleGAN was the only one it
+couldn't spot, because its files happen to look like the real ones.
+
+We also fixed the main analysis in advance, registering it on OSF before we scored anything. With an
+effect this easy to steer by accident, we didn't want to be choosing the analysis after seeing the
+numbers.
+
+### The swap test
+
+The idea is simple. Keep the images exactly the same and only change how each class is stored. In
+the benchmark, reals are JPEG and fakes are PNG, and reals are 244 pixels while many fakes are
+smaller. So store them the other way round and see what happens.
+
+<Figure
+  src="/images/projects/facetrace/swap-test.webp"
+  alt="Diagram of four processing assignments on the same images: Matched R (both classes stored like reals), Benchmark (reals as R, fakes as F), Reversed (reals as F, fakes as R) and Matched F (both stored like fakes)."
+  caption="The four ways of storing the same images. A(x, y) is the AUROC with reals stored at level x and fakes at level y."
+/>
+
+If the detector only looked at faces, swapping the storage wouldn't matter. It mattered a lot. AUROC
+fell by 0.32 on average when we swapped the compression and by 0.44 when we swapped the size, and
+it fell for every held-out generator group. Even changing only how the real photos were stored, with the fakes untouched,
+moved the score. At the fixed threshold, the share of genuine faces rejected went from 5% to 38%.
+
+### Where the shortcut comes from
+
+If the detector learned "small means fake" from the training data, then changing the training data
+should change the shortcut. We stored every training image at both sizes and only changed which
+size each class leaned towards.
+
+Balancing the two sizes cut the swap gap from 0.31 to 0.11 without hurting detection. Then we
+pushed it further, all the way to "small means real", on four different backbones:
+
+<Figure
+  src="/images/projects/facetrace/weight-sweep.webp"
+  alt="Line charts of the resolution swap gap against training weight w from 0.1 to 0.9, for DINOv3 ViT-B/16, DINOv3 ViT-L/16, DINOv2 ViT-L/14 and CLIP ViT-L/14, on FFHQ and IMDB-WIKI real images. The gap rises with w on every backbone."
+  caption="The gap follows whatever link the training data teaches. On the DINO backbones it flips sign when the link is reversed."
+/>
+
+The bias follows the training data. Teach the model that small images are real, and on the DINO
+backbones it flips the other way. Whichever way the training data leans, the detector leans with
+it.
+
+### Turning it into an attack
+
+A drop in AUROC is a statistic. Someone running a gate wants to know what an attacker can actually
+do at the threshold. So we gave the attacker 18 ordinary ways to re-save an image: JPEG and WebP at
+different qualities, downscaling, and a couple of combinations. Nothing anyone would notice.
+
+There are two ways to use it. **Laundering** gets a fake accepted as real. **Discrediting** gets a
+genuine photo flagged as fake, which is worse in a way, since it hits a real person. We tried both
+on seven detectors: our own heads on four frozen backbones, and three published detectors with their
+released weights, including a 7B-parameter one. We also generated 1,000 SDXL-Turbo portraits,
+a generator none of them had seen.
+
+<Figure
+  src="/images/projects/facetrace/attack-heatmap.webp"
+  alt="Two heatmaps of error rates for seven detectors across 18 processing paths. Left: share of AI-Face fakes accepted (APCER). Right: share of genuine IMDB-WIKI faces rejected (BPCER). NPR is dark red across most JPEG and WebP paths on the left and across downscaling paths on the right."
+  caption="Error rates on every re-save path. Left: fakes accepted. Right: genuine faces rejected. Darker is worse."
+  size="full"
+/>
+
+## Results
+
+### Genuine photos are easy to discredit
+
+On the detectors whose scores follow storage, one re-save is enough:
+
+```chart
+type: bar
+title: Genuine faces rejected (%)
+y: BPCER (%)
+yMin: 0
+data: |
+  System, Original file, Worst re-save
+  B/16, 5.4, 67.9
+  L/16, 5.4, 57.0
+  v2, 5.0, 32.8
+  CLIP, 5.4, 100.0
+  NPR, 5.3, 100.0
+  UFD, 4.3, 9.3
+  7B, 4.6, 12.1
+caption: B/16 and L/16 are DINOv3 heads, v2 is DINOv2, UFD is UnivFD, and 7B is the 7B-parameter DINOv3-Linear detector.
+```
+
+Our DINOv3 head went from rejecting 5% of genuine faces to 68%. CLIP and NPR rejected all of them on
+their worst path. You can always generate another fake, but you can't replace a real photo of
+yourself, so this is the attack that worried me most.
+
+### A strong detector can still be fooled
+
+The 7B detector looked different. It barely reacted to the swap test and was hard to discredit. By
+the usual checks it seemed fine. Then we let the attacker probe it with a few other fakes and pick a
+re-save path:
+
+```chart
+type: bar
+title: 7B detector, SDXL-Turbo fakes accepted (%)
+y: APCER (%)
+yMin: 0
+data: |
+  Attacker, Fakes accepted
+  None, 4.9
+  Blind, 1.3
+  Retry, 5.0
+  Mild path, 12.3
+  Any path, 53.6
+caption: Blind reuses a path that worked on other detectors. Retry resubmits once as JPEG. Mild path and Any path pick one path by probing the detector with other fakes.
+```
+
+Shrinking the image and saving it as JPEG took acceptance from 5% to 54%, and finding that path took
+a few hundred test queries. It isn't just a threshold problem either: heavy compression genuinely
+makes the fakes harder to tell apart from real photos.
+
+What did work was the front door. A gate that refuses small or heavily compressed files, and
+re-encodes everything else before scoring, brought the attacker's gain down to a couple of points.
+
+### Most defenses trade one attack for another
+
+We also tried fixing the detector itself: forcing every input into one format first, or training on
+all 18 re-save paths. Both made discrediting much harder, but neither stopped laundering, and both
+missed more fakes to begin with. The attacker just moves to a different path.
+
+The shortcut also isn't the whole story. Some of the laundering on our own heads comes from scores
+that sit near the threshold and flip with almost any small change. Discrediting doesn't work like
+that: it's the storage.
+
+## Conclusion
+
+The first version of this project measured what we asked it to and looked like a success. The
+benchmark had quietly answered an easier question first: which files are PNG. Most of the work after
+that was figuring out how much of a detector's decision belongs to the file rather than the face.
+
+It depends on the detector, and the usual robustness checks don't catch it. A detector can pass the
+swap test and still let half the fakes through after one well-chosen re-save. If I were running one
+of these gates, I'd test it at its real threshold on files an attacker could choose, and I'd refuse
+degraded uploads before the detector ever sees them.
+
+## Code
+
+The [repository](https://github.com/Johnlrr/FaceTrace) has the experiment design, the Kaggle job
+scripts and the code for the swap test, the training experiment and the re-save paths. The face
+images aren't included, since the dataset licenses don't allow redistributing them.
