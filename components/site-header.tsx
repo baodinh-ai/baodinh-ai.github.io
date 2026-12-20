@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { siteConfig, type Lang } from '@/config/site'
 import { getDictionary } from '@/i18n'
+import { translationUrls } from '@/lib/content'
 import { routes } from '@/lib/urls'
 import { NavLinks, type NavItem } from './nav-links'
 import { ThemeToggle } from './theme-toggle'
@@ -23,7 +24,7 @@ export function SiteHeader({ lang }: { lang: Lang }) {
         </Link>
         <NavLinks items={items} label={dict.nav.label} />
         <div className="header-tools">
-          <LangToggle label={dict.nav.language} />
+          <LangToggle label={dict.nav.language} translations={translationUrls} />
           <ThemeToggle label={dict.theme.toggle} />
           <SocialLinks lang={lang} compact />
         </div>

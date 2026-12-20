@@ -1,3 +1,4 @@
+import 'katex/dist/katex.min.css'
 import type { ComponentProps, ReactNode } from 'react'
 import * as runtime from 'react/jsx-runtime'
 import type { Lang } from '@/config/site'

@@ -1,7 +1,6 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { JsonLd } from '@/components/json-ld'
-import { LangSwitch } from '@/components/lang-switch'
 import { MDXContent } from '@/components/mdx/mdx-content'
 import type { VisualBlock } from '@/components/mdx/visual'
 import { TagLinks } from '@/components/post-list'
@@ -76,7 +75,6 @@ export default async function PostPage({ params }: { params: Promise<{ lang: str
       />
 
       <header className="post-header">
-        <LangSwitch lang={lang} href={translation?.url} />
         {series && post.chapter && (
           <p className="post-series-line muted">
             {dict.series.heading} <Link href={routes.series(lang, series.slug)}>{series.title.en}</Link>

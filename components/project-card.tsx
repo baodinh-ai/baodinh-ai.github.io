@@ -4,6 +4,7 @@ import Link from 'next/link'
 import type { Lang } from '@/config/site'
 import { tagLabel } from '@/config/tags'
 import { getDictionary } from '@/i18n'
+import { thumbnailProps } from '@/lib/images'
 import type { Project } from '@/lib/content'
 
 /** Ảnh bìa dự án: cover trong frontmatter, nếu không thì public/images/thumbnails/projects/<slug>.webp nếu có. */
@@ -55,12 +56,13 @@ export function ProjectActions({ links, lang }: { links: Project['links']; lang:
 export function ProjectCard({ project, lang, featured = false }: { project: Project; lang: Lang; featured?: boolean }) {
   const dict = getDictionary(lang)
   const cover = projectCover(project)
+  const sizes = featured ? 'auto, (max-width: 899px) 100vw, min(55vw, 740px)' : 'auto, (max-width: 767px) 100vw, min(50vw, 660px)'
   const year = new Date(project.date).getFullYear()
   return (
     <article className={`project-card${featured ? ' project-card--featured' : ''}${cover ? '' : ' project-card--no-cover'}`}>
       {cover && (
         // eslint-disable-next-line @next/next/no-img-element -- WebP tĩnh, tỉ lệ khung ảnh do CSS quyết định.
-        <img className="project-cover" src={cover} width="896" height="504" alt="" aria-hidden="true" loading="lazy" />
+        <img className="project-cover" src={cover} {...thumbnailProps(cover, sizes)} width="896" height="504" alt="" aria-hidden="true" loading="lazy" />
       )}
       <div className="project-body">
         <p className="project-kicker">

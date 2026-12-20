@@ -22,3 +22,21 @@ export function getImageSize(src: string): { width: number; height: number } | n
   cache.set(src, result)
   return result
 }
+
+/** Biến thể WebP chỉ sinh cho thumbnail quy ước của site, giữ nguyên ảnh bìa tùy chỉnh. */
+export function thumbnailVariants(src: string) {
+  if (!/^\/images\/thumbnails\/(posts|series|projects)\/[\w-]+\.webp$/.test(src)) return []
+  const size = getImageSize(src)
+  if (!size) return []
+  return [384, 640]
+    .filter((width) => width < size.width)
+    .map((width) => ({ width, url: src.replace('/images/thumbnails/', `/thumbs/${width}/`) }))
+}
+
+export function thumbnailProps(src: string, sizes: string) {
+  if (process.env.NODE_ENV !== 'production') return {}
+  const variants = thumbnailVariants(src)
+  if (!variants.length) return {}
+  const candidates = [...variants, { width: getImageSize(src)!.width, url: src }]
+  return { srcSet: candidates.map(({ width, url }) => `${url} ${width}w`).join(', '), sizes }
+}

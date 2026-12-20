@@ -1,17 +1,22 @@
-/**
- * Nút EN / VI trên header. Header nằm trong layout nên không biết trang đang xem có bản dịch hay không:
- * public/site.js đọc các thẻ <link rel="alternate" hreflang> trong <head>, điền link rồi mới hiện nút.
- * Trang không có bản dịch thì nút vẫn ẩn. Khi tắt JavaScript, link bản dịch trong trang bài vẫn còn.
- */
-export function LangToggle({ label }: { label: string }) {
+'use client'
+
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+
+/** Giống menu chính, các liên kết được ghi thẳng vào HTML khi build. */
+export function LangToggle({ label, translations }: { label: string; translations: Record<string, string> }) {
+  const path = usePathname()
+  const other = translations[path]
+  if (!other) return null
+  const vi = path.startsWith('/vi/')
   return (
-    <nav className="lang-toggle" data-lang-toggle aria-label={label} hidden>
-      <a data-lang="en" hrefLang="en" lang="en">
+    <nav className="lang-toggle" aria-label={label}>
+      <Link href={vi ? other : path} hrefLang="en" lang="en" aria-current={!vi ? 'true' : undefined}>
         EN
-      </a>
-      <a data-lang="vi" hrefLang="vi" lang="vi">
+      </Link>
+      <Link href={vi ? path : other} hrefLang="vi" lang="vi" aria-current={vi ? 'true' : undefined}>
         VI
-      </a>
+      </Link>
     </nav>
   )
 }

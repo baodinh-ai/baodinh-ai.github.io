@@ -79,7 +79,7 @@ function checkTarget(url: string, fromFile: string, rel: string, what: string) {
     fail(rel, `${what} hỏng: ${url}`)
     return
   }
-  if (target.hash && target.file.endsWith('.html') && !idsOf(target.file).has(target.hash)) {
+  if (target.hash && /\.(html|svg)$/.test(target.file) && !idsOf(target.file).has(target.hash)) {
     fail(rel, `${what} trỏ tới neo không tồn tại: ${url}`)
   }
 }
@@ -133,6 +133,22 @@ function checkHtml(file: string) {
 
   // Link và neo
   for (const a of root.querySelectorAll('a[href]')) checkTarget(a.getAttribute('href')!, file, rel, 'link')
+  for (const use of root.querySelectorAll('use[href]')) checkTarget(use.getAttribute('href')!, file, rel, 'SVG')
+  const languages = root.querySelectorAll('link[hreflang]').filter((el) => el.getAttribute('hreflang') !== 'x-default')
+  const toggle = root.querySelectorAll('.lang-toggle a')
+  if (toggle.length !== languages.length) fail(rel, 'số liên kết đổi ngôn ngữ không khớp hreflang')
+  for (const lang of languages) {
+    const code = lang.getAttribute('hreflang')
+    const link = toggle.find((a) => a.getAttribute('hreflang') === code)
+    const url = new URL(lang.getAttribute('href')!, siteConfig.siteUrl)
+    if (link?.getAttribute('href') !== url.pathname) fail(rel, `liên kết đổi ngôn ngữ ${code} không khớp hreflang`)
+  }
+  if (!isRedirect) {
+    const expected = rel.startsWith('vi' + path.sep) ? 4 : 2
+    if (root.querySelectorAll('link[rel="preload"][as="font"]').length !== expected) {
+      fail(rel, `cần tải trước ${expected} font cho ngôn ngữ của trang`)
+    }
+  }
   for (const link of root.querySelectorAll('link[href]')) {
     const relAttr = link.getAttribute('rel') ?? ''
     if (/preconnect|dns-prefetch/.test(relAttr)) continue
@@ -147,6 +163,12 @@ function checkHtml(file: string) {
     else if (!decorative && !img.getAttribute('alt')!.trim()) fail(rel, `ảnh có alt rỗng: ${src}`)
     if (!img.getAttribute('width') || !img.getAttribute('height')) fail(rel, `ảnh thiếu width/height: ${src}`)
     checkTarget(src, file, rel, 'ảnh')
+    const srcset = img.getAttribute('srcset')
+    if (srcset && !srcset.startsWith('data:')) {
+      for (const candidate of srcset.split(/,\s+/)) {
+        checkTarget(candidate.trim().split(/\s+/)[0], file, rel, 'ảnh srcset')
+      }
+    }
   }
   for (const media of root.querySelectorAll('video[src], video[poster], source[src]')) {
     for (const attr of ['src', 'poster']) {

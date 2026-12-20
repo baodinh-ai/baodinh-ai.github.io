@@ -8,9 +8,10 @@ import { SiteHeader } from './site-header'
 
 /*
  * Font tự host (next/font tải về lúc build, phục vụ từ chính site), subset latin + vietnamese (cho bài tiếng Việt),
- * font-display: swap. Dùng font biến thiên cho các độ đậm trên trang.
+ * scripts/postbuild.ts thêm preload theo ngôn ngữ sau khi Next xuất HTML.
  */
 const sans = Geist({
+  preload: false,
   subsets: ['latin', 'vietnamese'],
   display: 'swap',
   variable: '--font-geist',
@@ -18,6 +19,7 @@ const sans = Geist({
 
 /* Serif cho tiêu đề và thân bài đọc. Chỉ bản đứng, không trục opsz: giảm dung lượng tải sẵn (chữ nghiêng hiếm, trình duyệt tự nghiêng). */
 const serif = Newsreader({
+  preload: false,
   subsets: ['latin', 'vietnamese'],
   display: 'swap',
   variable: '--font-newsreader',

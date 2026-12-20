@@ -1,6 +1,5 @@
 import { TableOfContents } from '@/components/toc'
 import { notFound } from 'next/navigation'
-import { LangSwitch } from '@/components/lang-switch'
 import { MDXContent } from '@/components/mdx/mdx-content'
 import type { VisualBlock } from '@/components/mdx/visual'
 import { PostList } from '@/components/post-list'
@@ -39,13 +38,11 @@ export default async function ProjectPage({ params }: { params: Promise<{ lang: 
   if (!project) notFound()
   const dict = getDictionary(lang)
   const relatedPosts = getPostsRelatedTo(lang, project.slug)
-  const translation = getProjectTranslation(project)
   const cover = projectCover(project)
 
   return (
     <article className="reading">
       <header className="post-header">
-        <LangSwitch lang={lang} href={translation?.url} />
         <h1 className="page-title">{project.title}</h1>
         <p className="page-lead" style={{ marginBottom: '0.5rem' }}>
           {project.description}

@@ -1,43 +1,16 @@
-/**
- * Chạy sau `next build` (xem package.json → "build"). Làm 4 việc trên thư mục xuất out/:
- *
- * 1. Bỏ runtime JavaScript của Next.js/React khỏi HTML. Trang đã được render đầy đủ lúc build,
- *    nên chỉ cần public/site.js (~3 KB) cho bộ lọc, nút theme, nút copy. Runtime Next 16 nặng
- *    ~170 KB nén — vượt ngưỡng 100 KB của SPEC (mục Yêu cầu phi chức năng).
- * 2. Sinh RSS toàn văn cho mỗi ngôn ngữ (/vi/rss.xml), 20 bài mới nhất.
- * 3. Sinh ảnh xem trước 1200×630 cho từng bài (/og/vi/<slug>.png) và ảnh chung (/og/vi/site.png).
- * 4. Sinh favicon (/favicon.svg, /favicon.ico, /apple-touch-icon.png) từ chữ cái đầu của tên blog.
- * 5. Trang gốc / = bản sao trang chủ /en/; URL danh sách cũ ở /vi/ chuyển hướng sang /en/.
- * 6. Dọn file không còn dùng (payload RSC .txt, chunk JS của Next).
- */
+/** Hoàn thiện bản xuất tĩnh cho GitHub Pages, bao gồm RSS, ảnh chia sẻ và URL cũ. */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { parse } from 'node-html-parser'
+import sharp from 'sharp'
 import { getSeries } from '../config/series'
 import { defaultLang, enabledLangs, siteConfig, type Lang } from '../config/site'
 import { getDictionary, t } from '../i18n'
+import { getPosts, getPostsIn, type Post } from '../lib/content'
+import { thumbnailVariants } from '../lib/images'
 import { pngToIco, renderFavicon, renderOgImage } from './og-image'
 
 const OUT = path.join(process.cwd(), 'out')
-const VELITE = path.join(process.cwd(), '.velite')
-const includeDrafts = process.env.INCLUDE_DRAFTS === '1'
-
-type PostData = {
-  title: string
-  description: string
-  slug: string
-  lang: Lang
-  type: 'article' | 'note' | 'guide'
-  date: string
-  updated?: string
-  tags: string[]
-  draft: boolean
-  series?: string
-  order?: number
-  cover?: string
-  url: string
-  translationOf?: string
-}
 
 function walk(dir: string, files: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
@@ -72,12 +45,53 @@ function stripNextRuntime(html: string): string {
   )
 }
 
-function processHtml() {
+/** Next đặt tên WOFF2 theo hash. Dùng dải Unicode trong CSS để nhận diện tập ký tự Latin và tiếng Việt. */
+function prepareFonts() {
+  const latin = new Set<string>()
+  const vietnamese = new Set<string>()
+  for (const file of walk(path.join(OUT, '_next/static')).filter((file) => file.endsWith('.css'))) {
+    const css = readFileSync(file, 'utf8')
+    const dir = '/' + path.relative(OUT, path.dirname(file)).split(path.sep).join('/')
+    // Latin Extended cũng chứa ă, đ, ơ, ư. Khai báo bộ tiếng Việt sau cùng để
+    // trình duyệt ưu tiên nó và tránh tải thêm Latin Extended cho cùng ký tự.
+    const viFaces: string[] = []
+    const otherStyles = css.replace(/@font-face\s*\{[^}]+\}/g, (face) => {
+      const vi = /U\+1EA0-1EF9/i.test(face)
+      const src = face.match(/url\(['"]?([^'")]+\.woff2)/)?.[1]
+      if (src && /font-family:\s*['"]?(Geist|Newsreader)['"]?;/.test(face)) {
+        const href = path.posix.resolve(dir, src)
+        const link = `<link rel="preload" href="${href}" as="font" type="font/woff2" crossorigin/>`
+        if (/U\+(?:\?\?|0+-0*FF)[,}]/i.test(face)) latin.add(link)
+        if (vi) vietnamese.add(link)
+      }
+      if (!vi) return face
+      viFaces.push(face)
+      return ''
+    })
+    if (viFaces.length) writeFileSync(file, otherStyles + viFaces.join(''))
+  }
+  if (latin.size !== 2 || vietnamese.size !== 2) throw new Error('Không tìm thấy đủ font Geist và Newsreader trong CSS.')
+  return { en: [...latin].join(''), vi: [...latin, ...vietnamese].join('') }
+}
+
+async function processHtml() {
+  const fonts = prepareFonts()
+  const thumbnails = new Set<string>()
   const htmlFiles = walk(OUT).filter((f) => f.endsWith('.html'))
   for (const file of htmlFiles) {
     let html = readFileSync(file, 'utf8')
     html = stripNextRuntime(html)
+    const lang = path.relative(OUT, file).split(path.sep)[0] === 'vi' ? 'vi' : 'en'
+    html = html.replace('<link rel="stylesheet"', `${fonts[lang]}<link rel="stylesheet"`)
+    for (const [, src] of html.matchAll(/<img\b[^>]*\bsrc="(\/images\/thumbnails\/[^"]+\.webp)"/g)) thumbnails.add(src)
     writeFileSync(file, html)
+  }
+  for (const src of thumbnails) {
+    for (const { width, url } of thumbnailVariants(src)) {
+      const file = path.join(OUT, url)
+      mkdirSync(path.dirname(file), { recursive: true })
+      await sharp(path.join(OUT, src)).resize({ width }).webp({ quality: 82 }).toFile(file)
+    }
   }
   return htmlFiles.length
 }
@@ -94,7 +108,7 @@ function cdata(value: string) {
 }
 
 /** Lấy nội dung bài từ HTML đã build và làm gọn cho trình đọc RSS. */
-function feedContent(post: PostData): string {
+function feedContent(post: Post): string {
   const file = path.join(OUT, post.url, 'index.html')
   const root = parse(readFileSync(file, 'utf8'))
   const content = root.querySelector('[data-rss-content]')
@@ -132,7 +146,7 @@ function feedContent(post: PostData): string {
   return content.innerHTML
 }
 
-function buildFeed(lang: Lang, posts: PostData[]) {
+function buildFeed(lang: Lang, posts: Post[]) {
   const dict = getDictionary(lang)
   const feedUrl = absolute(`/${lang}/rss.xml`)
   const items = posts.slice(0, siteConfig.rssPostCount).map((post) => {
@@ -172,7 +186,7 @@ function buildFeed(lang: Lang, posts: PostData[]) {
 /* ------------------------------------------------------------------ */
 /* 3. Ảnh xem trước                                                    */
 /* ------------------------------------------------------------------ */
-async function buildOgImages(lang: Lang, posts: PostData[]) {
+async function buildOgImages(lang: Lang, posts: Post[]) {
   const dict = getDictionary(lang)
   const dir = path.join(OUT, 'og', lang)
   mkdirSync(dir, { recursive: true })
@@ -224,8 +238,8 @@ function redirectHtml(target: string) {
  * Giờ các trang này chỉ còn ở /en/, nên giữ link cũ bằng trang chuyển hướng (GitHub Pages không có 301).
  * Bài tiếng Việt vẫn ở nguyên /vi/writing/<slug>/.
  */
-function writeLegacyRedirects(allPosts: PostData[]) {
-  const viPosts = allPosts.filter((p) => p.lang === 'vi' && !p.draft)
+function writeLegacyRedirects() {
+  const viPosts = getPostsIn('vi').filter((p) => !p.draft)
   const paths = new Set(['/vi/', '/vi/writing/', '/vi/about/'])
   const series = new Set(viPosts.flatMap((p) => (p.series ? [p.series] : [])))
   for (const slug of series) if (getSeries(slug)) paths.add(`/vi/series/${slug}/`)
@@ -289,26 +303,18 @@ function cleanUp() {
 
 async function main() {
   if (!existsSync(OUT)) throw new Error('Chưa có thư mục out/ — chạy `next build` trước.')
-  const allPosts = JSON.parse(readFileSync(path.join(VELITE, 'posts.json'), 'utf8')) as PostData[]
-
-  const pages = processHtml()
+  const pages = await processHtml()
   console.log(`✓ Bỏ runtime Next.js khỏi ${pages} trang HTML`)
 
-  // Bài đã có bản tiếng Anh thì không đưa bản tiếng Việt vào RSS /en/.
-  const translated = new Set(allPosts.flatMap((p) => (p.lang === defaultLang && p.translationOf ? [p.translationOf] : [])))
   for (const lang of enabledLangs) {
-    const posts = allPosts
-      .filter((p) => (includeDrafts || !p.draft))
-      .filter((p) => p.lang === lang || (lang === defaultLang && !translated.has(p.slug)))
-      // Cùng thứ tự với site (lib/content.ts): mới nhất trước, cùng ngày thì bài sau trong series trước.
-      .sort((a, b) => b.date.localeCompare(a.date) || (b.order ?? 0) - (a.order ?? 0) || a.title.localeCompare(b.title))
-    buildFeed(lang, posts.filter((p) => !p.draft))
-    console.log(`✓ RSS /${lang}/rss.xml (${Math.min(posts.filter((p) => !p.draft).length, siteConfig.rssPostCount)} bài)`)
-    const images = await buildOgImages(lang, posts.filter((p) => p.lang === lang))
+    const published = getPosts(lang).filter((post) => !post.draft)
+    buildFeed(lang, published)
+    console.log(`✓ RSS /${lang}/rss.xml (${Math.min(published.length, siteConfig.rssPostCount)} bài)`)
+    const images = await buildOgImages(lang, getPostsIn(lang))
     console.log(`✓ ${images} ảnh xem trước trong /og/${lang}/`)
   }
 
-  const redirects = writeLegacyRedirects(allPosts)
+  const redirects = writeLegacyRedirects()
   console.log(`✓ Trang gốc / và ${redirects} trang chuyển hướng /vi/ → /${defaultLang}/`)
 
   const icon = await renderFavicon(siteConfig.name)

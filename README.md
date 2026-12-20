@@ -12,7 +12,7 @@ Blog tĩnh; giao diện tiếng Anh ở `/en/` (mặc định), bài tiếng Vi�
 | --- | --- |
 | Khung | Next.js 16 (App Router, `output: 'export'`), React 19, TypeScript |
 | Nội dung | Velite (MDX + frontmatter, schema Zod kiểm tra lúc build) |
-| Giao diện | Tailwind CSS 4 + `@tailwindcss/typography`, font Geist và JetBrains Mono tự host qua `next/font` |
+| Giao diện | Tailwind CSS 4 + `@tailwindcss/typography`, font Geist, Newsreader và JetBrains Mono tự host qua `next/font` |
 | MDX | remark-gfm, remark-math, rehype-katex, rehype-slug, rehype-autolink-headings, rehype-pretty-code (Shiki) |
 | Hình minh họa | Biểu đồ SVG tự vẽ lúc build; sơ đồ Mermaid vẽ lúc build bằng `beautiful-mermaid`; không JavaScript phía người đọc |
 | Ảnh xem trước | Satori + resvg, sinh PNG 1200×630 cho từng bài |
@@ -78,7 +78,7 @@ content/             posts/vi, posts/en, projects/vi, pages (about.vi.mdx, about
 docs/                SPEC, Proposal, hướng dẫn viết bài
 i18n/                vi.json, en.json — mọi chữ trên giao diện
 lib/                 truy vấn nội dung, metadata, biểu đồ, Mermaid, plugin MDX, kiểm tra nội dung
-public/              images/, videos/, site.js (JavaScript duy nhất của site), index.html (chuyển hướng / → /vi/)
+public/              images/, videos/, site.js (JavaScript duy nhất của site), index.html (chuyển hướng / → /en/ khi dev)
 scripts/             postbuild.ts (RSS, ảnh xem trước, gọn HTML), check-site.ts, generate-pages-config.ts
 velite.config.ts     schema bài viết, dự án, trang
 ```
@@ -101,7 +101,10 @@ Build thất bại (site giữ bản cũ, lỗi hiện ở tab Actions) khi:
 
 ## Ghi chú kỹ thuật
 
-- **JavaScript:** trang được render hoàn toàn lúc build; `scripts/postbuild.ts` bỏ runtime Next.js/React (~170 KB nén) khỏi HTML vì site không cần điều hướng phía client. Tương tác (nút theme, nút copy, bộ lọc bài viết) nằm trong `public/site.js` (~2 KB nén). Đoạn script nhỏ trong `<head>` đặt theme trước khi vẽ trang để không nhấp nháy.
+- **JavaScript** nằm trong `public/site.js` (khoảng 3 KiB nén) cho theme, sao chép code, bộ lọc và mục lục. Liên kết EN/VI được tạo sẵn trong HTML. Sau khi xuất tĩnh, `scripts/postbuild.ts` bỏ runtime Next.js và React.
+- **Font** được tải trước theo ngôn ngữ của trang. Khi đổi font hoặc nâng cấp Next, kiểm tra `prepareFonts()` trong `scripts/postbuild.ts` và chạy `npm run check:site`.
+- **Ảnh thu nhỏ** dùng bản WebP gốc trong `public/images/thumbnails/`. Khi build, Sharp sinh thêm bản rộng 384 và 640 px trong `out/thumbs/` nếu ảnh gốc lớn hơn. Không cần commit các bản thu nhỏ.
+- **Nền rừng** dùng chung `/forest.svg` cho mọi trang. CSS điều khiển màu theo theme và chỉ bật hiệu ứng cuộn trên màn hình từ 768 px khi người dùng cho phép chuyển động.
 - **RSS** toàn văn (`/vi/rss.xml`, 20 bài mới nhất); sơ đồ và biểu đồ trong RSS được thay bằng link về bài vì chúng dùng CSS của site.
 - **Ảnh xem trước** (`/og/vi/<slug>.png`) sinh lúc build bằng font Be Vietnam Pro trong `assets/fonts/` (giấy phép OFL), hiển thị đủ dấu tiếng Việt.
 - **Sitemap** (`/sitemap.xml`) và `robots.txt` sinh bằng metadata route của Next.js; bài nháp không có trong sitemap.

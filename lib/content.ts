@@ -14,53 +14,50 @@ export type { Page, Post, Project }
 
 export const showDrafts = process.env.NODE_ENV === 'development' || process.env.INCLUDE_DRAFTS === '1'
 
-const visible = <T extends { draft: boolean }>(item: T) => showDrafts || !item.draft
-
 /** Mới nhất trước; cùng ngày thì bài có order lớn hơn (bài sau trong series) đứng trước. */
 const byDateDesc = (a: { date: string; order?: number; title: string }, b: { date: string; order?: number; title: string }) =>
   b.date.localeCompare(a.date) || (b.order ?? 0) - (a.order ?? 0) || a.title.localeCompare(b.title)
 
-/** Bài viết đúng bằng ngôn ngữ này (dùng cho trang bài, bản dịch, bài trước/sau). */
-export function getPostsIn(lang: Lang): Post[] {
-  return allPosts.filter((p) => p.lang === lang && visible(p)).sort(byDateDesc)
+/** Lọc và sắp xếp một lần khi nạp nội dung. Mỗi bộ có không gian slug riêng. */
+function indexContent<T extends Post | Project>(items: T[], compare: (a: T, b: T) => number) {
+  const sorted = items.filter((item) => enabledLangs.includes(item.lang) && (showDrafts || !item.draft)).sort(compare)
+  const bySlug = new Map(sorted.map((item) => [item.lang + '/' + item.slug, item]))
+  const find = (lang: Lang, slug: string) => bySlug.get(lang + '/' + slug)
+  const translations = new Map<string, T>()
+  for (const item of sorted) {
+    if (!item.translationOf) continue
+    const other = find(item.lang === 'vi' ? 'en' : 'vi', item.translationOf)
+    if (!other) continue
+    translations.set(item.url, other)
+    translations.set(other.url, item)
+  }
+
+  const byLang = {
+    en: sorted.filter((item) => item.lang === 'en'),
+    vi: sorted.filter((item) => item.lang === 'vi'),
+  }
+  // Danh sách mặc định còn hiển thị các mục chưa có bản dịch.
+  const listed = sorted.filter((item) => item.lang === defaultLang || !translations.has(item.url))
+  return {
+    find,
+    inLang: (lang: Lang) => byLang[lang],
+    list: (lang: Lang) => (lang === defaultLang ? listed : byLang[lang]),
+    translation: (item: T) => translations.get(item.url),
+    translations,
+  }
 }
 
-/**
- * Bài được liệt kê trên site của một ngôn ngữ. Site mặc định (/en/) liệt kê cả bài tiếng Việt
- * chưa có bản tiếng Anh; bài đã có bản dịch thì chỉ hiện bản tiếng Anh.
- */
-export function getPosts(lang: Lang): Post[] {
-  const own = getPostsIn(lang)
-  if (lang !== defaultLang) return own
-  const translated = new Set(own.flatMap((p) => (p.translationOf ? [p.translationOf] : [])))
-  const others = allPosts.filter((p) => p.lang !== lang && visible(p) && !translated.has(p.slug))
-  return [...own, ...others].sort(byDateDesc)
-}
+const posts = indexContent(allPosts, byDateDesc)
+const projects = indexContent(siteConfig.flags.projects ? allProjects : [], (a, b) =>
+  Number(b.featured) - Number(a.featured) || byDateDesc(a, b),
+)
 
-export function getPost(lang: Lang, slug: string): Post | undefined {
-  return getPostsIn(lang).find((p) => p.slug === slug)
-}
+export const { find: getPost, inLang: getPostsIn, list: getPosts, translation: getPostTranslation } = posts
+export const { find: getProject, inLang: getProjectsIn, list: getProjects, translation: getProjectTranslation } = projects
 
-/** Dự án viết đúng bằng ngôn ngữ này (trang chi tiết, bản dịch, sitemap). Nổi bật trước, rồi mới nhất. */
-export function getProjectsIn(lang: Lang): Project[] {
-  if (!siteConfig.flags.projects) return []
-  return allProjects
-    .filter((p) => p.lang === lang && visible(p))
-    .sort((a, b) => Number(b.featured) - Number(a.featured) || byDateDesc(a, b))
-}
-
-/** Dự án được liệt kê: như getPosts, site mặc định liệt kê cả dự án tiếng Việt chưa có bản tiếng Anh. */
-export function getProjects(lang: Lang): Project[] {
-  const own = getProjectsIn(lang)
-  if (lang !== defaultLang || !siteConfig.flags.projects) return own
-  const translated = new Set(own.flatMap((p) => (p.translationOf ? [p.translationOf] : [])))
-  const others = allProjects.filter((p) => p.lang !== lang && visible(p) && !translated.has(p.slug))
-  return [...own, ...others].sort((a, b) => Number(b.featured) - Number(a.featured) || byDateDesc(a, b))
-}
-
-export function getProject(lang: Lang, slug: string): Project | undefined {
-  return getProjectsIn(lang).find((p) => p.slug === slug)
-}
+export const translationUrls = Object.fromEntries(
+  [...posts.translations, ...projects.translations].map(([url, other]) => [url, other.url]),
+)
 
 export function getPage(name: string, lang: Lang): Page | undefined {
   return allPages.find((p) => p.name === name && p.lang === lang)
@@ -142,22 +139,4 @@ export function getRelated(lang: Lang, slugs: string[]): RelatedItem[] {
 /** Bài viết có related trỏ đến một dự án. */
 export function getPostsRelatedTo(lang: Lang, slug: string): Post[] {
   return getPosts(lang).filter((p) => p.related.includes(slug))
-}
-
-/**
- * Bản dịch của một bài: hoặc bài này khai báo translationOf, hoặc bài bên kia khai báo
- * translationOf trỏ về bài này. Chỉ trả về khi nhánh ngôn ngữ kia đang bật.
- */
-export function getPostTranslation(post: Post): Post | undefined {
-  const other: Lang = post.lang === 'vi' ? 'en' : 'vi'
-  if (!enabledLangs.includes(other)) return undefined
-  if (post.translationOf) return getPost(other, post.translationOf)
-  return getPostsIn(other).find((p) => p.translationOf === post.slug)
-}
-
-export function getProjectTranslation(project: Project): Project | undefined {
-  const other: Lang = project.lang === 'vi' ? 'en' : 'vi'
-  if (!enabledLangs.includes(other)) return undefined
-  if (project.translationOf) return getProject(other, project.translationOf)
-  return getProjectsIn(other).find((p) => p.translationOf === project.slug)
 }
