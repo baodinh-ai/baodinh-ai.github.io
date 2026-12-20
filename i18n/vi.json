@@ -48,7 +48,10 @@
   },
   "writing": {
     "title": "Bài viết",
-    "description": "Mình để bài mới nhất lên đầu. Bạn có thể lọc theo chủ đề ở bên dưới.",
+    "description": "Bài trong series được xếp theo chương. Bạn có thể lọc theo chủ đề ở bên dưới.",
+    "otherPosts": "Bài khác",
+    "moreChapters": "Còn {n} chương nữa trong kế hoạch.",
+    "outline": "Xem toàn bộ dàn ý",
     "filterType": "Loại bài",
     "filterTag": "Chủ đề",
     "all": "Tất cả",

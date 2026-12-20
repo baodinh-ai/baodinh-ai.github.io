@@ -95,6 +95,7 @@
     if (!filter) return
     var list = document.querySelector('[data-writing-list]')
     var items = list ? list.querySelectorAll('[data-type]') : []
+    var groups = list ? list.querySelectorAll('[data-writing-group]') : []
     var status = filter.querySelector('[data-filter-status]')
     var count = filter.querySelector('[data-filter-count]')
     var clear = filter.querySelector('[data-filter-clear]')
@@ -137,6 +138,10 @@
       if (clear) clear.hidden = !(state.type || state.tag)
       if (empty) empty.hidden = shown !== 0
       if (list) list.hidden = shown === 0
+      // Ẩn chương hoặc series không còn bài nào khớp bộ lọc.
+      for (var s = 0; s < groups.length; s++) {
+        groups[s].hidden = !groups[s].querySelector('[data-type]:not([hidden])')
+      }
     }
 
     function update(next, push) {

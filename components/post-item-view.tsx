@@ -13,11 +13,11 @@ export function PostItemView({
 }: {
   post: Post
   lang: Lang
-  headingLevel: 2 | 3
+  headingLevel: 2 | 3 | 4
   card: boolean
 }) {
   const dict = getDictionary(lang)
-  const Heading = headingLevel === 2 ? 'h2' : 'h3'
+  const Heading = (['h2', 'h3', 'h4'] as const)[headingLevel - 2]
   // Bài tiếng Việt liệt kê trên site /en/: dùng tiêu đề/mô tả tiếng Anh nếu có, kèm ghi chú "In Vietnamese".
   const foreign = post.lang !== lang
   const title = (foreign && post.englishTitle) || post.title

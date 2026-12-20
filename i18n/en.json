@@ -56,6 +56,9 @@
   "writing": {
     "title": "Writing",
     "description": "Technical articles, research notes, and things I've been exploring.",
+    "otherPosts": "Other posts",
+    "moreChapters": "{n} more chapters planned.",
+    "outline": "See the full outline",
     "filterType": "Post type",
     "filterTag": "Topics",
     "all": "All",
