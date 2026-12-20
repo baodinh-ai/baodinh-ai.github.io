@@ -93,7 +93,6 @@
   },
   "footer": {
     "rss": "RSS",
-    "source": "Source code",
     "copyright": "© {year} {author}"
   },
   "theme": {

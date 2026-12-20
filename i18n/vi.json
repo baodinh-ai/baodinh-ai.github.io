@@ -86,7 +86,6 @@
   },
   "footer": {
     "rss": "RSS",
-    "source": "Mã nguồn",
     "copyright": "© {year} {author}"
   },
   "theme": {
