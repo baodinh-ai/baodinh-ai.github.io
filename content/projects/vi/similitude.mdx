@@ -1,0 +1,153 @@
+---
+title: 'SIMILITUDE: tìm bãi thử trên Trái Đất cho Mặt Trăng và Sao Hỏa bằng vật lý, không bằng mắt'
+description: 'Cùng một bộ công thức chạy trên dữ liệu NASA của cả hai thế giới. Sáu bãi thử kinh điển không khớp độ dốc của sườn núi Artemis; hai nơi hệ thống tìm ra thì khớp.'
+slug: similitude
+lang: vi
+date: 2026-11-15
+status: done
+tags:
+  - remote-sensing
+  - statistics
+  - evaluation
+links:
+  repo: 'https://github.com/Johnlrr/nasa-earth-analog'
+  demo: 'https://johnlrr.github.io/nasa-earth-analog/'
+  paper: 'https://github.com/Johnlrr/nasa-earth-analog/blob/main/report/similitude_report.pdf'
+featured: false
+draft: false
+---
+
+Trước khi một rover hay tàu đổ bộ lên Mặt Trăng, người ta thử nó trên Trái Đất. Những bãi thử quen
+thuộc đều nổi tiếng: các cánh đồng dung nham ở Hawaii, hố thiên thạch Meteor Crater, cấu trúc va chạm
+Haughton ở Bắc Cực Canada. Trông chúng giống một thế giới khác, và đó là lý do lớn khiến chúng được chọn.
+
+Nhưng trông giống và thử nghiệm giống là hai chuyện khác nhau. Kỹ sư hầm gió đã hiểu điều này từ lâu.
+Họ không hỏi mô hình thu nhỏ có giống chiếc máy bay không. Họ hỏi các đại lượng không thứ nguyên có
+khớp không, vì khớp thì kết quả trên mô hình mới chuyển được sang máy bay thật. Ý tưởng đó gọi là
+similitude (tính đồng dạng), và tên dự án lấy từ đó.
+
+## Bắt đầu thế nào
+
+SIMILITUDE là bài dự thi của tụi mình ở NASA Space Apps Challenge 2026, một cuộc thi hackathon cuối
+tuần vào ngày 14–15/11. Đề bài yêu cầu tìm những địa điểm trên Trái Đất có thể dùng làm nơi tương đồng
+(analog) cho căn cứ Mặt Trăng tương lai và cho Sao Hỏa. Đội AuroraTree của mình có hai người. Mình đề
+xuất ý tưởng, làm trưởng nhóm và xây phần lõi tính toán.
+
+Câu hỏi mình muốn trả lời hẹp hơn "nơi nào trông giống Mặt Trăng". Nếu thử một rover trên con dốc ở
+đây, kết quả có còn đúng trên con dốc ở kia không? Muốn biết, phải đo cả hai nơi theo cùng một cách.
+
+## Bài toán
+
+Hệ thống so một ô 4 km trên Trái Đất với một ô 4 km trên Mặt Trăng hoặc Sao Hỏa, dùng cùng một đoạn code
+trên dữ liệu NASA của cả hai. Với cực nam Mặt Trăng, đó là các mô hình độ cao LOLA độ phân giải 5 m. Với
+Trái Đất, đó là các mô hình độ cao toàn cầu, ảnh Sentinel-2 và các sản phẩm MODIS.
+
+Không có một điểm tương đồng chung nào. Một nơi có thể rất hợp để thử lái xe qua địa hình gồ ghề nhưng
+vô dụng để thử dẫn đường dưới ánh nắng xiên thấp, nên hệ thống làm việc theo từng nhiệm vụ. Tụi mình đặt
+ra bốn nhiệm vụ: hạ cánh và di chuyển trên Mặt Trăng, dẫn đường khi Mặt Trời ở rất thấp, khoáng vật hình
+thành trong nước trên Sao Hỏa, và băng bị chôn dưới đất trên Sao Hỏa.
+
+Mỗi biến thử nghiệm sau đó nhận một trong ba kết luận: kết quả **chuyển được** sang thế giới kia,
+**không nơi nào trên Trái Đất tái tạo được** (kèm cơ sở thay thế nên dùng, chẳng hạn giàn giảm tải để mô
+phỏng trọng lực Mặt Trăng), hoặc **không thể biết từ quỹ đạo**. Mình nghĩ câu trả lời thứ hai và thứ ba
+cũng hữu ích như câu thứ nhất. Chẳng ai tìm được trọng lực Mặt Trăng ở một sa mạc nào cả.
+
+## Quá trình làm
+
+### Cùng một công thức cho cả hai thế giới
+
+Mọi đặc trưng nằm trong một thư viện dùng chung: phân phối độ dốc, độ gồ ghề ở nhiều thang đo, bóng
+đổ của địa hình, hình học Mặt Trời, các chỉ số khoáng vật và điều kiện băng trong đất. Trái Đất và thiên
+thể đích đi qua đúng những hàm đó ở cùng độ phân giải nền 30 m, nên con số khác nhau là do địa hình chứ
+không phải do code.
+
+Việc đầu tiên mình kiểm tra là code tính độ dốc của mình có khớp với của NASA không. Trên sáu khu vực cực
+nam trong PGDA Product 78, độ dốc trung vị của tụi mình lệch so với bản đồ độ dốc của NASA tối đa 0,0009°.
+
+### Sườn núi Artemis
+
+Mục tiêu chính là Connecting Ridge, một trong các vùng ứng viên của NASA gần cực nam Mặt Trăng. Nó rất
+dốc: 76% diện tích ô 4 km dốc hơn 8°, đúng đường đồng mức NASA vẽ trên bản đồ độ dốc hạ cánh. Trên cùng
+thước đo đó, các ô của sáu bãi thử kinh điển chỉ đạt trung vị 8,9%.
+
+<Figure
+  src="/images/projects/similitude/mission-slopes.webp"
+  alt="Hai biểu đồ cột. Trái: tỉ lệ diện tích mỗi ô 4 km dốc hơn 8 độ. Connecting Ridge 76 phần trăm, Da Qaidam 79, Peary Land 56, sáu bãi thử kinh điển từ 4 đến 37 phần trăm. Phải: tỉ lệ dốc hơn 20 độ, từ 0,1 đến 11,8 phần trăm ở mọi địa điểm."
+  caption="Cùng một công thức cho cả hai thế giới. Các bãi thử kinh điển thoải hơn sườn núi rất nhiều; hai nơi hệ thống tìm ra nằm trong khoảng của nó."
+  size="full"
+/>
+
+Để tìm nơi khớp hơn, hệ thống lọc 196.008 ô đất trống trên Trái Đất bằng một bộ lọc độ dốc thô, chấm
+điểm chi tiết 300 ô đứng đầu, rồi giữ những ô gần sườn núi hơn phần lớn các ô láng giềng thật trên Mặt
+Trăng của chính nó. Còn lại hai ô: một gần Da Qaidam trên cao nguyên Thanh Tạng và một ở Peary Land, Bắc
+Greenland. Không ô nào trong 54 ô quanh sáu bãi thử kinh điển qua được cùng quy tắc đó.
+
+### Cố tìm chỗ hỏng
+
+Chỉ có một cuối tuần, với một phương pháp rất dễ tự lừa mình, nên tụi mình ghi lại các phép thử quyết
+định trước khi chạy, và báo cáo mọi quy tắc đã đổi sau khi thấy dữ liệu. Báo cáo kiểm chứng ghi 44 lần
+thay đổi như vậy, lần nào cũng kèm lý do.
+
+Có phép thử thuận lợi. Tính lại trên một mô hình độ cao Trái Đất thứ hai, độc lập, 102 trong 109 kết luận
+giữ nguyên. Da Qaidam trụ được. Peary Land thì không: trên ArcticDEM, chính ô đó rớt ra, còn ô cách 4 km
+về phía nam lại qua. Hóa ra một nơi khớp là một bộ tọa độ, không phải một cái tên vùng.
+
+Phép kiểm tra hay nhất đến vào đêm cuối. Perseverance có nhật ký hành trình công khai trên Sao Hỏa, 708
+điểm dừng kèm độ nghiêng mà rover đo được ở từng điểm. Độ dốc 30 m tụi mình tính từ quỹ đạo xếp hạng các
+điểm đó đúng như cảm nhận của rover (Spearman ρ = 0,80). Tụi mình chỉ đăng ký phép thử này sau khi hai
+phép thử rover khác đã thất bại: bộ lập lộ trình của hệ thống không đoán được Perseverance thật sự đi
+thế nào, và độ gồ ghề của địa hình không đoán được tốc độ của nó. Lộ trình rover phụ thuộc vào mục tiêu
+khoa học và những tảng đá cỡ một mét, thứ mà ô 30 m không thấy được. Vì vậy bản đồ web gọi các lộ trình
+đó là mô phỏng của bộ lập lộ trình và không khẳng định gì về rover thật.
+
+## Kết quả
+
+<Figure
+  src="/images/projects/similitude/sites-map.webp"
+  alt="Bản đồ thế giới các ô Trái Đất mà hệ thống giữ lại: ô khớp địa hình phần lớn ở dãy Andes và cao nguyên Tây Tạng, ô khớp bóng đổ địa hình ở Oman và Hawaii, ô khớp điều kiện băng ở vùng Bắc Cực. Các địa điểm có nhãn gồm Peary Land, Da Qaidam, Zanda, Jebel Akhdar, Mauna Loa–Mauna Kea và Atacama–Puna."
+  caption="Các ô hệ thống giữ lại cho từng nhiệm vụ, có ghi tên các địa điểm tiêu biểu."
+  size="full"
+/>
+
+**Địa hình chuyển được.** Với việc hạ cánh và di chuyển trên Mặt Trăng, Trái Đất có bãi thử dùng được,
+và những nơi khớp với sườn núi Artemis không phải những nơi nổi tiếng.
+
+**Ánh sáng thì không.** Ở cực nam Mặt Trăng, Mặt Trời chạy vòng ngay trên đường chân trời. Không nơi nào
+trên Trái Đất tái tạo được hình học đó, đúng như tụi mình dự đoán và ghi lại từ trước. Chỉ bóng đổ của
+địa hình là chuyển được, nên thử dẫn đường dưới nắng xiên thấp cần một cơ sở chiếu sáng, không phải một
+chuyến đi thực địa.
+
+**Phần khoáng vật thất bại, và tụi mình nói thẳng.** Khí quyển Trái Đất che mất các dải hấp thụ nước ở
+1,4 và 1,9 µm, đúng những dải quan trọng nhất với khoáng vật ngậm nước trên Sao Hỏa. Đối chứng dương của
+tụi mình, hồ Salda ở Thổ Nhĩ Kỳ, chỉ khớp 0,052 km², trong khi ngưỡng đăng ký trước là 0,1 km². Theo đúng
+quy tắc dừng của chính mình, tụi mình không công bố nơi tương đồng khoáng vật nào cho Sao Hỏa.
+
+**Băng dưới đất chỉ ở mức bán định lượng.** Với băng nằm dưới lớp đất khô ở Arcadia Planitia, ngoài khu
+vực dùng để hiệu chỉnh thì chỉ các ô ở vùng cực bắc đáp ứng đủ cả ba điều kiện. Peary Land cũng xuất hiện
+ở đây, nên đó là nơi duy nhất mang hai nhiệm vụ.
+
+Dự án được chọn là Global Nominee, một trong 10 dự án đứng đầu trên 107 dự án tại điểm thi TP. Hồ Chí
+Minh. Vòng chấm toàn cầu vẫn chưa xong.
+
+## Kết luận
+
+Thứ mình tự hào nhất không phải một địa điểm nào. Đó là mỗi thẻ địa điểm đều có ba cột: cái gì chuyển
+được, cái gì cần cơ sở thay thế, và cái gì không thấy được từ quỹ đạo. Cột thứ ba giữ cho các khẳng định
+trung thực khi đồng hồ sắp hết giờ.
+
+Mình cũng rút ra rằng những phép kiểm tra nhàm chán mới là phần thú vị. Khớp với bản đồ độ dốc của NASA
+và khớp với cảm biến nghiêng của Perseverance làm mình tin vào kết quả hơn bất kỳ điểm tương đồng nào, còn
+hai phép thử rover thất bại thì chỉ rõ chỗ nào nên dừng.
+
+## Code và demo
+
+- [Bản đồ web](https://johnlrr.github.io/nasa-earth-analog/) với các thẻ bãi thử và trang bằng chứng.
+- [Repository](https://github.com/Johnlrr/nasa-earth-analog), có thư viện đặc trưng, pipeline, các bảng
+  kết quả đã commit và báo cáo kiểm chứng. Các bài test và bảng trong báo cáo dựng lại được mà không cần
+  tải dữ liệu gốc.
+- [Báo cáo (PDF)](https://github.com/Johnlrr/nasa-earth-analog/blob/main/report/similitude_report.pdf).
+
+Tụi mình dùng trợ lý AI (Claude Code và Gemini) để hỗ trợ viết code và tài liệu, như đã công bố trong
+repository; các ngưỡng, đối chứng và quyết định là của tụi mình. Ảnh bìa là hai khung 4 km: Connecting
+Ridge dưới dạng hillshade dựng từ dữ liệu NASA LOLA (PGDA Product 78), và nơi khớp ở Da Qaidam trong ảnh
+màu thật Copernicus Sentinel-2.

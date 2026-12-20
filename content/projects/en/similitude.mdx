@@ -1,0 +1,157 @@
+---
+title: 'SIMILITUDE: Finding Earth Test Sites for the Moon and Mars by Physics, Not Looks'
+description: 'One set of formulas on NASA data from both worlds. Six classic analog sites miss the Artemis ridge’s slopes; two places the engine found match them.'
+slug: similitude
+lang: en
+date: 2026-11-15
+status: done
+tags:
+  - remote-sensing
+  - statistics
+  - evaluation
+links:
+  repo: 'https://github.com/Johnlrr/nasa-earth-analog'
+  demo: 'https://johnlrr.github.io/nasa-earth-analog/'
+  paper: 'https://github.com/Johnlrr/nasa-earth-analog/blob/main/report/similitude_report.pdf'
+featured: false
+draft: false
+translationOf: similitude
+---
+
+Before a rover or a lander goes to the Moon, someone tests it on Earth. The usual places are famous:
+Hawaiian lava fields, Meteor Crater, the Haughton impact structure in the Canadian Arctic. They look
+like another world, and that's a big part of why they were picked.
+
+Looking similar and testing similar are different things, though. Wind-tunnel engineers figured
+this out long ago. They don't ask whether a scale model looks like the aircraft. They ask whether
+the dimensionless numbers match, because then a result on the model carries over to the real thing.
+That idea is called similitude, and it's where the project got its name.
+
+## How it started
+
+SIMILITUDE was our entry for NASA Space Apps Challenge 2026, a weekend hackathon on 14–15 November.
+The challenge asked teams to find Earth locations that work as analogs for future Moon bases and
+for Mars. Our team, AuroraTree, had two people. I proposed the idea, led the team and built the
+computation engine.
+
+The question I wanted to answer was narrower than "which places look like the Moon". If you test a
+rover on a slope here, will the result hold on a slope there? To check that, you have to measure
+both places the same way.
+
+## The task
+
+The engine compares a 4 km patch of Earth with a 4 km patch of the Moon or Mars, using the same
+code on NASA data from both. For the lunar south pole that means LOLA elevation models at 5 m. For
+Earth it means global elevation models, Sentinel-2 imagery and MODIS products.
+
+There's no single similarity score. A site can be a fine place to test driving over rough ground
+and useless for testing navigation in low sunlight, so the engine works per mission task. We set up
+four: touchdown and traverse on the Moon, navigation under a low Sun, aqueous minerals on Mars, and
+buried ice on Mars.
+
+Every test variable then gets one of three verdicts: the result **transfers**, **no Earth site can
+reproduce it** (and here's the facility to use instead, like an offload rig for lunar gravity), or
+**we can't tell from orbit**. I thought the second and third answers were as useful as the first.
+Nobody can find lunar gravity in a desert.
+
+## Building it
+
+### Same formula on both worlds
+
+All descriptors live in one shared library: the distribution of slopes, roughness at several
+scales, terrain shadows, Sun geometry, mineral indices and ground-ice conditions. Earth and the
+target body go through exactly the same functions at a common 30 m baseline, so any difference in
+the numbers comes from the terrain and not from the code.
+
+The first thing I checked was whether my slope code agreed with NASA's own. On six south-pole sites
+from PGDA Product 78, our median slope differs from NASA's slope rasters by at most 0.0009°.
+
+### The Artemis ridge
+
+The main target was Connecting Ridge, one of NASA's candidate regions near the lunar south pole.
+It's steep: 76% of its 4 km footprint is steeper than 8°, the contour NASA draws on its landing-slope
+maps. The footprints of six classic analog field sites reach a median of 8.9% on the same measure.
+
+<Figure
+  src="/images/projects/similitude/mission-slopes.webp"
+  alt="Two bar charts. Left: share of each 4 km footprint steeper than 8 degrees. Connecting Ridge 76 percent, Da Qaidam 79, Peary Land 56, and six classic analog sites between 4 and 37 percent. Right: share steeper than 20 degrees, between 0.1 and 11.8 percent for all sites."
+  caption="Same formula on both worlds. The classic analog sites are much flatter than the ridge; the two places the engine found fall inside its range."
+  size="full"
+/>
+
+To find better matches, the engine screened 196,008 cells of bare land on Earth with a coarse slope
+filter, scored the top 300 in detail and kept the ones that sat closer to the ridge than most of the
+ridge's real lunar neighbours do. Two survived: one near Da Qaidam on the Qinghai–Tibet Plateau and
+one in Peary Land, North Greenland. None of the 54 footprints around the six classic sites passed the
+same rule.
+
+### Trying to break it
+
+With one weekend and a method that's easy to fool yourself with, we wrote the decisive tests down
+before running them, and reported every rule we changed after seeing data. There are 44 of those
+changes in the validation report, each with its reason.
+
+Some checks went well. Recomputed on a second, independent Earth elevation model, 102 of 109
+verdicts stayed the same. Da Qaidam held up. Peary Land didn't: on ArcticDEM the cell itself drops
+out and the footprint 4 km south passes instead. A match turned out to be a set of coordinates, not
+a region name.
+
+The best check came on the last night. Perseverance has a public log of its traverse on Mars, 708
+waypoints with the tilt the rover measured at each one. Our 30 m slope from orbit ranked those
+waypoints the way the rover felt them (Spearman ρ = 0.80). We registered that test only after two
+other rover tests had failed: the engine's route planner couldn't predict how Perseverance actually
+drove, and terrain roughness didn't predict its speed. Rover routes depend on science goals and on
+rocks a metre across, which 30 m cells can't see. So the web map calls those routes a planner
+simulation and makes no claim about real rovers.
+
+## Results
+
+<Figure
+  src="/images/projects/similitude/sites-map.webp"
+  alt="World map of the Earth cells the engine kept: terrain matches mostly in the Andes and on the Tibetan Plateau, terrain-shadow matches in Oman and Hawaii, and ice-configuration matches in the high Arctic. Labelled sites include Peary Land, Da Qaidam, Zanda, Jebel Akhdar, Mauna Loa–Mauna Kea and Atacama–Puna."
+  caption="Cells the engine kept for each lens, with the showcase sites labelled."
+  size="full"
+/>
+
+**Terrain transfers.** For touchdown and traverse on the Moon, Earth has usable test sites, and the
+ones that match the Artemis ridge aren't the famous ones.
+
+**Sunlight doesn't.** At the lunar south pole the Sun circles just above the horizon. No place on
+Earth reproduces that geometry, which we expected and wrote down in advance. Only the terrain
+shadows carry over, so navigation tests under a low Sun need a lighting facility, not a field trip.
+
+**The mineral lens failed, and we said so.** Earth's atmosphere hides the 1.4 and 1.9 µm water bands
+that matter most for hydrated minerals on Mars. Our positive control, Lake Salda in Turkey, matched only 0.052 km²
+against a pre-registered threshold of 0.1 km². Under our own stop rule, we published no mineral
+analog for Mars.
+
+**Buried ice is semi-quantitative.** For Arcadia Planitia's ice under dry soil, only cells in the
+high Arctic met all three conditions outside the calibration site. Peary Land came up here too, so
+it's the one site that carries two lenses.
+
+The project was selected as a Global Nominee, one of the top 10 of 107 projects at the Ho Chi Minh
+City event. Global judging hasn't finished.
+
+## Conclusion
+
+The part I'm proudest of isn't a site. It's that every site card has three columns: what transfers,
+what needs a facility instead, and what we can't see from orbit. That third column kept the claims
+honest when the clock was running out.
+
+I also came away convinced that the boring checks are the interesting ones. Matching NASA's slope
+rasters and matching Perseverance's tilt sensor did more for my confidence than any similarity
+score, and the two rover tests that failed told us exactly where to stop.
+
+## Code and demo
+
+- [Web map](https://johnlrr.github.io/nasa-earth-analog/) with the test-site cards and the evidence
+  page.
+- [Repository](https://github.com/Johnlrr/nasa-earth-analog), with the descriptor library,
+  pipeline, committed result tables and the validation report. The tests and report tables rebuild
+  without downloading any raw data.
+- [Report (PDF)](https://github.com/Johnlrr/nasa-earth-analog/blob/main/report/similitude_report.pdf).
+
+We used AI assistants (Claude Code and Gemini) to help write code and documents, as disclosed in
+the repository; the thresholds, controls and decisions were ours. The cover shows two 4 km windows:
+Connecting Ridge as a hillshade rendered from NASA LOLA data (PGDA Product 78), and the Da Qaidam
+match in Copernicus Sentinel-2 true colour.

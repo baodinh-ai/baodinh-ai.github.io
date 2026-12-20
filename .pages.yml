@@ -126,6 +126,8 @@ content:
               label: Thị giác máy tính
             - name: retrieval
               label: Truy hồi thông tin
+            - name: remote-sensing
+              label: Viễn thám
             - name: ml
               label: Machine learning
             - name: deep-learning
@@ -545,6 +547,8 @@ content:
               label: Thị giác máy tính
             - name: retrieval
               label: Truy hồi thông tin
+            - name: remote-sensing
+              label: Viễn thám
             - name: ml
               label: Machine learning
             - name: deep-learning
@@ -972,6 +976,8 @@ content:
               label: Thị giác máy tính
             - name: retrieval
               label: Truy hồi thông tin
+            - name: remote-sensing
+              label: Viễn thám
             - name: ml
               label: Machine learning
             - name: deep-learning
