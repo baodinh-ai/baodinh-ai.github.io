@@ -246,7 +246,7 @@ for w_try in [0.03, 0.04, 0.048, 0.05, 0.06]:
 
 <Visual id="mse-by-w" />
 
-At $w = 0.03$ the MSE is 2.534. At 0.048 it drops to about 0.073. At 0.06 it's back up to 1.056. Without `lstsq`, how would we know whether to raise or lower $w$ next, and by how much? That's what I'll try in the post on gradient descent.
+At $w = 0.03$ the MSE is 2.534. At 0.048 it drops to about 0.073. At 0.06 it's back up to 1.056. Without `lstsq`, how would we know whether to raise or lower $w$ next, and by how much? That's what I try in the [post on gradient descent](/en/writing/implementing-gradient-descent-from-scratch/).
 
 Here's something I found interesting. Change `n = 20` to `n = 200` and run the whole script again. With more data, do $w$ and $b$ get closer to 0.05 and 0.4?
 

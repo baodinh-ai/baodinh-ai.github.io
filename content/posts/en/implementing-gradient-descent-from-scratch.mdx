@@ -1,0 +1,304 @@
+---
+title: 'Implementing Gradient Descent from Scratch'
+description: 'Recovering w and b for 20 houses with hand-written gradient descent, trying six learning rates from 0.01 to 1.1, and seeing how slow it gets without feature scaling.'
+slug: implementing-gradient-descent-from-scratch
+lang: en
+type: guide
+date: 2026-12-20
+tags: [ml, optimization, numpy]
+draft: false
+series: ml-den-agent
+chapter: 2
+order: 11
+translationOf: tu-cai-dat-gradient-descent
+related:
+  - machine-learning-with-linear-regression
+  - derivatives-and-gradients
+---
+
+In the [linear regression post](/en/writing/machine-learning-with-linear-regression/), NumPy found $w$ and $b$ for 20 houses with `np.linalg.lstsq`, which solves for them directly. A neural network has no such formula. It learns by taking small steps in whatever direction makes the loss go down, and that algorithm is **gradient descent**. In this post I write it by hand for the same house-price problem, so there's a known answer to compare against.
+
+## Walking downhill
+
+The MSE is a function of two variables, $w$ and $b$. In the [derivatives post](/en/writing/derivatives-and-gradients/) we saw that the gradient points in the direction where the MSE increases fastest. A small step the other way makes it smaller:
+
+$$
+w \leftarrow w - \eta \frac{\partial \text{MSE}}{\partial w}, \qquad b \leftarrow b - \eta \frac{\partial \text{MSE}}{\partial b}
+$$
+
+The number $\eta$ ("eta") is the **learning rate**, and it sets how long each step is. That post also showed that a correct gradient says nothing about how far to go. Most of this post is about that number.
+
+The two partial derivatives come straight from the previous post:
+
+$$
+\frac{\partial \text{MSE}}{\partial w} = -\frac{2}{n} \sum_{i} x_i \left(y_i - \hat{y}_i\right), \qquad
+\frac{\partial \text{MSE}}{\partial b} = -\frac{2}{n} \sum_{i} \left(y_i - \hat{y}_i\right)
+$$
+
+## Data and a gradient check
+
+The data is the same 20 houses with the same seed. As before, `dien_tich` is area, `nhieu` is noise and `gia` is price. One thing is new: before running anything, I standardize the area by subtracting its mean and dividing by its standard deviation. I'll call the new input $z$. The reason becomes clear later, when I drop this step.
+
+```python title="gradient_descent.py"
+import numpy as np
+
+n = 20
+rng = np.random.default_rng(seed=42)
+dien_tich = rng.uniform(30, 120, size=n)
+nhieu = rng.normal(0, 0.35, size=n)
+gia = 0.05 * dien_tich + 0.4 + nhieu
+
+# Standardize: subtract the mean, divide by the standard deviation
+x_mean, x_std = dien_tich.mean(), dien_tich.std()
+z = (dien_tich - x_mean) / x_std
+
+def mse(theta):
+    w, b = theta
+    return np.mean((gia - (w * z + b)) ** 2)
+
+def grad(theta):
+    w, b = theta
+    r = gia - (w * z + b)
+    return -2 * np.array([np.mean(r * z), np.mean(r)])
+
+def numerical_grad(f, theta, h=1e-5):
+    theta = np.asarray(theta, dtype=float)
+    result = np.empty_like(theta)
+    for j in range(theta.size):
+        step = np.zeros_like(theta)
+        step[j] = h
+        result[j] = (f(theta + step) - f(theta - step)) / (2 * h)
+    return result
+
+for point in [[0.0, 0.0], [1.0, 4.0], [-0.5, 2.0]]:
+    print(np.allclose(grad(point), numerical_grad(mse, point)))
+```
+
+```text
+True
+True
+True
+```
+
+`numerical_grad` is copied unchanged from the derivatives post. I run the check before writing the loop because gradient descent still runs with a wrong sign or a missing factor of 2. It just heads to the wrong place or moves at the wrong speed, and the loss curve rarely makes that obvious.
+
+## The loop
+
+Gradient descent itself is one line: `theta = theta - eta * grad(theta)`. I start from $w = b = 0$ and run 100 steps with $\eta = 0.1$.
+
+```python
+theta = np.array([0.0, 0.0])
+eta = 0.1
+for step in range(101):
+    if step % 20 == 0:
+        print(f"step {step:3d}: MSE = {mse(theta):.4f}")
+    theta = theta - eta * grad(theta)
+
+# Convert back to square meters to compare with the regression post
+w, b = theta
+print(f"w = {w / x_std:.4f}, b = {b - w * x_mean / x_std:.4f}")
+```
+
+```text
+step   0: MSE = 21.9658
+step  20: MSE = 0.0748
+step  40: MSE = 0.0719
+step  60: MSE = 0.0719
+step  80: MSE = 0.0719
+step 100: MSE = 0.0719
+w = 0.0484, b = 0.5707
+```
+
+This matches `lstsq`: $w = 0.0484$, $b = 0.5707$ and an MSE of 0.0719. The last line converts units because the model learned on $z$, not on area. Substituting $z = (x - \bar{x})/s$ into $wz + b$ gives a slope of $w/s$ and an intercept of $b - w\bar{x}/s$.
+
+```chart
+type: line
+title: MSE over the steps (η = 0.1)
+x: Step
+y: MSE
+data: |
+  step, MSE
+  0, 21.9658
+  1, 14.084
+  2, 9.0397
+  3, 5.8113
+  4, 3.7451
+  5, 2.4228
+  6, 1.5765
+  8, 0.6882
+  10, 0.3243
+  15, 0.099
+  20, 0.0748
+  30, 0.072
+  40, 0.0719
+caption: 'The MSE drops quickly over the first few steps and barely moves after about 30.'
+```
+
+## Choosing a learning rate
+
+I wrap the loop in a function and try six values of $\eta$, with 30 steps each.
+
+```python
+def gradient_descent(eta, steps):
+    theta = np.array([0.0, 0.0])
+    history = [mse(theta)]
+    for _ in range(steps):
+        theta = theta - eta * grad(theta)
+        history.append(mse(theta))
+    return theta, history
+
+for eta in [0.01, 0.1, 0.5, 0.9, 1.0, 1.1]:
+    theta, history = gradient_descent(eta, 30)
+    print(f"eta = {eta:4}: MSE after 30 steps = {history[-1]:.4g}")
+```
+
+```text
+eta = 0.01: MSE after 30 steps = 6.587
+eta =  0.1: MSE after 30 steps = 0.07195
+eta =  0.5: MSE after 30 steps = 0.07192
+eta =  0.9: MSE after 30 steps = 0.07195
+eta =  1.0: MSE after 30 steps = 21.97
+eta =  1.1: MSE after 30 steps = 1.234e+06
+```
+
+With $\eta = 0.01$, the MSE is still 6.587 after 30 steps. It's heading the right way, just slowly: it takes over 300 steps to get close to 0.0719. With $\eta = 1.1$ the MSE climbs past a million, so each step lands further away than the one before.
+
+```chart
+type: line
+title: MSE over the steps for two learning rates
+x: Step
+y: MSE
+data: |
+  step, η = 0.01, η = 0.1
+  0, 21.9658, 21.9658
+  2, 20.2661, 9.0397
+  4, 18.6984, 3.7451
+  6, 17.2524, 1.5765
+  8, 15.9187, 0.6882
+  10, 14.6885, 0.3243
+  15, 12.0147, 0.099
+  20, 9.83, 0.0748
+  25, 8.045, 0.0722
+  30, 6.5865, 0.072
+  40, 4.4211, 0.0719
+caption: 'Same direction, different step length. With η = 0.01 the MSE is still 4.42 after 40 steps.'
+```
+
+The other three rows are stranger. $\eta = 0.1$ and $\eta = 0.9$ give exactly the same MSE. $\eta = 0.5$ does best. And $\eta = 1.0$ ends at 21.97, the same as before any learning at all.
+
+The explanation is a formula from the derivatives post. With a centered input, moving away from the best point $(w^*, b^*)$ by $\Delta w$ and $\Delta b$ raises the MSE by $\operatorname{mean}(z^2)(\Delta w)^2 + (\Delta b)^2$. Here $z$ was divided by its standard deviation, so $\operatorname{mean}(z^2) = 1$ and the increase is just $(\Delta w)^2 + (\Delta b)^2$. The contour lines of the MSE are circles.
+
+The gradient of that is $2(\Delta w, \Delta b)$. After one step the offset becomes
+
+$$
+\Delta \leftarrow \Delta - 2\eta\,\Delta = (1 - 2\eta)\,\Delta .
+$$
+
+So every step multiplies the distance to the minimum by $1 - 2\eta$:
+
+| $\eta$ | $1 - 2\eta$ | What happens |
+| --- | --- | --- |
+| 0.01 | 0.98 | Each step removes only 2% of the distance |
+| 0.1 | 0.8 | Removes 20% per step, always from the same side |
+| 0.5 | 0 | Lands on the minimum after the first step |
+| 0.9 | −0.8 | Removes 20% per step, jumping from side to side |
+| 1.0 | −1 | Bounces between two points forever, never getting closer |
+| 1.1 | −1.2 | Each step is 20% further away; it diverges |
+
+$\eta = 0.1$ and $\eta = 0.9$ share the magnitude 0.8, so the distance to the minimum, and therefore the MSE, is identical at every step. One approaches directly and the other zigzags. The intercept $b$ shows it clearly:
+
+```chart
+type: line
+title: Intercept b over the steps
+x: Step
+y: b
+data: |
+  step, η = 0.1, η = 0.9
+  0, 0, 0
+  1, 0.904, 8.137
+  2, 1.627, 1.627
+  3, 2.206, 6.835
+  4, 2.669, 2.669
+  5, 3.039, 6.002
+  6, 3.336, 3.336
+  7, 3.573, 5.469
+  8, 3.762, 3.762
+  9, 3.914, 5.127
+  10, 4.035, 4.035
+  12, 4.21, 4.21
+  20, 4.468, 4.468
+  30, 4.515, 4.515
+caption: 'Both head to b = 4.52, the predicted price at the average area. With η = 0.9, b overshoots on odd steps and comes back.'
+```
+
+$\eta = 0.5$ hits the target at once only because this problem is unusually simple: a quadratic in two variables with circular contours. A neural network gives you no such number in advance. You still try a few values, but the pattern holds: too short and it's slow, too long and it oscillates or blows up.
+
+## Why standardize?
+
+Now I drop the standardization and run gradient descent on the area in square meters.
+
+```python
+def mse_raw(theta):
+    w, b = theta
+    return np.mean((gia - (w * dien_tich + b)) ** 2)
+
+def grad_raw(theta):
+    w, b = theta
+    r = gia - (w * dien_tich + b)
+    return -2 * np.array([np.mean(r * dien_tich), np.mean(r)])
+
+for eta in [0.1, 0.0001]:
+    theta = np.array([0.0, 0.0])
+    with np.errstate(over="ignore", invalid="ignore"):
+        for step in range(1, 100_001):
+            theta = theta - eta * grad_raw(theta)
+            if step in (3, 100, 100_000):
+                print(f"eta = {eta}, step {step}: w = {theta[0]:.4g}, "
+                      f"b = {theta[1]:.4g}, MSE = {mse_raw(theta):.4g}")
+```
+
+```text
+eta = 0.1, step 3: w = 1.694e+08, b = 1.897e+06, MSE = 2.092e+20
+eta = 0.1, step 100: w = nan, b = nan, MSE = nan
+eta = 0.1, step 100000: w = nan, b = nan, MSE = nan
+eta = 0.0001, step 3: w = 0.06002, b = 0.0007016, MSE = 0.3015
+eta = 0.0001, step 100: w = 0.05475, b = 0.001587, MSE = 0.0996
+eta = 0.0001, step 100000: w = 0.04953, b = 0.4675, MSE = 0.07283
+```
+
+The learning rate of 0.1 that worked well before now pushes the MSE to $10^{20}$ in three steps and then to `nan`. The derivative with respect to $w$ carries an extra factor of area, which is around 80 here. On the first step, the gradient for $w$ is about 88 times the gradient for $b$.
+
+Lowering $\eta$ to 0.0001 stops the divergence, and $w$ gets close to 0.05 within a few steps. But $b$ hardly moves: 0.0016 after 100 steps, and still 0.4675 after 100,000 steps against a target of 0.5707.
+
+This time the contours aren't circles but very flat ellipses. The curvature along the steepest direction is about 85,000 times the curvature along the flattest one. The learning rate has to be small enough not to fly off along the steep direction, here below about 0.000137. With steps that small, there's almost no progress along the flat direction, which is nearly the $b$ axis. Standardizing turns that ellipse into a circle, so one learning rate works for both parameters.
+
+## When to stop
+
+So far I've run a fixed number of steps. A more common rule is to stop when the gradient is small enough, since it's zero exactly at the minimum. I still keep a cap on the number of steps so a bad learning rate can't loop forever.
+
+```python
+theta = np.array([0.0, 0.0])
+eta, tol, max_steps = 0.1, 1e-6, 10_000
+for step in range(1, max_steps + 1):
+    g = grad(theta)
+    if np.linalg.norm(g) < tol:
+        break
+    theta = theta - eta * g
+print(f"stopped at step {step}, gradient norm = {np.linalg.norm(g):.2e}")
+print(theta)
+```
+
+```text
+stopped at step 73, gradient norm = 9.86e-07
+[1.20749676 4.52060116]
+```
+
+With a tolerance of $10^{-6}$, the loop stops at step 73. The two numbers are $w$ and $b$ on the $z$ scale: the price rises about 1.21 billion dong per standard deviation of area (about 25 m²), and a house of average size is predicted at about 4.52 billion.
+
+The tolerance depends on the units. A gradient of $10^{-6}$ is small when prices are in billions of dong, but the same model with prices in dong would have much larger gradients. That's why many libraries stop on the relative decrease of the loss instead, or simply run a fixed number of steps and look at the loss curve.
+
+## Limitations
+
+This is the easiest case for gradient descent. The MSE of linear regression is convex with a single minimum, so any starting point ends up in the same place. A neural network's loss has many dips and flat regions, and the starting point matters.
+
+Each step here also uses all 20 houses to compute the gradient. That's fine for 20. With millions of examples, computing everything before taking one step is too slow, so each step uses a small batch of the data instead. That's stochastic and mini-batch gradient descent, which I'll try next.

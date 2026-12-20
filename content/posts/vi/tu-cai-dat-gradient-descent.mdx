@@ -1,72 +1,107 @@
 ---
 title: 'Tự cài đặt gradient descent từ đầu'
-description: 'Bài 2 của series: thay np.linalg.lstsq bằng gradient descent tự viết, nhìn mô hình học từng bước và chọn learning rate.'
+description: 'Tìm lại w và b của 20 căn nhà bằng gradient descent tự viết, thử sáu learning rate từ 0,01 đến 1,1, rồi xem bỏ chuẩn hóa thì chậm đến mức nào.'
 englishTitle: 'Implementing Gradient Descent from Scratch'
-englishDescription: 'Part 2 of the series: replacing np.linalg.lstsq with gradient descent written by hand, watching the model learn step by step, and choosing a learning rate.'
+englishDescription: 'Recovering w and b for 20 houses with hand-written gradient descent, trying six learning rates from 0.01 to 1.1, and seeing how slow it gets without feature scaling.'
 slug: tu-cai-dat-gradient-descent
 lang: vi
 type: guide
-date: 2026-12-01
+date: 2026-12-20
 tags:
   - ml
   - optimization
   - numpy
-draft: true
+draft: false
 series: ml-den-agent
 chapter: 2
 order: 11
 related:
   - ml-la-gi-hoi-quy-tuyen-tinh
+  - derivatives-and-gradients
 ---
 
-{/* BẢN NHÁP — cần viết tiếp trước 01/12/2026. Code bên dưới đã chạy được. */}
-
-Ở [bài 1](/vi/writing/ml-la-gi-hoi-quy-tuyen-tinh/), NumPy giải hồi quy tuyến tính "trong một phát" bằng `np.linalg.lstsq`. Cách đó không dùng được cho mạng nơ-ron. Bài này mình tự viết **gradient descent** (hạ gradient) — thuật toán mà gần như mọi mô hình deep learning dùng để học.
+Ở [bài hồi quy tuyến tính](/vi/writing/ml-la-gi-hoi-quy-tuyen-tinh/), NumPy tìm $w$ và $b$ cho 20 căn nhà bằng `np.linalg.lstsq`. Hàm đó giải thẳng ra nghiệm. Mạng nơ-ron thì không có công thức nghiệm như vậy, nên cách nó học là đi từng bước nhỏ theo hướng làm hàm mất mát giảm. Thuật toán đó là **gradient descent** (hạ gradient). Bài này mình tự viết nó cho đúng bài toán giá nhà, để so với kết quả đã có.
 
 ## Ý tưởng: đi xuống dốc
 
-MSE là một "thung lũng" theo $w$ và $b$. Gradient cho biết hướng dốc lên; đi ngược hướng đó một bước nhỏ thì MSE giảm:
+MSE là một hàm của hai biến $w$ và $b$. Ở [bài đạo hàm](/vi/writing/derivatives-and-gradients/), mình đã thấy gradient chỉ về hướng MSE tăng nhanh nhất. Đi ngược hướng đó một bước nhỏ thì MSE giảm:
 
 $$
 w \leftarrow w - \eta \frac{\partial \text{MSE}}{\partial w}, \qquad b \leftarrow b - \eta \frac{\partial \text{MSE}}{\partial b}
 $$
 
-với $\eta$ là learning rate (tốc độ học).
+Số $\eta$ (đọc là "eta") là **learning rate**, quyết định mỗi bước dài bao nhiêu. Bài đạo hàm cũng đã cho thấy gradient đúng đến mấy cũng không nói nên đi bao xa. Phần lớn bài này là về con số đó.
 
-## Đạo hàm của MSE
+Hai đạo hàm riêng mình lấy lại từ bài trước:
 
 $$
 \frac{\partial \text{MSE}}{\partial w} = -\frac{2}{n} \sum_{i} x_i \left(y_i - \hat{y}_i\right), \qquad
 \frac{\partial \text{MSE}}{\partial b} = -\frac{2}{n} \sum_{i} \left(y_i - \hat{y}_i\right)
 $$
 
-## Code
+## Chuẩn bị dữ liệu và kiểm tra gradient
+
+Dữ liệu vẫn là 20 căn nhà với cùng seed. Khác một chỗ: trước khi chạy, mình chuẩn hóa diện tích, tức là trừ đi diện tích trung bình rồi chia cho độ lệch chuẩn. Gọi đầu vào mới là $z$. Lý do sẽ rõ ở phần sau, khi mình thử bỏ bước này.
 
 ```python title="gradient_descent.py"
 import numpy as np
 
+n = 20
 rng = np.random.default_rng(seed=42)
-x = rng.uniform(30, 120, size=20)
-y = 0.05 * x + 0.4 + rng.normal(0, 0.35, size=20)
+dien_tich = rng.uniform(30, 120, size=n)
+nhieu = rng.normal(0, 0.35, size=n)
+gia = 0.05 * dien_tich + 0.4 + nhieu
 
-# Chuẩn hóa x để các bước của w và b có cùng độ lớn
-x_tb, x_lc = x.mean(), x.std()
-x_chuan = (x - x_tb) / x_lc
+# Chuẩn hóa: trừ trung bình rồi chia cho độ lệch chuẩn
+x_tb, x_lc = dien_tich.mean(), dien_tich.std()
+z = (dien_tich - x_tb) / x_lc
 
-w, b, eta = 0.0, 0.0, 0.1
-for buoc in range(101):
-    y_du_doan = w * x_chuan + b
-    sai = y - y_du_doan
-    if buoc % 20 == 0:
-        print(f"bước {buoc:3d}: MSE = {np.mean(sai ** 2):.4f}")
-    w -= eta * (-2 * np.mean(x_chuan * sai))
-    b -= eta * (-2 * np.mean(sai))
+def mse(theta):
+    w, b = theta
+    return np.mean((gia - (w * z + b)) ** 2)
 
-# Đổi về thang đo gốc để so với bài 1
-print(f"w = {w / x_lc:.4f}, b = {b - w * x_tb / x_lc:.4f}")
+def grad(theta):
+    w, b = theta
+    r = gia - (w * z + b)
+    return -2 * np.array([np.mean(r * z), np.mean(r)])
+
+def numerical_grad(f, theta, h=1e-5):
+    theta = np.asarray(theta, dtype=float)
+    result = np.empty_like(theta)
+    for j in range(theta.size):
+        step = np.zeros_like(theta)
+        step[j] = h
+        result[j] = (f(theta + step) - f(theta - step)) / (2 * h)
+    return result
+
+for point in [[0.0, 0.0], [1.0, 4.0], [-0.5, 2.0]]:
+    print(np.allclose(grad(point), numerical_grad(mse, point)))
 ```
 
-Kết quả:
+```text
+True
+True
+True
+```
+
+Hàm `numerical_grad` chép nguyên từ bài đạo hàm. Mình kiểm tra trước khi viết vòng lặp, vì gradient sai dấu hay thiếu hệ số 2 thì gradient descent vẫn chạy, chỉ là chạy sai chỗ hoặc sai tốc độ, và rất khó nhận ra từ đường MSE.
+
+## Vòng lặp
+
+Phần gradient descent thật ra chỉ có một dòng: `theta = theta - eta * grad(theta)`. Mình bắt đầu từ $w = b = 0$ và chạy 100 bước với $\eta = 0{,}1$.
+
+```python
+theta = np.array([0.0, 0.0])
+eta = 0.1
+for buoc in range(101):
+    if buoc % 20 == 0:
+        print(f"bước {buoc:3d}: MSE = {mse(theta):.4f}")
+    theta = theta - eta * grad(theta)
+
+# Đổi về thang đo gốc để so với bài hồi quy
+w, b = theta
+print(f"w = {w / x_lc:.4f}, b = {b - w * x_tb / x_lc:.4f}")
+```
 
 ```text
 bước   0: MSE = 21.9658
@@ -78,28 +113,196 @@ bước 100: MSE = 0.0719
 w = 0.0484, b = 0.5707
 ```
 
-Sau khoảng 40 bước, gradient descent hội tụ về đúng $w$ và $b$ mà `lstsq` tìm ra ở bài 1.
+Kết quả khớp với `lstsq`: $w = 0{,}0484$ và $b = 0{,}5707$, MSE 0,0719. Dòng cuối cần đổi đơn vị vì mô hình học trên $z$ chứ không phải trên diện tích. Thay $z = (x - \bar{x})/s$ vào $wz + b$ là ra hệ số góc $w/s$ và hệ số chặn $b - w\bar{x}/s$.
 
 ```chart
 type: line
-title: MSE giảm dần qua các bước
+title: MSE giảm dần qua các bước (η = 0,1)
 x: Bước
 y: MSE
 data: |
   bước, MSE
   0, 21.9658
+  1, 14.084
+  2, 9.0397
+  3, 5.8113
+  4, 3.7451
   5, 2.4228
+  6, 1.5765
+  8, 0.6882
   10, 0.3243
   15, 0.099
   20, 0.0748
   30, 0.072
   40, 0.0719
-  60, 0.0719
-  100, 0.0719
+caption: 'Mấy bước đầu MSE giảm rất nhanh, sau khoảng 30 bước thì gần như đứng yên.'
 ```
 
-## Việc còn lại trước khi đăng
+## Chọn learning rate
 
-- [ ] Thêm phần chọn learning rate: thử $\eta = 0{,}01$, $0{,}1$, $1{,}1$ và vẽ ba đường MSE.
-- [ ] Giải thích vì sao phải chuẩn hóa $x$ (thử bỏ chuẩn hóa để thấy phân kỳ).
-- [ ] Viết mục Giới hạn.
+Mình gói vòng lặp thành một hàm rồi thử sáu giá trị của $\eta$, mỗi giá trị 30 bước.
+
+```python
+def gradient_descent(eta, so_buoc):
+    theta = np.array([0.0, 0.0])
+    lich_su = [mse(theta)]
+    for _ in range(so_buoc):
+        theta = theta - eta * grad(theta)
+        lich_su.append(mse(theta))
+    return theta, lich_su
+
+for eta in [0.01, 0.1, 0.5, 0.9, 1.0, 1.1]:
+    theta, lich_su = gradient_descent(eta, 30)
+    print(f"eta = {eta:4}: MSE sau 30 bước = {lich_su[-1]:.4g}")
+```
+
+```text
+eta = 0.01: MSE sau 30 bước = 6.587
+eta =  0.1: MSE sau 30 bước = 0.07195
+eta =  0.5: MSE sau 30 bước = 0.07192
+eta =  0.9: MSE sau 30 bước = 0.07195
+eta =  1.0: MSE sau 30 bước = 21.97
+eta =  1.1: MSE sau 30 bước = 1.234e+06
+```
+
+Với $\eta = 0{,}01$, sau 30 bước MSE vẫn còn 6,587. Mô hình vẫn đang đi đúng hướng, chỉ là quá chậm: phải hơn 300 bước mới xuống gần mức 0,0719. Với $\eta = 1{,}1$ thì MSE vọt lên hơn một triệu, tức là mỗi bước lại văng xa hơn bước trước.
+
+```chart
+type: line
+title: MSE theo bước với hai learning rate
+x: Bước
+y: MSE
+data: |
+  bước; η = 0,01; η = 0,1
+  0; 21.9658; 21.9658
+  2; 20.2661; 9.0397
+  4; 18.6984; 3.7451
+  6; 17.2524; 1.5765
+  8; 15.9187; 0.6882
+  10; 14.6885; 0.3243
+  15; 12.0147; 0.099
+  20; 9.83; 0.0748
+  25; 8.045; 0.0722
+  30; 6.5865; 0.072
+  40; 4.4211; 0.0719
+caption: 'Cùng hướng đi, chỉ khác độ dài mỗi bước. Với η = 0,01, sau 40 bước MSE vẫn còn 4,42.'
+```
+
+Ba dòng còn lại lạ hơn. $\eta = 0{,}1$ và $\eta = 0{,}9$ cho đúng cùng một MSE. $\eta = 0{,}5$ thì tốt nhất. Còn $\eta = 1{,}0$ cho MSE 21,97, bằng hệt lúc chưa học gì.
+
+Lời giải thích nằm ở công thức trong bài đạo hàm. Khi đầu vào đã được căn giữa, nếu lệch khỏi điểm tốt nhất $(w^*, b^*)$ một đoạn $\Delta w$ và $\Delta b$ thì MSE tăng thêm $\operatorname{mean}(z^2)(\Delta w)^2 + (\Delta b)^2$. Ở đây $z$ được chia cho độ lệch chuẩn nên $\operatorname{mean}(z^2) = 1$, và phần tăng thêm chỉ còn $(\Delta w)^2 + (\Delta b)^2$. Đường đồng mức của MSE là những vòng tròn.
+
+Gradient của phần đó là $2(\Delta w, \Delta b)$. Sau một bước, độ lệch trở thành
+
+$$
+\Delta \leftarrow \Delta - 2\eta\,\Delta = (1 - 2\eta)\,\Delta .
+$$
+
+Mỗi bước, khoảng cách tới đích được nhân với $1 - 2\eta$:
+
+| $\eta$ | $1 - 2\eta$ | Chuyện gì xảy ra |
+| --- | --- | --- |
+| 0,01 | 0,98 | Mỗi bước chỉ bớt 2% khoảng cách |
+| 0,1 | 0,8 | Bớt 20% mỗi bước, luôn ở cùng một phía |
+| 0,5 | 0 | Tới đích ngay sau bước đầu tiên |
+| 0,9 | −0,8 | Bớt 20% mỗi bước, nhưng nhảy qua lại hai bên đích |
+| 1,0 | −1 | Nhảy qua lại giữa hai điểm mãi mãi, không gần thêm chút nào |
+| 1,1 | −1,2 | Mỗi bước xa thêm 20%, phân kỳ |
+
+$\eta = 0{,}1$ và $\eta = 0{,}9$ có cùng độ lớn 0,8 nên khoảng cách tới đích, và do đó MSE, giống hệt nhau ở mọi bước. Chỉ khác là một bên tiến thẳng, một bên đi zíc zắc. Nhìn hệ số chặn $b$ thì thấy rõ:
+
+```chart
+type: line
+title: Hệ số chặn b qua các bước
+x: Bước
+y: b
+data: |
+  bước; η = 0,1; η = 0,9
+  0; 0; 0
+  1; 0.904; 8.137
+  2; 1.627; 1.627
+  3; 2.206; 6.835
+  4; 2.669; 2.669
+  5; 3.039; 6.002
+  6; 3.336; 3.336
+  7; 3.573; 5.469
+  8; 3.762; 3.762
+  9; 3.914; 5.127
+  10; 4.035; 4.035
+  12; 4.21; 4.21
+  20; 4.468; 4.468
+  30; 4.515; 4.515
+caption: 'Cả hai cùng tiến về b = 4,52 (giá dự đoán tại diện tích trung bình). Với η = 0,9, b vượt quá đích ở các bước lẻ rồi quay lại.'
+```
+
+Bước $\eta = 0{,}5$ "trúng" ngay chỉ vì bài toán này đặc biệt đơn giản: hàm bậc hai, hai biến, đường đồng mức tròn. Với mạng nơ-ron, không có con số nào như vậy để tính trước. Người ta vẫn phải thử vài giá trị, nhưng ý chính vẫn giữ nguyên: bước quá ngắn thì chậm, quá dài thì dao động hoặc văng ra ngoài.
+
+## Vì sao phải chuẩn hóa?
+
+Giờ mình bỏ chuẩn hóa, cho gradient descent chạy thẳng trên diện tích tính bằng m².
+
+```python
+def mse_goc(theta):
+    w, b = theta
+    return np.mean((gia - (w * dien_tich + b)) ** 2)
+
+def grad_goc(theta):
+    w, b = theta
+    r = gia - (w * dien_tich + b)
+    return -2 * np.array([np.mean(r * dien_tich), np.mean(r)])
+
+for eta in [0.1, 0.0001]:
+    theta = np.array([0.0, 0.0])
+    with np.errstate(over="ignore", invalid="ignore"):
+        for buoc in range(1, 100_001):
+            theta = theta - eta * grad_goc(theta)
+            if buoc in (3, 100, 100_000):
+                print(f"eta = {eta}, bước {buoc}: w = {theta[0]:.4g}, "
+                      f"b = {theta[1]:.4g}, MSE = {mse_goc(theta):.4g}")
+```
+
+```text
+eta = 0.1, bước 3: w = 1.694e+08, b = 1.897e+06, MSE = 2.092e+20
+eta = 0.1, bước 100: w = nan, b = nan, MSE = nan
+eta = 0.1, bước 100000: w = nan, b = nan, MSE = nan
+eta = 0.0001, bước 3: w = 0.06002, b = 0.0007016, MSE = 0.3015
+eta = 0.0001, bước 100: w = 0.05475, b = 0.001587, MSE = 0.0996
+eta = 0.0001, bước 100000: w = 0.04953, b = 0.4675, MSE = 0.07283
+```
+
+Learning rate 0,1 vốn chạy tốt ở phần trước giờ làm MSE lên $10^{20}$ chỉ sau ba bước, rồi thành `nan`. Lý do là đạo hàm theo $w$ có thêm thừa số diện tích, mà diện tích ở đây khoảng 80. Ở bước đầu tiên, gradient theo $w$ lớn hơn gradient theo $b$ khoảng 88 lần.
+
+Hạ $\eta$ xuống 0,0001 thì hết phân kỳ, và $w$ tới gần 0,05 chỉ sau vài bước. Nhưng $b$ thì gần như không nhúc nhích: sau 100 bước mới được 0,0016, sau 100.000 bước vẫn là 0,4675 so với đích 0,5707.
+
+Lần này các đường đồng mức không còn tròn mà là những hình elip rất dẹt. Theo hướng dốc nhất, độ cong lớn hơn hướng thoải nhất khoảng 85.000 lần. Learning rate phải đủ nhỏ để không văng ra theo hướng dốc, ở đây phải dưới khoảng 0,000137. Với bước nhỏ cỡ đó, đi theo hướng thoải (gần như chính là hướng của $b$) gần như không tiến được chút nào. Chuẩn hóa biến elip đó thành hình tròn, nên một learning rate dùng được cho cả hai tham số.
+
+## Khi nào thì dừng?
+
+Ở trên mình chạy một số bước cố định. Một cách thường dùng hơn là dừng khi gradient đủ nhỏ, vì gradient bằng 0 đúng tại điểm thấp nhất. Mình vẫn giữ một giới hạn số bước để vòng lặp không chạy mãi nếu learning rate tệ.
+
+```python
+theta = np.array([0.0, 0.0])
+eta, nguong, toi_da = 0.1, 1e-6, 10_000
+for buoc in range(1, toi_da + 1):
+    g = grad(theta)
+    if np.linalg.norm(g) < nguong:
+        break
+    theta = theta - eta * g
+print(f"dừng ở bước {buoc}, độ dài gradient = {np.linalg.norm(g):.2e}")
+print(theta)
+```
+
+```text
+dừng ở bước 73, độ dài gradient = 9.86e-07
+[1.20749676 4.52060116]
+```
+
+Với ngưỡng $10^{-6}$, vòng lặp dừng ở bước 73. Hai số in ra là $w$ và $b$ trên thang $z$: giá tăng khoảng 1,21 tỷ khi diện tích tăng một độ lệch chuẩn (khoảng 25 m²), và căn có diện tích trung bình được dự đoán khoảng 4,52 tỷ.
+
+Ngưỡng này phụ thuộc vào đơn vị của bài toán. Gradient $10^{-6}$ là nhỏ với giá tính bằng tỷ đồng, nhưng đổi sang đồng thì cùng một mô hình sẽ có gradient lớn hơn rất nhiều. Vì vậy nhiều thư viện dừng theo mức giảm tương đối của hàm mất mát, hoặc đơn giản là chạy một số bước cố định rồi xem đường loss.
+
+## Giới hạn
+
+Bài toán ở đây là trường hợp dễ nhất cho gradient descent: MSE của hồi quy tuyến tính là hàm lồi, chỉ có một điểm thấp nhất, nên xuất phát ở đâu cũng tới cùng một chỗ. Với mạng nơ-ron, hàm mất mát có nhiều chỗ lõm và vùng phẳng, và điểm xuất phát có ảnh hưởng.
+
+Mỗi bước ở đây cũng dùng cả 20 căn để tính gradient. Với 20 căn thì không sao. Với hàng triệu mẫu, tính hết rồi mới đi một bước là quá chậm, nên người ta lấy từng nhóm nhỏ dữ liệu cho mỗi bước. Đó là stochastic và mini-batch gradient descent, phần mình sẽ thử tiếp theo.

@@ -390,4 +390,4 @@ The intercept falls from 4.5206 to about 0.57068, yet all 20 predictions agree. 
 
 ## Limits
 
-The finite difference costs two loss evaluations per parameter. It's practical for checking this small model. Chapter 2 will reuse `numerical_grad` to check gradient descent and compare step sizes. Chapter 5 uses the chain rule repeatedly in backpropagation to compute derivatives through several layers.
+The finite difference costs two loss evaluations per parameter. It's practical for checking this small model. The [gradient descent post](/en/writing/implementing-gradient-descent-from-scratch/) reuses `numerical_grad` to check the gradient before running and compares step sizes. Chapter 5 uses the chain rule repeatedly in backpropagation to compute derivatives through several layers.
