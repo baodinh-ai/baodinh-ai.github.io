@@ -1,0 +1,321 @@
+---
+title: 'Hồi quy tuyến tính nhiều đặc trưng và phương trình chuẩn'
+description: 'Thêm số phòng và tuổi nhà vào 20 căn, giải thẳng ra bốn hệ số bằng một hệ phương trình, rồi xem chuyện gì xảy ra khi hai cột gần như trùng nhau.'
+englishTitle: 'Linear Regression with Many Features: The Normal Equation'
+englishDescription: 'Adding rooms and age to the 20 houses, solving for four coefficients with one linear system, and seeing what happens when two columns are almost the same.'
+slug: linear-regression-with-many-features
+lang: vi
+type: guide
+date: 2026-12-26
+tags:
+  - ml
+  - linear-algebra
+  - numpy
+draft: true
+series: ml-den-agent
+chapter: 2
+order: 11
+related:
+  - ml-la-gi-hoi-quy-tuyen-tinh
+  - matrices-and-matrix-multiplication
+visuals:
+  - kind: image
+    id: phep-chieu
+    src: /images/posts/linear-regression-with-many-features/projection.svg
+    srcDark: /images/posts/linear-regression-with-many-features/projection-dark.svg
+    alt: 'Một mặt phẳng chứa mọi dự đoán có thể có. Vector giá y nằm ngoài mặt phẳng. Đoạn vuông góc hạ từ y chạm mặt phẳng tại ŷ = Xw. Một điểm Xv khác trên mặt phẳng nằm xa y hơn.'
+    caption: 'Hình 1. Mặt phẳng là tập mọi dự đoán mà mô hình tạo ra được. Trong số đó, ŷ là điểm gần y nhất, và phần dư r vuông góc với mặt phẳng.'
+---
+
+Ở [bài hồi quy đầu tiên](/vi/writing/ml-la-gi-hoi-quy-tuyen-tinh/), mình chỉ dùng diện tích để đoán giá, rồi giao việc tìm $w$ và $b$ cho `np.linalg.lstsq`. Người mua nhà thì còn hỏi nhà mấy phòng, xây bao nhiêu năm rồi. Bài này mình thêm hai cột đó vào, và tự giải ra các hệ số để biết `lstsq` tìm cái gì.
+
+## Bốn cột cho 20 căn nhà
+
+Diện tích và nhiễu vẫn lấy từ cùng seed như các bài trước. Số phòng phụ thuộc vào diện tích, cứ khoảng 30 m² một phòng rồi xê dịch chút ít. Tuổi nhà thì ngẫu nhiên từ 0 đến 30 năm. Trong công thức sinh giá, mỗi phòng cộng thêm 200 triệu, mỗi năm tuổi trừ đi 30 triệu.
+
+```python title="phuong_trinh_chuan.py"
+import numpy as np
+
+n = 20
+rng = np.random.default_rng(seed=42)
+dien_tich = rng.uniform(30, 120, size=n)
+nhieu = rng.normal(0, 0.35, size=n)
+
+# Bộ sinh số riêng, để diện tích và nhiễu giữ nguyên như các bài trước.
+rng_moi = np.random.default_rng(seed=0)
+so_phong = np.clip(np.round(dien_tich / 30 + rng_moi.normal(0, 0.6, size=n)), 1, None)
+tuoi = rng_moi.integers(0, 31, size=n)
+gia = 0.05 * dien_tich + 0.2 * so_phong - 0.03 * tuoi + 0.4 + nhieu
+
+X = np.column_stack([dien_tich, so_phong, tuoi, np.ones(n)])
+print(X[:3].round(1))
+print(gia[:3].round(2))
+```
+
+```text
+[[ 99.7   3.   12.    1. ]
+ [ 69.5   2.    0.    1. ]
+ [107.3   4.    0.    1. ]]
+[5.56 4.04 6.99]
+```
+
+Mỗi hàng của `X` là một căn: diện tích, số phòng, tuổi, rồi số 1 dành cho hệ số chặn. Căn đầu tiên rộng 99,7 m², 3 phòng, 12 năm tuổi, giá 5,56 tỷ. Vì hệ số chặn đã có cột riêng, mình gom cả bốn hệ số vào một vector $w$, và giá dự đoán của 20 căn là một [phép nhân ma trận](/vi/writing/matrices-and-matrix-multiplication/):
+
+$$
+\hat{y} = Xw.
+$$
+
+## Cho gradient bằng 0
+
+Ở [bài đạo hàm](/vi/writing/derivatives-and-gradients/), đạo hàm của MSE theo hệ số góc là $-2$ nhân trung bình của phần dư nhân diện tích. Theo hệ số chặn thì cũng vậy, thay diện tích bằng số 1. Có thêm số phòng và tuổi thì có thêm hai đạo hàm cùng dạng. Mỗi đạo hàm là tích vô hướng của phần dư với một cột của $X$, nên viết chung lại được
+
+$$
+\nabla \text{MSE}(w) = -\frac{2}{n} X^\top (y - Xw).
+$$
+
+Tại điểm thấp nhất, gradient bằng 0. Bỏ thừa số $-2/n$ rồi chuyển vế:
+
+$$
+X^\top X\, w = X^\top y.
+$$
+
+Đây là **phương trình chuẩn** (normal equation). Vế trái có ma trận $4 \times 4$, vế phải là vector 4 phần tử, tức là bốn phương trình bậc nhất với bốn ẩn. Có bao nhiêu căn nhà đi nữa thì hệ vẫn chỉ cỡ đó.
+
+```python
+w = np.linalg.solve(X.T @ X, X.T @ gia)
+w_lstsq = np.linalg.lstsq(X, gia, rcond=None)[0]
+print(w.round(4))
+print(np.allclose(w, w_lstsq))
+print(f"MSE = {np.mean((gia - X @ w) ** 2):.4f}")
+```
+
+```text
+[ 0.0415  0.3609 -0.0268  0.6588]
+True
+MSE = 0.0654
+```
+
+Kết quả trùng với `lstsq`. MSE là 0,0654. Nếu chỉ dùng diện tích thì trên bộ giá mới này MSE là 0,1578.
+
+## Phần dư vuông góc với mọi cột
+
+Phương trình chuẩn viết lại thành $X^\top (y - Xw) = 0$: phần dư có tích vô hướng bằng 0 với từng cột của $X$. Nói theo hình học thì nó vuông góc với cả bốn cột. Chữ "normal" trong tên tiếng Anh nghĩa là vuông góc.
+
+Coi giá của 20 căn là một điểm $y$ trong không gian 20 chiều. Khi $w$ chạy qua mọi giá trị, $Xw$ vẽ ra một mặt phẳng nằm trong không gian đó (đúng ra là bốn chiều, nhưng hình dung thành mặt phẳng là đủ). $y$ thường không nằm trên mặt phẳng ấy, và bình phương tối thiểu chọn điểm gần $y$ nhất.
+
+<Visual id="phep-chieu" />
+
+Hình này cũng cho biết vì sao điểm có gradient bằng 0 chắc chắn là điểm thấp nhất. Lấy một bộ hệ số $v$ bất kỳ. Đoạn từ $y$ tới $Xw$ vuông góc với đoạn từ $Xw$ tới $Xv$, nên theo định lý Pythagoras
+
+$$
+\lVert y - Xv \rVert^2 = \lVert y - Xw \rVert^2 + \lVert Xw - Xv \rVert^2.
+$$
+
+Số hạng cuối không âm, vậy không bộ hệ số nào cho tổng bình phương nhỏ hơn $w$. Mình thử với $v$ lệch 0,01 ở hệ số diện tích.
+
+```python
+r = gia - X @ w
+print(np.allclose(X.T @ r, 0))
+
+v = w + np.array([0.01, 0, 0, 0])
+print(np.sum((gia - X @ v) ** 2).round(4))
+print((np.sum(r ** 2) + np.sum((X @ (w - v)) ** 2)).round(4))
+```
+
+```text
+True
+15.8865
+15.8865
+```
+
+## Đọc các hệ số
+
+Hệ số tuổi ra $-0{,}027$, gần với $-0{,}03$ mình đã đặt. Nhưng hệ số số phòng là 0,361 trong khi con số đúng là 0,2, còn diện tích lại thấp hơn 0,05.
+
+Nhà rộng thì thường nhiều phòng. Ở 20 căn này, tương quan giữa hai cột là 0,92. Khi giá một căn cao, dữ liệu khó nói được bao nhiêu phần là do rộng, bao nhiêu phần là do nhiều phòng. Mình giữ nguyên 20 căn, sinh lại nhiễu 5.000 lần rồi fit lại để xem từng hệ số dao động ra sao.
+
+```python
+print(np.corrcoef(dien_tich, so_phong)[0, 1].round(2))
+
+gia_goc = gia - nhieu
+rng_nhieu = np.random.default_rng(seed=7)
+cac_w = []
+for _ in range(5000):
+    gia_moi = gia_goc + rng_nhieu.normal(0, 0.35, size=n)
+    cac_w.append(np.linalg.solve(X.T @ X, X.T @ gia_moi))
+print(np.mean(cac_w, axis=0).round(3))
+print(np.std(cac_w, axis=0).round(3))
+```
+
+```text
+0.92
+[ 0.05   0.203 -0.03   0.404]
+[0.008 0.168 0.008 0.313]
+```
+
+| Hệ số | Giá trị đã đặt | Lần fit đầu | Trung bình 5.000 lần | Độ lệch chuẩn |
+| --- | --- | --- | --- | --- |
+| Diện tích (m²) | 0,05 | 0,041 | 0,050 | 0,008 |
+| Số phòng | 0,2 | 0,361 | 0,203 | 0,168 |
+| Tuổi (năm) | −0,03 | −0,027 | −0,030 | 0,008 |
+| Hệ số chặn | 0,4 | 0,659 | 0,404 | 0,313 |
+
+Tính trung bình thì cả bốn đều về đúng chỗ. Nhưng trong một lần fit, hệ số số phòng lệch 0,16 là chuyện bình thường. Với 20 căn, mình chưa nên đọc 0,361 thành "thêm một phòng thì giá tăng 361 triệu".
+
+Độ lớn của hệ số còn phụ thuộc vào đơn vị. Đo diện tích theo trăm mét vuông thì hệ số 0,041 thành 4,1, còn giá dự đoán không đổi. Vậy nên so 0,041 với 0,361 cũng không cho biết diện tích hay số phòng quan trọng hơn.
+
+## Hai cột gần như trùng nhau
+
+Trong bài về ma trận, mình có một cột diện tích và một cột gấp đôi diện tích, và không cách nào biết nên chia trọng số cho hai cột thế nào. Dữ liệu thật hay gặp phiên bản khó thấy hơn. Giả sử bảng có cả diện tích tính bằng m² lẫn feet vuông, và cột feet đã làm tròn đến số nguyên. Để dễ nhìn, mình bỏ số phòng và tuổi ra.
+
+```python
+feet = np.round(dien_tich * 10.7639)
+X_trung = np.column_stack([dien_tich, feet, np.ones(n)])
+
+def fit(X, y, rcond=None):
+    return np.linalg.lstsq(X, y, rcond=rcond)[0]
+
+print(fit(X_trung, gia).round(3))
+
+can_75 = np.array([75, 807, 1])
+bo_mot = [fit(np.delete(X_trung, i, axis=0), np.delete(gia, i)) for i in range(n)]
+he_so = [w[0] for w in bo_mot]
+du_doan = [can_75 @ w for w in bo_mot]
+print(f"hệ số m²: từ {min(he_so):.2f} đến {max(he_so):.2f}")
+print(f"giá căn 75 m²: từ {min(du_doan):.2f} đến {max(du_doan):.2f}")
+```
+
+```text
+[ 3.064 -0.279 -0.028]
+hệ số m²: từ 1.14 đến 6.00
+giá căn 75 m²: từ 4.25 đến 4.33
+```
+
+Theo mô hình này, thêm 1 m² thì giá tăng hơn 3 tỷ, còn thêm 1 foot vuông thì giá giảm 279 triệu. Vì 1 m² là 10,7639 feet vuông, hai con số gần như triệt tiêu: $3{,}064 - 0{,}279 \times 10{,}7639 \approx 0{,}06$. Phần còn lại đúng cỡ giá của một mét vuông.
+
+Hai cột chỉ khác nhau ở phần làm tròn, chưa tới nửa foot vuông. Mô hình dùng chính phần chênh đó để khớp thêm một ít nhiễu, và muốn một phần chênh nhỏ như thế có tác dụng thì hệ số phải rất lớn. Thử bỏ lần lượt từng căn rồi fit lại, hệ số m² chạy từ 1,14 đến 6,00. Giá đoán cho căn 75 m² thì chỉ xê dịch trong khoảng 4,25 đến 4,33 tỷ.
+
+```chart
+type: scatter
+title: Hệ số của diện tích khi bỏ đi một căn
+x: Căn bị bỏ
+y: Hệ số (tỷ đồng/m²)
+yMin: 0
+data: |
+  căn; Có cả cột m² và feet vuông; Chỉ có cột m²
+  1; 3.208; 0.0560
+  2; 3.033; 0.0560
+  3; 5.996; 0.0537
+  4; 2.317; 0.0556
+  5; 2.980; 0.0568
+  6; 3.289; 0.0567
+  7; 2.505; 0.0555
+  8; 3.094; 0.0557
+  9; 3.267; 0.0570
+  10; 3.231; 0.0559
+  11; 2.809; 0.0566
+  12; 3.314; 0.0558
+  13; 2.285; 0.0561
+  14; 2.937; 0.0575
+  15; 4.129; 0.0558
+  16; 3.007; 0.0553
+  17; 3.185; 0.0559
+  18; 1.135; 0.0533
+  19; 1.636; 0.0571
+  20; 3.572; 0.0558
+caption: 'Hình 2. Với một cột diện tích, hệ số gần như không đổi dù bỏ căn nào. Với hai cột gần trùng nhau, bỏ căn thứ ba là hệ số nhảy lên gần 6.'
+```
+
+## Vì sao không dùng `inv`
+
+Từ phương trình chuẩn, nhiều sách viết luôn nghiệm là $w = (X^\top X)^{-1} X^\top y$. Gõ y như vậy vào NumPy thì vẫn chạy. Mình thử nó với cột feet vuông không làm tròn, tức là hai cột trùng thông tin hoàn toàn.
+
+```python
+feet_dung = dien_tich * 10.7639
+X_y_het = np.column_stack([dien_tich, feet_dung, np.ones(n)])
+print("hạng:", np.linalg.matrix_rank(X_y_het))
+
+w_inv = np.linalg.inv(X_y_het.T @ X_y_het) @ X_y_het.T @ gia
+w_lstsq = fit(X_y_het, gia)
+for ten, w_thu in [("inv", w_inv), ("lstsq", w_lstsq)]:
+    print(f"{ten:5s}: MSE = {np.mean((gia - X_y_het @ w_thu) ** 2):.3f}")
+```
+
+```text
+hạng: 2
+inv  : MSE = 0.851
+lstsq: MSE = 0.158
+```
+
+Ma trận có ba cột mà hạng là 2, nên nghịch đảo của $X^\top X$ không tồn tại. Do sai số làm tròn của máy, `inv` vẫn trả về một ma trận đầy số và không báo lỗi gì. MSE 0,851 là dấu hiệu duy nhất cho thấy kết quả sai (trên máy bạn con số này có thể khác). `lstsq` thì trong vô số nghiệm tốt như nhau, chọn nghiệm có độ dài nhỏ nhất.
+
+Khi ma trận vẫn nghịch đảo được, chỗ khác nhau nằm ở độ chính xác. **Số điều kiện** (condition number) cho biết sai số nhỏ ở đầu vào có thể bị phóng to bao nhiêu lần, và số điều kiện của $X^\top X$ bằng bình phương của $X$. Mình quay lại cột feet đã làm tròn, tạo giá không nhiễu từ một bộ hệ số biết trước để đo sai số.
+
+```python
+print(f"{np.linalg.cond(X_trung):.1e}  {np.linalg.cond(X_trung.T @ X_trung):.1e}")
+
+w_that = np.array([0.03, 0.002, 0.4])
+y = X_trung @ w_that
+A = X_trung.T @ X_trung
+for ten, w_thu in [
+    ("inv", np.linalg.inv(A) @ X_trung.T @ y),
+    ("solve", np.linalg.solve(A, X_trung.T @ y)),
+    ("lstsq", fit(X_trung, y)),
+]:
+    print(f"{ten:5s}: sai số lớn nhất = {np.abs(w_thu - w_that).max():.0e}")
+```
+
+```text
+3.8e+04  1.4e+09
+inv  : sai số lớn nhất = 9e-11
+solve: sai số lớn nhất = 6e-11
+lstsq: sai số lớn nhất = 3e-15
+```
+
+Số điều kiện nhảy từ khoảng 38 nghìn lên 1,4 tỷ. Sai số $10^{-10}$ thì chẳng ảnh hưởng gì tới giá nhà, nhưng `lstsq` chính xác hơn khoảng 20.000 lần, vì nó làm việc thẳng trên $X$ mà không cần nhân ra $X^\top X$. Với dữ liệu tệ hơn, khoảng cách đó quyết định kết quả có dùng được hay không. Mình viết phương trình chuẩn ra để hiểu nghiệm, còn khi chạy thì gọi `lstsq`.
+
+## Xử lý hai cột gần trùng
+
+`lstsq` tính đúng, nhưng hệ số 3,064 kia vẫn là nghiệm đúng của một bài toán đặt không tốt. Muốn hệ số ổn định thì phải sửa bài toán. Mình thử hai cách:
+
+1. Bỏ hẳn cột feet vuông.
+2. Giữ cả hai cột nhưng đặt `rcond=1e-4`. `lstsq` sẽ bỏ qua những hướng mà dữ liệu biến thiên quá ít, ở đây là hướng "m² tăng mà feet vuông không tăng theo".
+
+Rồi mình đưa vào một căn ghi lệch: 75 m² nhưng cột feet lại là 800 thay vì 807.
+
+```python
+mot_cot = np.column_stack([dien_tich, np.ones(n)])
+w_mot = fit(mot_cot, gia)
+w_cat = fit(X_trung, gia, rcond=1e-4)
+print(w_mot.round(4), f"{np.array([75, 1]) @ w_mot:.2f}")
+print(w_cat.round(4), f"{can_75 @ w_cat:.2f}")
+
+can_lech = np.array([75, 800, 1])
+print(f"{can_lech @ fit(X_trung, gia):.2f}  {can_lech @ w_cat:.2f}")
+```
+
+```text
+[0.0559 0.0212] 4.21
+[0.0008 0.0051 0.0227] 4.21
+6.24  4.18
+```
+
+| Cách làm | Hệ số m² | Hệ số feet² | Giá căn 75 m² | Khi feet ghi lệch thành 800 |
+| --- | --- | --- | --- | --- |
+| Giữ cả hai cột | 3,064 | −0,279 | 4,28 | 6,24 |
+| Bỏ cột feet | 0,056 | | 4,21 | 4,21 |
+| `rcond=1e-4` | 0,001 | 0,005 | 4,21 | 4,18 |
+
+Giữ cả hai cột thì chỉ cần ghi lệch 7 feet vuông, giá dự đoán đã tăng gần 2 tỷ. Hai cách còn lại gần như không bị ảnh hưởng. Cách thứ hai chia trọng số cho cả hai cột, và $0{,}0008 + 0{,}0051 \times 10{,}7639$ lại ra khoảng 0,056 như khi dùng một cột.
+
+Khi biết rõ hai cột đo cùng một thứ, mình chọn bỏ một cột. Trường hợp như diện tích và số phòng thì khó hơn, vì mỗi cột có phần thông tin riêng. Ridge, một cách phạt những hệ số quá lớn, hợp với trường hợp đó và sẽ có bài riêng.
+
+## Khi nào vẫn cần gradient descent
+
+Phương trình chuẩn cho nghiệm trong một lần giải, không cần chọn learning rate hay chuẩn hóa đặc trưng. Đổi lại, nó cần ma trận $X^\top X$. Với 4 cột thì không đáng kể. Với 10.000 cột, ma trận đó có 100 triệu số, chiếm 800 MB, và thời gian giải tăng theo lũy thừa ba của số cột.
+
+Quan trọng hơn, cho gradient bằng 0 mà ra được một hệ phương trình bậc nhất là nhờ MSE của mô hình tuyến tính là hàm bậc hai theo $w$. Logistic regression đã không còn như vậy, mạng nơ-ron lại càng không. Khi đó mình phải đi từng bước, bằng [gradient descent](/vi/writing/tu-cai-dat-gradient-descent/) ở bài tiếp theo.
+
+## Giới hạn
+
+Mình đo MSE trên chính 20 căn dùng để fit. Với bình phương tối thiểu, thêm một cột bất kỳ thì con số này không bao giờ tăng, vì mô hình luôn có thể cho cột mới hệ số 0. Cột feet vuông làm tròn chẳng có thông tin gì mới mà vẫn kéo MSE từ 0,158 xuống 0,152. Muốn biết một cột có đáng thêm hay không thì phải thử trên những căn mô hình chưa thấy.

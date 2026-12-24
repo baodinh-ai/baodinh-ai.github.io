@@ -1,0 +1,317 @@
+---
+title: 'Linear Regression with Many Features: The Normal Equation'
+description: 'Adding rooms and age to the 20 houses, solving for four coefficients with one linear system, and seeing what happens when two columns are almost the same.'
+slug: linear-regression-with-many-features
+lang: en
+type: guide
+date: 2026-12-26
+tags: [ml, linear-algebra, numpy]
+draft: true
+series: ml-den-agent
+chapter: 2
+order: 11
+translationOf: linear-regression-with-many-features
+related:
+  - machine-learning-with-linear-regression
+  - matrices-and-matrix-multiplication
+visuals:
+  - kind: image
+    id: projection
+    src: /images/posts/linear-regression-with-many-features/projection.svg
+    srcDark: /images/posts/linear-regression-with-many-features/projection-dark.svg
+    alt: 'A plane holds every prediction the model can make. The price vector y sits above the plane. A perpendicular dropped from y meets the plane at ŷ = Xw. Another point Xv on the plane is further from y.'
+    caption: 'Figure 1. The plane is the set of all predictions the model can produce. Among them, ŷ is the closest to y, and the residual r is perpendicular to the plane.'
+---
+
+In the [first regression post](/en/writing/machine-learning-with-linear-regression/), I predicted the price from area alone and let `np.linalg.lstsq` find $w$ and $b$. Someone buying a house would also ask how many rooms it has and how old it is. In this post I add those two columns and solve for the coefficients myself, to see what `lstsq` is looking for.
+
+## Four columns for 20 houses
+
+Area (`dien_tich`) and noise (`nhieu`) come from the same seed as in the earlier posts, and `gia` is still the price in billions of dong. The number of rooms depends on area, roughly one room per 30 m² with some variation. Age is random, from 0 to 30 years. In the formula that generates prices, each room adds 200 million dong and each year of age takes off 30 million.
+
+```python title="normal_equation.py"
+import numpy as np
+
+n = 20
+rng = np.random.default_rng(seed=42)
+dien_tich = rng.uniform(30, 120, size=n)
+nhieu = rng.normal(0, 0.35, size=n)
+
+# A separate generator, so area and noise stay the same as in the earlier posts.
+rng_extra = np.random.default_rng(seed=0)
+rooms = np.clip(np.round(dien_tich / 30 + rng_extra.normal(0, 0.6, size=n)), 1, None)
+age = rng_extra.integers(0, 31, size=n)
+gia = 0.05 * dien_tich + 0.2 * rooms - 0.03 * age + 0.4 + nhieu
+
+X = np.column_stack([dien_tich, rooms, age, np.ones(n)])
+print(X[:3].round(1))
+print(gia[:3].round(2))
+```
+
+```text
+[[ 99.7   3.   12.    1. ]
+ [ 69.5   2.    0.    1. ]
+ [107.3   4.    0.    1. ]]
+[5.56 4.04 6.99]
+```
+
+Each row of `X` is a house: area, rooms, age, and a 1 for the intercept. The first house has 99.7 m², 3 rooms, is 12 years old and costs 5.56 billion. Since the intercept now has its own column, all four coefficients fit in one vector $w$, and the 20 predicted prices are a single [matrix product](/en/writing/matrices-and-matrix-multiplication/):
+
+$$
+\hat{y} = Xw.
+$$
+
+## Setting the gradient to zero
+
+In the [derivatives post](/en/writing/derivatives-and-gradients/), the derivative of the MSE with respect to the slope was $-2$ times the average of residual times area. For the intercept it was the same thing with area replaced by 1. Adding rooms and age adds two more derivatives of the same form. Each one is a dot product between the residuals and a column of $X$, so together they are
+
+$$
+\nabla \text{MSE}(w) = -\frac{2}{n} X^\top (y - Xw).
+$$
+
+At the lowest point the gradient is zero. Dropping the factor $-2/n$ and rearranging gives
+
+$$
+X^\top X\, w = X^\top y.
+$$
+
+This is the **normal equation**. The left side has a $4 \times 4$ matrix and the right side is a vector of 4 numbers, so it's four linear equations in four unknowns. The system stays that size no matter how many houses there are.
+
+```python
+w = np.linalg.solve(X.T @ X, X.T @ gia)
+w_lstsq = np.linalg.lstsq(X, gia, rcond=None)[0]
+print(w.round(4))
+print(np.allclose(w, w_lstsq))
+print(f"MSE = {np.mean((gia - X @ w) ** 2):.4f}")
+```
+
+```text
+[ 0.0415  0.3609 -0.0268  0.6588]
+True
+MSE = 0.0654
+```
+
+The result matches `lstsq`. The MSE is 0.0654. With area alone, the MSE on these new prices is 0.1578.
+
+## The residuals are perpendicular to every column
+
+The normal equation can be rewritten as $X^\top (y - Xw) = 0$: the residuals have a zero dot product with each column of $X$. In geometric terms, they're perpendicular to all four columns. "Normal" is an old word for perpendicular.
+
+Think of the 20 prices as one point $y$ in a 20-dimensional space. As $w$ takes every possible value, $Xw$ traces out a flat surface in that space. It really has four dimensions, but picturing a plane is enough. The point $y$ usually isn't on it, and least squares picks the point on the plane closest to $y$.
+
+<Visual id="projection" />
+
+The figure also shows why a point with zero gradient has to be the lowest one. Take any other coefficients $v$. The segment from $y$ to $Xw$ is perpendicular to the segment from $Xw$ to $Xv$, so by the Pythagorean theorem
+
+$$
+\lVert y - Xv \rVert^2 = \lVert y - Xw \rVert^2 + \lVert Xw - Xv \rVert^2.
+$$
+
+The last term can't be negative, so no other coefficients give a smaller sum of squares than $w$. I checked this with a $v$ that is off by 0.01 in the area coefficient.
+
+```python
+r = gia - X @ w
+print(np.allclose(X.T @ r, 0))
+
+v = w + np.array([0.01, 0, 0, 0])
+print(np.sum((gia - X @ v) ** 2).round(4))
+print((np.sum(r ** 2) + np.sum((X @ (w - v)) ** 2)).round(4))
+```
+
+```text
+True
+15.8865
+15.8865
+```
+
+## Reading the coefficients
+
+The age coefficient came out at $-0.027$, close to the $-0.03$ I put in. But the rooms coefficient is 0.361 when the true value is 0.2, and the area coefficient is below 0.05.
+
+Bigger houses tend to have more rooms. Across these 20 houses, the correlation between the two columns is 0.92. When a house is expensive, the data can't easily say how much of that is due to size and how much to the number of rooms. I kept the same 20 houses, regenerated the noise 5,000 times and refit each time to see how much each coefficient moves.
+
+```python
+print(np.corrcoef(dien_tich, rooms)[0, 1].round(2))
+
+clean_price = gia - nhieu
+rng_noise = np.random.default_rng(seed=7)
+all_w = []
+for _ in range(5000):
+    new_price = clean_price + rng_noise.normal(0, 0.35, size=n)
+    all_w.append(np.linalg.solve(X.T @ X, X.T @ new_price))
+print(np.mean(all_w, axis=0).round(3))
+print(np.std(all_w, axis=0).round(3))
+```
+
+```text
+0.92
+[ 0.05   0.203 -0.03   0.404]
+[0.008 0.168 0.008 0.313]
+```
+
+| Coefficient | True value | First fit | Mean of 5,000 fits | Standard deviation |
+| --- | --- | --- | --- | --- |
+| Area (m²) | 0.05 | 0.041 | 0.050 | 0.008 |
+| Rooms | 0.2 | 0.361 | 0.203 | 0.168 |
+| Age (years) | −0.03 | −0.027 | −0.030 | 0.008 |
+| Intercept | 0.4 | 0.659 | 0.404 | 0.313 |
+
+On average, all four land in the right place. In any single fit, though, being off by 0.16 on rooms is ordinary. With 20 houses, I wouldn't read 0.361 as "one more room adds 361 million dong".
+
+The size of a coefficient also depends on its unit. Measure area in hundreds of square meters and 0.041 becomes 4.1, with the same predictions. So comparing 0.041 with 0.361 doesn't say whether area or rooms matters more either.
+
+## Two columns that are almost the same
+
+In the matrices post, I had one column of areas and one of doubled areas, and there was no way to tell how the weight should be split between them. Real data often has a version that's harder to spot. Suppose the table has area in both square meters and square feet, with the square feet rounded to whole numbers. To keep things readable, I leave out rooms and age.
+
+```python
+feet = np.round(dien_tich * 10.7639)
+X_dup = np.column_stack([dien_tich, feet, np.ones(n)])
+
+def fit(X, y, rcond=None):
+    return np.linalg.lstsq(X, y, rcond=rcond)[0]
+
+print(fit(X_dup, gia).round(3))
+
+house_75 = np.array([75, 807, 1])
+leave_one_out = [fit(np.delete(X_dup, i, axis=0), np.delete(gia, i)) for i in range(n)]
+area_weights = [w[0] for w in leave_one_out]
+predictions = [house_75 @ w for w in leave_one_out]
+print(f"m² weight: from {min(area_weights):.2f} to {max(area_weights):.2f}")
+print(f"price of the 75 m² house: from {min(predictions):.2f} to {max(predictions):.2f}")
+```
+
+```text
+[ 3.064 -0.279 -0.028]
+m² weight: from 1.14 to 6.00
+price of the 75 m² house: from 4.25 to 4.33
+```
+
+According to this model, one more square meter adds over 3 billion dong, and one more square foot takes off 279 million. Since 1 m² is 10.7639 square feet, the two nearly cancel: $3.064 - 0.279 \times 10.7639 \approx 0.06$. What's left is about the price of one square meter.
+
+The columns differ only by the rounding, which is at most half a square foot. The model uses that difference to fit a little more of the noise, and for such a small difference to have any effect, the coefficients have to be huge. When I leave out one house at a time and refit, the m² coefficient runs from 1.14 to 6.00. The predicted price of the 75 m² house only moves between 4.25 and 4.33 billion.
+
+```chart
+type: scatter
+title: Area coefficient after leaving out one house
+x: House left out
+y: Coefficient (billion dong per m²)
+yMin: 0
+data: |
+  house; Both m² and square feet; Only m²
+  1; 3.208; 0.0560
+  2; 3.033; 0.0560
+  3; 5.996; 0.0537
+  4; 2.317; 0.0556
+  5; 2.980; 0.0568
+  6; 3.289; 0.0567
+  7; 2.505; 0.0555
+  8; 3.094; 0.0557
+  9; 3.267; 0.0570
+  10; 3.231; 0.0559
+  11; 2.809; 0.0566
+  12; 3.314; 0.0558
+  13; 2.285; 0.0561
+  14; 2.937; 0.0575
+  15; 4.129; 0.0558
+  16; 3.007; 0.0553
+  17; 3.185; 0.0559
+  18; 1.135; 0.0533
+  19; 1.636; 0.0571
+  20; 3.572; 0.0558
+caption: 'Figure 2. With one area column, the coefficient hardly changes whichever house is left out. With two nearly identical columns, dropping the third house sends it to almost 6.'
+```
+
+## Why not `inv`
+
+From the normal equation, many books write the solution as $w = (X^\top X)^{-1} X^\top y$. Typing exactly that into NumPy does run. I tried it with the square feet left unrounded, so the two columns carry identical information.
+
+```python
+feet_exact = dien_tich * 10.7639
+X_exact = np.column_stack([dien_tich, feet_exact, np.ones(n)])
+print("rank:", np.linalg.matrix_rank(X_exact))
+
+w_inv = np.linalg.inv(X_exact.T @ X_exact) @ X_exact.T @ gia
+w_lstsq = fit(X_exact, gia)
+for name, w_try in [("inv", w_inv), ("lstsq", w_lstsq)]:
+    print(f"{name:5s}: MSE = {np.mean((gia - X_exact @ w_try) ** 2):.3f}")
+```
+
+```text
+rank: 2
+inv  : MSE = 0.851
+lstsq: MSE = 0.158
+```
+
+The matrix has three columns but rank 2, so the inverse of $X^\top X$ doesn't exist. Because of floating-point rounding, `inv` still returns a matrix full of numbers and raises no error. The MSE of 0.851 is the only sign that the answer is wrong (you may see a different value on your machine). `lstsq` has infinitely many equally good solutions to choose from here, and it returns the one with the smallest length.
+
+When the matrix can be inverted, the difference is in accuracy. The **condition number** says how much a small error in the input can be magnified, and the condition number of $X^\top X$ is the square of the one for $X$. I went back to the rounded square feet and generated noise-free prices from known coefficients to measure the error.
+
+```python
+print(f"{np.linalg.cond(X_dup):.1e}  {np.linalg.cond(X_dup.T @ X_dup):.1e}")
+
+w_true = np.array([0.03, 0.002, 0.4])
+y = X_dup @ w_true
+A = X_dup.T @ X_dup
+for name, w_try in [
+    ("inv", np.linalg.inv(A) @ X_dup.T @ y),
+    ("solve", np.linalg.solve(A, X_dup.T @ y)),
+    ("lstsq", fit(X_dup, y)),
+]:
+    print(f"{name:5s}: largest error = {np.abs(w_try - w_true).max():.0e}")
+```
+
+```text
+3.8e+04  1.4e+09
+inv  : largest error = 9e-11
+solve: largest error = 6e-11
+lstsq: largest error = 3e-15
+```
+
+The condition number jumps from about 38 thousand to 1.4 billion. An error of $10^{-10}$ makes no difference to a house price, but `lstsq` is about 20,000 times more accurate, because it works on $X$ directly and never forms $X^\top X$. On worse data, that gap decides whether the result is usable at all. I write out the normal equation to understand the solution, and call `lstsq` when I need the numbers.
+
+## Dealing with near-duplicate columns
+
+`lstsq` computed it correctly, but 3.064 is still the right answer to a badly posed problem. Getting stable coefficients means changing the problem. I tried two ways:
+
+1. Drop the square feet column.
+2. Keep both columns and set `rcond=1e-4`. `lstsq` then ignores directions in which the data barely varies, here the direction "square meters go up but square feet don't".
+
+Then I gave each model a house with a recording error: 75 m², but 800 square feet instead of 807.
+
+```python
+one_column = np.column_stack([dien_tich, np.ones(n)])
+w_one = fit(one_column, gia)
+w_cut = fit(X_dup, gia, rcond=1e-4)
+print(w_one.round(4), f"{np.array([75, 1]) @ w_one:.2f}")
+print(w_cut.round(4), f"{house_75 @ w_cut:.2f}")
+
+house_off = np.array([75, 800, 1])
+print(f"{house_off @ fit(X_dup, gia):.2f}  {house_off @ w_cut:.2f}")
+```
+
+```text
+[0.0559 0.0212] 4.21
+[0.0008 0.0051 0.0227] 4.21
+6.24  4.18
+```
+
+| Method | m² coefficient | ft² coefficient | Price at 75 m² | With 800 ft² recorded |
+| --- | --- | --- | --- | --- |
+| Keep both columns | 3.064 | −0.279 | 4.28 | 6.24 |
+| Drop square feet | 0.056 | | 4.21 | 4.21 |
+| `rcond=1e-4` | 0.001 | 0.005 | 4.21 | 4.18 |
+
+With both columns kept, an error of 7 square feet raises the predicted price by almost 2 billion dong. The other two barely react. The second method splits the weight across both columns, and $0.0008 + 0.0051 \times 10.7639$ again comes to about 0.056, the same as with a single column.
+
+When I know two columns measure the same thing, I drop one. Area and rooms are a harder case, because each carries some information of its own. Ridge regression, which penalizes large coefficients, suits that case and will get its own post.
+
+## When gradient descent is still needed
+
+The normal equation gives the answer in one solve, with no learning rate to choose and no feature scaling. The price is the matrix $X^\top X$. With 4 columns that's nothing. With 10,000 columns it has 100 million entries and takes 800 MB, and the time to solve the system grows with the cube of the number of columns.
+
+More importantly, setting the gradient to zero gives a linear system only because the MSE of a linear model is quadratic in $w$. That's already no longer true for logistic regression, let alone a neural network. Then we have to go step by step, with [gradient descent](/en/writing/implementing-gradient-descent-from-scratch/) in the next post.
+
+## Limitations
+
+I measured the MSE on the same 20 houses used for fitting. With least squares, adding any column can never raise that number, since the model can always give the new column a coefficient of 0. The rounded square feet add no real information and still bring the MSE down from 0.158 to 0.152. To find out whether a column is worth adding, we need to test on houses the model hasn't seen.

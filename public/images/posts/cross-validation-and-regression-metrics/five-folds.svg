@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 372" width="600" height="372" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">
+<title>5-fold cross-validation on 200 districts</title>
+<rect width="600" height="372" fill="#fbfaf6"/>
+<text x="546" y="36" font-size="18" text-anchor="middle" fill="#5b5954">MAE</text>
+<text x="80" y="79" font-size="18" text-anchor="end" fill="#5b5954">Round 1</text>
+<rect x="92" y="52" width="76" height="40" rx="4" fill="#eb6834"/>
+<rect x="174" y="52" width="76" height="40" rx="4" fill="#dfe9f6"/>
+<rect x="256" y="52" width="76" height="40" rx="4" fill="#dfe9f6"/>
+<rect x="338" y="52" width="76" height="40" rx="4" fill="#dfe9f6"/>
+<rect x="420" y="52" width="76" height="40" rx="4" fill="#dfe9f6"/>
+<text x="546" y="79" font-size="19" text-anchor="middle" fill="#1f1e1c">0.604</text>
+<text x="80" y="131" font-size="18" text-anchor="end" fill="#5b5954">Round 2</text>
+<rect x="92" y="104" width="76" height="40" rx="4" fill="#dfe9f6"/>
+<rect x="174" y="104" width="76" height="40" rx="4" fill="#eb6834"/>
+<rect x="256" y="104" width="76" height="40" rx="4" fill="#dfe9f6"/>
+<rect x="338" y="104" width="76" height="40" rx="4" fill="#dfe9f6"/>
+<rect x="420" y="104" width="76" height="40" rx="4" fill="#dfe9f6"/>
+<text x="546" y="131" font-size="19" text-anchor="middle" fill="#1f1e1c">0.517</text>
+<text x="80" y="183" font-size="18" text-anchor="end" fill="#5b5954">Round 3</text>
+<rect x="92" y="156" width="76" height="40" rx="4" fill="#dfe9f6"/>
+<rect x="174" y="156" width="76" height="40" rx="4" fill="#dfe9f6"/>
+<rect x="256" y="156" width="76" height="40" rx="4" fill="#eb6834"/>
+<rect x="338" y="156" width="76" height="40" rx="4" fill="#dfe9f6"/>
+<rect x="420" y="156" width="76" height="40" rx="4" fill="#dfe9f6"/>
+<text x="546" y="183" font-size="19" text-anchor="middle" fill="#1f1e1c">0.574</text>
+<text x="80" y="235" font-size="18" text-anchor="end" fill="#5b5954">Round 4</text>
+<rect x="92" y="208" width="76" height="40" rx="4" fill="#dfe9f6"/>
+<rect x="174" y="208" width="76" height="40" rx="4" fill="#dfe9f6"/>
+<rect x="256" y="208" width="76" height="40" rx="4" fill="#dfe9f6"/>
+<rect x="338" y="208" width="76" height="40" rx="4" fill="#eb6834"/>
+<rect x="420" y="208" width="76" height="40" rx="4" fill="#dfe9f6"/>
+<text x="546" y="235" font-size="19" text-anchor="middle" fill="#1f1e1c">0.547</text>
+<text x="80" y="287" font-size="18" text-anchor="end" fill="#5b5954">Round 5</text>
+<rect x="92" y="260" width="76" height="40" rx="4" fill="#dfe9f6"/>
+<rect x="174" y="260" width="76" height="40" rx="4" fill="#dfe9f6"/>
+<rect x="256" y="260" width="76" height="40" rx="4" fill="#dfe9f6"/>
+<rect x="338" y="260" width="76" height="40" rx="4" fill="#dfe9f6"/>
+<rect x="420" y="260" width="76" height="40" rx="4" fill="#eb6834"/>
+<text x="546" y="287" font-size="19" text-anchor="middle" fill="#1f1e1c">0.490</text>
+<line x1="92" x2="586" y1="318" y2="318" stroke="#5b5954" stroke-opacity=".45"/>
+<rect x="92" y="334" width="22" height="18" rx="3" fill="#dfe9f6"/><text x="122" y="350" font-size="18" fill="#1f1e1c">train</text>
+<rect x="184" y="334" width="22" height="18" rx="3" fill="#eb6834"/><text x="214" y="350" font-size="18" fill="#1f1e1c">score</text>
+<text x="496" y="350" font-size="18" text-anchor="end" fill="#5b5954">Mean</text><text x="546" y="350" font-size="19" font-weight="700" text-anchor="middle" fill="#1f1e1c">0.546</text>
+</svg>

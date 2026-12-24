@@ -10,9 +10,10 @@ Mọi bài đã đăng đều có bản tiếng Anh và tiếng Việt.
 | Chương | Bài đã đăng | order |
 | --- | --- | --- |
 | 1 | Bài 0 (lộ trình), 1.1–1.9 | 0–9 |
-| 2 | 2.1 hồi quy tuyến tính, 2.3 gradient descent | 10, 11 |
+| 2 | 2.1 hồi quy tuyến tính, 2.3 gradient descent, 2.4 SGD và mini-batch | 10, 12, 13 |
 
-Bài nháp còn lại: `mau-trinh-bay` (mẫu, không đăng), `mau-du-an` (mẫu dự án).
+Bài đã viết, còn để nháp (`draft: true`): 2.2 phương trình chuẩn, 2.5 overfitting, 2.6 cross-validation. Bài mẫu không
+đăng: `mau-trinh-bay`, `mau-du-an`.
 
 ## 2. Thứ tự đề xuất và lý do khác với danh sách gốc
 
@@ -246,7 +247,7 @@ Bài toán nên ngắn (6–10 phút đọc). Chỉ dạy phần toán mà các 
 #### 4.1 K-Means Clustering
 - **Mục tiêu:** gom nhóm dữ liệu khi không có nhãn.
 - **Nội dung:** hàm mục tiêu (inertia); thuật toán Lloyd; khởi tạo k-means++; chọn k (elbow, silhouette); giới hạn (cụm không tròn, nhạy với thang đo).
-- **Code:** tự cài K-means; nén màu ảnh `study-1152.webp` (ảnh hero của blog) xuống 4, 8, 16 màu.
+- **Code:** tự cài K-means; nén màu ảnh `docs/design-review/references/study.webp` (ảnh đầu trang cũ của blog, thu về rộng 1152 px) xuống 4, 8, 16 màu.
 - **Liên kết:** 1.1 (khoảng cách); 4.3.
 
 #### 4.2 Principal Component Analysis
@@ -286,11 +287,14 @@ Chương 1 đã xong. Năm bài tiếp theo hoàn chỉnh phần hồi quy của
 
 | Thứ tự viết | Bài | order khi đăng | Ghi chú |
 | --- | --- | --- | --- |
-| 1 | 2.4 Stochastic and Mini-Batch Gradient Descent | 13 | Cuối bài 2.3 đã hẹn bài này. Dùng 10.000 căn nhà giả lập. |
-| 2 | 2.2 Linear Regression with Many Features: The Normal Equation | 11 | Khi đăng, đổi order của 2.3 từ 11 thành 12 để giữ đúng thứ tự đọc (slug không đổi). |
-| 3 | 2.5 Overfitting: Train, Validation, and Test Sets | 14 | Đa thức bậc 1–15 trên 20 căn nhà. |
-| 4 | 2.6 Cross-Validation and Regression Metrics | 15 | Bài đầu tiên dùng dữ liệu thật (California Housing) và scikit-learn. |
-| 5 | 2.7 Regularization: Ridge, Lasso, and Elastic Net | 16 | Dùng lại đa thức bậc 15 của 2.5. |
+| 1 | 2.4 Stochastic and Mini-Batch Gradient Descent | 13 | Đã đăng. |
+| 2 | 2.2 Linear Regression with Many Features: The Normal Equation | 11 | Nháp, ngày đăng 26/12/2026. 2.3 đã chuyển sang order 12. Khi đăng, gắn link tới bài này ở đoạn "Giới hạn" của bài ma trận (vi và en). |
+| 3 | 2.5 Overfitting: Train, Validation, and Test Sets | 14 | Nháp, ngày đăng 27/12/2026. Đa thức bậc 0–15 trên 20 căn nhà. |
+| 4 | 2.6 Cross-Validation and Regression Metrics | 15 | Nháp, ngày đăng 28/12/2026. California Housing và scikit-learn: 200 khu để học, 20.440 khu làm dữ liệu mới. Ví dụ rò rỉ là chọn cột từ 5.000 cột ngẫu nhiên, vì chuẩn hóa trước khi chia không đổi điểm của hồi quy tuyến tính. |
+| 5 | 2.7 Regularization: Ridge, Lasso, and Elastic Net | 16 | Dùng lại đa thức bậc 15 của 2.5, chọn mức phạt bằng k-fold của 2.6. |
 
 Sau đó là phần phân loại 2.8–2.11 (order 17–20), rồi chương 3 và chương 4. Bài phụ 2.A (kNN) và
 2.B (Naive Bayes) viết dạng `note`, đăng xen kẽ khi cần nghỉ giữa các bài dài.
+
+Ảnh thu nhỏ của mỗi bài (896 × 358, WebP) nằm ở `public/images/thumbnails/posts/<slug tiếng Anh>.webp`, tạo bằng
+codex với các ảnh cũ làm mẫu phong cách. Hình có đường cong hay quỹ đạo thì nên tính ra trước rồi đưa codex làm khung.

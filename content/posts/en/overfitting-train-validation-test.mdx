@@ -1,0 +1,268 @@
+---
+title: 'Overfitting: Train, Validation, and Test Sets'
+description: 'A degree-15 polynomial fits 20 houses far better than a line, then prices a 33 m² house at over 1,000 billion dong. Measuring error on new houses and choosing a model with a validation set.'
+slug: overfitting-train-validation-test
+lang: en
+type: guide
+date: 2026-12-27
+tags: [ml, evaluation, numpy]
+draft: true
+series: ml-den-agent
+chapter: 2
+order: 14
+translationOf: overfitting-train-validation-test
+related:
+  - linear-regression-with-many-features
+visuals:
+  - kind: image
+    id: degree-15
+    src: /images/posts/overfitting-train-validation-test/degree-15.svg
+    srcDark: /images/posts/overfitting-train-validation-test/degree-15-dark.svg
+    alt: '20 houses lie around a rising straight line. The degree-15 curve stays close to the houses but shoots out of the frame several times below 63 m² and swings widely near 120 m².'
+    caption: 'Figure 1. Both models are fitted to the same 20 houses. The degree-15 curve stays closer to the dots, and between them it leaves the frame.'
+---
+
+At the end of the [normal equation post](/en/writing/linear-regression-with-many-features/), I added a column with almost no information in it and the MSE on the 20 houses still went down. In this post I take that further: add 14 more columns, see how low the MSE gets, then ask the model about houses it hasn't seen.
+
+## More columns from the same area
+
+The data is still the 20 houses from the [first regression post](/en/writing/machine-learning-with-linear-regression/), with `dien_tich` for area, `nhieu` for noise and `gia` for price in billions of dong. No new information is needed. I take the area and build columns from its square, its cube, and so on up to the 15th power:
+
+$$
+\hat{y} = w_0 + w_1 z + w_2 z^2 + \dots + w_{15} z^{15}.
+$$
+
+The model draws a curve, but to `lstsq` it's still linear regression, because the prediction is still a sum of columns times coefficients. I convert area to $z = (x - 75)/45$ so that $z$ stays between $-1$ and 1. In plain square meters, $120^{15}$ is a number with 32 digits.
+
+```python title="overfitting.py"
+import numpy as np
+
+n = 20
+rng = np.random.default_rng(seed=42)
+dien_tich = rng.uniform(30, 120, size=n)
+nhieu = rng.normal(0, 0.35, size=n)
+gia = 0.05 * dien_tich + 0.4 + nhieu
+
+def powers(x, degree):
+    z = (np.asarray(x) - 75) / 45
+    return np.vander(z, degree + 1, increasing=True)
+
+def fit(x, y, degree):
+    return np.linalg.lstsq(powers(x, degree), y, rcond=None)[0]
+
+def mse(x, y, w):
+    return np.mean((y - powers(x, len(w) - 1) @ w) ** 2)
+
+models = [fit(dien_tich, gia, degree) for degree in range(16)]
+for degree in [0, 1, 3, 9, 15]:
+    print(f"degree {degree:2d}: MSE = {mse(dien_tich, gia, models[degree]):.4f}")
+```
+
+```text
+degree  0: MSE = 1.5300
+degree  1: MSE = 0.0719
+degree  3: MSE = 0.0556
+degree  9: MSE = 0.0369
+degree 15: MSE = 0.0087
+```
+
+Degree 0 predicts the same price for every house, the average. Degree 1 is the familiar line with its MSE of 0.0719. At degree 15 the MSE is down to 0.0087, about 8 times smaller. Going by this column alone, I'd pick degree 15.
+
+## Pricing a few houses
+
+I generated the data, so I know the correct price before noise is $0.05x + 0.4$. I asked both models about four areas that aren't in the table.
+
+```python
+for x in [33, 57, 75, 110]:
+    pred_1 = (powers([x], 1) @ models[1])[0]
+    pred_15 = (powers([x], 15) @ models[15])[0]
+    print(f"{x:3d} m²: formula {0.05 * x + 0.4:.2f}, degree 1 {pred_1:.2f}, degree 15 {pred_15:.2f}")
+```
+
+```text
+ 33 m²: formula 2.05, degree 1 2.17, degree 15 1010.45
+ 57 m²: formula 3.25, degree 1 3.33, degree 15 21.50
+ 75 m²: formula 4.15, degree 1 4.20, degree 15 4.60
+110 m²: formula 5.90, degree 1 5.89, degree 15 6.87
+```
+
+The 33 m² house is priced at 1,010 billion dong. The 57 m² one comes out at 21.5 billion when the correct price is 3.25 billion. The line is off by at most 0.12 billion on all four.
+
+<Visual id="degree-15" />
+
+The degree-15 curve has 16 coefficients for 20 houses. That's enough freedom to bend toward each dot, including the noise I added. Between two dots, no data holds it in place. Where houses are sparse, such as from 41 to 50 m² or from 50 to 63 m², it's off by as much as 20 or 30 billion. The 33 m² house is smaller than anything in the table (the smallest is 35.7 m²), so the model has even less to go on there.
+
+Fitting the training data very well and predicting new data badly is called **overfitting**. The degree-0 model has the opposite problem: it's so simple that it does badly even on the 20 houses it was fitted to. That's **underfitting**.
+
+## Error on 1,000 new houses
+
+Four houses don't say much. I generated 1,000 more from the same formula, with the same kind of noise, and computed each model's MSE on them. None of the models is refitted.
+
+```python
+rng_new = np.random.default_rng(seed=1)
+new_area = rng_new.uniform(30, 120, size=1000)
+new_price = 0.05 * new_area + 0.4 + rng_new.normal(0, 0.35, size=1000)
+
+for degree in [0, 1, 3, 9, 12, 15]:
+    w = models[degree]
+    print(f"degree {degree:2d}: 20 old houses {mse(dien_tich, gia, w):.4f}, "
+          f"1,000 new houses {mse(new_area, new_price, w):.4g}")
+```
+
+```text
+degree  0: 20 old houses 1.5300, 1,000 new houses 1.989
+degree  1: 20 old houses 0.0719, 1,000 new houses 0.1343
+degree  3: 20 old houses 0.0556, 1,000 new houses 0.1632
+degree  9: 20 old houses 0.0369, 1,000 new houses 0.8356
+degree 12: 20 old houses 0.0215, 1,000 new houses 42.51
+degree 15: 20 old houses 0.0087, 1,000 new houses 5.451e+05
+```
+
+```chart
+type: line
+title: MSE on old and new houses by polynomial degree
+x: Polynomial degree
+y: MSE
+yMin: 0
+data: |
+  degree; 20 training houses; 1,000 new houses
+  0; 1.5300; 1.9886
+  1; 0.0719; 0.1343
+  2; 0.0642; 0.1416
+  3; 0.0556; 0.1632
+  4; 0.0447; 0.2192
+  5; 0.0447; 0.2197
+  6; 0.0429; 0.2119
+  7; 0.0424; 0.2127
+  8; 0.0403; 0.2643
+  9; 0.0369; 0.8356
+  10; 0.0346; 0.2623
+  11; 0.0342; 0.5361
+caption: 'Figure 2. The error on the training houses only goes down. The error on new houses is lowest at degree 1. From degree 12 on, it is too large to fit on this chart.'
+```
+
+The error on the 20 old houses falls steadily with the degree. On new houses it drops sharply from degree 0 to degree 1, then generally climbs again, and by degree 15 it's over half a million. Nearly all of that huge number comes from the 6% or so of houses that are smaller than any in the training data. Without them, the MSE at degree 15 is still 112, while the line stays at 0.134.
+
+Even the line has an error of 0.134 on new houses, almost twice the 0.072 on the old ones. The noise has a variance of $0.35^2 \approx 0.12$ and no model can predict that part, so 0.134 is already close to the best possible. The 0.072 looks so good mostly because my 20 houses happened to get little noise: its mean square over them is only 0.075. Training error depends on that kind of luck too.
+
+## Two ways to be wrong: bias and variance
+
+Degree 0 and degree 9 both do badly on new houses, for different reasons. To separate them, I kept the 20 areas, regenerated the noise 1,000 times and refitted from scratch each time. For each degree I measured two things:
+
+- **Bias**: how far the average of the 1,000 models is from the correct price.
+- **Variance**: how much the 1,000 models differ from one another.
+
+```python
+rng_noise = np.random.default_rng(seed=5)
+grid = np.linspace(30, 120, 181)
+true_price = 0.05 * grid + 0.4
+
+for degree in [0, 1, 3, 9]:
+    predictions = []
+    for _ in range(1000):
+        y = 0.05 * dien_tich + 0.4 + rng_noise.normal(0, 0.35, size=n)
+        predictions.append(powers(grid, degree) @ fit(dien_tich, y, degree))
+    predictions = np.array(predictions)
+    bias2 = np.mean((predictions.mean(axis=0) - true_price) ** 2)
+    variance = np.mean(predictions.var(axis=0))
+    print(f"degree {degree}: bias² = {bias2:.3f}, variance = {variance:.3f}")
+```
+
+```text
+degree 0: bias² = 1.820, variance = 0.006
+degree 1: bias² = 0.000, variance = 0.013
+degree 3: bias² = 0.000, variance = 0.029
+degree 9: bias² = 0.000, variance = 1.306
+```
+
+Degree 0 has almost no variance. Whatever the noise, it predicts nearly the same thing and is wrong in the same way every time. Degree 9 has almost no bias, so it's right on average, but each individual fit jumps around with the noise. With a single dataset, one of those jumps is what I get.
+
+The average error on new houses is the sum of three parts: squared bias, variance, and the variance of the noise. Raising the degree lowers bias and raises variance. Here the correct price really is a straight line, so degree 1 already has no bias, and every higher degree only adds variance.
+
+## When there are no 1,000 new houses
+
+With real houses, I can't generate more. The usual approach is to set part of the data aside, keep the model from learning on it, and let it play the role of new houses. It's commonly split three ways.
+
+| Set | What it's for | When it's used |
+| --- | --- | --- |
+| Train | Finding the coefficients of each model | Every fit |
+| Validation | Comparing models and choosing one | Every time a choice is considered |
+| Test | Estimating the error of the chosen model | Once, after the choice is made |
+
+I treat the original 20 houses as the training set and add 20 for validation and 20 for test.
+
+```python
+def sample(rng, size):
+    x = rng.uniform(30, 120, size=size)
+    return x, 0.05 * x + 0.4 + rng.normal(0, 0.35, size=size)
+
+rng_split = np.random.default_rng(seed=2)
+x_val, y_val = sample(rng_split, 20)
+x_test, y_test = sample(rng_split, 20)
+
+val_errors = [mse(x_val, y_val, w) for w in models]
+chosen = int(np.argmin(val_errors))
+print(f"picked degree {chosen}, validation = {val_errors[chosen]:.4f}")
+print(f"test = {mse(x_test, y_test, models[chosen]):.4f}")
+```
+
+```text
+picked degree 2, validation = 0.1243
+test = 0.1462
+```
+
+Validation picked degree 2 with a score of 0.1243. Degree 1 scored 0.1248, practically the same, and 20 houses aren't enough to tell those two apart. What matters is that the high degrees were ruled out. The number I'd report is 0.146, from the test set.
+
+## Why a separate test set
+
+The validation score is already there, so it's tempting to report it. I repeated the selection 2,000 times, each time with 20 different validation houses, and compared the winner's validation score with the same model's error on the 1,000 new houses.
+
+```python
+rng_repeat = np.random.default_rng(seed=11)
+chosen_degrees, val_scores, new_scores = [], [], []
+for _ in range(2000):
+    x, y = sample(rng_repeat, 20)
+    errors = [mse(x, y, w) for w in models]
+    k = int(np.argmin(errors))
+    chosen_degrees.append(k)
+    val_scores.append(errors[k])
+    new_scores.append(mse(new_area, new_price, models[k]))
+
+print(f"picked degree 1: {np.mean(np.array(chosen_degrees) == 1):.0%} of the time")
+print(f"validation error of the chosen model: {np.mean(val_scores):.3f}")
+print(f"the same model on 1,000 new houses: {np.mean(new_scores):.3f}")
+```
+
+```text
+picked degree 1: 65% of the time
+validation error of the chosen model: 0.124
+the same model on 1,000 new houses: 0.169
+```
+
+On average, the winner's validation score is 0.124 and its actual error is 0.169. I tried 16 models and kept the one with the lowest score. Part of the reason it was lowest is luck: those 20 validation houses happened to suit it. The more models I try on the same validation set, the bigger that share of luck gets.
+
+The test set took no part in any choice, so it doesn't have this bias. If I look at the test score and then go back to adjust the model, though, it has become another validation set.
+
+## What more data does
+
+Degree 15 isn't always bad. I fitted three of the degrees on larger and larger datasets and measured them on the same 1,000 new houses.
+
+```python
+for size in [20, 50, 200]:
+    x, y = sample(np.random.default_rng(seed=3), size)
+    print(f"{size:3d} houses:", [f"{mse(new_area, new_price, fit(x, y, degree)):.3g}" for degree in [1, 9, 15]])
+```
+
+```text
+ 20 houses: ['0.132', '9.26', '9.75e+07']
+ 50 houses: ['0.145', '0.155', '1.87']
+200 houses: ['0.13', '0.135', '0.141']
+```
+
+The three numbers in each row are the errors for degrees 1, 9 and 15. With 200 houses, degree 15 is only slightly worse than the line. The dots are dense enough to keep the curve roughly where it should be. So how complex a model can be depends on how much data there is to fit it.
+
+## Limitations
+
+I had 1,000 new houses on hand to know the actual error. With real data I only get validation and test scores, and with 20 houses in each set, those depend a lot on which house lands in which set. Holding out 40 of 60 houses is also a lot to give up.
+
+In the next post I'll try cross-validation, where each house takes turns in the training and validation roles. And to keep a high-degree polynomial without letting it shoot off, we can penalize large coefficients. That's regularization, in the post after that.

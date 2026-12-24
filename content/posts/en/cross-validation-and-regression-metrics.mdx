@@ -1,0 +1,332 @@
+---
+title: 'Cross-Validation and Regression Metrics'
+description: 'One model of California house values: MAE looks fine, R² says it is worse than guessing the mean. Writing 5-fold cross-validation by hand, then letting 5,000 random columns fool the score.'
+slug: cross-validation-and-regression-metrics
+lang: en
+type: guide
+date: 2026-12-28
+tags: [ml, evaluation, python]
+draft: true
+series: ml-den-agent
+chapter: 2
+order: 15
+translationOf: cross-validation-and-regression-metrics
+related:
+  - overfitting-train-validation-test
+  - descriptive-statistics
+visuals:
+  - kind: image
+    id: five-folds
+    src: /images/posts/cross-validation-and-regression-metrics/five-folds.svg
+    srcDark: /images/posts/cross-validation-and-regression-metrics/five-folds-dark.svg
+    alt: 'Five rounds, each with five blocks. The block used for scoring moves from the first to the fifth, and the other four are used for training. The MAE of the rounds is 0.604, 0.517, 0.574, 0.547, and 0.490, with a mean of 0.546.'
+    caption: 'Figure 1. Each block is 40 districts. Every district is scored once and used for training four times.'
+---
+
+The [overfitting post](/en/writing/overfitting-train-validation-test/) ended with two loose ends. To get a validation set and a test set, I had to put away 40 of 60 houses. And with only 20 houses in a set, the score depends a lot on which houses land in it. This post tries cross-validation to ease both, on real data and with scikit-learn. First I need to pick a metric, because two common ones can reach opposite conclusions about the same model.
+
+## 200 districts to learn from, 20,440 to check against
+
+The data is California Housing, which I used in the [descriptive statistics post](/en/writing/descriptive-statistics/). Each row is a district with 8 columns such as income, house age, people per household, latitude, and longitude. The target is the median house value in that district, in units of 100,000 dollars.
+
+Last time I generated 1,000 more houses to find the true error. I can't generate more real data, but this set has 20,640 districts, so I can do something similar: pretend I only have 200 of them and let the other 20,440 stand in for new data.
+
+```python title="evaluation.py"
+import numpy as np
+from sklearn.datasets import fetch_california_housing
+from sklearn.linear_model import LinearRegression
+
+X, y = fetch_california_housing(return_X_y=True, as_frame=True)
+order = np.random.default_rng(seed=0).permutation(len(y))
+X_small, y_small = X.iloc[order[:200]], y.iloc[order[:200]]
+X_new, y_new = X.iloc[order[200:]], y.iloc[order[200:]]
+
+model = LinearRegression().fit(X_small, y_small)
+pred = model.predict(X_new)
+print(X_small.shape, X_new.shape)
+```
+
+```text
+(200, 8) (20440, 8)
+```
+
+`fit` solves the same least-squares problem that `np.linalg.lstsq` solved in the [normal equation post](/en/writing/linear-regression-with-many-features/), and adds the intercept for me. `predict` uses those weights to price new rows. Other scikit-learn models have the same two methods, so changing the model later usually means changing one line.
+
+## Three metrics, two conclusions
+
+The error for a district is the actual value $y_i$ minus the prediction $\hat{y}_i$. Three common ways turn 20,440 errors into one number:
+
+$$
+\begin{aligned}
+\text{MAE} &= \frac{1}{n}\sum_i |y_i - \hat{y}_i| \\
+\text{RMSE} &= \sqrt{\frac{1}{n}\sum_i (y_i - \hat{y}_i)^2} \\
+R^2 &= 1 - \frac{\sum_i (y_i - \hat{y}_i)^2}{\sum_i (y_i - \bar{y})^2}
+\end{aligned}
+$$
+
+**MAE** is the average miss, ignoring its sign. **RMSE** is the square root of MSE, which brings it back to the units of the house value. **R²** compares the sum of squared errors with that of a model that guesses the mean $\bar{y}$ for every district. A perfect model gets 1, and one that only matches guessing the mean gets 0.
+
+```python
+def mae(y, pred):
+    return np.mean(np.abs(y - pred))
+
+def rmse(y, pred):
+    return np.sqrt(np.mean((y - pred) ** 2))
+
+def r2(y, pred):
+    return 1 - np.sum((y - pred) ** 2) / np.sum((y - y.mean()) ** 2)
+
+def report(name, y, pred):
+    print(f"{name}: MAE {mae(y, pred):.3f}, "
+          f"RMSE {rmse(y, pred):.3f}, R² {r2(y, pred):.3f}")
+
+report("model         ", y_new, pred)
+report("guess the mean", y_new, np.full(len(y_new), y_new.mean()))
+```
+
+```text
+model         : MAE 0.542, RMSE 1.642, R² -1.026
+guess the mean: MAE 0.912, RMSE 1.154, R² 0.000
+```
+
+Going by MAE, the model is off by about 54,000 dollars on average, much better than the 91,000 from guessing the mean. Going by RMSE and R², it's worse than guessing the mean. A negative R² isn't a bug. On the data it was fitted to, linear regression always has an R² between 0 and 1. On new data, nothing stops it at 0.
+
+## A district worth minus 17 million dollars
+
+Sorting the districts by error shows why.
+
+```python
+table = X_new[["Population", "AveOccup"]].assign(value=y_new, pred=pred)
+table["error"] = (table["value"] - table["pred"]).abs()
+table = table.sort_values("error", ascending=False)
+print(table.head(4).round(2).to_string(index=False))
+
+report("without the 10 worst", table["value"][10:], table["pred"][10:])
+```
+
+```text
+ Population  AveOccup  value    pred  error
+     7460.0   1243.33   1.38 -170.99 172.36
+     4198.0    599.71   0.68  -83.12  83.80
+     6532.0    502.46   3.50  -69.19  72.69
+     6675.0    230.17   2.25  -29.03  31.28
+without the 10 worst: MAE 0.521, RMSE 0.738, R² 0.591
+```
+
+`AveOccup` is the average number of people per household. The district at the top has 7,460 people in only 6 households, which works out to 1,243 people each. The file doesn't say what the place is. My guess is some kind of group housing, like a prison or barracks. In the 200 training districts, the largest value was 18. From those, the model learned that each extra person per household takes about 14,000 dollars off the value. Multiplied by 1,243 people, that prices the district at minus 17 million dollars.
+
+That one district accounts for 54% of the total squared error over 20,440 districts, but only 1.6% of the total absolute error. If I leave the 10 worst districts out of the calculation, MAE only moves from 0.542 to 0.521, while R² jumps from −1.026 to 0.591.
+
+None of these numbers is wrong. They weigh things differently:
+
+- **MAE** counts each error in proportion to its size. It tells me how much money a typical prediction misses by.
+- **RMSE** squares first, so a few bad misses can outweigh every other district. An RMSE much larger than the MAE is a sign of misses like that.
+- **R²** is as sensitive to large errors as RMSE, but measured against a fixed reference: how much better than guessing the mean.
+
+Printing all three costs nothing. When they disagree, I'd look at the worst rows before anything else. For the splitting experiments right below I use MAE, so that one odd district doesn't decide the result.
+
+## A single split is a matter of luck
+
+Now suppose the other 20,440 districts don't exist. With 200 districts, last post's approach is to cut off a part for validation. I train on 160, score on 40, and repeat that 200 times with 200 different shuffles.
+
+```python
+def split_once(seed):
+    perm = np.random.default_rng(seed).permutation(200)
+    train, val = perm[:160], perm[160:]
+    m = LinearRegression().fit(X_small.iloc[train], y_small.iloc[train])
+    return mae(y_small.iloc[val], m.predict(X_small.iloc[val]))
+
+single = np.array([split_once(seed) for seed in range(200)])
+print("first 5:", single[:5].round(3))
+print(f"200 runs: from {single.min():.3f} to {single.max():.3f}")
+```
+
+```text
+first 5: [0.49  0.674 0.553 0.513 0.509]
+200 runs: from 0.354 to 0.745
+```
+
+The districts and the model stay the same, and the MAE runs from 0.354 to 0.745. The true error I just measured is 0.542. With a single split, I have no way to tell where in that range my number sits. Comparing two models on two different splits is even riskier, since the gap between them may come from the shuffle alone.
+
+## Every district gets a turn
+
+**k-fold cross-validation** cuts the data into $k$ equal parts called folds. Each round holds out one fold for scoring and trains on the rest. After $k$ rounds, I average the $k$ scores.
+
+<Visual id="five-folds" />
+
+```python
+def k_fold(X, y, k, seed):
+    perm = np.random.default_rng(seed).permutation(len(y))
+    scores = []
+    for val in np.array_split(perm, k):
+        train = np.setdiff1d(perm, val)
+        m = LinearRegression().fit(X.iloc[train], y.iloc[train])
+        scores.append(mae(y.iloc[val], m.predict(X.iloc[val])))
+    return np.array(scores)
+
+scores = k_fold(X_small, y_small, k=5, seed=0)
+print("each fold:", scores.round(3))
+print(f"mean: {scores.mean():.3f}")
+
+five_fold = np.array([k_fold(X_small, y_small, 5, seed).mean()
+                      for seed in range(200)])
+print(f"200 runs: from {five_fold.min():.3f} to {five_fold.max():.3f}")
+```
+
+```text
+each fold: [0.604 0.517 0.574 0.547 0.49 ]
+mean: 0.546
+200 runs: from 0.519 to 0.569
+```
+
+Every round has 160 districts to learn from, and every district is scored by a model that hasn't seen it. The folds still vary, from 0.490 to 0.604, but their mean is much steadier. Over 200 reshuffles it only runs from 0.519 to 0.569.
+
+```chart
+type: bar
+title: Estimated MAE over 200 shuffles
+x: MAE, lower edge of each 0.05-wide bin
+y: Count
+data: |
+  Lower edge; Single split; 5-fold
+  0.35; 2; 0
+  0.40; 23; 0
+  0.45; 41; 0
+  0.50; 42; 173
+  0.55; 41; 27
+  0.60; 36; 0
+  0.65; 10; 0
+  0.70; 5; 0
+caption: 'Figure 2. The same 200 districts, estimated 200 times with each method. The true error is 0.542.'
+```
+
+A steady number can still be off, so I compared it with the true error. I drew 300 samples of 200 districts, estimated the error in three ways, and checked each estimate against the error on the districts outside that sample.
+
+```python
+gap = {"single split": [], "5-fold": [], "10-fold": []}
+for seed in range(300):
+    perm = np.random.default_rng(1000 + seed).permutation(len(y))
+    sample, outside = perm[:200], perm[200:]
+    Xm, ym = X.iloc[sample], y.iloc[sample]
+    m = LinearRegression().fit(Xm, ym)
+    true_error = mae(y.iloc[outside], m.predict(X.iloc[outside]))
+    five, ten = k_fold(Xm, ym, 5, seed), k_fold(Xm, ym, 10, seed)
+    gap["single split"].append(abs(five[0] - true_error))
+    gap["5-fold"].append(abs(five.mean() - true_error))
+    gap["10-fold"].append(abs(ten.mean() - true_error))
+
+for name, d in gap.items():
+    print(f"{name}: typically off by {np.median(d):.3f}")
+```
+
+```text
+single split: typically off by 0.065
+5-fold: typically off by 0.047
+10-fold: typically off by 0.046
+```
+
+These are median gaps. 5-fold lands closer to the true error, though not dramatically so. It reduces the luck in how I split the data. It can't change which 200 districts I happened to get. 10-fold does barely better and needs twice as many fits, so I stay with 5 folds from here on.
+
+## The order of the file
+
+scikit-learn's `cross_val_score` does all of the steps above. I ran it on all 20,640 districts, once with `cv=5` and once with shuffling.
+
+```python
+from sklearn.model_selection import KFold, cross_val_score
+
+lr = LinearRegression()
+shuffled = KFold(n_splits=5, shuffle=True, random_state=0)
+print("cv=5     :", cross_val_score(lr, X, y, cv=5).round(3))
+print("shuffled :", cross_val_score(lr, X, y, cv=shuffled).round(3))
+
+neg = cross_val_score(lr, X, y, cv=shuffled,
+                      scoring="neg_mean_absolute_error")
+print("MAE      :", (-neg).round(3))
+```
+
+```text
+cv=5     : [0.549 0.468 0.551 0.537 0.661]
+shuffled : [0.594 0.603 0.602 0.601 0.618]
+MAE      : [0.535 0.534 0.532 0.527 0.53 ]
+```
+
+For regression it returns R² by default. To get MAE, I have to ask for `neg_mean_absolute_error`. The library's convention is that a higher score is better, so errors come back with the sign flipped, and I flip it again before printing.
+
+The first two lines differ because `cv=5` cuts the file in its existing order, without shuffling. This file is sorted by region, and the second fold is almost entirely districts around Los Angeles. In that round the model has to price Los Angeles with most of its districts held out, and R² drops to 0.468.
+
+The shuffled score is higher, which doesn't make it the one to trust. If the job is to fill in values for a few districts scattered among known ones, shuffling is reasonable. If the plan is to take the model to a region with no data, cutting by region is closer to the real task. Data over time works the same way: train on the past, score on a later period, and don't shuffle.
+
+## 5,000 junk columns with an R² of 0.34
+
+Cross-validation can only be trusted if the held-out part hasn't influenced the model. That's easy to violate by preprocessing the whole dataset and splitting it afterward.
+
+To make this visible, I dropped the 8 real columns and replaced them with 5,000 columns of random numbers that have nothing to do with house values. I kept the 20 columns most correlated with the value and ran 5-fold.
+
+```python
+from sklearn.feature_selection import SelectKBest, f_regression
+from sklearn.pipeline import make_pipeline
+
+rng = np.random.default_rng(seed=0)
+junk = rng.normal(size=(200, 5000))
+
+selector = SelectKBest(f_regression, k=20)
+picked_first = selector.fit_transform(junk, y_small)
+scores = cross_val_score(lr, picked_first, y_small, cv=shuffled)
+print(f"pick columns, then split: R² = {scores.mean():.2f}")
+```
+
+```text
+pick columns, then split: R² = 0.34
+```
+
+Nothing but random numbers, and R² is 0.34. With 5,000 columns and only 200 districts, some columns are bound to rise and fall with the value by chance. I picked them using all 200 districts, including the ones about to be used for scoring, so the coincidence shows up on both sides of every split. This is called **data leakage**.
+
+The fix is to move the column selection inside each fold. `make_pipeline` chains the steps into a single model, and `cross_val_score` refits the whole chain on the training part of each round.
+
+```python
+pipeline = make_pipeline(SelectKBest(f_regression, k=20),
+                         LinearRegression())
+scores = cross_val_score(pipeline, junk, y_small, cv=shuffled)
+print(f"pick columns in each fold: R² = {scores.mean():.2f}")
+
+pipeline.fit(junk, y_small)
+new_junk = rng.normal(size=(2000, 5000))
+new_r2 = pipeline.score(new_junk, y_new[:2000])
+print(f"2,000 other districts: R² = {new_r2:.2f}")
+```
+
+```text
+pick columns in each fold: R² = -0.42
+2,000 other districts: R² = -0.36
+```
+
+Now R² is negative, as it should be for a model trained on random numbers. On 2,000 other districts it scores −0.36, close to what the Pipeline reported and nowhere near 0.34.
+
+The more commonly cited example of leakage is standardizing the whole dataset before splitting. I tried that too, on the 8 real columns.
+
+```python
+from sklearn.preprocessing import StandardScaler
+
+scaled_first = StandardScaler().fit_transform(X_small)
+in_pipeline = make_pipeline(StandardScaler(), LinearRegression())
+before = cross_val_score(lr, scaled_first, y_small, cv=shuffled)
+inside = cross_val_score(in_pipeline, X_small, y_small, cv=shuffled)
+print(f"scale, then split: R² = {before.mean():.6f}")
+print(f"scale in Pipeline: R² = {inside.mean():.6f}")
+```
+
+```text
+scale, then split: R² = 0.561522
+scale in Pipeline: R² = 0.561522
+```
+
+They match to the last digit. When a column is divided by its standard deviation, linear regression multiplies the weight by the same amount and the predictions stay the same. That isn't guaranteed for other models. Ridge, in the next post, penalizes the size of the weights, so scale matters there. With every step in a Pipeline, I don't have to remember which ones are harmless.
+
+## The test set stays separate
+
+Cross-validation replaces the validation set. It doesn't replace the test set. If I compare 16 models with cross-validation and keep the best one, its score still includes some luck, as in the last post. The full procedure is to set the test set aside first, run cross-validation on the rest to choose a model, refit the winner on all of that data, then score it once on the test set.
+
+## Limits
+
+Cross-validation can't warn about something that isn't in the data. On the original 200 districts it estimated the MAE very well: 0.546 against 0.542. But the 5-fold R² was 0.56, while the R² on the other 20,440 districts was −1.03. No fold contained a district with 1,243 people per household, so no fold could show how badly the model would do there.
+
+The next post goes back to the degree-15 polynomial on 20 houses, penalizes large coefficients so the curve swings less, and uses k-fold to choose the size of the penalty.

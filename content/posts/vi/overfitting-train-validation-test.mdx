@@ -1,0 +1,272 @@
+---
+title: 'Overfitting: chia dữ liệu thành train, validation và test'
+description: 'Đa thức bậc 15 khớp 20 căn nhà tốt hơn hẳn đường thẳng, rồi đoán căn 33 m² giá hơn 1.000 tỷ. Đo lỗi trên nhà mới và chọn mô hình bằng tập validation.'
+englishTitle: 'Overfitting: Train, Validation, and Test Sets'
+englishDescription: 'A degree-15 polynomial fits 20 houses far better than a line, then prices a 33 m² house at over 1,000 billion dong. Measuring error on new houses and choosing a model with a validation set.'
+slug: overfitting-train-validation-test
+lang: vi
+type: guide
+date: 2026-12-27
+tags:
+  - ml
+  - evaluation
+  - numpy
+draft: true
+series: ml-den-agent
+chapter: 2
+order: 14
+related:
+  - linear-regression-with-many-features
+visuals:
+  - kind: image
+    id: bac-15
+    src: /images/posts/overfitting-train-validation-test/bac-15.svg
+    srcDark: /images/posts/overfitting-train-validation-test/bac-15-dark.svg
+    alt: '20 căn nhà nằm quanh một đường thẳng đi lên. Đường cong bậc 15 đi sát các căn nhà, nhưng vọt ra khỏi khung hình nhiều lần ở khoảng dưới 63 m² và dao động mạnh ở gần 120 m².'
+    caption: 'Hình 1. Cả hai mô hình khớp trên cùng 20 căn. Đường bậc 15 đi sát các chấm hơn, còn ở khoảng giữa các chấm thì vọt ra ngoài khung.'
+---
+
+Cuối [bài phương trình chuẩn](/vi/writing/linear-regression-with-many-features/), mình thêm một cột gần như vô nghĩa vào dữ liệu mà MSE trên 20 căn nhà vẫn giảm. Bài này mình làm chuyện đó tới cùng: thêm hẳn 14 cột, xem MSE xuống được bao nhiêu, rồi đem mô hình đi đoán những căn nó chưa gặp.
+
+## Thêm cột từ chính diện tích
+
+Dữ liệu vẫn là 20 căn nhà ở [bài hồi quy đầu tiên](/vi/writing/ml-la-gi-hoi-quy-tuyen-tinh/). Mình không cần thêm thông tin mới, chỉ lấy diện tích rồi tạo ra các cột bình phương, lập phương, và cứ thế đến lũy thừa 15:
+
+$$
+\hat{y} = w_0 + w_1 z + w_2 z^2 + \dots + w_{15} z^{15}.
+$$
+
+Mô hình này vẽ ra đường cong, nhưng với `lstsq` thì nó vẫn là hồi quy tuyến tính, vì giá dự đoán vẫn là tổng các cột nhân hệ số. Mình đổi diện tích sang $z = (x - 75)/45$ để $z$ nằm giữa $-1$ và 1. Để nguyên mét vuông thì $120^{15}$ là một số có 32 chữ số.
+
+```python title="overfitting.py"
+import numpy as np
+
+n = 20
+rng = np.random.default_rng(seed=42)
+dien_tich = rng.uniform(30, 120, size=n)
+nhieu = rng.normal(0, 0.35, size=n)
+gia = 0.05 * dien_tich + 0.4 + nhieu
+
+def cot_luy_thua(x, bac):
+    z = (np.asarray(x) - 75) / 45
+    return np.vander(z, bac + 1, increasing=True)
+
+def fit(x, y, bac):
+    return np.linalg.lstsq(cot_luy_thua(x, bac), y, rcond=None)[0]
+
+def mse(x, y, w):
+    return np.mean((y - cot_luy_thua(x, len(w) - 1) @ w) ** 2)
+
+mo_hinh = [fit(dien_tich, gia, bac) for bac in range(16)]
+for bac in [0, 1, 3, 9, 15]:
+    print(f"bậc {bac:2d}: MSE = {mse(dien_tich, gia, mo_hinh[bac]):.4f}")
+```
+
+```text
+bậc  0: MSE = 1.5300
+bậc  1: MSE = 0.0719
+bậc  3: MSE = 0.0556
+bậc  9: MSE = 0.0369
+bậc 15: MSE = 0.0087
+```
+
+Bậc 0 là mô hình đoán mọi căn cùng một giá, bằng giá trung bình. Bậc 1 là đường thẳng quen thuộc với MSE 0,0719. Lên bậc 15, MSE chỉ còn 0,0087, nhỏ hơn khoảng 8 lần. Nếu chỉ nhìn cột số này, mình sẽ chọn bậc 15.
+
+## Đoán thử vài căn
+
+Dữ liệu là do mình tự tạo nên mình biết giá đúng trước khi thêm nhiễu là $0{,}05x + 0{,}4$. Mình cho hai mô hình đoán bốn diện tích không có trong bảng.
+
+```python
+for x in [33, 57, 75, 110]:
+    doan_1 = (cot_luy_thua([x], 1) @ mo_hinh[1])[0]
+    doan_15 = (cot_luy_thua([x], 15) @ mo_hinh[15])[0]
+    print(f"{x:3d} m²: công thức {0.05 * x + 0.4:.2f}, bậc 1 {doan_1:.2f}, bậc 15 {doan_15:.2f}")
+```
+
+```text
+ 33 m²: công thức 2.05, bậc 1 2.17, bậc 15 1010.45
+ 57 m²: công thức 3.25, bậc 1 3.33, bậc 15 21.50
+ 75 m²: công thức 4.15, bậc 1 4.20, bậc 15 4.60
+110 m²: công thức 5.90, bậc 1 5.89, bậc 15 6.87
+```
+
+Căn 33 m² được định giá 1.010 tỷ. Căn 57 m² thì 21,5 tỷ, trong khi giá đúng là 3,25 tỷ. Đường thẳng lệch không quá 0,12 tỷ ở cả bốn căn.
+
+<Visual id="bac-15" />
+
+Đường bậc 15 có 16 hệ số cho 20 căn nhà. Nó đủ tự do để uốn theo từng chấm, kể cả phần nhiễu mình cộng vào. Giữa hai chấm thì không có dữ liệu nào giữ nó lại. Ở những khoảng thưa nhà, như từ 41 đến 50 m² hay từ 50 đến 63 m², nó vọt lệch tới 20, 30 tỷ. Căn 33 m² còn nhỏ hơn mọi căn trong bảng (căn nhỏ nhất là 35,7 m²), nên ở đó mô hình càng không có gì để dựa vào.
+
+Khớp rất tốt trên dữ liệu đã học mà đoán kém trên dữ liệu mới gọi là **overfitting** (quá khớp). Mô hình bậc 0 thì ngược lại: nó quá đơn giản nên đoán kém ngay cả trên 20 căn đã học. Đó là **underfitting** (chưa khớp).
+
+## Lỗi trên 1.000 căn mới
+
+Bốn căn thì chưa nói được nhiều. Mình sinh thêm 1.000 căn từ cùng công thức, có nhiễu như cũ, rồi tính MSE của các mô hình trên đó. Không mô hình nào được fit lại.
+
+```python
+rng_moi = np.random.default_rng(seed=1)
+dt_moi = rng_moi.uniform(30, 120, size=1000)
+gia_moi = 0.05 * dt_moi + 0.4 + rng_moi.normal(0, 0.35, size=1000)
+
+for bac in [0, 1, 3, 9, 12, 15]:
+    w = mo_hinh[bac]
+    print(f"bậc {bac:2d}: 20 căn cũ {mse(dien_tich, gia, w):.4f}, "
+          f"1.000 căn mới {mse(dt_moi, gia_moi, w):.4g}")
+```
+
+```text
+bậc  0: 20 căn cũ 1.5300, 1.000 căn mới 1.989
+bậc  1: 20 căn cũ 0.0719, 1.000 căn mới 0.1343
+bậc  3: 20 căn cũ 0.0556, 1.000 căn mới 0.1632
+bậc  9: 20 căn cũ 0.0369, 1.000 căn mới 0.8356
+bậc 12: 20 căn cũ 0.0215, 1.000 căn mới 42.51
+bậc 15: 20 căn cũ 0.0087, 1.000 căn mới 5.451e+05
+```
+
+```chart
+type: line
+title: MSE trên nhà cũ và nhà mới theo bậc đa thức
+x: Bậc đa thức
+y: MSE
+yMin: 0
+data: |
+  bậc; 20 căn đã học; 1.000 căn mới
+  0; 1.5300; 1.9886
+  1; 0.0719; 0.1343
+  2; 0.0642; 0.1416
+  3; 0.0556; 0.1632
+  4; 0.0447; 0.2192
+  5; 0.0447; 0.2197
+  6; 0.0429; 0.2119
+  7; 0.0424; 0.2127
+  8; 0.0403; 0.2643
+  9; 0.0369; 0.8356
+  10; 0.0346; 0.2623
+  11; 0.0342; 0.5361
+caption: 'Hình 2. Lỗi trên nhà đã học chỉ có giảm. Lỗi trên nhà mới thấp nhất ở bậc 1. Từ bậc 12 trở lên, lỗi trên nhà mới quá lớn để vẽ chung.'
+```
+
+Lỗi trên 20 căn cũ giảm đều theo bậc. Lỗi trên nhà mới giảm mạnh từ bậc 0 sang bậc 1, rồi nhìn chung tăng trở lại, và đến bậc 15 thì lên hơn nửa triệu. Con số khổng lồ đó gần như hoàn toàn do khoảng 6% số căn nhỏ hơn mọi căn đã học. Bỏ chúng ra thì MSE của bậc 15 vẫn là 112, còn đường thẳng vẫn là 0,134.
+
+Để ý thêm một chỗ: ngay cả đường thẳng cũng có lỗi 0,134 trên nhà mới, gần gấp đôi con số 0,072 trên nhà cũ. Nhiễu có phương sai $0{,}35^2 \approx 0{,}12$ và không mô hình nào đoán trước được phần đó, nên 0,134 đã gần mức thấp nhất có thể. Con số 0,072 đẹp như vậy chủ yếu vì 20 căn của mình tình cờ ít nhiễu: bình phương nhiễu của chúng trung bình chỉ là 0,075. Lỗi trên dữ liệu đã học còn phụ thuộc cả vào may mắn kiểu đó.
+
+## Hai kiểu sai: bias và variance
+
+Bậc 0 và bậc 9 đều đoán kém trên nhà mới, nhưng vì hai lý do khác nhau. Để tách ra, mình giữ 20 diện tích, sinh lại nhiễu 1.000 lần, mỗi lần fit lại từ đầu. Với mỗi bậc, mình đo hai thứ:
+
+- **Bias**: trung bình của 1.000 mô hình lệch bao xa so với giá đúng.
+- **Variance**: các mô hình trong 1.000 lần đó khác nhau nhiều hay ít.
+
+```python
+rng_nhieu = np.random.default_rng(seed=5)
+luoi = np.linspace(30, 120, 181)
+gia_dung = 0.05 * luoi + 0.4
+
+for bac in [0, 1, 3, 9]:
+    du_doan = []
+    for _ in range(1000):
+        y = 0.05 * dien_tich + 0.4 + rng_nhieu.normal(0, 0.35, size=n)
+        du_doan.append(cot_luy_thua(luoi, bac) @ fit(dien_tich, y, bac))
+    du_doan = np.array(du_doan)
+    bias2 = np.mean((du_doan.mean(axis=0) - gia_dung) ** 2)
+    variance = np.mean(du_doan.var(axis=0))
+    print(f"bậc {bac}: bias² = {bias2:.3f}, variance = {variance:.3f}")
+```
+
+```text
+bậc 0: bias² = 1.820, variance = 0.006
+bậc 1: bias² = 0.000, variance = 0.013
+bậc 3: bias² = 0.000, variance = 0.029
+bậc 9: bias² = 0.000, variance = 1.306
+```
+
+Bậc 0 có variance gần bằng 0: đổi nhiễu kiểu gì nó cũng đoán gần như cũ, và lần nào cũng sai như nhau. Bậc 9 có bias gần bằng 0, tức là tính trung bình thì đúng, nhưng từng lần fit thì nhảy lung tung theo nhiễu. Khi bộ dữ liệu chỉ có một, mình nhận đúng một trong những lần nhảy đó.
+
+Lỗi trung bình trên nhà mới bằng tổng của ba phần: bias bình phương, variance và phương sai của nhiễu. Tăng bậc thì bias giảm còn variance tăng. Ở đây giá đúng vốn là đường thẳng nên bậc 1 đã hết bias, và mọi bậc cao hơn chỉ thêm variance.
+
+## Khi không có 1.000 căn mới
+
+Nhà thật thì mình không sinh thêm được. Cách làm thông thường là để dành một phần dữ liệu, không cho mô hình học, rồi dùng phần đó đóng vai nhà mới. Người ta thường chia làm ba.
+
+| Tập | Dùng để làm gì | Khi nào dùng |
+| --- | --- | --- |
+| Train | Tìm hệ số của từng mô hình | Mỗi lần fit |
+| Validation | So các mô hình và chọn một | Mỗi lần cân nhắc một lựa chọn |
+| Test | Ước lượng lỗi của mô hình đã chọn | Một lần, sau khi đã chọn xong |
+
+Mình coi 20 căn ban đầu là tập train, thêm 20 căn cho validation và 20 căn cho test.
+
+```python
+def lay_mau(rng, so_can):
+    x = rng.uniform(30, 120, size=so_can)
+    return x, 0.05 * x + 0.4 + rng.normal(0, 0.35, size=so_can)
+
+rng_chia = np.random.default_rng(seed=2)
+x_val, y_val = lay_mau(rng_chia, 20)
+x_test, y_test = lay_mau(rng_chia, 20)
+
+loi_val = [mse(x_val, y_val, w) for w in mo_hinh]
+chon = int(np.argmin(loi_val))
+print(f"chọn bậc {chon}, validation = {loi_val[chon]:.4f}")
+print(f"test = {mse(x_test, y_test, mo_hinh[chon]):.4f}")
+```
+
+```text
+chọn bậc 2, validation = 0.1243
+test = 0.1462
+```
+
+Validation chọn bậc 2, với điểm 0,1243. Bậc 1 được 0,1248, gần như ngang nhau, và 20 căn thì không đủ để phân biệt hai bậc này. Điều quan trọng là những bậc cao đã bị loại. Con số mình báo cáo là 0,146 trên tập test.
+
+## Vì sao cần thêm tập test
+
+Đã có điểm validation rồi, sao không báo cáo luôn con số đó? Mình lặp lại việc chọn mô hình 2.000 lần, mỗi lần với 20 căn validation khác, rồi so điểm validation của mô hình thắng cuộc với lỗi của chính nó trên 1.000 căn mới.
+
+```python
+rng_lap = np.random.default_rng(seed=11)
+bac_chon, diem_val, diem_moi = [], [], []
+for _ in range(2000):
+    x, y = lay_mau(rng_lap, 20)
+    loi = [mse(x, y, w) for w in mo_hinh]
+    k = int(np.argmin(loi))
+    bac_chon.append(k)
+    diem_val.append(loi[k])
+    diem_moi.append(mse(dt_moi, gia_moi, mo_hinh[k]))
+
+print(f"chọn bậc 1: {np.mean(np.array(bac_chon) == 1):.0%} số lần")
+print(f"validation của mô hình được chọn: {np.mean(diem_val):.3f}")
+print(f"cùng mô hình đó trên 1.000 căn mới: {np.mean(diem_moi):.3f}")
+```
+
+```text
+chọn bậc 1: 65% số lần
+validation của mô hình được chọn: 0.124
+cùng mô hình đó trên 1.000 căn mới: 0.169
+```
+
+Tính trung bình, điểm validation của mô hình thắng là 0,124 còn lỗi thật là 0,169. Mình đã thử 16 mô hình và giữ lại mô hình có điểm thấp nhất. Trong số lý do khiến nó thấp nhất có cả may mắn: 20 căn validation đó tình cờ hợp với nó. Càng thử nhiều mô hình trên cùng một tập validation thì phần may mắn càng lớn.
+
+Tập test chưa tham gia vào lựa chọn nào nên không bị lệch kiểu này. Nhưng nếu mình xem điểm test rồi quay lại chỉnh mô hình, nó cũng trở thành một tập validation.
+
+## Thêm dữ liệu thì sao?
+
+Bậc 15 không phải lúc nào cũng tệ. Mình fit lại ba bậc trên những bộ dữ liệu lớn dần và đo trên cùng 1.000 căn mới.
+
+```python
+for so_can in [20, 50, 200]:
+    x, y = lay_mau(np.random.default_rng(seed=3), so_can)
+    print(f"{so_can:3d} căn:", [f"{mse(dt_moi, gia_moi, fit(x, y, bac)):.3g}" for bac in [1, 9, 15]])
+```
+
+```text
+ 20 căn: ['0.132', '9.26', '9.75e+07']
+ 50 căn: ['0.145', '0.155', '1.87']
+200 căn: ['0.13', '0.135', '0.141']
+```
+
+Ba số trong mỗi hàng là lỗi của bậc 1, 9 và 15. Có 200 căn thì bậc 15 chỉ còn kém đường thẳng một chút. Các chấm đã đủ dày để giữ đường cong ở gần đúng chỗ. Vậy nên mô hình phức tạp đến đâu là vừa còn tùy vào mình có bao nhiêu dữ liệu.
+
+## Giới hạn
+
+Ở đây mình có sẵn 1.000 căn mới để biết lỗi thật. Với dữ liệu thật, mình chỉ có điểm trên tập validation và test, mà mỗi tập 20 căn thì điểm số phụ thuộc nhiều vào việc căn nào rơi vào tập nào. Để dành 40 căn trong 60 căn cũng rất phí.
+
+Bài sau mình sẽ thử cross-validation, cách cho mỗi căn nhà lần lượt làm cả hai vai train và validation. Còn nếu vẫn muốn giữ đa thức bậc cao mà không để nó vọt lung tung, có thể phạt những hệ số quá lớn. Đó là regularization, ở bài sau nữa.

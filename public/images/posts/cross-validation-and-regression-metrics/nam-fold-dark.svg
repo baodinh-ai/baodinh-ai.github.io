@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 372" width="600" height="372" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">
+<title>5-fold cross-validation trên 200 khu</title>
+<rect width="600" height="372" fill="#1a1a19"/>
+<text x="546" y="36" font-size="18" text-anchor="middle" fill="#aaa89f">MAE</text>
+<text x="80" y="79" font-size="18" text-anchor="end" fill="#aaa89f">Lượt 1</text>
+<rect x="92" y="52" width="76" height="40" rx="4" fill="#d95926"/>
+<rect x="174" y="52" width="76" height="40" rx="4" fill="#1f2d40"/>
+<rect x="256" y="52" width="76" height="40" rx="4" fill="#1f2d40"/>
+<rect x="338" y="52" width="76" height="40" rx="4" fill="#1f2d40"/>
+<rect x="420" y="52" width="76" height="40" rx="4" fill="#1f2d40"/>
+<text x="546" y="79" font-size="19" text-anchor="middle" fill="#ecebe6">0,604</text>
+<text x="80" y="131" font-size="18" text-anchor="end" fill="#aaa89f">Lượt 2</text>
+<rect x="92" y="104" width="76" height="40" rx="4" fill="#1f2d40"/>
+<rect x="174" y="104" width="76" height="40" rx="4" fill="#d95926"/>
+<rect x="256" y="104" width="76" height="40" rx="4" fill="#1f2d40"/>
+<rect x="338" y="104" width="76" height="40" rx="4" fill="#1f2d40"/>
+<rect x="420" y="104" width="76" height="40" rx="4" fill="#1f2d40"/>
+<text x="546" y="131" font-size="19" text-anchor="middle" fill="#ecebe6">0,517</text>
+<text x="80" y="183" font-size="18" text-anchor="end" fill="#aaa89f">Lượt 3</text>
+<rect x="92" y="156" width="76" height="40" rx="4" fill="#1f2d40"/>
+<rect x="174" y="156" width="76" height="40" rx="4" fill="#1f2d40"/>
+<rect x="256" y="156" width="76" height="40" rx="4" fill="#d95926"/>
+<rect x="338" y="156" width="76" height="40" rx="4" fill="#1f2d40"/>
+<rect x="420" y="156" width="76" height="40" rx="4" fill="#1f2d40"/>
+<text x="546" y="183" font-size="19" text-anchor="middle" fill="#ecebe6">0,574</text>
+<text x="80" y="235" font-size="18" text-anchor="end" fill="#aaa89f">Lượt 4</text>
+<rect x="92" y="208" width="76" height="40" rx="4" fill="#1f2d40"/>
+<rect x="174" y="208" width="76" height="40" rx="4" fill="#1f2d40"/>
+<rect x="256" y="208" width="76" height="40" rx="4" fill="#1f2d40"/>
+<rect x="338" y="208" width="76" height="40" rx="4" fill="#d95926"/>
+<rect x="420" y="208" width="76" height="40" rx="4" fill="#1f2d40"/>
+<text x="546" y="235" font-size="19" text-anchor="middle" fill="#ecebe6">0,547</text>
+<text x="80" y="287" font-size="18" text-anchor="end" fill="#aaa89f">Lượt 5</text>
+<rect x="92" y="260" width="76" height="40" rx="4" fill="#1f2d40"/>
+<rect x="174" y="260" width="76" height="40" rx="4" fill="#1f2d40"/>
+<rect x="256" y="260" width="76" height="40" rx="4" fill="#1f2d40"/>
+<rect x="338" y="260" width="76" height="40" rx="4" fill="#1f2d40"/>
+<rect x="420" y="260" width="76" height="40" rx="4" fill="#d95926"/>
+<text x="546" y="287" font-size="19" text-anchor="middle" fill="#ecebe6">0,490</text>
+<line x1="92" x2="586" y1="318" y2="318" stroke="#aaa89f" stroke-opacity=".45"/>
+<rect x="92" y="334" width="22" height="18" rx="3" fill="#1f2d40"/><text x="122" y="350" font-size="18" fill="#ecebe6">học</text>
+<rect x="184" y="334" width="22" height="18" rx="3" fill="#d95926"/><text x="214" y="350" font-size="18" fill="#ecebe6">chấm</text>
+<text x="496" y="350" font-size="18" text-anchor="end" fill="#aaa89f">Trung bình</text><text x="546" y="350" font-size="19" font-weight="700" text-anchor="middle" fill="#ecebe6">0,546</text>
+</svg>

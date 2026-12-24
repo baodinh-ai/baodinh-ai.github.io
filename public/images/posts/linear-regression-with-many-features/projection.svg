@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 340" width="600" height="340" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">
+<title>Least squares as a projection onto the plane of all predictions</title>
+<defs>
+<marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#2a78d6"/></marker>
+<marker id="t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#1f1e1c"/></marker>
+</defs>
+<rect width="600" height="340" fill="#fbfaf6"/>
+<path d="M30 315 440 315 575 175 165 175z" fill="#e6e3da" stroke="#5b5954" stroke-opacity="0.5"/>
+<line x1="130" y1="275" x2="327" y2="57" stroke="#1f1e1c" stroke-width="2.5" marker-end="url(#t)"/>
+<line x1="130" y1="275" x2="326" y2="245.6" stroke="#2a78d6" stroke-width="2.5" marker-end="url(#b)"/>
+<line x1="330" y1="245" x2="330" y2="54" stroke="#c2410c" stroke-width="3" stroke-dasharray="7 6"/>
+<line x1="470" y1="218" x2="330" y2="54" stroke="#5b5954" stroke-width="2" stroke-dasharray="3 6"/>
+<path d="M330 229 345.7 226 345.7 242" fill="none" stroke="#1f1e1c" stroke-width="1.5"/>
+<circle cx="130" cy="275" r="4" fill="#1f1e1c"/>
+<circle cx="330" cy="54" r="6" fill="#1f1e1c"/>
+<circle cx="330" cy="245" r="6" fill="#2a78d6"/>
+<circle cx="470" cy="218" r="6" fill="#5b5954"/>
+<text x="330" y="36" font-size="21" text-anchor="middle" fill="#1f1e1c">y</text>
+<text x="318" y="160" font-size="21" text-anchor="end" fill="#1f1e1c">r</text>
+<text x="330" y="280" font-size="21" text-anchor="middle" fill="#1f1e1c">ŷ = Xw</text>
+<text x="482" y="225" font-size="21" fill="#1f1e1c">Xv</text>
+<text x="118" y="296" font-size="19" text-anchor="end" fill="#5b5954">0</text>
+</svg>

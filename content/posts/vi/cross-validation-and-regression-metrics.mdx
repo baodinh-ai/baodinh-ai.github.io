@@ -1,0 +1,336 @@
+---
+title: 'Cross-validation và các thước đo hồi quy'
+description: 'Cùng một mô hình giá nhà California, MAE bảo ổn còn R² bảo tệ hơn đoán trung bình. Tự viết 5-fold cross-validation, rồi xem 5.000 cột số ngẫu nhiên đánh lừa điểm số ra sao.'
+englishTitle: 'Cross-Validation and Regression Metrics'
+englishDescription: 'One model of California house values: MAE looks fine, R² says it is worse than guessing the mean. Writing 5-fold cross-validation by hand, then letting 5,000 random columns fool the score.'
+slug: cross-validation-and-regression-metrics
+lang: vi
+type: guide
+date: 2026-12-28
+tags:
+  - ml
+  - evaluation
+  - python
+draft: true
+series: ml-den-agent
+chapter: 2
+order: 15
+related:
+  - overfitting-train-validation-test
+  - descriptive-statistics
+visuals:
+  - kind: image
+    id: nam-fold
+    src: /images/posts/cross-validation-and-regression-metrics/nam-fold.svg
+    srcDark: /images/posts/cross-validation-and-regression-metrics/nam-fold-dark.svg
+    alt: 'Năm lượt, mỗi lượt có năm ô. Ô dùng để chấm lần lượt là ô thứ nhất đến ô thứ năm, bốn ô còn lại dùng để học. MAE của các lượt là 0,604; 0,517; 0,574; 0,547; 0,490, trung bình 0,546.'
+    caption: 'Hình 1. Mỗi ô là 40 khu. Mỗi khu được chấm đúng một lần và được dùng để học bốn lần.'
+---
+
+[Bài overfitting](/vi/writing/overfitting-train-validation-test/) kết thúc với hai chuyện chưa ổn. Muốn có tập validation và test, mình phải cất đi 40 trong 60 căn nhà. Mà 20 căn thì ít, điểm số tùy nhiều vào căn nào rơi vào tập nào. Bài này thử cross-validation để bớt cả hai, trên dữ liệu thật và với scikit-learn. Trước đó phải chọn đo bằng gì đã, vì với cùng một mô hình, hai thước đo quen thuộc có thể kết luận ngược nhau.
+
+## 200 khu để học, 20.440 khu để kiểm tra
+
+Dữ liệu là California Housing, bộ mình đã dùng ở [bài thống kê mô tả](/vi/writing/descriptive-statistics/). Mỗi hàng là một khu dân cư với 8 cột như thu nhập, tuổi nhà, số người mỗi hộ, vĩ độ, kinh độ. Cột cần đoán là trung vị giá nhà của khu đó, đơn vị 100.000 đô la.
+
+Bài trước mình sinh thêm 1.000 căn để biết lỗi thật. Dữ liệu thật thì không sinh thêm được, nhưng bộ này có tới 20.640 khu nên mình làm một việc tương tự: giả vờ trong tay chỉ có 200 khu, và để 20.440 khu còn lại đóng vai dữ liệu mới.
+
+```python title="danh_gia.py"
+import numpy as np
+from sklearn.datasets import fetch_california_housing
+from sklearn.linear_model import LinearRegression
+
+X, y = fetch_california_housing(return_X_y=True, as_frame=True)
+thu_tu = np.random.default_rng(seed=0).permutation(len(y))
+X_nho, y_nho = X.iloc[thu_tu[:200]], y.iloc[thu_tu[:200]]
+X_moi, y_moi = X.iloc[thu_tu[200:]], y.iloc[thu_tu[200:]]
+
+mo_hinh = LinearRegression().fit(X_nho, y_nho)
+doan = mo_hinh.predict(X_moi)
+print(X_nho.shape, X_moi.shape)
+```
+
+```text
+(200, 8) (20440, 8)
+```
+
+`fit` giải đúng bài toán bình phương tối thiểu mà `np.linalg.lstsq` đã giải ở [bài phương trình chuẩn](/vi/writing/linear-regression-with-many-features/), và tự thêm hệ số chặn. `predict` dùng các trọng số đó để đoán giá cho hàng mới. Các mô hình khác trong scikit-learn cũng có hai hàm này, nên sau này đổi mô hình thường chỉ phải đổi một dòng.
+
+## Ba thước đo, hai kết luận
+
+Sai số của một khu là giá thật $y_i$ trừ giá đoán $\hat{y}_i$. Có ba cách hay dùng để gộp 20.440 sai số thành một con số:
+
+$$
+\begin{aligned}
+\text{MAE} &= \frac{1}{n}\sum_i |y_i - \hat{y}_i| \\
+\text{RMSE} &= \sqrt{\frac{1}{n}\sum_i (y_i - \hat{y}_i)^2} \\
+R^2 &= 1 - \frac{\sum_i (y_i - \hat{y}_i)^2}{\sum_i (y_i - \bar{y})^2}
+\end{aligned}
+$$
+
+**MAE** là độ lệch trung bình, bỏ dấu. **RMSE** là căn bậc hai của MSE, lấy căn để quay về đơn vị của giá nhà. **R²** so tổng bình phương sai số với một mô hình chỉ biết đoán giá trung bình $\bar{y}$ cho mọi khu. Đoán đúng hết thì R² bằng 1, chỉ ngang mức đoán trung bình thì bằng 0.
+
+```python
+def mae(y, doan):
+    return np.mean(np.abs(y - doan))
+
+def rmse(y, doan):
+    return np.sqrt(np.mean((y - doan) ** 2))
+
+def r2(y, doan):
+    return 1 - np.sum((y - doan) ** 2) / np.sum((y - y.mean()) ** 2)
+
+def bao_cao(ten, y, doan):
+    print(f"{ten}: MAE {mae(y, doan):.3f}, "
+          f"RMSE {rmse(y, doan):.3f}, R² {r2(y, doan):.3f}")
+
+bao_cao("mô hình        ", y_moi, doan)
+bao_cao("đoán trung bình", y_moi, np.full(len(y_moi), y_moi.mean()))
+```
+
+```text
+mô hình        : MAE 0.542, RMSE 1.642, R² -1.026
+đoán trung bình: MAE 0.912, RMSE 1.154, R² 0.000
+```
+
+Theo MAE, mô hình thường lệch khoảng 54.000 đô, khá hơn nhiều so với 91.000 đô nếu đoán giá trung bình. Theo RMSE và R² thì nó còn kém hơn cả đoán trung bình. R² âm không phải do code sai. Trên dữ liệu đã học, hồi quy tuyến tính luôn có R² từ 0 đến 1, còn trên dữ liệu mới thì không có gì chặn nó lại ở 0.
+
+## Một khu nhà giá âm 17 triệu đô
+
+Xếp các khu theo độ lệch là thấy lý do.
+
+```python
+bang = X_moi[["Population", "AveOccup"]].assign(gia=y_moi, doan=doan)
+bang["lech"] = (bang["gia"] - bang["doan"]).abs()
+bang = bang.sort_values("lech", ascending=False)
+print(bang.head(4).round(2).to_string(index=False))
+
+bao_cao("bỏ 10 khu lệch nhất", bang["gia"][10:], bang["doan"][10:])
+```
+
+```text
+ Population  AveOccup  gia    doan   lech
+     7460.0   1243.33 1.38 -170.99 172.36
+     4198.0    599.71 0.68  -83.12  83.80
+     6532.0    502.46 3.50  -69.19  72.69
+     6675.0    230.17 2.25  -29.03  31.28
+bỏ 10 khu lệch nhất: MAE 0.521, RMSE 0.738, R² 0.591
+```
+
+`AveOccup` là số người trung bình mỗi hộ. Khu đầu bảng có 7.460 người nhưng chỉ có 6 hộ, tính ra 1.243 người một hộ. File không nói đây là đâu, mình đoán là một nơi ở tập trung kiểu trại giam hay doanh trại. Trong 200 khu đã học, con số này cao nhất chỉ là 18. Từ đó mô hình rút ra rằng mỗi hộ thêm một người thì giá giảm khoảng 14.000 đô. Nhân lên cho 1.243 người, nó định giá khu này âm 17 triệu đô.
+
+Riêng khu đó chiếm 54% tổng bình phương sai số của 20.440 khu, nhưng chỉ chiếm 1,6% tổng sai số tuyệt đối. Khi bỏ 10 khu lệch nhất ra khỏi phép tính, MAE chỉ nhích từ 0,542 xuống 0,521, còn R² nhảy từ −1,026 lên 0,591.
+
+Không con số nào sai cả. Chúng coi trọng những thứ khác nhau:
+
+- **MAE** tính mỗi sai số đúng theo độ lớn của nó. Nó cho biết mình thường lệch bao nhiêu tiền.
+- **RMSE** bình phương trước nên vài cú lệch nặng có thể lấn át mọi khu còn lại. RMSE lớn hơn MAE nhiều là dấu hiệu có những cú lệch như vậy.
+- **R²** nhạy với sai số lớn y như RMSE, nhưng được quy về một mốc dễ so: hơn cách đoán trung bình bao nhiêu.
+
+In cả ba cũng chẳng tốn gì. Khi chúng nói ngược nhau thì nên mở mấy hàng lệch nhất ra xem trước đã. Ở phần chia dữ liệu ngay dưới đây mình dùng MAE, để một khu lạ không quyết định cả kết quả.
+
+## Chia một lần thì may rủi
+
+Giờ coi như không có 20.440 khu kia. Với 200 khu, cách của bài trước là cắt một phần ra làm validation. Mình để 160 khu để học, 40 khu để chấm, và làm lại 200 lần với 200 cách xáo khác nhau.
+
+```python
+def chia_mot_lan(seed):
+    tron = np.random.default_rng(seed).permutation(200)
+    train, val = tron[:160], tron[160:]
+    m = LinearRegression().fit(X_nho.iloc[train], y_nho.iloc[train])
+    return mae(y_nho.iloc[val], m.predict(X_nho.iloc[val]))
+
+mot_lan = np.array([chia_mot_lan(seed) for seed in range(200)])
+print("5 lần đầu:", mot_lan[:5].round(3))
+print(f"200 lần: từ {mot_lan.min():.3f} đến {mot_lan.max():.3f}")
+```
+
+```text
+5 lần đầu: [0.49  0.674 0.553 0.513 0.509]
+200 lần: từ 0.354 đến 0.745
+```
+
+Vẫn 200 khu đó, vẫn mô hình đó, mà MAE chạy từ 0,354 đến 0,745. Lỗi thật mình vừa đo là 0,542. Nếu chỉ chia một lần, mình không có cách nào biết con số nhận được nằm ở đâu trong khoảng này. So hai mô hình bằng hai lần chia khác nhau thì càng dễ nhầm, vì phần chênh lệch có thể chỉ đến từ cách xáo.
+
+## Mỗi khu lần lượt được chấm
+
+**k-fold cross-validation** chia dữ liệu thành $k$ phần bằng nhau, gọi là các fold. Mỗi lượt giữ lại một fold để chấm và học trên các fold còn lại. Sau $k$ lượt thì lấy trung bình $k$ điểm.
+
+<Visual id="nam-fold" />
+
+```python
+def k_fold(X, y, k, seed):
+    tron = np.random.default_rng(seed).permutation(len(y))
+    diem = []
+    for val in np.array_split(tron, k):
+        train = np.setdiff1d(tron, val)
+        m = LinearRegression().fit(X.iloc[train], y.iloc[train])
+        diem.append(mae(y.iloc[val], m.predict(X.iloc[val])))
+    return np.array(diem)
+
+diem = k_fold(X_nho, y_nho, k=5, seed=0)
+print("từng fold:", diem.round(3))
+print(f"trung bình: {diem.mean():.3f}")
+
+nam_fold = np.array([k_fold(X_nho, y_nho, 5, seed).mean()
+                     for seed in range(200)])
+print(f"200 lần: từ {nam_fold.min():.3f} đến {nam_fold.max():.3f}")
+```
+
+```text
+từng fold: [0.604 0.517 0.574 0.547 0.49 ]
+trung bình: 0.546
+200 lần: từ 0.519 đến 0.569
+```
+
+Lượt nào cũng có 160 khu để học, và khu nào cũng được chấm bởi một mô hình chưa thấy nó. Điểm của từng fold vẫn xê dịch từ 0,490 đến 0,604, nhưng trung bình thì ổn định hơn nhiều. Xáo lại 200 lần, nó chỉ đi từ 0,519 đến 0,569.
+
+```chart
+type: bar
+title: MAE ước lượng được qua 200 lần xáo
+x: MAE, cận dưới của mỗi khoảng 0,05
+y: Số lần
+data: |
+  Cận dưới; Chia một lần; 5-fold
+  0,35; 2; 0
+  0,40; 23; 0
+  0,45; 41; 0
+  0,50; 42; 173
+  0,55; 41; 27
+  0,60; 36; 0
+  0,65; 10; 0
+  0,70; 5; 0
+caption: 'Hình 2. Cùng 200 khu, mỗi cách ước lượng làm 200 lần. Lỗi thật là 0,542.'
+```
+
+Ổn định chưa chắc đã gần đúng, nên mình so với lỗi thật. Mình lấy 300 bộ, mỗi bộ 200 khu, ước lượng lỗi bằng ba cách rồi đối chiếu với lỗi đo trên những khu nằm ngoài bộ đó.
+
+```python
+lech = {"một lần chia": [], "5-fold": [], "10-fold": []}
+for seed in range(300):
+    tron = np.random.default_rng(1000 + seed).permutation(len(y))
+    mau, ngoai = tron[:200], tron[200:]
+    Xm, ym = X.iloc[mau], y.iloc[mau]
+    m = LinearRegression().fit(Xm, ym)
+    loi_that = mae(y.iloc[ngoai], m.predict(X.iloc[ngoai]))
+    nam, muoi = k_fold(Xm, ym, 5, seed), k_fold(Xm, ym, 10, seed)
+    lech["một lần chia"].append(abs(nam[0] - loi_that))
+    lech["5-fold"].append(abs(nam.mean() - loi_that))
+    lech["10-fold"].append(abs(muoi.mean() - loi_that))
+
+for ten, d in lech.items():
+    print(f"{ten}: thường lệch {np.median(d):.3f}")
+```
+
+```text
+một lần chia: thường lệch 0.065
+5-fold: thường lệch 0.047
+10-fold: thường lệch 0.046
+```
+
+Các con số là trung vị của độ lệch. 5-fold gần lỗi thật hơn, nhưng không phải một trời một vực. Nó giảm được phần may rủi do cách chia, còn chuyện 200 khu nào lọt vào tay mình thì nó không đổi được. 10-fold không khá hơn mấy mà phải fit gấp đôi, nên từ đây mình dùng 5 fold.
+
+## Thứ tự trong file
+
+scikit-learn có sẵn `cross_val_score` làm hết các bước trên. Mình chạy nó trên cả 20.640 khu, một lần với `cv=5` và một lần có xáo.
+
+```python
+from sklearn.model_selection import KFold, cross_val_score
+
+lr = LinearRegression()
+tron_deu = KFold(n_splits=5, shuffle=True, random_state=0)
+print("cv=5     :", cross_val_score(lr, X, y, cv=5).round(3))
+print("trộn đều :", cross_val_score(lr, X, y, cv=tron_deu).round(3))
+
+am = cross_val_score(lr, X, y, cv=tron_deu,
+                     scoring="neg_mean_absolute_error")
+print("MAE      :", (-am).round(3))
+```
+
+```text
+cv=5     : [0.549 0.468 0.551 0.537 0.661]
+trộn đều : [0.594 0.603 0.602 0.601 0.618]
+MAE      : [0.535 0.534 0.532 0.527 0.53 ]
+```
+
+Với hồi quy, hàm này mặc định trả về R². Muốn MAE thì phải xin `neg_mean_absolute_error`. Thư viện quy ước điểm càng cao càng tốt nên lỗi bị đổi dấu, và mình đổi lại trước khi in.
+
+Hai dòng đầu khác nhau vì `cv=5` cắt file theo đúng thứ tự có sẵn, không xáo. File này lại xếp theo vùng: fold thứ hai gần như toàn khu quanh Los Angeles. Lượt đó, mô hình phải định giá Los Angeles khi phần lớn các khu ở đây đã bị cất đi, và R² chỉ còn 0,468.
+
+Điểm có xáo cao hơn, nhưng chưa chắc đã là điểm nên tin. Nếu cần điền giá cho vài khu nằm xen giữa những khu đã biết thì xáo là hợp lý. Nếu định đem mô hình sang một vùng chưa có dữ liệu thì cắt theo vùng mới giống việc sẽ làm. Dữ liệu theo thời gian cũng vậy: học trên quá khứ, chấm trên giai đoạn sau, và không xáo.
+
+## 5.000 cột rác được R² = 0,34
+
+Cross-validation chỉ đáng tin khi phần dùng để chấm chưa ảnh hưởng gì đến mô hình. Điều này rất dễ bị vi phạm: chỉ cần tiền xử lý trên toàn bộ dữ liệu rồi mới chia.
+
+Để thấy rõ, mình bỏ hết 8 cột thật và thay bằng 5.000 cột số ngẫu nhiên, không liên quan gì đến giá nhà. Mình giữ lại 20 cột tương quan với giá mạnh nhất rồi chạy 5-fold.
+
+```python
+from sklearn.feature_selection import SelectKBest, f_regression
+from sklearn.pipeline import make_pipeline
+
+rng = np.random.default_rng(seed=0)
+rac = rng.normal(size=(200, 5000))
+
+chon_cot = SelectKBest(f_regression, k=20)
+chon_truoc = chon_cot.fit_transform(rac, y_nho)
+diem = cross_val_score(lr, chon_truoc, y_nho, cv=tron_deu)
+print(f"chọn cột rồi mới chia: R² = {diem.mean():.2f}")
+```
+
+```text
+chọn cột rồi mới chia: R² = 0.34
+```
+
+Toàn số ngẫu nhiên mà R² được 0,34. Có 5.000 cột và chỉ 200 khu thì thế nào cũng có vài cột tình cờ lên xuống cùng giá. Mình chọn chúng bằng cả 200 khu, gồm luôn những khu lát nữa dùng để chấm, nên sự tình cờ đó có ở cả phần học lẫn phần chấm. Lỗi này gọi là **rò rỉ dữ liệu** (data leakage).
+
+Cách sửa là đưa bước chọn cột vào bên trong từng fold. `make_pipeline` nối các bước thành một mô hình duy nhất, và `cross_val_score` fit lại cả chuỗi trên phần học của mỗi lượt.
+
+```python
+quy_trinh = make_pipeline(SelectKBest(f_regression, k=20),
+                          LinearRegression())
+diem = cross_val_score(quy_trinh, rac, y_nho, cv=tron_deu)
+print(f"chọn cột trong từng fold: R² = {diem.mean():.2f}")
+
+quy_trinh.fit(rac, y_nho)
+rac_moi = rng.normal(size=(2000, 5000))
+r2_moi = quy_trinh.score(rac_moi, y_moi[:2000])
+print(f"2.000 khu khác: R² = {r2_moi:.2f}")
+```
+
+```text
+chọn cột trong từng fold: R² = -0.42
+2.000 khu khác: R² = -0.36
+```
+
+Lần này R² âm, đúng như nên có với một mô hình học từ số ngẫu nhiên. Đem nó đi đoán 2.000 khu khác, R² là −0,36, gần với con số của Pipeline chứ không phải 0,34.
+
+Ví dụ rò rỉ hay được nhắc đến hơn là chuẩn hóa cả bộ dữ liệu trước khi chia. Mình thử luôn trên 8 cột thật.
+
+```python
+from sklearn.preprocessing import StandardScaler
+
+chuan_hoa_truoc = StandardScaler().fit_transform(X_nho)
+trong_fold = make_pipeline(StandardScaler(), LinearRegression())
+diem_truoc = cross_val_score(lr, chuan_hoa_truoc, y_nho, cv=tron_deu)
+diem_trong = cross_val_score(trong_fold, X_nho, y_nho, cv=tron_deu)
+print(f"chuẩn hóa trước khi chia: R² = {diem_truoc.mean():.6f}")
+print(f"chuẩn hóa trong Pipeline: R² = {diem_trong.mean():.6f}")
+```
+
+```text
+chuẩn hóa trước khi chia: R² = 0.561522
+chuẩn hóa trong Pipeline: R² = 0.561522
+```
+
+Giống nhau đến chữ số cuối. Chia một cột cho độ lệch chuẩn của nó thì hồi quy tuyến tính nhân trọng số lên đúng bấy nhiêu, còn giá đoán vẫn y nguyên. Mô hình khác thì không chắc được như vậy: Ridge ở bài sau phạt theo độ lớn của trọng số, nên thang đo có ảnh hưởng. Để mọi bước vào Pipeline thì mình khỏi phải nhớ bước nào vô hại.
+
+## Tập test vẫn để riêng
+
+Cross-validation thay cho tập validation, không thay cho tập test. Nếu mình so 16 mô hình bằng cross-validation rồi giữ mô hình tốt nhất, điểm của nó vẫn có phần may mắn như ở bài trước. Trình tự đầy đủ là cắt tập test ra trước, chạy cross-validation trên phần còn lại để chọn, fit lại mô hình thắng cuộc trên toàn bộ phần đó, rồi chấm trên test một lần.
+
+## Giới hạn
+
+Cross-validation không cảnh báo được về thứ không có trong dữ liệu. Trên 200 khu ban đầu, nó ước lượng MAE rất sát: 0,546 so với 0,542. Nhưng R² theo 5-fold là 0,56, trong khi R² trên 20.440 khu kia là −1,03. Không fold nào có khu 1.243 người một hộ, nên không fold nào thấy được mô hình sẽ sai cỡ nào ở đó.
+
+Bài sau quay lại đa thức bậc 15 trên 20 căn nhà, phạt những hệ số quá lớn để đường cong bớt vọt, và dùng chính k-fold để chọn mức phạt.
