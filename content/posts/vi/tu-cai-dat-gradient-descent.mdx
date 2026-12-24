@@ -305,4 +305,4 @@ Ngưỡng này phụ thuộc vào đơn vị của bài toán. Gradient $10^{-6}
 
 Bài toán ở đây là trường hợp dễ nhất cho gradient descent: MSE của hồi quy tuyến tính là hàm lồi, chỉ có một điểm thấp nhất, nên xuất phát ở đâu cũng tới cùng một chỗ. Với mạng nơ-ron, hàm mất mát có nhiều chỗ lõm và vùng phẳng, và điểm xuất phát có ảnh hưởng.
 
-Mỗi bước ở đây cũng dùng cả 20 căn để tính gradient. Với 20 căn thì không sao. Với hàng triệu mẫu, tính hết rồi mới đi một bước là quá chậm, nên người ta lấy từng nhóm nhỏ dữ liệu cho mỗi bước. Đó là stochastic và mini-batch gradient descent, phần mình sẽ thử tiếp theo.
+Mỗi bước ở đây cũng dùng cả 20 căn để tính gradient. Với 20 căn thì không sao. Với hàng triệu mẫu, tính hết rồi mới đi một bước là quá chậm, nên người ta lấy từng nhóm nhỏ dữ liệu cho mỗi bước. Đó là [stochastic và mini-batch gradient descent](/vi/writing/stochastic-and-mini-batch-gradient-descent/), phần mình thử ở bài sau.

@@ -3,18 +3,16 @@
 Tài liệu nội bộ (không xuất ra site). Tiêu đề bài ghi bằng tiếng Anh theo `WRITING_STYLE.md`;
 nếu bài viết bằng tiếng Việt thì dùng làm `englishTitle`.
 
-## 1. Hiện trạng
+## 1. Hiện trạng (cập nhật 24/12/2026)
 
-| Slug | Tiêu đề | Trạng thái | Chương/order hiện tại |
-| --- | --- | --- | --- |
-| `lo-trinh-series-ml-den-agent` | Part 0. Where to Start with AI: The Plan for This Series | Đã đăng (17/11, sửa 14/12) | 1 / 0 |
-| `ml-la-gi-hoi-quy-tuyen-tinh` | Part 1. Understanding Machine Learning through Linear Regression | Đã đăng (17/11, sửa 14/12) | 1 / 1 |
-| `tu-cai-dat-gradient-descent` | Implementing Gradient Descent from Scratch | Nháp, code chạy được, còn mục "Việc còn lại" | 1 / 2 |
-| `mau-trinh-bay` | Mẫu trình bày | Nháp tham khảo, không bao giờ đăng | – |
-| `mau-du-an` (projects) | Mẫu dự án | Nháp, trang Dự án đang tắt | – |
+Mọi bài đã đăng đều có bản tiếng Anh và tiếng Việt.
 
-Cả 3 bài thật đều bằng tiếng Việt. Series hiện khai báo 5 chương: Nền tảng ML, Deep learning,
-Biểu diễn ngôn ngữ, LLM, AI Agent. Hiện chưa có phần toán: Bài 1 vào thẳng hồi quy tuyến tính.
+| Chương | Bài đã đăng | order |
+| --- | --- | --- |
+| 1 | Bài 0 (lộ trình), 1.1–1.9 | 0–9 |
+| 2 | 2.1 hồi quy tuyến tính, 2.3 gradient descent | 10, 11 |
+
+Bài nháp còn lại: `mau-trinh-bay` (mẫu, không đăng), `mau-du-an` (mẫu dự án).
 
 ## 2. Thứ tự đề xuất và lý do khác với danh sách gốc
 
@@ -282,15 +280,17 @@ Bài toán nên ngắn (6–10 phút đọc). Chỉ dạy phần toán mà các 
 6. `config/tags.ts`: thêm tag `linear-algebra`, `calculus`, `probability`, `statistics`, `classification`, `ensemble`, `unsupervised`, `interpretability` (mỗi bài tối đa 4 tag).
 7. Trong khi chương 1 chưa có bài, trang series sẽ hiện "Not written yet." cho chương đó. Không cần xử lý gì thêm.
 
-## 6. Thứ tự viết đề xuất
+## 6. Thứ tự viết tiếp theo (từ 24/12/2026)
 
-Thứ tự đọc là 1.1 → 4.4. Thứ tự viết có thể khác để sớm có bài đăng:
+Chương 1 đã xong. Năm bài tiếp theo hoàn chỉnh phần hồi quy của chương 2:
 
-1. 1.4 (đạo hàm), rồi hoàn thiện 2.3 (gradient descent): bản nháp đã gần xong.
-2. 1.1, 1.2, 1.5: ngắn và là nền cho phần lớn các bài sau.
-3. 2.2, 2.5, 2.6, 2.7: hoàn chỉnh phần hồi quy.
-4. 1.6–1.9 rồi 2.8–2.11: phần phân loại.
-5. Chương 3, rồi chương 4. Bài 1.3 viết ngay trước 4.2.
+| Thứ tự viết | Bài | order khi đăng | Ghi chú |
+| --- | --- | --- | --- |
+| 1 | 2.4 Stochastic and Mini-Batch Gradient Descent | 13 | Cuối bài 2.3 đã hẹn bài này. Dùng 10.000 căn nhà giả lập. |
+| 2 | 2.2 Linear Regression with Many Features: The Normal Equation | 11 | Khi đăng, đổi order của 2.3 từ 11 thành 12 để giữ đúng thứ tự đọc (slug không đổi). |
+| 3 | 2.5 Overfitting: Train, Validation, and Test Sets | 14 | Đa thức bậc 1–15 trên 20 căn nhà. |
+| 4 | 2.6 Cross-Validation and Regression Metrics | 15 | Bài đầu tiên dùng dữ liệu thật (California Housing) và scikit-learn. |
+| 5 | 2.7 Regularization: Ridge, Lasso, and Elastic Net | 16 | Dùng lại đa thức bậc 15 của 2.5. |
 
-Khoảng 34 bài trước khi đến deep learning. Với nhịp hai tuần một bài như Bài 0 ghi, mất khoảng 16 tháng.
-Viết các bài toán và bài phụ ở dạng `note` (ngắn hơn) sẽ rút ngắn đáng kể.
+Sau đó là phần phân loại 2.8–2.11 (order 17–20), rồi chương 3 và chương 4. Bài phụ 2.A (kNN) và
+2.B (Naive Bayes) viết dạng `note`, đăng xen kẽ khi cần nghỉ giữa các bài dài.

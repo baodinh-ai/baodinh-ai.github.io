@@ -1,0 +1,224 @@
+---
+title: 'Stochastic và mini-batch gradient descent'
+description: 'Với 10.000 căn nhà, mỗi bước gradient descent phải xem hết dữ liệu. Thử lấy 1 hoặc 32 căn cho mỗi bước, đo độ nhiễu của gradient và giảm dần learning rate.'
+englishTitle: 'Stochastic and Mini-Batch Gradient Descent'
+englishDescription: 'With 10,000 houses, every gradient descent step reads all the data. Trying 1 or 32 houses per step, measuring the gradient noise, and decaying the learning rate.'
+slug: stochastic-and-mini-batch-gradient-descent
+lang: vi
+type: guide
+date: 2026-12-24
+tags:
+  - ml
+  - optimization
+  - numpy
+draft: false
+series: ml-den-agent
+chapter: 2
+order: 13
+related:
+  - tu-cai-dat-gradient-descent
+---
+
+Ở [bài gradient descent](/vi/writing/tu-cai-dat-gradient-descent/), mỗi bước tính gradient trên cả 20 căn nhà. Với 20 căn thì chẳng tốn gì. Nhưng nếu có 10.000 căn, hay vài triệu ảnh như khi train mạng nơ-ron, thì muốn đi một bước phải đọc hết dữ liệu một lượt.
+
+Bài này mình thử cách mà gần như mọi mô hình lớn đều dùng: mỗi bước chỉ lấy một phần nhỏ dữ liệu để ước lượng gradient.
+
+## Ba cách chia dữ liệu
+
+Gradient của MSE là trung bình của gradient từng căn. Trung bình trên một nhóm căn chọn ngẫu nhiên vẫn là một ước lượng của trung bình trên toàn bộ, chỉ là có sai số. Tùy mỗi bước lấy bao nhiêu căn, người ta gọi ba tên khác nhau.
+
+| Tên | Số căn mỗi bước | Số bước trong một epoch (10.000 căn) |
+| --- | --- | --- |
+| Batch gradient descent | Toàn bộ, 10.000 | 1 |
+| Mini-batch gradient descent | Một nhóm nhỏ, ở đây là 32 | 313 |
+| Stochastic gradient descent (SGD) | 1 | 10.000 |
+
+**Epoch** là một lượt đi qua toàn bộ dữ liệu. Số căn mỗi bước gọi là **batch size**. Trong thư viện, "SGD" thường được dùng cho cả trường hợp mini-batch. Ở bài này mình gọi tách ra cho rõ.
+
+## Dữ liệu và hàm gradient
+
+Vẫn công thức sinh giá nhà như các bài trước, chỉ đổi `n` thành 10.000. Diện tích được chuẩn hóa như bài gradient descent. Lần này mình ghép cột $z$ với cột số 1 thành ma trận `Z`, để một phép `@` tính được dự đoán cho cả nhóm.
+
+Tham số `idx` là danh sách các căn trong nhóm. Để trống thì hàm tính trên toàn bộ dữ liệu.
+
+```python title="mini_batch.py"
+import numpy as np
+
+n = 10_000
+rng = np.random.default_rng(seed=42)
+dien_tich = rng.uniform(30, 120, size=n)
+nhieu = rng.normal(0, 0.35, size=n)
+gia = 0.05 * dien_tich + 0.4 + nhieu
+
+x_tb, x_lc = dien_tich.mean(), dien_tich.std()
+Z = np.column_stack([(dien_tich - x_tb) / x_lc, np.ones(n)])
+
+def mse(theta, idx=slice(None)):
+    return np.mean((gia[idx] - Z[idx] @ theta) ** 2)
+
+def grad(theta, idx=slice(None)):
+    r = gia[idx] - Z[idx] @ theta
+    return -2 * Z[idx].T @ r / len(r)
+
+tot_nhat = np.linalg.lstsq(Z, gia, rcond=None)[0]
+print(f"MSE nhỏ nhất = {mse(tot_nhat):.4f}")
+```
+
+```text
+MSE nhỏ nhất = 0.1230
+```
+
+Nhiễu có độ lệch chuẩn 0,35 nên MSE không thể xuống dưới khoảng $0{,}35^2 \approx 0{,}12$. Con số 0,1230 là đích mà cả ba cách đều nhắm tới.
+
+## Cùng một lượt dữ liệu, số bước rất khác nhau
+
+Hàm `train` dưới đây dùng chung cho cả ba cách. Đầu mỗi epoch, nó xáo trộn thứ tự các căn rồi cắt thành từng nhóm `batch_size` căn. Xáo trộn để mỗi nhóm là một mẫu ngẫu nhiên. Nếu dữ liệu đang xếp theo diện tích, nhóm đầu toàn nhà nhỏ, nhóm cuối toàn nhà lớn, và gradient của từng nhóm sẽ lệch về một phía.
+
+```python
+import time
+
+def train(batch_size, eta, epochs, seed=0):
+    xao_tron = np.random.default_rng(seed)
+    theta = np.zeros(2)
+    so_buoc = 0
+    for _ in range(epochs):
+        thu_tu = xao_tron.permutation(n)
+        for dau in range(0, n, batch_size):
+            idx = thu_tu[dau:dau + batch_size]
+            theta = theta - eta * grad(theta, idx)
+            so_buoc += 1
+    return theta, so_buoc
+
+for ten, batch_size, eta, epochs in [
+    ("batch", n, 0.1, 1), ("batch", n, 0.1, 30),
+    ("mini-batch", 32, 0.1, 1), ("SGD", 1, 0.01, 1),
+]:
+    bat_dau = time.perf_counter()
+    theta, so_buoc = train(batch_size, eta, epochs)
+    giay = time.perf_counter() - bat_dau
+    print(f"{ten:10s} {epochs:2d} epoch: {so_buoc:6d} bước, MSE = {mse(theta):.4f}, {giay:.3f} s")
+```
+
+```text
+batch       1 epoch:      1 bước, MSE = 12.1779, 0.001 s
+batch      30 epoch:     30 bước, MSE = 0.1230, 0.018 s
+mini-batch  1 epoch:    313 bước, MSE = 0.1260, 0.003 s
+SGD         1 epoch:  10000 bước, MSE = 0.1318, 0.079 s
+```
+
+Thời gian là đo trên máy mình, máy bạn sẽ ra số khác, nhưng tỉ lệ giữa các dòng thì tương tự.
+
+Sau một epoch, batch gradient descent mới đi được đúng một bước và MSE vẫn còn 12,18. Mini-batch đã đi 313 bước và xuống 0,1260, rất gần đích. Thật ra nó tới gần đích còn sớm hơn nữa: chỉ sau 30 bước, tức khoảng 1.000 căn, MSE đã là 0,1237. Batch gradient descent cần 30 epoch, tức 300.000 lượt đọc một căn, mới tới 0,1230.
+
+Ở bài trước, $\eta = 0{,}5$ đi một bước là tới đích. Nhưng đó là nhờ bài toán đặc biệt đơn giản, và một bước đó cũng đã phải đọc hết 10.000 căn.
+
+SGD với một căn mỗi bước thì chậm nhất về thời gian, dù đọc cùng lượng dữ liệu với mini-batch. Mỗi bước là một vòng lặp Python với vài phép tính trên mảng một phần tử, nên phần lớn thời gian là chi phí của chính vòng lặp. Mini-batch gom 32 căn vào một phép nhân ma trận, nhanh gấp khoảng 25 lần ở đây. Trên GPU, khoảng cách này còn lớn hơn, vì GPU xử lý cả nhóm song song.
+
+## Gradient của một nhóm nhỏ thì nhiễu
+
+Vì sao SGD sau một epoch lại kém mini-batch (0,1318 so với 0,1260), dù đã đi nhiều bước hơn gấp 30 lần? Mình đứng yên tại điểm tốt nhất, rút ngẫu nhiên 2.000 nhóm với mỗi batch size, rồi xem gradient của các nhóm dao động bao nhiêu.
+
+```python
+chon = np.random.default_rng(1)
+print("gradient trên cả 10.000 căn:", grad(tot_nhat).round(6))
+for batch_size in [1, 8, 32, 128, 1024]:
+    mau = [grad(tot_nhat, chon.choice(n, batch_size, replace=False)) for _ in range(2000)]
+    print(f"batch {batch_size:5d}: độ lệch chuẩn của gradient = {np.std(mau, axis=0).round(3)}")
+```
+
+```text
+gradient trên cả 10.000 căn: [0. 0.]
+batch     1: độ lệch chuẩn của gradient = [0.721 0.701]
+batch     8: độ lệch chuẩn của gradient = [0.248 0.253]
+batch    32: độ lệch chuẩn của gradient = [0.125 0.124]
+batch   128: độ lệch chuẩn của gradient = [0.061 0.061]
+batch  1024: độ lệch chuẩn của gradient = [0.021 0.021]
+```
+
+Tại điểm tốt nhất, gradient trên toàn bộ dữ liệu bằng 0. Gradient của một nhóm thì không. Với một căn, nó dao động quanh 0 với độ lệch chuẩn khoảng 0,7. Mỗi bước SGD vẫn đẩy tham số đi một đoạn, nên tham số không bao giờ đứng yên ở đích mà cứ lảng vảng quanh đó.
+
+Cột số giảm theo một quy luật quen thuộc. Batch size tăng 4 lần (từ 8 lên 32, từ 32 lên 128) thì độ lệch chuẩn giảm khoảng một nửa. Đó là quy luật $\sigma / \sqrt{B}$ của sai số khi lấy trung bình $B$ mẫu độc lập, giống thí nghiệm lấy trung bình các lần rút đều ở [bài phân phối xác suất](/vi/writing/probability-distributions/). Muốn gradient bớt nhiễu một nửa thì phải tốn gấp 4 lần dữ liệu cho mỗi bước.
+
+## Giảm dần learning rate
+
+Nhiễu làm tham số lảng vảng quanh đích, và biên độ lảng vảng tỉ lệ với độ dài bước. Một cách phổ biến là bắt đầu với learning rate lớn để đi nhanh, rồi thu nhỏ dần để về cuối tham số bớt dao động. Mình thử lịch giảm đơn giản
+
+$$
+\eta_t = \frac{\eta_0}{1 + t / k},
+$$
+
+với $t$ là số bước đã đi. Ở bước $t = k$, learning rate còn một nửa.
+
+```python
+def train_giam_dan(batch_size, eta0, epochs, k=None, seed=0):
+    xao_tron = np.random.default_rng(seed)
+    theta = np.zeros(2)
+    buoc = 0
+    for _ in range(epochs):
+        thu_tu = xao_tron.permutation(n)
+        for dau in range(0, n, batch_size):
+            idx = thu_tu[dau:dau + batch_size]
+            eta = eta0 if k is None else eta0 / (1 + buoc / k)
+            theta = theta - eta * grad(theta, idx)
+            buoc += 1
+    return theta
+
+for k in [None, 2000]:
+    du = [mse(train_giam_dan(1, 0.01, 3, k, seed=s)) - mse(tot_nhat) for s in range(10)]
+    print(f"k = {k}: MSE dư trung bình sau 3 epoch = {np.mean(du):.1e}")
+```
+
+```text
+k = None: MSE dư trung bình sau 3 epoch = 2.3e-03
+k = 2000: MSE dư trung bình sau 3 epoch = 7.0e-05
+```
+
+"MSE dư" là phần MSE còn cao hơn mức tốt nhất 0,1230. Mỗi cấu hình mình chạy 10 lần với thứ tự xáo trộn khác nhau rồi lấy trung bình, vì kết quả của SGD thay đổi theo từng lần chạy. Với learning rate giảm dần, phần dư nhỏ hơn khoảng 30 lần. Sau 3 epoch, tức 30.000 bước, learning rate đã giảm từ 0,01 xuống khoảng 0,0006.
+
+```chart
+type: line
+title: MSE của SGD trong epoch 2 và 3
+x: Epoch
+y: MSE
+data: |
+  epoch; η cố định; η giảm dần
+  1.0; 0.1318; 0.1239
+  1.1; 0.1244; 0.1233
+  1.2; 0.1236; 0.1239
+  1.3; 0.1256; 0.1232
+  1.4; 0.1266; 0.1232
+  1.5; 0.1248; 0.124
+  1.6; 0.1242; 0.1233
+  1.7; 0.1231; 0.123
+  1.8; 0.1289; 0.1239
+  1.9; 0.1231; 0.1234
+  2.0; 0.1248; 0.123
+  2.1; 0.1259; 0.1234
+  2.2; 0.1234; 0.1231
+  2.3; 0.1249; 0.123
+  2.4; 0.1258; 0.1231
+  2.5; 0.1232; 0.1231
+  2.6; 0.1285; 0.1234
+  2.7; 0.1234; 0.1232
+  2.8; 0.1237; 0.123
+  2.9; 0.1293; 0.1233
+  3.0; 0.1259; 0.123
+caption: 'Cùng xuất phát từ η = 0,01. Với η cố định, MSE cứ nhảy lên xuống quanh 0,123. Khi η giảm dần, đường gần như nằm sát mức tốt nhất.'
+```
+
+Giảm quá nhanh thì cũng có giá: nếu learning rate về gần 0 khi tham số còn xa đích, mô hình sẽ dừng lại giữa đường. Chọn $k$ vì thế cũng là một siêu tham số cần thử, giống như chọn $\eta_0$.
+
+## Chọn batch size
+
+Từ ba thí nghiệm trên, mỗi lựa chọn đều có cái giá của nó:
+
+- **Batch size lớn** cho gradient ít nhiễu và tận dụng tốt phép tính trên mảng, nhưng mỗi bước tốn nhiều dữ liệu. Muốn có thêm một bước cập nhật thì phải đọc thêm cả nhóm lớn đó.
+- **Batch size nhỏ** cho nhiều bước trên cùng lượng dữ liệu, nên mấy epoch đầu tiến rất nhanh. Đổi lại, gradient nhiễu nên phải dùng learning rate nhỏ hơn hoặc giảm dần về cuối.
+
+Mini-batch nằm giữa, và đó là lý do gần như mọi vòng lặp train mạng nơ-ron đều dùng nó, với batch size thường là vài chục đến vài trăm.
+
+## Giới hạn
+
+MSE của hồi quy tuyến tính là hàm lồi, nên nhiễu ở đây chỉ làm tham số lảng vảng quanh một đích duy nhất. Với mạng nơ-ron, người ta còn cho rằng chính nhiễu này giúp mô hình thoát khỏi những vùng phẳng hoặc những chỗ lõm nông. Bài toán một đặc trưng này không đủ để kiểm tra điều đó.
+
+Mình cũng chỉ thử một lịch giảm learning rate. Các optimizer như momentum và Adam xử lý nhiễu theo cách khác, bằng cách lấy trung bình gradient qua nhiều bước. Chúng sẽ có trong chương deep learning.

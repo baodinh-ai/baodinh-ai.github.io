@@ -1,0 +1,220 @@
+---
+title: 'Stochastic and Mini-Batch Gradient Descent'
+description: 'With 10,000 houses, every gradient descent step reads all the data. Trying 1 or 32 houses per step, measuring the gradient noise, and decaying the learning rate.'
+slug: stochastic-and-mini-batch-gradient-descent
+lang: en
+type: guide
+date: 2026-12-24
+tags: [ml, optimization, numpy]
+draft: false
+series: ml-den-agent
+chapter: 2
+order: 13
+translationOf: stochastic-and-mini-batch-gradient-descent
+related:
+  - implementing-gradient-descent-from-scratch
+---
+
+In the [gradient descent post](/en/writing/implementing-gradient-descent-from-scratch/), every step computed the gradient over all 20 houses. With 20 houses that costs nothing. With 10,000 houses, or millions of images when training a neural network, a single step means reading the entire dataset once.
+
+In this post I try what nearly every large model does instead: estimate the gradient from a small part of the data at each step.
+
+## Three ways to split the data
+
+The gradient of the MSE is the average of the per-house gradients. An average over a random group of houses is still an estimate of the average over all of them, just with some error. Depending on how many houses each step uses, the method goes by three names.
+
+| Name | Houses per step | Steps per epoch (10,000 houses) |
+| --- | --- | --- |
+| Batch gradient descent | All 10,000 | 1 |
+| Mini-batch gradient descent | A small group, here 32 | 313 |
+| Stochastic gradient descent (SGD) | 1 | 10,000 |
+
+An **epoch** is one pass over the whole dataset. The number of houses per step is the **batch size**. Libraries usually say "SGD" for the mini-batch case too. In this post I keep them apart to make the comparison clear.
+
+## Data and the gradient
+
+The price generator is the same as in the earlier posts, with `n` changed to 10,000. As before, `dien_tich` is area, `nhieu` is noise and `gia` is price. The area is standardized as in the gradient descent post. This time I stack the $z$ column with a column of ones into a matrix `Z`, so one `@` gives the predictions for a whole group.
+
+The `idx` argument lists the houses in the group. Leave it out and the function uses the whole dataset.
+
+```python title="mini_batch.py"
+import numpy as np
+
+n = 10_000
+rng = np.random.default_rng(seed=42)
+dien_tich = rng.uniform(30, 120, size=n)
+nhieu = rng.normal(0, 0.35, size=n)
+gia = 0.05 * dien_tich + 0.4 + nhieu
+
+x_mean, x_std = dien_tich.mean(), dien_tich.std()
+Z = np.column_stack([(dien_tich - x_mean) / x_std, np.ones(n)])
+
+def mse(theta, idx=slice(None)):
+    return np.mean((gia[idx] - Z[idx] @ theta) ** 2)
+
+def grad(theta, idx=slice(None)):
+    r = gia[idx] - Z[idx] @ theta
+    return -2 * Z[idx].T @ r / len(r)
+
+best = np.linalg.lstsq(Z, gia, rcond=None)[0]
+print(f"lowest MSE = {mse(best):.4f}")
+```
+
+```text
+lowest MSE = 0.1230
+```
+
+The noise has a standard deviation of 0.35, so the MSE can't go much below $0.35^2 \approx 0.12$. The value 0.1230 is the target all three methods are aiming for.
+
+## Same pass over the data, very different step counts
+
+The `train` function below serves all three methods. At the start of each epoch it shuffles the houses and cuts them into groups of `batch_size`. Shuffling makes each group a random sample. If the data were sorted by area, the first groups would be all small houses and the last ones all large houses, and each group's gradient would lean one way.
+
+```python
+import time
+
+def train(batch_size, eta, epochs, seed=0):
+    shuffler = np.random.default_rng(seed)
+    theta = np.zeros(2)
+    steps = 0
+    for _ in range(epochs):
+        order = shuffler.permutation(n)
+        for start in range(0, n, batch_size):
+            idx = order[start:start + batch_size]
+            theta = theta - eta * grad(theta, idx)
+            steps += 1
+    return theta, steps
+
+for name, batch_size, eta, epochs in [
+    ("batch", n, 0.1, 1), ("batch", n, 0.1, 30),
+    ("mini-batch", 32, 0.1, 1), ("SGD", 1, 0.01, 1),
+]:
+    start_time = time.perf_counter()
+    theta, steps = train(batch_size, eta, epochs)
+    seconds = time.perf_counter() - start_time
+    print(f"{name:10s} {epochs:2d} epoch: {steps:6d} steps, MSE = {mse(theta):.4f}, {seconds:.3f} s")
+```
+
+```text
+batch       1 epoch:      1 steps, MSE = 12.1779, 0.001 s
+batch      30 epoch:     30 steps, MSE = 0.1230, 0.020 s
+mini-batch  1 epoch:    313 steps, MSE = 0.1260, 0.004 s
+SGD         1 epoch:  10000 steps, MSE = 0.1318, 0.084 s
+```
+
+The times are from my machine. Yours will differ, but the ratios between rows should be similar.
+
+After one epoch, batch gradient descent has taken exactly one step and the MSE is still 12.18. Mini-batch has taken 313 steps and is down to 0.1260, very close to the target. It actually got close much sooner: after 30 steps, about 1,000 houses, the MSE was already 0.1237. Batch gradient descent needs 30 epochs, or 300,000 house reads, to reach 0.1230.
+
+In the previous post, $\eta = 0.5$ reached the minimum in a single step. That was only because the problem is unusually simple, and even that one step reads all 10,000 houses.
+
+SGD with one house per step is the slowest in wall-clock time, even though it reads the same amount of data as mini-batch. Each step is a Python loop iteration doing a few array operations on a single row, so most of the time goes to the loop itself. Mini-batch puts 32 houses into one matrix product, which is roughly 20 times faster here. On a GPU the gap is wider, since the whole group is processed in parallel.
+
+## The gradient of a small group is noisy
+
+Why is SGD worse than mini-batch after one epoch (0.1318 against 0.1260) when it took about 30 times as many steps? I stand still at the best point, draw 2,000 random groups for each batch size, and look at how much their gradients vary.
+
+```python
+picker = np.random.default_rng(1)
+print("gradient on all 10,000 houses:", grad(best).round(6))
+for batch_size in [1, 8, 32, 128, 1024]:
+    samples = [grad(best, picker.choice(n, batch_size, replace=False)) for _ in range(2000)]
+    print(f"batch {batch_size:5d}: std of the gradient = {np.std(samples, axis=0).round(3)}")
+```
+
+```text
+gradient on all 10,000 houses: [0. 0.]
+batch     1: std of the gradient = [0.721 0.701]
+batch     8: std of the gradient = [0.248 0.253]
+batch    32: std of the gradient = [0.125 0.124]
+batch   128: std of the gradient = [0.061 0.061]
+batch  1024: std of the gradient = [0.021 0.021]
+```
+
+At the best point, the gradient over the full dataset is zero. The gradient of a group is not. With one house it varies around zero with a standard deviation of about 0.7. Every SGD step still pushes the parameters some distance, so they never settle at the minimum and keep wandering around it.
+
+The column follows a familiar pattern. Each time the batch size grows 4 times (8 to 32, 32 to 128), the standard deviation roughly halves. That's the $\sigma / \sqrt{B}$ law for the average of $B$ independent samples, the same thing we saw when averaging uniform draws in the [probability distributions post](/en/writing/probability-distributions/). Halving the gradient noise costs 4 times as much data per step.
+
+## Decaying the learning rate
+
+The noise makes the parameters wander around the minimum, and how far they wander scales with the step length. A common fix is to start with a large learning rate to move quickly, then shrink it so the parameters settle toward the end. I tried a simple schedule
+
+$$
+\eta_t = \frac{\eta_0}{1 + t / k},
+$$
+
+where $t$ is the number of steps taken. At step $t = k$ the learning rate is half its starting value.
+
+```python
+def train_decay(batch_size, eta0, epochs, k=None, seed=0):
+    shuffler = np.random.default_rng(seed)
+    theta = np.zeros(2)
+    step = 0
+    for _ in range(epochs):
+        order = shuffler.permutation(n)
+        for start in range(0, n, batch_size):
+            idx = order[start:start + batch_size]
+            eta = eta0 if k is None else eta0 / (1 + step / k)
+            theta = theta - eta * grad(theta, idx)
+            step += 1
+    return theta
+
+for k in [None, 2000]:
+    excess = [mse(train_decay(1, 0.01, 3, k, seed=s)) - mse(best) for s in range(10)]
+    print(f"k = {k}: mean excess MSE after 3 epochs = {np.mean(excess):.1e}")
+```
+
+```text
+k = None: mean excess MSE after 3 epochs = 2.3e-03
+k = 2000: mean excess MSE after 3 epochs = 7.0e-05
+```
+
+"Excess MSE" is how far the MSE still sits above the best value, 0.1230. I ran each setting 10 times with different shuffles and averaged, because SGD gives a slightly different result on every run. With the decaying learning rate, the excess is about 30 times smaller. After 3 epochs, or 30,000 steps, the learning rate has dropped from 0.01 to about 0.0006.
+
+```chart
+type: line
+title: SGD's MSE during epochs 2 and 3
+x: Epoch
+y: MSE
+data: |
+  epoch; fixed η; decaying η
+  1.0; 0.1318; 0.1239
+  1.1; 0.1244; 0.1233
+  1.2; 0.1236; 0.1239
+  1.3; 0.1256; 0.1232
+  1.4; 0.1266; 0.1232
+  1.5; 0.1248; 0.124
+  1.6; 0.1242; 0.1233
+  1.7; 0.1231; 0.123
+  1.8; 0.1289; 0.1239
+  1.9; 0.1231; 0.1234
+  2.0; 0.1248; 0.123
+  2.1; 0.1259; 0.1234
+  2.2; 0.1234; 0.1231
+  2.3; 0.1249; 0.123
+  2.4; 0.1258; 0.1231
+  2.5; 0.1232; 0.1231
+  2.6; 0.1285; 0.1234
+  2.7; 0.1234; 0.1232
+  2.8; 0.1237; 0.123
+  2.9; 0.1293; 0.1233
+  3.0; 0.1259; 0.123
+caption: 'Both start at η = 0.01. With a fixed η, the MSE keeps jumping around 0.123. With a decaying η, the curve stays close to the best value.'
+```
+
+Decaying too fast has a cost too: if the learning rate approaches zero while the parameters are still far from the minimum, the model stops halfway. So $k$ is another hyperparameter to try, just like $\eta_0$.
+
+## Choosing a batch size
+
+Each choice in these experiments has a price:
+
+- **A large batch** gives a less noisy gradient and makes good use of array operations, but each step costs a lot of data. One more update means reading one more large group.
+- **A small batch** gives many steps for the same data, so the first epochs make fast progress. In exchange, the gradient is noisy, so it needs a smaller learning rate or one that decays toward the end.
+
+Mini-batch sits in between, which is why nearly every neural network training loop uses it, typically with a batch size from a few dozen to a few hundred.
+
+## Limitations
+
+The MSE of linear regression is convex, so the noise here only makes the parameters wander around a single minimum. For neural networks, it's often argued that this same noise helps the model escape flat regions or shallow dips. A one-feature problem like this can't test that.
+
+I also tried only one learning rate schedule. Optimizers like momentum and Adam deal with the noise differently, by averaging gradients over several steps. They'll come up in the deep learning chapter.

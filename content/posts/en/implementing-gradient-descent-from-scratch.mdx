@@ -301,4 +301,4 @@ The tolerance depends on the units. A gradient of $10^{-6}$ is small when prices
 
 This is the easiest case for gradient descent. The MSE of linear regression is convex with a single minimum, so any starting point ends up in the same place. A neural network's loss has many dips and flat regions, and the starting point matters.
 
-Each step here also uses all 20 houses to compute the gradient. That's fine for 20. With millions of examples, computing everything before taking one step is too slow, so each step uses a small batch of the data instead. That's stochastic and mini-batch gradient descent, which I'll try next.
+Each step here also uses all 20 houses to compute the gradient. That's fine for 20. With millions of examples, computing everything before taking one step is too slow, so each step uses a small batch of the data instead. That's [stochastic and mini-batch gradient descent](/en/writing/stochastic-and-mini-batch-gradient-descent/), which I try in the next post.
