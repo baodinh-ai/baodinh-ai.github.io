@@ -144,7 +144,7 @@ function checkHtml(file: string) {
     if (link?.getAttribute('href') !== url.pathname) fail(rel, `liên kết đổi ngôn ngữ ${code} không khớp hreflang`)
   }
   if (!isRedirect) {
-    const expected = rel.startsWith('vi' + path.sep) ? 4 : 2
+    const expected = rel.startsWith('vi' + path.sep) ? 6 : 3
     if (root.querySelectorAll('link[rel="preload"][as="font"]').length !== expected) {
       fail(rel, `cần tải trước ${expected} font cho ngôn ngữ của trang`)
     }

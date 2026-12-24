@@ -1,18 +1,18 @@
 import { siteConfig, type Lang } from '@/config/site'
 import { getDictionary, t } from '@/i18n'
-import { routes } from '@/lib/urls'
+import { DeskEdge } from './desk-scene'
+import { SocialLinks } from './social-links'
 
 export function SiteFooter({ lang }: { lang: Lang }) {
   const dict = getDictionary(lang)
   const year = new Date().getFullYear()
   return (
     <footer className="site-footer">
-      <p>{t(dict.footer.copyright, { year, author: siteConfig.author })}</p>
-      <ul>
-        <li>
-          <a href={routes.rss(lang)}>{dict.footer.rss}</a>
-        </li>
-      </ul>
+      <DeskEdge />
+      <div className="site-footer-inner">
+        <p>{t(dict.footer.copyright, { year, author: siteConfig.author })}</p>
+        <SocialLinks lang={lang} />
+      </div>
     </footer>
   )
 }

@@ -16,11 +16,15 @@
     "description": "Personal blog of Bao Dinh, covering machine learning, AI research, engineering, and technical projects."
   },
   "home": {
+    "desk": "The forest outside the window is drawn from the data in my posts.",
+    "deskBooks": "Click a book to see what's in that chapter.",
+    "deskLamp": "Click the lamp to change the light. You can pet the cat, too.",
+    "allProjects": "All projects",
+    "readPost": "Read the post",
+    "shelf": "Pick a book to see what's inside. The plain ones aren't written yet.",
     "intro": "Hi, I'm Bao. I study computer science and work on AI systems. This is where I write about what I've been learning, reading, and building.",
-    "seriesHeading": "Featured series",
     "latestHeading": "Recent writing",
-    "allPosts": "All posts",
-    "followHeading": "Elsewhere"
+    "allPosts": "All posts"
   },
   "types": {
     "article": "Article",
@@ -31,6 +35,7 @@
     "published": "Published",
     "updated": "Updated",
     "readingTime": "{n} min read",
+    "read": "Read",
     "toc": "Contents",
     "prev": "Previous post",
     "next": "Next post",
@@ -49,9 +54,8 @@
     "chapter": "Chapter {n}",
     "comingSoon": "Not written yet.",
     "published": "{n} posts so far",
-    "viewSeries": "Explore the series",
-    "heading": "Series",
-    "chapterCount": "{n} chapters"
+    "progress": "{n} of {total} read",
+    "heading": "Series"
   },
   "writing": {
     "title": "Writing",
@@ -59,6 +63,7 @@
     "otherPosts": "Other posts",
     "moreChapters": "{n} more chapters planned.",
     "outline": "See the full outline",
+    "search": "Search posts",
     "filterType": "Post type",
     "filterTag": "Topics",
     "all": "All",

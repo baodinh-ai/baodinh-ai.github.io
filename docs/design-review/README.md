@@ -1,6 +1,8 @@
 # Baodinhai.cv · Window to Forest
 
-Trang chủ dùng bố cục trong [DESIGN.md 2.0](../../DESIGN.md). Theo phản hồi mới, chế độ sáng chuyển sang nền xám lạnh, chữ xanh than và nút xanh ngọc đậm. Ảnh chế độ tối giữ lại từ bản duyệt trước khi sửa nội dung.
+> Hồ sơ của giao diện cũ (bản 2.0). Giao diện hiện tại mô tả trong [DESIGN.md](../../DESIGN.md).
+
+Trang chủ dùng bố cục trong DESIGN.md 2.0 (xem trong lịch sử git). Theo phản hồi mới, chế độ sáng chuyển sang nền xám lạnh, chữ xanh than và nút xanh ngọc đậm. Ảnh chế độ tối giữ lại từ bản duyệt trước khi sửa nội dung.
 
 | Trang | Bản xem trước |
 | --- | --- |
@@ -32,11 +34,11 @@ Năm hình dưới đây được tạo bằng công cụ ImageGen tích hợp v
 
 ### Cửa sổ phòng làm việc
 
-[768 px](../../public/images/study-768.webp) · [1152 px](../../public/images/study-1152.webp) · [1911 px](../../public/images/study-1911.webp)
+[Ảnh gốc 1911 px](references/study.webp)
 
 > Reconstruct ONLY the beautiful photograph of the quiet study in the upper right hero of the first reference, as an independent full-bleed, rectilinear, edge-to-edge high resolution wide panoramic 2.32:1 architectural photograph. Preserve exactly the composition and materials of that photo in reference 1. No website, no paper, no text, no logos, no rounded edges, no borders, no graphic design, no people. The second image is only for atmosphere and rain. At the leftmost 11% a bookcase with leafy vines, amber under-shelf glow on books. Very wide floor to ceiling window with slender dark vertical mullions at 55% and 91% overlooking a rainy winding forest lake surrounded by dense deep green pines and misty craggy mountain peaks. Outside serene cool blue-green natural fog and a hint of raindrops on glass, the lake leads from the middle towards the viewer. In the lower quarter a beautiful walnut desk with a small open laptop showing mountain wallpaper at 32%, steaming ceramic coffee cup, a little bonsai and two leather notebooks. At right a slim black illuminated warm amber reading task lamp over a cozy oatmeal linen sofa. Frame wide to see the entire desktop, laptop base, coffee and notebooks comfortably INSIDE the frame. Exactly like first reference's photo. Natural light, seated eye level, photoreal textures, rich dynamic range, understated contemporary, not glossy or HDR.
 
-### Nền rừng (đã bỏ, nền giờ vẽ bằng SVG trong `components/forest-scene.tsx`)
+### Nền rừng (đã bỏ, không còn trong giao diện mới)
 
 > Create ONLY the full bleed OUTERMOST backdrop visible along the four edges of the attached web design. Remove absolutely everything else, fill the center with the same misty forest landscape. Wide 16:9 natural atmospheric photograph, softly defocused twilight evergreen pine forest blanketed by cool muted green fog, layers of misty mountains, receding into medium gray sage teal fog towards the top. Delicate pine silhouettes in fog at the left and right edges beginning a third down from the top, becoming increasingly dark forest green towards the base. Diffuse slightly lighter patch of sage fog at top left, deeper pine green at top right. Match the muted cool moody colors and elegant soft focus visible at the very edges of the reference closely. Low contrast, subdued and very soft, no bright sky, no sun, no people, no interiors, no objects, no screen, no UI, no text, no cards, no frames. Only a single photograph of a natural misty evergreen forest.
 

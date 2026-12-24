@@ -58,7 +58,7 @@ function prepareFonts() {
     const otherStyles = css.replace(/@font-face\s*\{[^}]+\}/g, (face) => {
       const vi = /U\+1EA0-1EF9/i.test(face)
       const src = face.match(/url\(['"]?([^'")]+\.woff2)/)?.[1]
-      if (src && /font-family:\s*['"]?(Geist|Newsreader)['"]?;/.test(face)) {
+      if (src && /font-family:\s*['"]?(Be Vietnam Pro|Newsreader)['"]?;/.test(face)) {
         const href = path.posix.resolve(dir, src)
         const link = `<link rel="preload" href="${href}" as="font" type="font/woff2" crossorigin/>`
         if (/U\+(?:\?\?|0+-0*FF)[,}]/i.test(face)) latin.add(link)
@@ -70,7 +70,7 @@ function prepareFonts() {
     })
     if (viFaces.length) writeFileSync(file, otherStyles + viFaces.join(''))
   }
-  if (latin.size !== 2 || vietnamese.size !== 2) throw new Error('Không tìm thấy đủ font Geist và Newsreader trong CSS.')
+  if (latin.size !== 3 || vietnamese.size !== 3) throw new Error('Không tìm thấy đủ font Be Vietnam Pro (hai độ đậm) và Newsreader trong CSS.')
   return { en: [...latin].join(''), vi: [...latin, ...vietnamese].join('') }
 }
 

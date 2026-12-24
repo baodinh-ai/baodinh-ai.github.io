@@ -1,8 +1,7 @@
-import { Geist, JetBrains_Mono, Newsreader } from 'next/font/google'
+import { Be_Vietnam_Pro, JetBrains_Mono, Newsreader } from 'next/font/google'
 import type { ReactNode } from 'react'
 import { siteConfig, type Lang } from '@/config/site'
 import { getDictionary } from '@/i18n'
-import { ForestScene } from './forest-scene'
 import { SiteFooter } from './site-footer'
 import { SiteHeader } from './site-header'
 
@@ -10,14 +9,16 @@ import { SiteHeader } from './site-header'
  * Font tự host (next/font tải về lúc build, phục vụ từ chính site), subset latin + vietnamese (cho bài tiếng Việt),
  * scripts/postbuild.ts thêm preload theo ngôn ngữ sau khi Next xuất HTML.
  */
-const sans = Geist({
+/* Be Vietnam Pro: bộ chữ do nhóm thiết kế Việt làm, dấu tiếng Việt đặt đúng chỗ; ảnh xem trước đã dùng sẵn. */
+const sans = Be_Vietnam_Pro({
   preload: false,
+  weight: ['400', '600'],
   subsets: ['latin', 'vietnamese'],
   display: 'swap',
-  variable: '--font-geist',
+  variable: '--font-be-vietnam',
 })
 
-/* Serif cho tiêu đề và thân bài đọc. Chỉ bản đứng, không trục opsz: giảm dung lượng tải sẵn (chữ nghiêng hiếm, trình duyệt tự nghiêng). */
+/* Serif cho trang đọc bài. Chỉ bản đứng, không trục opsz: giảm dung lượng tải sẵn (chữ nghiêng hiếm, trình duyệt tự nghiêng). */
 const serif = Newsreader({
   preload: false,
   subsets: ['latin', 'vietnamese'],
@@ -56,7 +57,6 @@ export function SiteShell({ lang, children }: { lang: Lang; children: ReactNode 
         <a href="#main" className="skip-link">
           {dict.skipToContent}
         </a>
-        <ForestScene />
         <div className="site">
           <SiteHeader lang={lang} />
           <main id="main" tabIndex={-1}>

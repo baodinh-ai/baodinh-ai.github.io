@@ -21,7 +21,7 @@
   var transitionTimer
   function applyTheme(theme) {
     var dark = theme === 'dark'
-    // Chỉ khi đổi theme lúc đang xem mới cho cảnh rừng chuyển ngày/đêm (lần tải trang thì không).
+    // Chỉ khi đổi theme lúc đang xem mới cho góc bàn chuyển ngày/đêm (lần tải trang thì không).
     root.classList.add('theme-changing')
     clearTimeout(transitionTimer)
     transitionTimer = setTimeout(function () {
@@ -103,7 +103,17 @@
     var template = status ? status.getAttribute('data-template') : ''
     var typeButtons = filter.querySelectorAll('[data-filter-type]')
     var tagButtons = filter.querySelectorAll('[data-filter-tag]')
-    var state = { type: '', tag: '' }
+    var search = filter.querySelector('[data-filter-query]')
+    var state = { type: '', tag: '', q: '' }
+
+    // Bỏ dấu và chữ hoa để gõ "hoi quy" cũng ra "Hồi quy".
+    function plain(text) {
+      return text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd')
+    }
+    var texts = []
+    for (var x = 0; x < items.length; x++) {
+      texts.push(plain(items[x].textContent + ' ' + (items[x].getAttribute('data-search') || '')))
+    }
 
     function valid(buttons, attr, value) {
       for (var i = 0; i < buttons.length; i++) if (buttons[i].getAttribute(attr) === value) return value
@@ -112,10 +122,12 @@
 
     function render() {
       var shown = 0
+      var words = plain(state.q).split(/\s+/).filter(Boolean)
       for (var i = 0; i < items.length; i++) {
         var item = items[i]
         var tags = (item.getAttribute('data-tags') || '').split(' ')
         var match = (!state.type || item.getAttribute('data-type') === state.type) && (!state.tag || tags.indexOf(state.tag) !== -1)
+        for (var w = 0; match && w < words.length; w++) match = texts[i].indexOf(words[w]) !== -1
         item.hidden = !match
         if (match) shown++
       }
@@ -135,7 +147,9 @@
         }
       })
       if (count && template) count.textContent = template.replace('{n}', shown).replace('{total}', items.length)
-      if (clear) clear.hidden = !(state.type || state.tag)
+      // Chưa lọc gì thì không cần dòng đếm và nút xóa.
+      if (status) status.hidden = !(state.type || state.tag || state.q.trim())
+      if (clear) clear.hidden = false
       if (empty) empty.hidden = shown !== 0
       if (list) list.hidden = shown === 0
       // Ẩn chương hoặc series không còn bài nào khớp bộ lọc.
@@ -151,6 +165,7 @@
         var params = new URLSearchParams()
         if (state.type) params.set('type', state.type)
         if (state.tag) params.set('tag', state.tag)
+        if (state.q.trim()) params.set('q', state.q.trim())
         var query = params.toString()
         history.replaceState(null, '', location.pathname + (query ? '?' + query : '') + location.hash)
       }
@@ -162,9 +177,11 @@
         {
           type: valid(typeButtons, 'data-filter-type', params.get('type') || ''),
           tag: valid(tagButtons, 'data-filter-tag', params.get('tag') || ''),
+          q: params.get('q') || '',
         },
         false,
       )
+      if (search) search.value = state.q
     }
 
     filter.addEventListener('click', function (event) {
@@ -172,19 +189,192 @@
       if (!button || !filter.contains(button)) return
       if (button.hasAttribute('data-filter-type')) {
         var type = button.getAttribute('data-filter-type')
-        update({ type: type && type === state.type ? '' : type, tag: state.tag }, true)
+        update({ type: type && type === state.type ? '' : type, tag: state.tag, q: state.q }, true)
       } else if (button.hasAttribute('data-filter-tag')) {
         var tag = button.getAttribute('data-filter-tag')
-        update({ type: state.type, tag: tag && tag === state.tag ? '' : tag }, true)
+        update({ type: state.type, tag: tag && tag === state.tag ? '' : tag, q: state.q }, true)
       } else if (button.hasAttribute('data-filter-clear')) {
-        update({ type: '', tag: '' }, true)
+        if (search) search.value = ''
+        update({ type: '', tag: '', q: '' }, true)
       }
     })
+    if (search) {
+      search.addEventListener('input', function () {
+        update({ type: state.type, tag: state.tag, q: search.value }, true)
+      })
+    }
     window.addEventListener('popstate', fromUrl)
     fromUrl()
   }
 
+  /* ---------------- Bài đã đọc (chỉ lưu trên máy của người đọc) ---------------- */
+  function readPosts() {
+    try {
+      var list = JSON.parse(localStorage.getItem('read') || '[]')
+      return Array.isArray(list) ? list : []
+    } catch {
+      return []
+    }
+  }
+
+  function initReadMarks() {
+    var read = readPosts()
+    document.querySelectorAll('[data-post]').forEach(function (item) {
+      var mark = item.querySelector('[data-read-mark]')
+      if (mark) mark.hidden = read.indexOf(item.getAttribute('data-post')) === -1
+    })
+    document.querySelectorAll('[data-read-group]').forEach(function (group) {
+      var count = group.querySelector('[data-read-count]')
+      var total = group.querySelectorAll('[data-post]').length
+      var done = group.querySelectorAll('[data-read-mark]:not([hidden])').length
+      if (!count || !done) return
+      count.hidden = false
+      count.textContent = count.getAttribute('data-read-count').replace('{n}', done).replace('{total}', total)
+    })
+
+    // Kéo tới cuối bài thì coi như đã đọc.
+    var article = document.querySelector('[data-article]')
+    var end = article && article.querySelector('.post-footer')
+    if (!end || !window.IntersectionObserver) return
+    var observer = new IntersectionObserver(function (entries) {
+      if (!entries[0].isIntersecting) return
+      observer.disconnect()
+      var slug = article.getAttribute('data-article')
+      var list = readPosts()
+      if (list.indexOf(slug) !== -1) return
+      try {
+        localStorage.setItem('read', JSON.stringify(list.concat(slug)))
+      } catch {
+        // Trình duyệt chặn localStorage thì thôi không đánh dấu.
+      }
+    })
+    observer.observe(end)
+  }
+
+  /* ---------------- Kệ sách: bấm sách trên bàn thì mở đúng cuốn trên kệ ---------------- */
+  function initBookshelf() {
+    var shelf = document.querySelector('.shelf')
+    if (!shelf) return
+    function open(hash) {
+      var book = /^#book-\d+$/.test(hash) && document.getElementById(hash.slice(1))
+      if (!book) return false
+      book.checked = true
+      shelf.scrollIntoView()
+      book.focus({ preventScroll: true })
+      return true
+    }
+    document.querySelectorAll('.room a[href^="#book-"]').forEach(function (link) {
+      link.addEventListener('click', function (event) {
+        if (open(link.getAttribute('href'))) event.preventDefault()
+      })
+    })
+    open(location.hash)
+  }
+
   /* ---------------- Mục lục: in đậm mục đang đọc ---------------- */
+  /* Mèo trong màn hình laptop: nhìn theo con trỏ, giơ chân khều khi con trỏ vào màn hình, vuốt đầu thì
+     nhắm mắt thả tim. Phần chuyển động mượt do CSS transition lo (globals.css, .cat). */
+  function initCat() {
+    var cat = document.querySelector('.cat')
+    if (!cat || !window.PointerEvent) return
+    var wall = cat.querySelector('.cat-wall')
+    var head = cat.querySelector('.cat-head')
+    var paws = cat.querySelectorAll('[data-paw]')
+    var calm = window.matchMedia('(prefers-reduced-motion: reduce)')
+    var last = null
+    var queued = false
+    var stroked = 0
+    var heartSide = 1
+    var petTimer
+    cat.classList.add('is-live')
+
+    function clamp(value, low, high) {
+      return Math.max(low, Math.min(high, value))
+    }
+
+    function look() {
+      queued = false
+      var box = wall.getBoundingClientRect()
+      if (!box.width || box.bottom < 0) return
+      var x = 0
+      var y = 0
+      var inside = false
+      // Đổi vị trí con trỏ sang tọa độ của hình (248 x 156), gốc nhìn là giữa hai mắt.
+      var px = last ? ((last.x - box.left) / box.width) * 248 : 0
+      var py = last ? ((last.y - box.top) / box.height) * 156 : 0
+      if (last) {
+        var far = Math.sqrt((px - 124) * (px - 124) + (py - 102) * (py - 102))
+        x = (px - 124) / (far + 70)
+        y = (py - 102) / (far + 70)
+        inside = px > 0 && px < 248 && py > 0 && py < 156
+      }
+      cat.style.setProperty('--look-x', x.toFixed(3))
+      cat.style.setProperty('--look-y', y.toFixed(3))
+      cat.classList.toggle('is-curious', inside)
+      for (var i = 0; i < paws.length; i++) {
+        var home = Number(paws[i].getAttribute('data-paw'))
+        var reach = inside && !last.onHead && (home < 124) === (px < 124)
+        // Cẳng chân xoay quanh vai ở (home, 178), rồi vươn dài ra cho tới con trỏ.
+        var turn = reach ? (Math.atan2(px - home, Math.max(178 - py, 12)) * 180) / Math.PI : 0
+        var length = reach ? Math.sqrt((px - home) * (px - home) + (178 - py) * (178 - py)) - 30 : 0
+        paws[i].style.setProperty('--paw-turn', clamp(turn, -48, 48).toFixed(1) + 'deg')
+        paws[i].style.setProperty('--paw-reach', -clamp(length, 0, 84).toFixed(1) + 'px')
+      }
+    }
+
+    function follow(event) {
+      var onHead = head.contains(event.target)
+      if (onHead && last && last.onHead) {
+        stroked += Math.abs(event.clientX - last.x) + Math.abs(event.clientY - last.y)
+        if (stroked > 30) pet(1100)
+        if (stroked > 170) {
+          stroked = 31
+          heart()
+        }
+      } else if (!onHead) {
+        stroked = 0
+      }
+      last = { x: event.clientX, y: event.clientY, onHead: onHead }
+      if (!queued) {
+        queued = true
+        window.requestAnimationFrame(look)
+      }
+    }
+
+    function pet(duration) {
+      cat.classList.add('is-petted')
+      clearTimeout(petTimer)
+      petTimer = setTimeout(function () {
+        cat.classList.remove('is-petted')
+      }, duration)
+    }
+
+    function heart() {
+      if (calm.matches || cat.querySelectorAll('.cat-heart').length > 5) return
+      var shape = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+      heartSide = -heartSide
+      var x = 124 + heartSide * (40 + Math.random() * 45)
+      shape.setAttribute('d', 'M' + x.toFixed(1) + ' 78c-5-9-18-4-13 6 3 6 9 9 13 13 4-4 10-7 13-13 5-10-8-15-13-6z')
+      shape.setAttribute('class', 'cat-heart')
+      shape.addEventListener('animationend', function () {
+        shape.remove()
+      })
+      cat.appendChild(shape)
+    }
+
+    window.addEventListener('pointermove', follow, { passive: true })
+    window.addEventListener('pointerdown', follow, { passive: true })
+    root.addEventListener('mouseleave', function () {
+      last = null
+      look()
+    })
+    cat.addEventListener('click', function () {
+      pet(1600)
+      heart()
+      setTimeout(heart, 160)
+    })
+  }
+
   function initTocSpy() {
     var toc = document.querySelector('.toc')
     if (!toc) return
@@ -241,6 +431,10 @@
   function init() {
     initThemeToggle()
     initCopyButtons()
+    // Đếm bài đã đọc trước khi bộ lọc lấy chữ của từng thẻ để tìm.
+    initReadMarks()
+    initBookshelf()
+    initCat()
     initWritingFilter()
     initTocSpy()
   }

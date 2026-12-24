@@ -1,11 +1,13 @@
 import Link from 'next/link'
 import { PostList } from '@/components/post-list'
+import { ReadCount } from '@/components/bookshelf'
 import { WritingFilter } from '@/components/writing-filter'
 import { getSeries } from '@/config/series'
 import type { Lang } from '@/config/site'
 import { getDictionary, t } from '@/i18n'
 import { getActiveSeries, getPosts, getSeriesChapters } from '@/lib/content'
 import { buildMetadata } from '@/lib/metadata'
+import { chapterTone } from '@/lib/tone'
 import { routes } from '@/lib/urls'
 import { langParams } from '@/lib/static-params'
 
@@ -55,13 +57,22 @@ export default async function WritingPage({ params }: PageProps<'/[lang]/writing
                     <section
                       key={chapter.number}
                       className="chapter"
+                      data-tone={chapterTone(chapter.number)}
+                      data-read-group
                       data-writing-group
                       aria-labelledby={`${def.slug}-chapter-${chapter.number}`}
                     >
-                      <h3 className="chapter-title" id={`${def.slug}-chapter-${chapter.number}`}>
-                        {t(dict.series.chapter, { n: chapter.number })}: {chapter.title[lang]}
-                      </h3>
-                      <PostList posts={chapter.posts} lang={lang} filterable="items" headingLevel={4} />
+                      <header className="chapter-head">
+                        <h3 className="chapter-title" id={`${def.slug}-chapter-${chapter.number}`}>
+                          {t(dict.series.chapter, { n: chapter.number })}: {chapter.title[lang]}
+                        </h3>
+                        <p>{chapter.description[lang]}</p>
+                        <p className="meta">
+                          {t(dict.tags.count, { n: chapter.posts.length })}
+                          <ReadCount lang={lang} />
+                        </p>
+                      </header>
+                      <PostList posts={chapter.posts} lang={lang} filterable="items" headingLevel={4} numbered />
                     </section>
                   ))}
                   {planned > 0 && (

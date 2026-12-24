@@ -1,9 +1,11 @@
+import { ReadCount } from '@/components/bookshelf'
 import { PostList } from '@/components/post-list'
 import { getSeries } from '@/config/series'
 import { defaultLang, type Lang } from '@/config/site'
 import { getDictionary, t } from '@/i18n'
 import { getSeriesChapters, getSeriesPages } from '@/lib/content'
 import { buildMetadata } from '@/lib/metadata'
+import { chapterTone } from '@/lib/tone'
 import { routes } from '@/lib/urls'
 import { notFound } from 'next/navigation'
 
@@ -42,18 +44,18 @@ export default async function SeriesPage({ params }: { params: Promise<{ lang: s
       <p className="page-lead">{series.description[lang]}</p>
 
       {chapters.map((chapter) => (
-        <section key={chapter.number} className="chapter" aria-labelledby={`chapter-${chapter.number}`}>
-          <h2 id={`chapter-${chapter.number}`}>
-            {t(dict.series.chapter, { n: chapter.number })}: {chapter.title[lang]}
-          </h2>
-          <p className="muted" style={{ margin: '0 0 0.5rem', fontSize: '0.95rem' }}>
-            {chapter.description[lang]}
-          </p>
-          {chapter.posts.length > 0 ? (
-            <PostList posts={chapter.posts} lang={lang} headingLevel={3} />
-          ) : (
-            <p className="muted coming-soon">{dict.series.comingSoon}</p>
-          )}
+        <section key={chapter.number} className="chapter" data-tone={chapterTone(chapter.number)} data-read-group aria-labelledby={`chapter-${chapter.number}`}>
+          <header className="chapter-head">
+            <h2 id={`chapter-${chapter.number}`}>
+              {t(dict.series.chapter, { n: chapter.number })}: {chapter.title[lang]}
+            </h2>
+            <p>{chapter.description[lang]}</p>
+            <p className="meta">
+              {chapter.posts.length > 0 ? t(dict.tags.count, { n: chapter.posts.length }) : dict.series.comingSoon}
+              <ReadCount lang={lang} />
+            </p>
+          </header>
+          {chapter.posts.length > 0 && <PostList posts={chapter.posts} lang={lang} headingLevel={3} numbered />}
         </section>
       ))}
     </>

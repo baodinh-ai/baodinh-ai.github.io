@@ -1,0 +1,18 @@
+{
+  "where-to-start-with-ai": "Eight chapters, from basic math up to agents.",
+  "machine-learning-with-linear-regression": "Twenty houses, area against price, and the line that fits them best.",
+  "overfitting-train-validation-test": "A degree 15 polynomial fitted to 20 houses. The thin line is the straight-line fit.",
+  "linear-regression-with-many-features": "The same 20 houses refit 300 times with new noise. When the weight for area goes up, the one for rooms goes down.",
+  "implementing-gradient-descent-from-scratch": "Error after each step with a learning rate of 0.1. At 0.01 it crawls, and at 1.1 it blows up.",
+  "stochastic-and-mini-batch-gradient-descent": "The first 420 steps of SGD, one house at a time. Every point on a ring has the same error.",
+  "cross-validation-and-regression-metrics": "The 200 districts in the post. The large dots are the 40 held out in the first of five folds.",
+  "vectors-and-dot-products": "Two houses as arrows, and the change that takes you from one to the other.",
+  "matrices-and-matrix-multiplication": "The gray square after a rotation and after a stretch.",
+  "eigenvectors-and-eigenvalues": "The 48 points in the post and the direction in which they spread the most.",
+  "derivatives-and-gradients": "Error as the slope changes, with the tangent at 0.04.",
+  "descriptive-statistics": "House values in 20,640 California districts. The thick line is the mean and the thin one is the median.",
+  "probability-and-bayes-rule": "Out of 10,000 people, 590 test positive. The large dots are the 95 who are actually sick.",
+  "probability-distributions": "Ten thousand random errors and the normal curve they came from.",
+  "maximum-likelihood-estimation": "Seven heads in ten tosses: the log-likelihood is highest at 0.7.",
+  "entropy-cross-entropy-and-kl-divergence": "Entropy of a coin as its bias changes. The thin curve is Gini impurity."
+}

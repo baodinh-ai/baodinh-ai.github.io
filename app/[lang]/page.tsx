@@ -1,15 +1,18 @@
 import Link from 'next/link'
-import { PostList } from '@/components/post-list'
-import { SocialLinks } from '@/components/social-links'
-import { Thumbnail } from '@/components/thumbnail'
-import { WritingFilter } from '@/components/writing-filter'
+import { Bookshelf } from '@/components/bookshelf'
+import { DeskScene } from '@/components/desk-scene'
+import { Notebook } from '@/components/notebook'
+import { postKey } from '@/components/post-figure'
+import { PostItemView } from '@/components/post-item-view'
+import { projectCover } from '@/components/project-card'
 import { getSeries } from '@/config/series'
 import { siteConfig, type Lang } from '@/config/site'
 import { getDictionary, t } from '@/i18n'
-import { getPosts, getSeriesPages, getSeriesPosts } from '@/lib/content'
+import { getPosts, getProjects, getSeriesChapters, getSeriesPages } from '@/lib/content'
+import { thumbnailProps } from '@/lib/images'
 import { buildMetadata } from '@/lib/metadata'
-import { routes } from '@/lib/urls'
 import { langParams } from '@/lib/static-params'
+import { routes } from '@/lib/urls'
 
 export const generateStaticParams = langParams
 
@@ -26,94 +29,77 @@ export async function generateMetadata({ params }: PageProps<'/[lang]'>) {
 export default async function HomePage({ params }: PageProps<'/[lang]'>) {
   const lang = (await params).lang as Lang
   const dict = getDictionary(lang)
-  const latest = getPosts(lang).slice(0, siteConfig.homePostCount)
-  const seriesToShow = getSeriesPages(lang)
-    .map((slug) => getSeries(slug))
-    .filter((s) => s !== undefined)
+  const [newest, ...rest] = getPosts(lang)
+  const recent = rest.slice(0, siteConfig.homePostCount - 1)
+  const series = getSeriesPages(lang).flatMap((slug) => getSeries(slug) ?? [])[0]
+  const chapters = series ? getSeriesChapters(lang, series.slug) : []
+  const chapter = newest && chapters.find(({ number }) => newest.series === series?.slug && number === newest.chapter)
+  const projects = getProjects(lang).slice(0, 3)
 
   return (
     <div className="home">
-      <section aria-labelledby="intro-title" className="intro">
-        <div>
-          <h1 id="intro-title" className="page-title">
-            {dict.tagline}
-          </h1>
-          <p className="page-lead">{dict.home.intro}</p>
-        </div>
-        <div className="intro-art" aria-hidden="true">
-          <svg width="0" height="0" focusable="false">
-            <defs>
-              <clipPath id="study-window" clipPathUnits="objectBoundingBox">
-                <path d="M.075 0H1V1H.05Q-.006 1 .004 .85L.035 .14Q.04 .033 .075 0Z" />
-              </clipPath>
-            </defs>
-          </svg>
-          {/* eslint-disable-next-line @next/next/no-img-element -- Ảnh WebP tối ưu sẵn cho bản xuất tĩnh. */}
-          <img
-            alt=""
-            aria-hidden="true"
-            src="/images/study-1152.webp"
-            srcSet="/images/study-768.webp 768w, /images/study-1152.webp 1152w, /images/study-1911.webp 1911w"
-            sizes="(max-width: 899px) 120vw, (max-width: 1199px) 76vw, min(55vw, 922px)"
-            width="1911"
-            height="823"
-            fetchPriority="high"
-          />
+      <section className="room">
+        <div className="room-dusk" />
+        <DeskScene lang={lang} chapters={chapters} />
+        <div className="room-text">
+          <h1>{dict.tagline}</h1>
+          <p>{dict.home.intro}</p>
         </div>
       </section>
+      <p className="desk-note">
+        {dict.home.desk} <span className="wide-only">{dict.home.deskBooks} </span>
+        <span className="js-only">{dict.home.deskLamp}</span>
+      </p>
 
-      <WritingFilter posts={latest} lang={lang} topicsOnly />
-      <section aria-labelledby="latest-title" className="latest">
-        <div className="section-heading">
-          <h2 id="latest-title" className="section-title">
-            {dict.home.latestHeading}
-          </h2>
-          <Link className="more-link" href={routes.writing(lang)}>
-            {dict.home.allPosts} →
-          </Link>
+      <section className="recent" aria-labelledby="recent-title">
+        <div className="section-head">
+          <h2 id="recent-title">{dict.home.latestHeading}</h2>
+          <Link href={routes.writing(lang)}>{dict.home.allPosts}</Link>
         </div>
-        {!latest.length && <p className="muted">{dict.writing.noPosts}</p>}
-        <PostList posts={latest} lang={lang} filterable headingLevel={3} cards>
-          {seriesToShow.map((series) => (
-            <li key={`series-${series.slug}`}>
-              <article className="post-item series-entry">
-                <Thumbnail series slug={series.slug} />
-                <span className="post-topic">{dict.home.seriesHeading}</span>
-                <h3 className="post-item-title">
-                  <Link href={routes.series(lang, series.slug)}>{series.title[lang]}</Link>
-                </h3>
-                <p className="post-item-desc">{series.description[lang]}</p>
-                <Link className="more-link" href={routes.series(lang, series.slug)}>
-                  {dict.series.viewSeries} →
-                </Link>
-                <details className="meta">
-                  <summary>
-                    {t(dict.series.published, { n: getSeriesPosts(lang, series.slug).length })}
-                    <span className="meta-sep" />
-                    {t(dict.series.chapterCount, { n: series.chapters.length })}
-                  </summary>
-                  <ol className="chapter-index">
-                    {series.chapters.map((chapter) => (
-                      <li key={chapter.number} value={chapter.number}>
-                        <Link href={`${routes.series(lang, series.slug)}#chapter-${chapter.number}`}>
-                          {chapter.title[lang]}
-                        </Link>
-                      </li>
-                    ))}
-                  </ol>
-                </details>
-              </article>
+        {!newest && <p className="muted">{dict.writing.noPosts}</p>}
+        {newest && (
+          <Notebook
+            post={newest}
+            chapter={chapter && `${t(dict.series.chapter, { n: chapter.number })}: ${chapter.title[lang]}`}
+            lang={lang}
+          />
+        )}
+        <ul className="post-cards">
+          {recent.map((post) => (
+            <li key={post.slug} data-post={postKey(post)}>
+              <PostItemView post={post} lang={lang} headingLevel={3} />
             </li>
           ))}
-        </PostList>
+        </ul>
       </section>
 
-      <section className="follow" aria-labelledby="follow-title">
-        <h2 id="follow-title" className="section-title">
-          {dict.home.followHeading}
-        </h2>
-        <SocialLinks lang={lang} />
-      </section>
+      {series && <Bookshelf series={series} chapters={chapters} lang={lang} />}
+
+      {projects.length > 0 && (
+        <section className="built" aria-labelledby="built-title">
+          <div className="section-head">
+            <h2 id="built-title">{dict.projects.title}</h2>
+            <Link href={routes.projects(lang)}>{dict.home.allProjects}</Link>
+          </div>
+          <ul>
+            {projects.map((project) => {
+              const cover = projectCover(project)
+              return (
+                <li key={project.slug}>
+                  {cover && (
+                    // eslint-disable-next-line @next/next/no-img-element -- WebP tĩnh, tỉ lệ khung ảnh do CSS quyết định.
+                    <img src={cover} {...thumbnailProps(cover, '(max-width: 767px) 100vw, 380px')} width="896" height="504" alt="" aria-hidden="true" loading="lazy" />
+                  )}
+                  <h3>
+                    <Link href={project.url}>{project.title}</Link>
+                  </h3>
+                  <p>{project.description}</p>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
     </div>
   )
 }

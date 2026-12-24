@@ -6,7 +6,6 @@ import { routes } from '@/lib/urls'
 import { NavLinks, type NavItem } from './nav-links'
 import { ThemeToggle } from './theme-toggle'
 import { LangToggle } from './lang-toggle'
-import { SocialLinks } from './social-links'
 
 export function SiteHeader({ lang }: { lang: Lang }) {
   const dict = getDictionary(lang)
@@ -26,7 +25,6 @@ export function SiteHeader({ lang }: { lang: Lang }) {
         <div className="header-tools">
           <LangToggle label={dict.nav.language} translations={translationUrls} />
           <ThemeToggle label={dict.theme.toggle} />
-          <SocialLinks lang={lang} compact />
         </div>
       </div>
     </header>

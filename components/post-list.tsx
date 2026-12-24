@@ -3,6 +3,7 @@ import { tagLabel } from '@/config/tags'
 import type { Lang } from '@/config/site'
 import type { Post } from '@/lib/content'
 import { routes } from '@/lib/urls'
+import { postKey } from './post-figure'
 import { PostItemView } from './post-item-view'
 
 export function TagLinks({ tags, lang }: { tags: string[]; lang: Lang }) {
@@ -22,25 +23,29 @@ export function PostList({
   lang,
   filterable = false,
   headingLevel = 2,
-  cards = false,
-  children,
+  numbered = false,
 }: {
   posts: Post[]
   lang: Lang
   /** true: danh sách lọc được; 'items': chỉ gắn dữ liệu lọc cho từng bài, vùng lọc nằm ở thẻ bao ngoài. */
   filterable?: boolean | 'items'
   headingLevel?: 2 | 3 | 4
-  cards?: boolean
-  children?: React.ReactNode
+  /** Đánh số theo thứ tự đọc (các bài của một chương). */
+  numbered?: boolean
 }) {
   return (
-    <ul className="post-list" data-writing-list={filterable === true || undefined}>
-      {posts.map((post) => (
-        <li key={post.slug} data-type={filterable ? post.type : undefined} data-tags={filterable ? post.tags.join(' ') : undefined}>
-          <PostItemView post={post} lang={lang} headingLevel={headingLevel} card={cards} />
+    <ul className="post-cards" data-writing-list={filterable === true || undefined}>
+      {posts.map((post, i) => (
+        <li
+          key={post.slug}
+          data-post={postKey(post)}
+          data-type={filterable ? post.type : undefined}
+          data-tags={filterable ? post.tags.join(' ') : undefined}
+          data-search={filterable ? post.tags.map((tag) => tagLabel(tag, lang)).join(' ') : undefined}
+        >
+          <PostItemView post={post} lang={lang} headingLevel={headingLevel} number={numbered ? i + 1 : undefined} />
         </li>
       ))}
-      {children}
     </ul>
   )
 }

@@ -101,10 +101,11 @@ Build thất bại (site giữ bản cũ, lỗi hiện ở tab Actions) khi:
 
 ## Ghi chú kỹ thuật
 
-- **JavaScript** nằm trong `public/site.js` (khoảng 3 KiB nén) cho theme, sao chép code, bộ lọc và mục lục. Liên kết EN/VI được tạo sẵn trong HTML. Sau khi xuất tĩnh, `scripts/postbuild.ts` bỏ runtime Next.js và React.
+- **JavaScript** nằm trong `public/site.js` (khoảng 6 KB nén) cho theme, sao chép code, bộ lọc, mục lục, dấu bài đã đọc và con mèo ở trang chủ. Liên kết EN/VI được tạo sẵn trong HTML. Sau khi xuất tĩnh, `scripts/postbuild.ts` bỏ runtime Next.js và React.
 - **Font** được tải trước theo ngôn ngữ của trang. Khi đổi font hoặc nâng cấp Next, kiểm tra `prepareFonts()` trong `scripts/postbuild.ts` và chạy `npm run check:site`.
 - **Ảnh thu nhỏ** dùng bản WebP gốc trong `public/images/thumbnails/`. Khi build, Sharp sinh thêm bản rộng 384 và 640 px trong `out/thumbs/` nếu ảnh gốc lớn hơn. Không cần commit các bản thu nhỏ.
-- **Nền rừng** dùng chung `/forest.svg` cho mọi trang. CSS điều khiển màu theo theme và chỉ bật hiệu ứng cuộn trên màn hình từ 768 px khi người dùng cho phép chuyển động.
+- **Giao diện** mô tả trong [`DESIGN.md`](DESIGN.md). Cảnh góc bàn ở trang chủ nằm trong `components/desk-scene.tsx`; ngày và đêm dùng chung màu đồ vật, chỉ khác nguồn sáng.
+- **Hình của từng bài** nằm trong `content/figures/`, vẽ từ dữ liệu của bài bằng `python tools/figures/build.py` (cần `numpy`, `scikit-learn`). Bài mới cần thêm một hàm vẽ vào file đó; chưa có hình thì trang vẫn build được.
 - **RSS** toàn văn (`/vi/rss.xml`, 20 bài mới nhất); sơ đồ và biểu đồ trong RSS được thay bằng link về bài vì chúng dùng CSS của site.
 - **Ảnh xem trước** (`/og/vi/<slug>.png`) sinh lúc build bằng font Be Vietnam Pro trong `assets/fonts/` (giấy phép OFL), hiển thị đủ dấu tiếng Việt.
 - **Sitemap** (`/sitemap.xml`) và `robots.txt` sinh bằng metadata route của Next.js; bài nháp không có trong sitemap.

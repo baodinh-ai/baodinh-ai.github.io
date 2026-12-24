@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { postKey } from '@/components/post-figure'
 import { JsonLd } from '@/components/json-ld'
 import { MDXContent } from '@/components/mdx/mdx-content'
 import type { VisualBlock } from '@/components/mdx/visual'
@@ -55,7 +56,7 @@ export default async function PostPage({ params }: { params: Promise<{ lang: str
   const shareUrl = `https://x.com/intent/tweet?${shareParams.toString()}`
 
   return (
-    <article className="reading">
+    <article className="reading" data-article={postKey(post)}>
       <JsonLd
         data={{
           '@context': 'https://schema.org',
