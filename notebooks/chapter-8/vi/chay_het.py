@@ -11,5 +11,5 @@ if b == "8.5":
     from ke_hoach import CACH
     for t in sys.argv[3:] or [t for t in CACH if t != "tung_buoc"]: chay_bo(t + duoi, ham=CACH[t])
 if b == "8":                   # riêng việc 8, việc hay gặp lỗi, mười seed
-    from cong_cu_moi import CAC_BO
-    for t in ("goc", "loi"): chay_bo(t + "_8", [8], range(10), bo=CAC_BO[t])
+    from cong_cu_moi import BO_RONG, CAC_BO
+    for t, bo in (("goc", CAC_BO["goc"]), ("loi", CAC_BO["loi"]), ("rong", BO_RONG)): chay_bo(t + "_8", [8], range(10), bo=bo)

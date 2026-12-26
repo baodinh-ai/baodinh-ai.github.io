@@ -26,6 +26,14 @@ for ten, ghi in [("goc", "ban đầu"),
                  ("sua", "thêm sua_va_chay"),
                  ("het", "tim_bai nói khi hết")]:
     bang(ten, ghi)
+# %% tam
+for ten, ghi in [("goc_8", "ban đầu"),
+                 ("loi_8", "lỗi kèm cách sửa"),
+                 ("rong_8", "nhận cả dòng")]:
+    ds = [json.loads(d) for d in open(f"kq/{ten}.jsonl")]
+    het = sum(len(d["do"]) == 12 for d in ds)
+    print(f"{ghi:17s} đúng {sum(dung(8, d['tin']) for d in ds)}"
+          f"/10, hết 12 bước mà chưa xong {het}/10")
 # %% co
 for co in ("_2B", "", "_9B"):
     for ten in ("goc", "code", "sua"):

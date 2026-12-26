@@ -18,7 +18,7 @@ TASKS = {
         "dong, is predicted for the 75 m² house?", [3.96], ""),
     6: ("In the post on Bayes' rule, if the prevalence is 2% instead "
         "of 1%, what percentage of the people who test positive really "
-        "have the disease?", [27.94], ""),
+        "have the disease?", [(27.94, 27.91)], ""),
     7: ("The post that implements gradient descent from scratch has "
         "code that stops by itself once the gradient is short enough. "
         "With eta there changed to 0.05, at which step does it stop?", [154], ""),
@@ -28,7 +28,7 @@ TASKS = {
     9: ("In the post on Bayes' rule, which raises the share of real "
         "cases among the positives more: sensitivity up to 99%, or "
         "false positives down to 1%? Give both shares.",
-        [48.97, 16.67], ""),
+        [(48.97, 49.47), (16.67, 16.79)], ""),
     10: ("In the house price example from the first linear regression "
          "post, try 20, 50, 500, and 2000 houses. Which number gives a "
          "slope w closest to 0.05, and what is w then?",

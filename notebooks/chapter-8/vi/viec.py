@@ -19,7 +19,7 @@ VIEC = {
         "nhiêu tỷ?", [3.96], ""),
     6: ("Trong bài về định lý Bayes, nếu tỉ lệ mắc bệnh là 2% thay "
         "vì 1% thì trong số người dương tính có bao nhiêu phần trăm "
-        "mắc bệnh thật?", [27.94], ""),
+        "mắc bệnh thật?", [(27.94, 27.91)], ""),
     7: ("Trong bài tự cài đặt gradient descent có đoạn code tự "
         "dừng khi gradient đủ ngắn. Nếu đổi eta ở đó thành 0,05 thì "
         "nó dừng ở bước nào?", [154], ""),
@@ -29,7 +29,7 @@ VIEC = {
     9: ("Trong bài về định lý Bayes, cách nào làm tăng tỉ lệ bệnh "
         "thật trong số người dương tính nhiều hơn: tăng độ nhạy lên "
         "99%, hay giảm dương tính giả xuống 1%? Ghi cả hai tỉ lệ.",
-        [48.97, 16.67], ""),
+        [(48.97, 49.47), (16.67, 16.79)], ""),
     10: ("Trong ví dụ đoán giá nhà của bài hồi quy tuyến tính đầu "
          "tiên, thử 20, 50, 500 và 2000 căn. Số căn nào cho hệ số w "
          "gần 0,05 nhất, và w lúc đó là bao nhiêu?",

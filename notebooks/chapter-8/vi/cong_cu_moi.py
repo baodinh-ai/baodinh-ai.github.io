@@ -43,6 +43,12 @@ def chay_loi(code):
 BO_LOI = {**BO, "doc_code": (doc_loi, *BO["doc_code"][1:]),
           "chay_python": (chay_loi, *BO["chay_python"][1:])}
 
+def doc_rong(slug):            # nhận luôn cả dòng tim_bai in ra
+    return doc_code(slug.split(":")[0].strip())
+
+
+BO_RONG = {**BO, "doc_code": (doc_rong, *BO["doc_code"][1:])}
+
 SAN = '''import json as _j
 _B = _j.load(open("blog.json"))
 def tim_bai(tu_khoa):

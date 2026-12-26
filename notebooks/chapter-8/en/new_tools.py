@@ -46,6 +46,13 @@ WITH_HINTS = {
     **TOOLS, "read_code": (read_or_hint, *TOOLS["read_code"][1:]),
     "run_python": (run_or_hint, *TOOLS["run_python"][1:])}
 
+def read_any(slug):            # takes the whole line
+    return read_code(slug.split(":")[0].strip())
+
+
+FORGIVING = {**TOOLS, "read_code": (read_any,
+                                    *TOOLS["read_code"][1:])}
+
 READY = '''import json as _j
 _B = _j.load(open("blog.json"))
 def find_posts(query):

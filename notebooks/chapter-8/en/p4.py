@@ -27,3 +27,13 @@ for name, label in [("base", "original"),
                     ("edit", "plus edit_and_run"),
                     ("end", "search says the end")]:
     table(name, label)
+# %% eight
+for name, label in [("base_8", "original"),
+                    ("hints_8", "errors with a fix"),
+                    ("forgiving_8", "takes the line")]:
+    runs = [json.loads(line)
+            for line in open(f"results/{name}.jsonl")]
+    out = sum(len(r["cost"]) == 12 for r in runs)
+    right = sum(correct(8, r["messages"]) for r in runs)
+    print(f"{label:17s} {right}/10 right, "
+          f"{out}/10 ran out of steps")
