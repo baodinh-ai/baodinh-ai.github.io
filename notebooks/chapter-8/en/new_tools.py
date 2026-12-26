@@ -99,5 +99,15 @@ WITH_EDIT = {**TOOLS, "edit_and_run": (
     {"slug": "the post name", "old": "text found in the code",
      "new": "text to put there"})}
 
+
+def find_or_end(query):        # 5. say when there is no such post
+    return find_posts(query) + (
+        f"\n(The blog has {len(POSTS)} posts. If none of the above is "
+        "on the topic, the blog has no such post.)")
+
+
+WITH_END = {**TOOLS, "find_posts": (find_or_end,
+                                    *TOOLS["find_posts"][1:])}
+
 KITS = {"base": TOOLS, "sample": WITH_SAMPLE, "hints": WITH_HINTS,
-        "code": ONE_TOOL, "edit": WITH_EDIT}
+        "code": ONE_TOOL, "edit": WITH_EDIT, "end": WITH_END}

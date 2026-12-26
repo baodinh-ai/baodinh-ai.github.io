@@ -1,7 +1,6 @@
 """8.4: từng thay đổi một trên ba công cụ."""
 import difflib
 import json
-import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -18,18 +17,7 @@ MAU = {                        # 1. cho xem trước một kết quả mẫu
 BO_MAU = {t: (h, m + MAU[t], c) for t, (h, m, c) in BO.items()}
 
 
-def doc_gon(slug):             # 2. bỏ chú thích và phần vẽ hình
-    dong = [re.sub(r"\s+# .*$", "", d)
-            for d in doc_code(slug).split("\n")
-            if d.strip() and not d.strip().startswith("#")
-            and not re.search(r"\b(plt|ax|fig)\b", d)]
-    return "\n".join(dong)
-
-
-BO_GON = {**BO, "doc_code": (doc_gon, *BO["doc_code"][1:])}
-
-
-def doc_loi(slug):             # 3. báo lỗi kèm cách sửa
+def doc_loi(slug):             # 2. báo lỗi kèm cách sửa
     if slug not in BAI:
         gan = difflib.get_close_matches(slug, TEN, 3, 0)
         return (f"Không có bài '{slug}'. Tên gần giống: "
@@ -70,7 +58,7 @@ BLOG_JSON = json.dumps({s: {
     "chu": (muc(v, "title") + " ") * 5 + v} for s, v in BAI.items()})
 
 
-def chay_co_san(code):         # 4. chỉ một công cụ
+def chay_co_san(code):         # 3. chỉ một công cụ
     with tempfile.TemporaryDirectory() as d:
         Path(d, "blog.json").write_text(BLOG_JSON)
         Path(d, "san.py").write_text(SAN)
@@ -88,7 +76,7 @@ BO_CODE = {"chay_python": (
     "Nhớ print() thứ cần xem.", {"code": "toàn bộ chương trình"})}
 
 
-def sua_va_chay(slug, cu, moi):   # 5. sửa một chỗ, khỏi chép lại
+def sua_va_chay(slug, cu, moi):   # 4. sửa một chỗ, khỏi chép lại
     code = doc_loi(slug)
     if slug not in BAI:
         return code
@@ -103,5 +91,14 @@ BO_SUA = {**BO, "sua_va_chay": (
     {"slug": "tên bài", "cu": "đoạn code có trong bài",
      "moi": "đoạn thay vào"})}
 
+
+def tim_het(tu_khoa):          # 5. nói rõ khi không có bài
+    return tim_bai(tu_khoa) + (
+        f"\n(Blog có {len(BAI)} bài. Nếu không bài nào ở trên đúng "
+        "chủ đề thì blog không có bài đó.)")
+
+
+BO_HET = {**BO, "tim_bai": (tim_het, *BO["tim_bai"][1:])}
+
 CAC_BO = {"goc": BO, "mau": BO_MAU, "loi": BO_LOI,
-          "code": BO_CODE, "sua": BO_SUA}
+          "code": BO_CODE, "sua": BO_SUA, "het": BO_HET}
