@@ -44,12 +44,18 @@ def ghi_chu(ma, kieu):
     return van
 
 
-def phien_sau(ma, kieu, seed, ghi):
+CHI_BAN_DOI = (" Phiên trước đã chạy bản gốc rồi, hôm nay chỉ cần "
+               "chạy bản đổi.")
+
+
+def phien_sau(ma, kieu, seed, ghi):    # "so+": thêm câu trên
     slug, ten, _, _, _, doi = GOC[ma]
+    them = CHI_BAN_DOI if kieu.endswith("+") else ""
+    kieu = kieu.rstrip("+")
     tin = [{"role": "system", "content": DAN}, {"role": "user", "content":
            f"File ghi chú của phiên làm việc trước:\n{ghi_chu(ma, kieu)}\n\n"
            f"Việc hôm nay, vẫn với bài {slug}: nếu {doi} thì {ten} đổi từ "
-           "bao nhiêu thành bao nhiêu?"}]
+           "bao nhiêu thành bao nhiêu?" + them}]
     return vong(tin, BO, seed, ghi=ghi)
 
 
@@ -111,8 +117,9 @@ if __name__ == "__main__":
         print(*c, [(x["viec"], x["dung"], f"{x['theo_luat']}/{x['goi']}", x["token"]) for x in r], flush=True)
     with ThreadPoolExecutor(int(os.environ.get('NP', 6))) as p:
         list(p.map(mot, [(m, k, s) for s in range(3) for m in GOC for k in ("dung", "so", "lenh", "kiem")]))
+        list(p.map(mot, [(m, k, s) for s in range(3) for m in GOC for k in ("so+", "lenh+", "kiem+")]))
         list(p.map(hai, [(c, s) for s in range(4) for c in ("giu", "cat", "cua_so", "tom_tat")]))
-    for k in ("dung", "so", "lenh", "kiem"):
+    for k in ("dung", "so", "lenh", "kiem", "so+", "lenh+", "kiem+"):
         x = [d for d in doc(f1) if d["kieu"] == k]; print(k, len(x), {t: sum(d[t] for d in x) for t in ("sai", "that", "moi", "thay_that")})
     for c in ("giu", "cat", "cua_so", "tom_tat"):
         x = [d["ra"] for d in doc(f2) if d["cach"] == c]; print(c, [(sum(r[k]["theo_luat"] for r in x), sum(r[k]["goi"] for r in x), sum(r[k]["dung"] for r in x), sum(r[k]["token"] for r in x) // max(1, len(x))) for k in range(5)])

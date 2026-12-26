@@ -43,12 +43,18 @@ def note(key, kind):
     return text
 
 
-def next_session(key, kind, seed, log):
+ONLY_NEW = (" The previous session already ran the original; today you "
+            "only need to run the changed version.")
+
+
+def next_session(key, kind, seed, log):    # "value+": add the line above
     slug, name, _, _, _, change = KEPT[key]
+    extra = ONLY_NEW if kind.endswith("+") else ""
+    kind = kind.rstrip("+")
     return loop([{"role": "system", "content": SYSTEM}, {"role": "user",
                  "content": f"Notes from the previous session:\n"
                  f"{note(key, kind)}\n\nToday's task, still with the post "
-                 f"{slug}: if {change}, {name} goes from what to what?"}],
+                 f"{slug}: if {change}, {name} goes from what to what?{extra}"}],
                 TOOLS, seed, log=log)
 
 
@@ -112,8 +118,9 @@ if __name__ == "__main__":
         print(*c, [(x["task"], x["correct"], f"{x['kept_rule']}/{x['calls']}", x["tokens"]) for x in r], flush=True)
     with ThreadPoolExecutor(int(os.environ.get("NP", 6))) as p:
         list(p.map(one, [(m, k, s) for s in range(3) for m in KEPT for k in ("true", "value", "source", "rerun")]))
+        list(p.map(one, [(m, k, s) for s in range(3) for m in KEPT for k in ("value+", "source+", "rerun+")]))
         list(p.map(two, [(c, s) for s in range(4) for c in ("keep", "cut", "window", "summary")]))
-    for k in ("true", "value", "source", "rerun"):
+    for k in ("true", "value", "source", "rerun", "value+", "source+", "rerun+"):
         x = [d for d in load(f1) if d["kind"] == k]; print(k, len(x), {t: sum(d[t] for d in x) for t in ("wrong", "true", "new", "saw_true")})
     for c in ("keep", "cut", "window", "summary"):
         x = [d["out"] for d in load(f2) if d["how"] == c]; print(c, [(sum(r[k]["kept_rule"] for r in x), sum(r[k]["calls"] for r in x), sum(r[k]["correct"] for r in x), sum(r[k]["tokens"] for r in x) // max(1, len(x))) for k in range(5)])
