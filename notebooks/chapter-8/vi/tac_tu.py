@@ -4,7 +4,7 @@ import urllib.request
 
 from cong_cu import BO
 
-MAY_CHU = "http://127.0.0.1:8080"
+MAY_CHU = "http://127.0.0.1:8088"
 DAN = """Bạn làm việc với code Python của một blog về machine learning.
 Dùng công cụ để tìm bài, đọc code và chạy code.
 Xong việc thì kết thúc bằng đúng một dòng bắt đầu bằng "Đáp án:"."""
