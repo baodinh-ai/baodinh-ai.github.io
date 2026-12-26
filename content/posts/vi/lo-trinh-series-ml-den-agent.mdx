@@ -7,7 +7,7 @@ slug: lo-trinh-series-ml-den-agent
 lang: vi
 type: article
 date: 2026-11-01
-updated: 2026-12-14
+updated: 2026-12-26
 tags:
   - roadmap
   - ml
@@ -26,7 +26,7 @@ Chẳng hạn, muốn hiểu ChatGPT hoạt động thế nào thì đọc về 
 
 Cuối cùng mình chọn một bài nhỏ để làm trước. Có diện tích và giá của 20 căn nhà, giờ đưa thêm một căn 75 m² thì máy sẽ đoán giá bao nhiêu?
 
-Nếu muốn thử luôn thì bạn qua [bài 1](/vi/writing/ml-la-gi-hoi-quy-tuyen-tinh/). Còn ở đây mình nói qua về thứ tự mình định học.
+Nếu muốn thử luôn thì bạn qua [bài đoán giá nhà](/vi/writing/ml-la-gi-hoi-quy-tuyen-tinh/). Còn ở đây mình nói qua về thứ tự mình định học.
 
 ## Series này dành cho ai?
 
@@ -38,36 +38,45 @@ Nếu đã quen với hồi quy tuyến tính rồi, bạn cứ mở [mục lụ
 
 Để làm bài đoán giá nhà, bạn cần biết viết một hàm Python và còn nhớ đường thẳng $y = ax + b$. Phần NumPy dùng đến đâu mình sẽ giải thích đến đấy.
 
-Mấy phần toán khác thì mình để đến lúc cần mới học. Chẳng hạn, ở bài đầu mình dùng sẵn một hàm của NumPy để tìm $a$ và $b$. Sang bài sau, khi muốn tự viết đoạn đó, mình mới cần đến đạo hàm.
+Phần toán nằm ở chương 1, nhưng bạn không cần đọc hết chương đó rồi mới đi tiếp. Chẳng hạn, bài đoán giá nhà dùng sẵn một hàm của NumPy để tìm $a$ và $b$. Đến lúc muốn tự viết đoạn đó, bạn mới cần đến đạo hàm.
 
 | Nếu bạn đang thắc mắc… | Phần nên xem lại |
 | --- | --- |
 | Vì sao đổi $a$ thì đường thẳng nghiêng đi? | Đồ thị hàm số bậc nhất |
-| Nên tăng hay giảm $a$ để đoán đỡ sai? | Đạo hàm |
-| Nếu biết cả diện tích và số phòng thì lưu dữ liệu thế nào? | Vector và ma trận |
-| Giá các căn trong bảng thường chênh bao nhiêu so với giá trung bình? | Trung bình và độ lệch chuẩn |
+| Nên tăng hay giảm $a$ để đoán đỡ sai? | [Đạo hàm](/vi/writing/derivatives-and-gradients/) |
+| Nếu biết cả diện tích và số phòng thì lưu dữ liệu thế nào? | [Vector](/vi/writing/vectors-and-dot-products/) và [ma trận](/vi/writing/matrices-and-matrix-multiplication/) |
+| Giá các căn trong bảng thường chênh bao nhiêu so với giá trung bình? | [Trung bình và độ lệch chuẩn](/vi/writing/descriptive-statistics/) |
 
-## Năm chương của series
+## Tám chương của series
 
 Từ đoán giá nhà đến tự làm một AI Agent nghe hơi xa nhau. Mình định đi theo thứ tự này.
 
-```mermaid caption="Thứ tự mình dự định viết. Bạn có thể xem các bài đã đăng trong mục lục series."
+```mermaid caption="Thứ tự mình dự định viết. Ví dụ giá nhà sẽ quay lại ở nhiều chương."
 graph TD
-  C1[Chương 1 · Nền tảng ML] --> C2[Chương 2 · Deep learning]
-  C2 --> C3[Chương 3 · Biểu diễn ngôn ngữ]
-  C3 --> C4[Chương 4 · LLM]
-  C4 --> C5[Chương 5 · AI Agent]
+  C1[1 · Toán nền cho ML] --> C2[2 · Học có giám sát]
+  C2 --> C3[3 · Cây quyết định và ensemble]
+  C3 --> C4[4 · Học không giám sát]
+  C4 --> C5[5 · Deep learning]
+  C5 --> C6[6 · Biểu diễn ngôn ngữ]
+  C6 --> C7[7 · LLM]
+  C7 --> C8[8 · AI Agent]
 ```
 
-**1. Nền tảng ML**. Mình sẽ thử đoán giá nhà rồi kiểm tra trên mấy căn chưa dùng lúc huấn luyện. Nếu đổi câu hỏi thành “Căn này có vượt ngân sách không?” thì đáp án chỉ còn có hoặc không. Đấy là một bài toán phân loại.
+**1. Toán nền cho ML**. Diện tích và số phòng của một căn nhà ghép lại thành một vector. Đạo hàm cho biết đổi $a$ một chút thì sai số tăng hay giảm. Còn mấy bài xác suất sẽ giúp mình chọn cách phạt khi mô hình đoán sai.
 
-**2. Deep learning**. Khi một mạng nơ-ron đoán sai, làm sao biết mỗi lớp cần chỉnh bao nhiêu? Mình sẽ tìm hiểu cách tính đó, gọi là lan truyền ngược (backpropagation), rồi thử dùng mạng tích chập (CNN) để phân loại ảnh.
+**2. Học có giám sát**. Mình sẽ thử đoán giá nhà rồi kiểm tra trên mấy căn chưa dùng lúc huấn luyện. Nếu đổi câu hỏi thành “Căn này có vượt ngân sách không?” thì đáp án chỉ còn có hoặc không. Đấy là một bài toán phân loại.
 
-**3. Biểu diễn ngôn ngữ**. Chữ “đá” trong “nước đá” và “đá bóng” có nghĩa khác nhau. Mình sẽ thử biểu diễn từ bằng các dãy số (embedding), rồi xem cơ chế attention trong Transformer giúp mô hình xét thêm những từ xung quanh ra sao.
+**3. Cây quyết định và ensemble**. Một cái cây có thể chia các căn nhà làm hai nhóm theo diện tích, nhưng cắt ở bao nhiêu mét vuông? Mình sẽ xem nó chọn chỗ cắt ra sao, rồi ghép nhiều cây lại thành random forest và thử boosting. Sau đó dùng SHAP để xem yếu tố nào kéo một dự đoán lên hay xuống.
 
-**4. LLM**. Giả sử mình muốn một mô hình ngôn ngữ lớn (LLM) trả lời câu hỏi về blog này. Có cần huấn luyện thêm (fine-tuning) không? Hay mỗi lần hỏi, mình tìm đoạn liên quan trong blog rồi đưa cho nó đọc (RAG)?
+**4. Học không giám sát**. Ở đây dữ liệu không có sẵn đáp án. Mình sẽ gom các màu gần nhau trong một tấm ảnh bằng K-means, rồi dùng PCA để vẽ các chữ số viết tay lên mặt phẳng. Cuối chương là một dự án dữ liệu bảng dùng lại những thứ đã học từ đầu.
 
-**5. AI Agent**. Mình muốn thử giao cho nó một việc cụ thể, chẳng hạn “Chạy lại code trong bài 1 với 500 căn nhà xem giá dự đoán thay đổi bao nhiêu”. Nó sẽ phải tìm đúng bài, lấy code ra, sửa số căn rồi chạy thử. Mình có thể tự chạy lại để kiểm tra.
+**5. Deep learning**. Khi một mạng nơ-ron đoán sai, làm sao biết mỗi lớp cần chỉnh bao nhiêu? Mình sẽ tìm hiểu cách tính đó, gọi là lan truyền ngược (backpropagation), rồi thử dùng mạng tích chập (CNN) để phân loại ảnh.
+
+**6. Biểu diễn ngôn ngữ**. Chữ “đá” trong “nước đá” và “đá bóng” có nghĩa khác nhau. Mình sẽ thử biểu diễn từ bằng các dãy số (embedding), rồi xem cơ chế attention trong Transformer giúp mô hình xét thêm những từ xung quanh ra sao.
+
+**7. LLM**. Giả sử mình muốn một mô hình ngôn ngữ lớn (LLM) trả lời câu hỏi về blog này. Có cần huấn luyện thêm (fine-tuning) không? Hay mỗi lần hỏi, mình tìm đoạn liên quan trong blog rồi đưa cho nó đọc (RAG)?
+
+**8. AI Agent**. Mình muốn thử giao cho nó một việc cụ thể, chẳng hạn “Chạy lại ví dụ giá nhà với 500 căn xem giá dự đoán thay đổi bao nhiêu”. Nó sẽ phải tìm đúng bài, lấy code ra, sửa số căn rồi chạy thử, và còn phải nhớ kết quả gốc để so. Mình có thể tự chạy lại để kiểm tra.
 
 ## Mỗi bài được viết thế nào?
 
@@ -77,7 +86,7 @@ Vì vậy, chỗ nào có thể chạy thử được mình sẽ để cả code
 
 ## Lịch đăng
 
-Mình dự tính khoảng hai tuần viết một bài hoặc một ghi chú ngắn. Bài tiếp theo mình đang viết về gradient descent, tức là cách chỉnh dần các hệ số để mô hình đoán đỡ sai.
+Mình dự tính khoảng hai tuần viết một bài hoặc một ghi chú ngắn. Bài tiếp theo nói về [vector và tích vô hướng](/vi/writing/vectors-and-dot-products/), phép tính mình sẽ dùng để tính giá một căn nhà.
 
 Bạn có thể theo dõi bài mới qua [RSS](/vi/rss.xml) hoặc [X](https://x.com/baodinh_ai).
 
