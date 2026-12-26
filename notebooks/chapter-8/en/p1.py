@@ -46,7 +46,7 @@ hard = [(rng.randint(1000, 9999), rng.randint(100, 999))
 
 def numbers(text):             # 4,874,695 → 4874695
     text = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", text)
-    return [int(s) for s in re.findall(r"\d+", text)]
+    return [int(s) for s in re.findall(r"-?\d+", text)]
 
 def question(d):
     return f"What is {d[0]} × {d[1]}?"

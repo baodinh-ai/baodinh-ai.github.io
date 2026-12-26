@@ -27,7 +27,7 @@ for v, (de, _, _) in VIEC.items():
 # %% la
 for d in goc:
     if d["dat"] and d["la"]:
-        print(d["viec"], d["seed"], d["dap_an"], "|", d["la"])
+        print(d["viec"], d["seed"], d["dap_an"], d["la"])
 # %% lap
 lap = bang("goc_lap")
 khac = [v for v in VIEC

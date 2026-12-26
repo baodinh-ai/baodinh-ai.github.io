@@ -172,7 +172,9 @@ data: |
 caption: 'Hình 2. Lỗi trên train chạm 0 ở vòng 100. Lỗi trên test không tăng lên sau đó.'
 ```
 
-Train đã đúng 100% mà chạy tiếp vẫn không hại gì, khác với việc cho một cây mọc sâu thêm. Một cách giải thích là các vòng sau vẫn có ích cho những điểm đã đúng: $F(x)$ của chúng rời xa 0 hơn, nên dự đoán chắc chắn hơn.
+Train đã đúng 100% mà chạy tiếp gần như không hại gì, khác với việc cho một cây mọc sâu thêm. Một cách giải thích là các vòng sau vẫn làm việc với những điểm đã đúng: $F(x)$ của chúng rời xa 0 hơn, nên dự đoán chắc chắn hơn.
+
+Nhưng 95,1% lên 96,1% cũng chưa phải là lý do để chạy thật nhiều vòng. Mình làm lại với 100 bộ dữ liệu sinh từ seed khác. Trung bình trên test là 95,5% ở 50 vòng và 95,3% ở 200 vòng, và 200 vòng thua ở 65 bộ. Bộ dữ liệu trong bài này tình cờ nằm ở phía bên kia.
 
 ```python
 from sklearn.ensemble import AdaBoostClassifier
@@ -271,7 +273,7 @@ số điểm bị lật nhãn: 32 trong 300
 200 vòng: chúng giữ 38% trọng số, test 91.3%
 ```
 
-32 điểm gán nhầm, gần 11% dữ liệu, chiếm tới 38% sự chú ý. Độ chính xác trên test từ 96,1% còn 91,3%, và từ vòng 50 trở đi chạy thêm cũng không khá hơn.
+32 điểm gán nhầm, gần 11% dữ liệu, chiếm tới 38% sự chú ý. Độ chính xác trên test từ 96,1% còn 91,3%. Chạy thêm vòng cũng không cứu được bao nhiêu: với 100 cách lật nhãn khác, đi từ vòng 50 tới vòng 200 chỉ thêm trung bình 0,4 điểm.
 
 ## Giới hạn
 

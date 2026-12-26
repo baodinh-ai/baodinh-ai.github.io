@@ -168,7 +168,9 @@ data: |
 caption: 'Figure 2. The training error reaches 0 at round 100. The test error does not go up afterwards.'
 ```
 
-Training is already 100% correct, and continuing still does no harm, unlike growing a single tree deeper. One explanation is that later rounds keep helping points that are already right: their $F(x)$ moves further from 0, which makes the prediction more certain.
+Training is already 100% correct, and continuing does almost no harm, unlike growing a single tree deeper. One explanation is that later rounds keep working on points that are already right: their $F(x)$ moves further from 0, which makes the prediction more certain.
+
+Going from 95.1% to 96.1% isn't a reason to run many more rounds, though. I repeated this on 100 datasets generated from other seeds. The average on the test set was 95.5% at 50 rounds and 95.3% at 200, and 200 rounds lost on 65 of them. The dataset in this post happens to be on the other side.
 
 ```python
 from sklearn.ensemble import AdaBoostClassifier
@@ -268,7 +270,7 @@ for m in [1, 10, 50, 200]:
 200 rounds: they hold 38% of the weight, test 91.3%
 ```
 
-The 32 mislabeled points, just under 11% of the data, take up 38% of the attention. Test accuracy drops from 96.1% to 91.3%, and running past round 50 no longer helps.
+The 32 mislabeled points, just under 11% of the data, take up 38% of the attention. Test accuracy drops from 96.1% to 91.3%. More rounds don't rescue much of it: over 100 other ways of flipping the labels, going from round 50 to round 200 added 0.4 points on average.
 
 ## Limits
 

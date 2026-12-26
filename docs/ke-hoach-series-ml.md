@@ -409,11 +409,12 @@ phần cho cùng một agent, viết bằng Python thuần, không dùng framewo
 
 #### 8.4 Designing Tools for a Small Model
 - **Câu hỏi:** giữ nguyên mô hình, chỉ sửa công cụ, điểm thay đổi bao nhiêu?
-- **Thử bốn thay đổi, từng cái một, trên bộ sáu việc:**
+- **Thử năm thay đổi, từng cái một, trên bộ sáu việc:**
   1. Cho xem trước một kết quả mẫu của mỗi công cụ, thay vì viết mô tả dài hơn.
-  2. `doc_code` trả về ít chữ hơn, vì ở 7.10 đưa nhiều đoạn thì kém đi.
-  3. Thông báo lỗi nói cách sửa.
-  4. Bỏ cả ba công cụ, chỉ để một công cụ chạy Python, trong đó `tim_bai` và `doc_code` là hai hàm gọi được.
+  2. Thông báo lỗi nói cách sửa.
+  3. Bỏ cả ba công cụ, chỉ để một công cụ chạy Python, trong đó `tim_bai` và `doc_code` là hai hàm gọi được.
+  4. Thêm `sua_va_chay`: thay một đoạn trong code của bài rồi chạy, khỏi chép lại cả chương trình.
+  5. `tim_bai` nói rõ khi blog không có bài nào đúng chủ đề.
 - **Chỗ mới:** [2611.36974](https://arxiv.org/abs/2611.36974) (11/2026) thấy mô hình khá lên khi được xem công cụ trả về cái gì. [2611.01446](https://arxiv.org/abs/2611.01446) (11/2026) thấy viết code thay cho gọi từng công cụ chỉ có lợi từ cỡ 4B, còn 0,8B và 2B thì kém đi một chút. Thử đúng ranh giới đó với 2B, 4B và 9B.
 - **Liên kết:** 8.3, 7.9.
 
@@ -446,7 +447,7 @@ phần cho cùng một agent, viết bằng Python thuần, không dùng framewo
 #### 8.9 An Agent That Reruns This Blog
 - **Câu hỏi:** đổi seed thì bao nhiêu kết luận trên blog này còn đứng vững?
 - **Mở bài:** việc 500 căn nhà đã hẹn ở Bài 0, làm từ đầu tới cuối.
-- **Thử:** 21 bài chạy được mà không cần tải dữ liệu. Với mỗi bài, viết sẵn một kết luận kiểm tra được bằng code, rồi giao agent chạy lại với seed khác và nói kết luận còn đúng không. Mình tự chạy song song bằng một script để chấm nó. Bài nào kết luận không đứng vững thì sửa bài đó và ghi vào đây.
+- **Thử:** 12 kết luận kiểm tra được bằng code, lấy từ các bài chạy được mà không cần tải dữ liệu. Giao agent chạy lại với seed khác và nói kết luận còn đúng không. Mình tự chạy song song bằng một script để chấm nó. Bài nào kết luận không đứng vững thì sửa bài đó và ghi vào đây.
 - **Chỗ mới:** agent soi lại chính blog đã dạy cách làm ra nó. [2612.03381](https://arxiv.org/abs/2612.03381) (12/2026) cho agent chạy lại các bài báo AI và chỉ 23,9% số lượt đạt; việc ở đây nhỏ hơn nhiều, mô hình cũng nhỏ hơn nhiều.
 - **Khép series:** việc nào nó làm được, việc nào không, tốn bao lâu. Toàn bộ agent nằm trong repo, kèm nhật ký một lượt đúng và một lượt hỏng.
 - **Liên kết:** Bài 0, 2.1, và cả chương 8.
@@ -611,7 +612,7 @@ Hình trên thẻ bài viết vẽ bằng `tools/figures/build.py`: mỗi bài m
 | 5 | Đổi seed thành 7 thì giá căn 75 m² là bao nhiêu? | 2.1 | 3,96 tỷ |
 | 6 | Tỉ lệ mắc bệnh 2% thì dương tính có bao nhiêu phần trăm là bệnh thật? | 1.6 | 27,94% (gốc 16,10%) |
 | 7 | eta = 0,05 thì gradient descent dừng ở bước nào? | 2.3 | 154 (gốc 73) |
-| 8 | 200 căn thì bậc 9 sai bao nhiêu trên nhà mới? | 2.5 | 0,1453 (gốc 0,8356) |
+| 8 | 200 căn thì bậc 9 sai bao nhiêu trên nhà mới? | 2.5 | 0,1453 (gốc 0,8356), hoặc 0,135 theo bảng 200 căn có sẵn cuối bài |
 | 9 | Tăng độ nhạy lên 99% hay giảm dương tính giả xuống 1% thì lợi hơn? | 1.6 | giảm dương tính giả: 48,97% so với 16,67% |
 | 10 | Trong 20, 50, 500, 2.000 căn, số nào cho hệ số w gần 0,05 nhất? | 2.1 | 2.000 (0,0501) |
 | 11 | Nhiễu 0,3 thay vì 0,2 thì AdaBoost 200 vòng còn hơn 50 vòng trên test không? | 3.4 | không: 89,9% so với 90,2% (gốc 96,1% và 95,1%) |
@@ -642,13 +643,22 @@ Bài viết in bản này và nói rõ nó chỉ chạy trên Linux. Máy khác 
 
 ### Chạy trên Google Colab
 
-Mỗi bài có một notebook trong `notebooks/chuong-8/`, mở thẳng từ GitHub bằng Colab. Người đọc bấm vào là chạy lại được, không phải cài gì.
+Mỗi bài có một notebook trong `notebooks/chapter-8/`, mở thẳng từ GitHub bằng Colab. Người đọc bấm vào là chạy lại được, không phải cài gì.
 
 - **Không dùng công cụ dòng lệnh `google-colab-cli`.** Nó lưu mã đăng nhập trong kho mật khẩu của hệ điều hành, WSL trên máy này không có, nên sẽ phải đăng nhập lại liên tục. Nó còn xin quyền trên cả Google Cloud của tài khoản.
 - **Không gắn Google Drive, không đặt khóa hay mật khẩu nào trong notebook.** Code do agent viết chạy trên máy ảo đó, nên máy ảo không được có gì đáng mất.
 - **Giới hạn của bản miễn phí** theo [trang hỏi đáp của Colab](https://research.google.com/colaboratory/faq.html): một phiên tối đa 12 giờ, có thể ngắn hơn; GPU không được bảo đảm và mức giới hạn không công bố. Vì vậy chia việc thành phần dưới một giờ, ghi nhật ký sau mỗi lượt, cuối mỗi phần tải file kết quả về, và notebook chạy tiếp được từ file đó.
 - **Phương án dự phòng:** hết lượt GPU thì chạy phần còn lại trên máy này với bản 4B, khoảng 2 phút một lượt. Không trộn số đo thời gian của hai nơi trong cùng một bảng.
 - Trên Colab, hộp cách ly ở trên có thể không chạy được. Khi đó chỉ giữ giới hạn giờ và bộ nhớ, vì máy ảo dùng xong là bỏ. Code cho người chạy trên máy mình vẫn cần hộp cách ly.
+
+### Đã đổi so với kế hoạch khi làm (26/12/2026)
+
+- **Máy chủ:** cổng 8088 vì Colab dùng 8080; `--cache-ram 1024 -ctxcp 6`, nếu không llama-server ăn hết 12,7 GB RAM và máy ảo treo.
+- **Tốc độ đo được trên T4:** chừng 24 token mỗi giây cho một lượt khi chạy 6–8 lượt song song, tức khoảng 3–4 lượt agent mỗi phút với bản 4B.
+- **8.4:** bỏ thay đổi "`doc_code` trả về ít chữ hơn" vì code trong các bài gần như không có gì để bỏ. Thêm hai thay đổi rút từ nhật ký của 8.3: mô hình tốn phần lớn thời gian chép lại code, và không biết bỏ cuộc khi blog không có bài.
+- **8.9:** 12 kết luận thay vì 21 bài, vì phần còn lại không có kết luận nào kiểm được gọn bằng code. Script chạy mỗi kết luận với 100 seed, agent chạy 3 seed.
+- **Hai bài cũ được sửa** nhờ 8.9: k-means (code sập khi có nhóm rỗng, silhouette chọn 3 nhóm chỉ ở 35/100 seed) và AdaBoost (200 vòng hơn 50 vòng chỉ ở 23/100 seed).
+- **Bản EN** chạy lại với 4B. Phần so 2B và 9B chỉ chạy bằng đề tiếng Việt, bài EN ghi rõ điều đó.
 
 ### Thứ tự làm
 

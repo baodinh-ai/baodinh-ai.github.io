@@ -45,7 +45,7 @@ kho = [(rng.randint(1000, 9999), rng.randint(100, 999))
 
 def cac_so(van):               # 4.874.695 → 4874695
     van = re.sub(r"(?<=\d)[.,](?=\d{3}(?!\d))", "", van)
-    return [int(s) for s in re.findall(r"\d+", van)]
+    return [int(s) for s in re.findall(r"-?\d+", van)]
 
 def cau(d):
     return f"{d[0]} × {d[1]} bằng bao nhiêu?"
