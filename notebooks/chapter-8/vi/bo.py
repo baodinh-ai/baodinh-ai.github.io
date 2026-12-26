@@ -6,7 +6,7 @@ import tac_tu
 from viec import VIEC, dung, khong_nguon, dap_an
 
 khoa = Lock()
-def chay_bo(ten, viec=None, seeds=(0, 1, 2), song_song=6, ham=None, **them):
+def chay_bo(ten, viec=None, seeds=(0, 1, 2), song_song=int(os.environ.get('NP', 6)), ham=None, **them):
     f = f"kq/{ten}.jsonl"; os.makedirs("kq", exist_ok=True); viec = viec or list(VIEC)
     xong = {(d["viec"], d["seed"]) for d in map(json.loads, open(f))} if os.path.exists(f) else set()
     def mot(c):

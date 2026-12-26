@@ -71,16 +71,22 @@ def dap_an(tin):               # đoạn sau "Đáp án:" cuối cùng
     return manh[-1].strip(" *\n") if len(manh) > 1 else ""
 
 
-def dung(so_viec, tin):        # chỉ nhìn đáp án
+def so_chu(so, le):            # 0,0501 có 3 chữ số có nghĩa
+    return len(str(round(abs(so) * 10 ** le)))
+
+
+def dung(so_viec, tin):        # chỉ nhìn đáp án, cho phép làm tròn
     _, can, mau = VIEC[so_viec]
-    ra = dap_an(tin)
-    du = all(any(khop([c for c in cach if c[1] >= min(2, do_le(v))],
+    ra, it = dap_an(tin), 3 if so_viec in (4, 5, 10, 11) else 2
+    du = all(any(khop([c for c in cach
+                       if so_chu(*c) >= min(it, so_chu(v, do_le(v)))],
                       v) for cach in cac_so(ra)) for v in can)
     return bool(ra) and du and bool(re.search(mau, ra, re.I))
 
 
-def do_le(v):
-    return len(str(v).split(".")[1]) if "." in str(v) else 0
+def do_le(v):                  # 4,2 trong VIEC nghĩa là 4,20
+    s = str(v).split(".")
+    return max(2 if v < 10 else 0, len(s[1])) if len(s) > 1 else 0
 
 
 def khong_nguon(tin):          # số trong đáp án mà không đâu có
