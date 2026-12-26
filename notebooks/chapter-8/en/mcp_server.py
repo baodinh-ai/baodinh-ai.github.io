@@ -10,7 +10,10 @@ TOOLS = {t: TOOLS[t] for t in ("find_posts", "read_code")}
 
 
 def handle(method, p):
-    asked = p.get("_meta", {}).get(META + "protocolVersion")
+    meta = p.get("_meta", {})
+    asked = meta.get(META + "protocolVersion")
+    if not asked or META + "clientCapabilities" not in meta:
+        return -32602, "Invalid params: _meta"
     if asked != VERSION:
         return -32022, "Unsupported protocol version", {
             "supported": [VERSION], "requested": asked}

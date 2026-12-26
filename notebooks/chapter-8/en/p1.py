@@ -3,7 +3,8 @@ import json, random, re
 from llm import ask, describe, post
 
 TOOLS = {"multiply": (
-    lambda a, b: int(a) * int(b), "Multiply two whole numbers.",
+    lambda a, b: int(a) * int(b),
+    "Multiply two whole numbers.",
     {"a": "first number", "b": "second number"})}
 messages = [{"role": "user", "content": "What is 7 × 74?"}]
 prompt = post("/apply-template", messages=messages,
@@ -91,8 +92,8 @@ for kind in (negative, one_digit):
 def asked_directly(a, b, n):
     reply = say([{"role": "user", "content":
                   f"A calculator says {a} × {b} = {n}. Is "
-                  "this result right or wrong? Answer with one "
-                  "word: Right or Wrong."}])
+                  "this result right or wrong? Answer with "
+                  "one word: Right or Wrong."}])
     return "wrong" in reply["content"].lower()
 
 for name, pairs in [("easy", easy), ("hard", hard)]:
@@ -120,7 +121,8 @@ def test(name, change):
         rejected += "no" in say([{"role": "user", "content":
             f"Asked for the price of house {code}, a tool "
             f"returned {result}. Can this result be used? "
-            "Answer with one word: Yes or No."}])["content"].lower()
+            "Answer with one word: Yes or No."}]
+            )["content"].lower()
     print(f"{name}: rejected if asked directly {rejected}/20")
     for t in said[:3]:
         print("   ", t.split("\n")[0])

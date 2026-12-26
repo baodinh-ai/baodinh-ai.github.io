@@ -20,7 +20,8 @@ class Client:
                       META + "clientCapabilities": {}}
         message = json.dumps(
             {"jsonrpc": "2.0", "id": self.count,
-             "method": method, "params": p}, ensure_ascii=False)
+             "method": method, "params": p},
+            ensure_ascii=False)
         self.p.stdin.write(message + "\n")
         self.p.stdin.flush()
         reply = self.p.stdout.readline()

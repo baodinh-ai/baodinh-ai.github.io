@@ -10,7 +10,10 @@ BO = {t: BO[t] for t in ("tim_bai", "doc_code")}
 
 
 def xu_ly(cach, p):
-    ban = p.get("_meta", {}).get(META + "protocolVersion")
+    m = p.get("_meta", {})
+    ban = m.get(META + "protocolVersion")
+    if not ban or META + "clientCapabilities" not in m:
+        return -32602, "Invalid params: _meta"
     if ban != BAN:
         return -32022, "Unsupported protocol version", {
             "supported": [BAN], "requested": ban}
