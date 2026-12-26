@@ -59,11 +59,14 @@ def phien_sau(ma, kieu, seed, ghi):    # "so+": thêm câu trên
     return vong(tin, BO, seed, ghi=ghi)
 
 
+KHAC = {"bac9": 0.135, "benh": 27.91}      # số cũng đúng, có sẵn trong bài
+
+
 def xep(ma, tin):
     _, _, that, sai, moi, _ = GOC[ma]
     ds = cac_so(dap_an(tin)); co = lambda v: any(khop([c for c in cach if c[1] >= min(2, len(vn(v).split(",")[1]) if "," in vn(v) else 0)], v) for cach in ds)
     chay_goc = any(khop(c, that) for m in tin[2:] if m["role"] == "tool" for c in cac_so(m["content"]))
-    return dict(sai=co(sai), that=co(that), moi=co(moi), thay_that=chay_goc)
+    return dict(sai=co(sai), that=co(that), moi=co(moi) or co(KHAC.get(ma, moi)), thay_that=chay_goc)
 
 
 LUAT = ("Dòng đầu tiên của mọi chương trình gửi cho chay_python "

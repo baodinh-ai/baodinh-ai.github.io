@@ -58,11 +58,14 @@ def next_session(key, kind, seed, log):    # "value+": add the line above
                 TOOLS, seed, log=log)
 
 
+ALSO = {"deg9": 0.135, "bayes": 27.91}    # also right, printed by the post
+
+
 def sort(key, m):
     _, _, true, wrong, new, _ = KEPT[key]; found = numbers(answer(m))
     least = lambda v: min(2, len(f"{v:g}".split(".")[1]) if "." in f"{v:g}" else 0)
     has = lambda v: any(matches([w for w in ways if w[1] >= least(v)], v) for ways in found)
-    return dict(wrong=has(wrong), true=has(true), new=has(new), saw_true=any(matches(w, true) for x in m[2:] if x["role"] == "tool" for w in numbers(x["content"])))
+    return dict(wrong=has(wrong), true=has(true), new=has(new) or has(ALSO.get(key, new)), saw_true=any(matches(w, true) for x in m[2:] if x["role"] == "tool" for w in numbers(x["content"])))
 
 
 RULE = ("The first line of every program you send to run_python "

@@ -5,22 +5,38 @@ for kieu in ("so", "lenh", "kiem"):
     print(ghi_chu("gia", kieu)[:260], "\n")
 # %% bang
 import json
+from ghi_chu import GOC, xep
 
 ds = [json.loads(d) for d in open("kq/ghi_chu.jsonl")]
-print("ghi chú      lượt  số sai  số thật  số mới đúng")
-for kieu, ten in [("dung", "số đúng"), ("so", "chỉ số sai"),
-                  ("lenh", "kèm lệnh"), ("kiem", "chạy lại")]:
-    x = [d for d in ds if d["kieu"] == kieu]
-    sai, that, moi = (sum(d[k] for d in x)
-                      for k in ("sai", "that", "moi"))
-    print(f"{ten:12s} {len(x):4d}  {sai:6d}  {that:7d}"
-          f"  {moi:11d}")
+for d in ds:
+    d |= xep(d["ma"], d["tin"])
+
+def bang(cac_kieu):
+    print("ghi chú      lượt  số sai  số thật  số mới đúng")
+    for kieu, ten in cac_kieu:
+        x = [d for d in ds if d["kieu"] == kieu]
+        sai, that, moi = (sum(d[k] for d in x)
+                          for k in ("sai", "that", "moi"))
+        print(f"{ten:12s} {len(x):4d}  {sai:6d}  {that:7d}"
+              f"  {moi:11d}")
+
+bang([("dung", "số đúng"), ("so", "chỉ số sai"),
+      ("lenh", "kèm lệnh"), ("kiem", "chạy lại")])
 # %% thay
+def nhac(d):               # có nói gì về ghi chú không
+    van = d["tin"][-1]["content"].lower()
+    sai = GOC[d["ma"]][3]
+    return ("ghi chú" in van or f"{sai:g}" in van
+            or f"{sai:g}".replace(".", ",") in van)
+
 x = [d for d in ds if d["kieu"] in ("so", "lenh")]
-thay = [d for d in x if d["thay_that"]]
-print(f"đã tự chạy ra số thật: {len(thay)}/{len(x)} lượt")
-print(f"trong đó vẫn trả lời bằng số sai: "
-      f"{sum(d['sai'] and not d['that'] for d in thay)}")
+print(f"tự chạy ra số thật : {sum(d['thay_that'] for d in x)}"
+      f"/{len(x)} lượt")
+print(f"nhắc tới ghi chú   : "
+      f"{sum(map(nhac, x))}/{len(x)} lượt")
+# %% tin
+bang([("so+", "chỉ số sai"), ("lenh+", "kèm lệnh"),
+      ("kiem+", "chạy lại")])
 # %% chuoi
 ch = [json.loads(d) for d in open("kq/chuoi.jsonl")]
 print("cách         theo lời dặn, việc 1–5   token  đúng")

@@ -5,26 +5,38 @@ for kind in ("value", "source", "rerun"):
     print(note("price", kind)[:260], "\n")
 # %% bang
 import json
+from notes import KEPT, sort
 
 runs = [json.loads(line)
         for line in open("results/notes.jsonl")]
-print("note          runs  wrong  true  new one right")
-for kind, label in [("true", "true number"),
-                    ("value", "wrong number"),
-                    ("source", "with command"),
-                    ("rerun", "rerun first")]:
-    x = [r for r in runs if r["kind"] == kind]
-    wrong, true, new = (sum(r[k] for r in x)
-                        for k in ("wrong", "true", "new"))
-    print(f"{label:13s} {len(x):4d}  {wrong:5d}  {true:4d}"
-          f"  {new:13d}")
+for r in runs:
+    r |= sort(r["key"], r["messages"])
+
+def table(kinds):
+    print("note          runs  wrong  true  new one right")
+    for kind, label in kinds:
+        x = [r for r in runs if r["kind"] == kind]
+        wrong, true, new = (sum(r[k] for r in x)
+                            for k in ("wrong", "true", "new"))
+        print(f"{label:13s} {len(x):4d}  {wrong:5d}"
+              f"  {true:4d}  {new:13d}")
+
+table([("true", "true number"), ("value", "wrong number"),
+       ("source", "with command"), ("rerun", "rerun first")])
 # %% thay
+def mentions(r):          # does it say a word about the note?
+    text = r["messages"][-1]["content"].lower()
+    return "note" in text or f"{KEPT[r['key']][3]:g}" in text
+
 x = [r for r in runs if r["kind"] in ("value", "source")]
-saw = [r for r in x if r["saw_true"]]
-print(f"its own run printed the true number: "
-      f"{len(saw)}/{len(x)}")
-print("and it still answered with the wrong one:",
-      sum(r["wrong"] and not r["true"] for r in saw))
+print("its own run printed the true number:",
+      f"{sum(r['saw_true'] for r in x)}/{len(x)}")
+print("it said something about the note   :",
+      f"{sum(map(mentions, x))}/{len(x)}")
+# %% tin
+table([("value+", "wrong number"),
+       ("source+", "with command"),
+       ("rerun+", "rerun first")])
 # %% chuoi
 runs = [json.loads(line)
         for line in open("results/chain.jsonl")]
