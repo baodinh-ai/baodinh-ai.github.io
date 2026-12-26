@@ -1,24 +1,27 @@
 #!/bin/bash
-# hang_doi.sh: chạy mọi thí nghiệm theo thứ tự ưu tiên; chạy lại thì bỏ qua lượt đã có
-export NP=${NP:-8} CTX=${CTX:-131072}; mkdir -p kq
-chay() { echo "=== $(date +%T) $*"; timeout 5400 "$@" 2>&1; }
-{ bash may_chu.sh 4B
-  [ -f kq/p1.json ] || chay python o.py p1
-  chay python chay_het.py 8.3
-  [ -f kq/p2.json ] || chay python o.py p2
-  chay python chay_het.py 8.4
-  chay python chay_het.py 8.5
-  chay python ghi_chu.py
-  chay python lua.py 4B
-  chay python tu_soi.py goc goc
+# hang_doi.sh: mọi thí nghiệm, việc quan trọng trước; chạy lại thì bỏ qua lượt đã có. Máy chủ 4B phải đang chạy
+export CTX=${CTX:-131072}; EN=../en; mkdir -p kq $EN/results; ln -sfn /content/blog $EN/blog
+vi() { echo "=== $(date +%T) vi $*"; timeout 7200 "$@" 2>&1; }
+en() { echo "=== $(date +%T) en $*"; (cd $EN; timeout 7200 "$@" 2>&1); }
+{ export NP=8
+  (vi python o.py p1) & (en python run_cells.py p1) & wait
+  while pgrep -f "chay_het.py 8.3" > /dev/null; do sleep 2; done
+  vi python o.py p2; en python run_cells.py p2; vi python o.py p7; en python run_cells.py p7
+  vi python chay_het.py 8.3
+  vi python chay_het.py 8.4
+  vi python chay_het.py 8.5
+  vi python ghi_chu.py
+  vi python lua.py 4B
+  vi python tu_soi.py goc goc
+  vi python chay_het.py 8.3 _lap
   bash may_chu.sh 9B
-  chay python chay_het.py 8.3 _9B
-  chay python chay_het.py 8.4 _9B code sua
-  chay python lua.py 9B
+  vi python lua.py 9B
+  vi python chay_het.py 8.3 _9B
+  vi python chay_het.py 8.4 _9B code sua
   bash may_chu.sh 2B
-  chay python chay_het.py 8.3 _2B
-  chay python chay_het.py 8.4 _2B code sua
-  chay python lua.py 2B
+  vi python lua.py 2B
+  vi python chay_het.py 8.3 _2B
+  vi python chay_het.py 8.4 _2B code sua
   bash may_chu.sh 4B
-  chay python chay_het.py 8.3 _lap
+  en bash queue.sh
   echo "=== $(date +%T) HẾT"; } > kq/hang_doi.txt 2>&1

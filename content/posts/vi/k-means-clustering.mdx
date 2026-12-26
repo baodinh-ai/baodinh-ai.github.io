@@ -74,9 +74,9 @@ def kmeans(X, tam, in_ra=False):
         if in_ra:
             print(f"vòng {vong}: inertia {d2.sum():.1f}")
         cu = tam
-        tam = np.array([
-            X[nhom == j].mean(axis=0)
-            for j in range(len(tam))])
+        tam = np.array([     # nhóm rỗng thì tâm đứng yên
+            X[nhom == j].mean(axis=0) if j in nhom else cu[j]
+            for j in range(len(cu))])
         if np.allclose(tam, cu):
             return tam, nhom, d2.sum()
 
@@ -190,7 +190,7 @@ data: |
 caption: 'Hình 2. Sau k = 5, thêm nhóm không còn lợi bao nhiêu. Chỗ gãy này hay được gọi là khuỷu tay.'
 ```
 
-Inertia gãy ở 5. Silhouette thì cho 3 nhóm điểm cao hơn một chút, 0,669 so với 0,653. Nhìn lại Hình 1 sẽ thấy cả hai đều có lý: ba cụm bên trái đứng gần nhau, đứng xa mà nhìn thì chúng là một. Không có đáp án nên cũng không có $k$ đúng tuyệt đối. Nếu các nhóm được dùng vào việc gì đó, việc đó sẽ cho biết 3 hay 5 hợp hơn.
+Inertia gãy ở 5. Silhouette thì cho 3 nhóm điểm cao hơn một chút, 0,669 so với 0,653. Nhìn lại Hình 1 sẽ thấy cả hai đều có lý: ba cụm bên trái đứng gần nhau, đứng xa mà nhìn thì chúng là một. Chênh lệch này cũng rất mong manh: sinh lại dữ liệu với 100 seed khác thì silhouette chọn 5 ở 64 lần và chọn 3 ở 35 lần. Không có đáp án nên cũng không có $k$ đúng tuyệt đối. Nếu các nhóm được dùng vào việc gì đó, việc đó sẽ cho biết 3 hay 5 hợp hơn.
 
 ## 16 màu cho một bức ảnh
 

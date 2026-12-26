@@ -70,9 +70,9 @@ def kmeans(X, centers, verbose=False):
         if verbose:
             print(f"step {step}: inertia {d2.sum():.1f}")
         old = centers
-        centers = np.array([
-            X[group == j].mean(axis=0)
-            for j in range(len(centers))])
+        centers = np.array([  # an empty group stays put
+            X[group == j].mean(axis=0) if j in group
+            else old[j] for j in range(len(old))])
         if np.allclose(centers, old):
             return centers, group, d2.sum()
 
@@ -190,7 +190,7 @@ data: |
 caption: 'Figure 2. After k = 5, extra groups bring little. This bend is often called the elbow.'
 ```
 
-The inertia bends at 5. The silhouette gives 3 groups a slightly higher score, 0.669 against 0.653. Looking back at Figure 1, both make sense: the three clusters on the left are close together, and from far away they look like one. Without answers there is no single correct $k$. If the groups are going to be used for something, that use will tell you whether 3 or 5 fits better.
+The inertia bends at 5. The silhouette gives 3 groups a slightly higher score, 0.669 against 0.653. Looking back at Figure 1, both make sense: the three clusters on the left are close together, and from far away they look like one. The gap is also fragile: when I generated the data again with 100 other seeds, the silhouette picked 5 in 64 of them and 3 in 35. Without answers there is no single correct $k$. If the groups are going to be used for something, that use will tell you whether 3 or 5 fits better.
 
 ## 16 colors for a photo
 

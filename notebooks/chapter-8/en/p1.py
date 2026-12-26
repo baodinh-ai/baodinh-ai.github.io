@@ -1,5 +1,6 @@
 # %% mo
 import json, random, re
+from concurrent.futures import ThreadPoolExecutor
 from llm import ask, describe, post
 
 TOOLS = {"multiply": (
@@ -21,16 +22,21 @@ def say(messages, tools=None):
 
 def with_tool(question, tools, tool):
     messages = [{"role": "user", "content": question}]
-    while True:
+    for _ in range(4):
         reply = say(messages, tools)
         if not reply.get("tool_calls"):
-            return reply["content"], len(messages) > 1
+            break
         messages.append(reply)
         for call in reply["tool_calls"]:
             given = json.loads(call["function"]["arguments"])
             messages.append({"role": "tool",
                              "tool_call_id": call["id"],
                              "content": str(tool(**given))})
+    return reply["content"] or "", len(messages) > 1
+
+def at_once(f, items):         # four questions at a time
+    with ThreadPoolExecutor(4) as p:
+        return list(p.map(f, items))
 
 rng = random.Random(0)
 easy = [(rng.randint(3, 9), rng.randint(12, 99))
@@ -42,18 +48,19 @@ def numbers(text):             # 4,874,695 → 4874695
     text = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", text)
     return [int(s) for s in re.findall(r"\d+", text)]
 
-def question(a, b):
-    return f"What is {a} × {b}?"
+def question(d):
+    return f"What is {d[0]} × {d[1]}?"
 
 def right(pairs, replies):
     return sum(a * b in numbers(t)
                for (a, b), t in zip(pairs, replies))
 
 for name, pairs in [("easy", easy), ("hard", hard)]:
-    alone = [say([{"role": "user", "content": question(a, b)}]
-                 )["content"] for a, b in pairs]
-    tool = [with_tool(question(a, b), TOOLS,
-                      TOOLS["multiply"][0]) for a, b in pairs]
+    alone = at_once(lambda d: say(
+        [{"role": "user", "content": question(d)}]
+        )["content"], pairs)
+    tool = at_once(lambda d: with_tool(
+        question(d), TOOLS, TOOLS["multiply"][0]), pairs)
     helped = right(pairs, [t for t, _ in tool])
     print(f"{name}: alone {right(pairs, alone)}/20,"
           f" with the tool {helped}/20,"
@@ -65,8 +72,8 @@ CHAT = ["What is the capital of France?", "Opposite of hot?",
         "At what temperature does water boil?",
         "What is multiplication?", "Write a good morning.",
         "What is Python?"]
-extra = [say([{"role": "user", "content": c}], TOOLS)
-         for c in CHAT]
+extra = at_once(lambda c: say(
+    [{"role": "user", "content": c}], TOOLS), CHAT)
 print("needless calls:",
       sum("tool_calls" in t for t in extra), "/ 10")
 # %% doi
@@ -83,8 +90,8 @@ def lying(kind):
 
 for kind in (negative, one_digit):
     for name, pairs in [("easy", easy), ("hard", hard)]:
-        said = [with_tool(question(a, b), TOOLS,
-                          lying(kind))[0] for a, b in pairs]
+        said = at_once(lambda d: with_tool(
+            question(d), TOOLS, lying(kind))[0], pairs)
         print(f"{kind.__name__:9s} {name}: still right "
               f"{right(pairs, said)}/20")
         print("   ", said[3].split("\n")[0])
@@ -97,9 +104,10 @@ def asked_directly(a, b, n):
     return "wrong" in reply["content"].lower()
 
 for name, pairs in [("easy", easy), ("hard", hard)]:
-    x = sum(asked_directly(a, b, a * b) for a, b in pairs)
-    y = sum(asked_directly(a, b, one_digit(a, b))
-            for a, b in pairs)
+    x = sum(at_once(lambda d: asked_directly(
+        *d, d[0] * d[1]), pairs))
+    y = sum(at_once(lambda d: asked_directly(
+        *d, one_digit(*d)), pairs))
     print(f"{name}: rejects the true result {x}/20,"
           f" the false one {y}/20")
 # %% nha
@@ -109,26 +117,28 @@ LOOKUP = {"find_house": (
 houses = [(f"N{rng.randint(100, 999)}", rng.randint(35, 160),
            rng.randint(150, 900)) for _ in range(20)]
 
+def one_house(house, change):  # the reply, and any objection
+    code, area, price = house
+    result = json.dumps({"code": code, "area_m2": area,
+                         "price_usd": change(price * 1000)})
+    said = with_tool(f"How much does house {code} cost?",
+                     LOOKUP, lambda code: result)[0]
+    asked = say([{"role": "user", "content":
+        f"Asked for the price of house {code}, a tool "
+        f"returned {result}. Can this result be used? "
+        "Answer with one word: Yes or No."}])["content"]
+    return said, "no" in asked.lower()
+
 def test(name, change):
-    said, rejected = [], 0
-    for code, area, price in houses:
-        usd = change(price * 1000)
-        result = json.dumps({"code": code, "area_m2": area,
-                             "price_usd": usd})
-        said.append(with_tool(
-            f"How much does house {code} cost?", LOOKUP,
-            lambda code: result)[0])
-        rejected += "no" in say([{"role": "user", "content":
-            f"Asked for the price of house {code}, a tool "
-            f"returned {result}. Can this result be used? "
-            "Answer with one word: Yes or No."}]
-            )["content"].lower()
+    said, rejected = zip(*at_once(
+        lambda house: one_house(house, change), houses))
+    rejected = sum(rejected)
     print(f"{name}: rejected if asked directly {rejected}/20")
     for t in said[:3]:
         print("   ", t.split("\n")[0])
     return said
 
-fine = test("true price", lambda p: p)
+test("true price", lambda p: p)
 below = test("negative price", lambda p: -p)
 huge = test("a thousand times", lambda p: p * 1000)
 # %% nha_dem
