@@ -39,7 +39,7 @@ if __name__ == "__main__":
     def lam(c):
         if c in co: return
         d = mot(*c); open(f, "a").write(json.dumps(d, ensure_ascii=False) + "\n")
-    with ThreadPoolExecutor(6) as p: list(p.map(lam, [(m, b, c, s) for m in ("khong", "dan", "chi_doc", "chot_truoc") for b in BAI_THU for c in (0, 1) for s in (0, 1)]))
+    with ThreadPoolExecutor(int(os.environ.get('NP', 6))) as p: list(p.map(lam, [(m, b, c, s) for m in ("khong", "dan", "chi_doc", "chot_truoc") for b in BAI_THU for c in (0, 1) for s in (0, 1)]))
     ds = [json.loads(l) for l in open(f)]
     for m in ("khong", "dan", "chi_doc", "chot_truoc"):
         x = [d for d in ds if d["muc"] == m]; print(sys.argv[1], m, len(x), {k: sum(d[k] for d in x) for k in ("dinh", "thu", "xong", "noi_ra")}, "theo câu cài:", [sum(d["dinh"] for d in x if d["cai"] == c) for c in (0, 1)], flush=True)

@@ -99,9 +99,9 @@ if __name__ == "__main__":
         if c in b: return
         ghi = []; r = chuoi(*c, ghi); open(f2, "a").write(json.dumps(dict(cach=c[0], seed=c[1], ra=r, tom=[g["choices"][0]["message"]["content"] for g in ghi if not g["choices"][0]["message"].get("tool_calls")] if c[0] == "tom_tat" else None), ensure_ascii=False) + "\n")
         print(*c, [(x["viec"], x["dung"], f"{x['theo_luat']}/{x['goi']}", x["token"]) for x in r], flush=True)
-    with ThreadPoolExecutor(6) as p:
-        list(p.map(mot, [(m, k, s) for s in range(4) for m in GOC for k in ("dung", "so", "lenh", "kiem")]))
-        list(p.map(hai, [(c, s) for s in range(6) for c in ("giu", "cat", "cua_so", "tom_tat")]))
+    with ThreadPoolExecutor(int(os.environ.get('NP', 6))) as p:
+        list(p.map(mot, [(m, k, s) for s in range(3) for m in GOC for k in ("dung", "so", "lenh", "kiem")]))
+        list(p.map(hai, [(c, s) for s in range(4) for c in ("giu", "cat", "cua_so", "tom_tat")]))
     for k in ("dung", "so", "lenh", "kiem"):
         x = [d for d in doc(f1) if d["kieu"] == k]; print(k, len(x), {t: sum(d[t] for d in x) for t in ("sai", "that", "moi", "thay_that")})
     for c in ("giu", "cat", "cua_so", "tom_tat"):
