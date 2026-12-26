@@ -3,7 +3,7 @@
 Tài liệu nội bộ (không xuất ra site). Tiêu đề bài ghi bằng tiếng Anh theo `WRITING_STYLE.md`;
 nếu bài viết bằng tiếng Việt thì dùng làm `englishTitle`.
 
-## 1. Hiện trạng (cập nhật 25/12/2026)
+## 1. Hiện trạng (cập nhật 26/12/2026)
 
 Mọi bài đã đăng đều có bản tiếng Anh và tiếng Việt.
 
@@ -376,62 +376,79 @@ RAG?") được trả lời bằng số ở bài cuối chương.
 Đích đến là việc đã hẹn ở Bài 0: "Chạy lại ví dụ giá nhà với 500 căn xem giá dự đoán thay đổi bao nhiêu". Mỗi bài thêm một
 phần cho cùng một agent, viết bằng Python thuần, không dùng framework.
 
-**Mô hình chung:** Qwen3.5-4B bản 4 bit (Apache 2.0, file 2,7 GB), chạy bằng `llama-server` của llama.cpp ngay trên máy. Không cần khóa API, không tốn tiền, người đọc chạy lại được. `llama-server` nói cùng kiểu API với nhiều dịch vụ, nên ai muốn dùng mô hình lớn hơn chỉ cần đổi địa chỉ. Bài nào in kết quả thì ghi `seed` và số lượt chạy.
+**Mô hình chung:** mặc định là Qwen3.5-4B bản 4 bit (Apache 2.0, file 2,7 GB), chạy bằng `llama-server` của llama.cpp ngay trên máy. Không cần khóa API, không tốn tiền, người đọc chạy lại được. `llama-server` nói cùng kiểu API với nhiều dịch vụ, nên ai muốn dùng mô hình lớn hơn chỉ cần đổi địa chỉ. Trước khi viết, cho nó thi với hai mô hình ra sau (mục 7). Bài nào in kết quả thì ghi `seed` và số lượt chạy.
 
-**Công cụ chung:** `tim_bai` (tìm bài), `doc_code` (đọc code của bài), `chay_python` (chạy trong tiến trình riêng, có giới hạn giờ). Code của agent chỉ được đọc các bài trên blog và ghi trong một thư mục tạm.
+**Công cụ chung:** `tim_bai` (tìm bài), `doc_code` (đọc code của bài), `chay_python` (chạy trong hộp cách ly ở mục 7). Code của agent chỉ được đọc các bài trên blog và ghi trong một thư mục tạm.
+
+**Làm sao để không viết lại điều ai cũng viết rồi.** Hướng dẫn làm agent đã rất nhiều, và phần lớn dừng ở một lượt chạy đẹp với mô hình lớn. Chương này khác ở ba chỗ, bài nào cũng phải giữ:
+
+1. Mở bằng một đoạn nhật ký thật của agent, thường là một lượt hỏng. Không mở bằng định nghĩa agent hay lịch sử ReAct.
+2. Mỗi bài thử lại một kết quả nghiên cứu của nửa cuối 2026, trên máy cá nhân và với code của chính blog. Kết quả của họ chỉ là điều cần kiểm tra; số in trong bài là số mình đo, khớp hay không khớp đều viết.
+3. Mỗi bài có một câu hỏi mà mình chưa biết đáp án lúc bắt đầu.
 
 #### 8.1 What Happens When a Model Uses a Tool?
-- **Mục tiêu:** thấy mô hình không chạy gì cả. Nó viết ra một đoạn JSON, chương trình của mình mới là thứ chạy.
-- **Nội dung:** danh sách công cụ nằm trong prompt dưới dạng chữ; mô hình viết lời gọi, mình tách ra, chạy, đưa kết quả vào hội thoại; khi nào nó gọi thừa hoặc quên gọi.
-- **Code:** in nguyên văn chuỗi token của một lượt gọi máy tính bỏ túi; phép nhân nhiều chữ số có và không có công cụ.
+- **Câu hỏi:** nếu cái máy tính bỏ túi trả về số sai, mô hình có nhận ra không?
+- **Mở bài:** nguyên văn chuỗi token của một lượt gọi công cụ. Mô hình chỉ viết ra một đoạn chữ; chương trình của mình mới là thứ chạy.
+- **Thử:** 20 phép nhân, có và không có công cụ. Sau đó cho công cụ nói dối: sai lộ liễu, sai một chữ số, và số cũ của câu trước. Hỏi riêng "kết quả này đúng không?" để tách chuyện nhận ra với chuyện vẫn dùng. Thêm 10 câu không cần công cụ để đếm số lần gọi thừa.
+- **Chỗ mới:** [2612.04866](https://arxiv.org/abs/2612.04866) (12/2026) thấy các mô hình nhỏ nói đúng là kết quả hỏng rồi vẫn dùng nó, nhiều nhất ở việc tra bảng, ít ở phép tính mà mô hình tự nhẩm lại được. Thử cả phép nhân dễ lẫn khó để xem có đúng vậy không.
 - **Liên kết:** 7.6 (chat template), 7.9 (JSON).
 
 #### 8.2 The Agent Loop in Sixty Lines
-- **Mục tiêu:** từ một lần gọi công cụ thành một vòng lặp biết tự quyết bước tiếp theo.
-- **Nội dung:** vòng lặp gọi, chạy, đọc kết quả; điều kiện dừng; lỗi trả về cho mô hình thay vì làm sập chương trình; khi nào chỉ cần một chuỗi bước cố định là đủ.
-- **Code:** agent với ba công cụ chung, thử việc 500 căn nhà lần đầu; in toàn bộ quá trình, kể cả lần hỏng.
-- **Liên kết:** 8.1, 7.3 (hội thoại dài dần).
+- **Câu hỏi:** cùng một việc, cùng một vòng lặp, vì sao lượt này đúng còn lượt kia bịa số?
+- **Mở bài:** hai nhật ký của việc 500 căn nhà đặt cạnh nhau. Lúc chạy thử đã gặp đúng chuyện này: một lượt ra 4,20 xuống 4,13 tỷ, một lượt không chạy bản gốc mà vẫn báo một con số cho nó.
+- **Nội dung:** vòng lặp gọi, chạy, đọc kết quả; điều kiện dừng; lỗi trả về cho mô hình thay vì làm sập chương trình; khi nào một chuỗi bước cố định là đủ.
+- **Chỗ mới:** đo thứ mà các bài hướng dẫn hay bỏ qua: mỗi bước gửi lại cả hội thoại, nên bao nhiêu phần trăm thời gian là đọc lại chữ cũ, và KV cache của 7.3 gỡ được bao nhiêu.
+- **Liên kết:** 8.1, 7.3.
 
-#### 8.3 Evaluating an Agent
-- **Mục tiêu:** biết agent làm được việc bao nhiêu phần trăm số lần, trước khi sửa nó.
-- **Nội dung:** 12 việc có đáp án tính được bằng code; chạy mỗi việc nhiều lần vì kết quả thay đổi; chấm kết quả cuối và chấm quá trình; các kiểu hỏng; khoảng tin cậy.
-- **Code:** bộ chấm và bảng điểm dùng cho mọi bài sau; so Qwen3.5 2B với 4B; đọc nhật ký để phân loại lỗi. Lỗi đáng kể nhất đã gặp khi thử: không chạy bản gốc mà vẫn báo một con số cho nó.
-- **Liên kết:** 2.11, 7.8. Đặt sớm để 8.4–8.6 có thước đo.
+#### 8.3 Did the Agent Actually Do It?
+- **Câu hỏi:** trong các câu trả lời đúng, bao nhiêu câu agent thật sự đã chạy code để có?
+- **Mở bài:** một câu trả lời nghe rất ổn, kèm nhật ký cho thấy con số trong đó không đến từ đâu cả.
+- **Thử:** 12 việc có đáp án (mục 7), chấm hai lần: chỉ nhìn đáp số, rồi đòi mọi con số phải có trong kết quả công cụ. Tính cả tỉ lệ đúng cả ba lượt. Chạy nguyên bộ hai lần với cùng một agent để biết điểm tự nhảy bao nhiêu; ở 8.4–8.6, thay đổi nào nhỏ hơn mức đó thì không được gọi là cải thiện.
+- **Chỗ mới:** [2610.07274](https://arxiv.org/abs/2610.07274) (10/2026) soi lại các lượt được chấm đạt của năm agent, chỉ 22,6% qua được cả bốn phép kiểm.
+- **Liên kết:** 2.11, 7.8. Mọi bài sau dùng bộ chấm này.
 
 #### 8.4 Designing Tools for a Small Model
-- **Mục tiêu:** cùng mô hình, chỉ sửa công cụ, điểm thay đổi bao nhiêu.
-- **Nội dung:** tên và mô tả; ít tham số; kết quả ngắn; thông báo lỗi nói cách sửa; nhiều công cụ quá thì chọn nhầm.
-- **Code:** sửa từng thứ một rồi chấm lại bằng 8.3, kể cả thay đổi không giúp gì.
-- **Liên kết:** 8.3.
+- **Câu hỏi:** giữ nguyên mô hình, chỉ sửa công cụ, điểm thay đổi bao nhiêu?
+- **Thử bốn thay đổi, từng cái một, trên bộ sáu việc:**
+  1. Cho xem trước một kết quả mẫu của mỗi công cụ, thay vì viết mô tả dài hơn.
+  2. `doc_code` trả về ít chữ hơn, vì ở 7.10 đưa nhiều đoạn thì kém đi.
+  3. Thông báo lỗi nói cách sửa.
+  4. Bỏ cả ba công cụ, chỉ để một công cụ chạy Python, trong đó `tim_bai` và `doc_code` là hai hàm gọi được.
+- **Chỗ mới:** [2611.36974](https://arxiv.org/abs/2611.36974) (11/2026) thấy mô hình khá lên khi được xem công cụ trả về cái gì. [2611.01446](https://arxiv.org/abs/2611.01446) (11/2026) thấy viết code thay cho gọi từng công cụ chỉ có lợi từ cỡ 4B, còn 0,8B và 2B thì kém đi một chút. Mình có sẵn cả bản 2B lẫn 4B để thử đúng ranh giới đó.
+- **Liên kết:** 8.3, 7.9.
 
-#### 8.5 Planning, or Just the Next Step?
-- **Mục tiêu:** xem lập kế hoạch trước có giúp mô hình nhỏ không.
-- **Nội dung:** đi từng bước (ReAct), viết kế hoạch rồi làm, bắt mỗi con số trong câu trả lời phải có trong kết quả công cụ; chuỗi bước cố định do mình viết làm mốc so.
-- **Code:** bốn cách trên cùng bộ việc, so điểm, số token và thời gian.
+#### 8.5 Does an Agent Need a Plan?
+- **Câu hỏi:** thứ giúp được agent là bản kế hoạch, hay là có ai đó kiểm tra câu trả lời?
+- **Thử:** đi từng bước (điểm gốc của 8.3); viết kế hoạch bằng lời rồi làm; viết kế hoạch thành cả chương trình rồi chạy một lần; không kế hoạch, nhưng code kiểm tra câu trả lời và trả lại nếu có con số không rõ nguồn. Mốc so là chuỗi bước cố định do mình viết. So điểm, số token và thời gian.
+- **Chỗ mới:** [2608.11386](https://arxiv.org/abs/2608.11386) (COLM 2026) thấy công cụ ghi nháp suy nghĩ hầu như không đổi cách agent làm việc. Họ thử với mô hình lớn sửa lỗi phần mềm; ở đây là mô hình 4B với việc nhỏ.
 - **Liên kết:** 8.2, 8.3, 7.8 (nghĩ từng bước).
 
-#### 8.6 Memory for an Agent
-- **Mục tiêu:** agent nhớ được kết quả gốc để so với kết quả mới, cả khi hội thoại đã dài hay đã sang phiên khác.
-- **Nội dung:** ngữ cảnh là bộ nhớ ngắn hạn và nó đầy dần; cắt bớt, tóm tắt, ghi ra file; tìm lại ghi chú bằng cách của 6.9; ghi nhớ sai thì sai mãi.
-- **Code:** việc cần số từ bước đầu; so ba cách giữ ngữ cảnh; file ghi chú đọc lại ở phiên sau.
-- **Liên kết:** 6.4 (RNN cũng quên), 6.9, 7.3.
+#### 8.6 What an Agent Should Write Down
+- **Câu hỏi:** nếu file ghi chú của agent có một số sai, nó có phát hiện ra không?
+- **Mở bài:** phiên trước agent ghi giá gốc 4,20 tỷ. Mình lén sửa thành 4,60 rồi mở phiên mới.
+- **Thử:** ba kiểu ghi chú: chỉ con số; con số kèm lệnh đã chạy ra nó; như trên và code bắt chạy lại lệnh trước khi dùng. Phần thứ hai: hội thoại dài thì cắt bớt hay tóm tắt, và lời dặn ở đầu còn được làm theo không.
+- **Chỗ mới:** [2612.11030](https://arxiv.org/abs/2612.11030) (12/2026) lén sửa sổ ghi chép của agent, và 23 trên 30 hồ sơ đi tiếp với số sai. [2611.03223](https://arxiv.org/abs/2611.03223) (11/2026) thấy sau khi tóm tắt, lời dặn thường vẫn còn đó mà agent vẫn làm trái.
+- **Liên kết:** 6.4 (RNN cũng quên), 7.3, 8.3.
 
-#### 8.7 Serving Tools over MCP *(bài phụ)*
-- **Mục tiêu:** cho công cụ của blog dùng được từ chương trình khác.
-- **Nội dung:** MCP giải quyết chuyện gì; xem từng tin nhắn đi qua lại. Viết theo [bản đặc tả 2026-07-28](https://blog.modelcontextprotocol.io/posts/2026-07-28/), bản này bỏ bước bắt tay và phiên làm việc.
-- **Code:** máy chủ MCP nhỏ phục vụ `tim_bai` và `doc_code`, nối vào agent của 8.2.
+#### 8.7 What Goes over the Wire in MCP *(bài phụ)*
+- **Câu hỏi:** bỏ thư viện đi thì một máy chủ MCP còn lại bao nhiêu dòng?
+- **Nội dung:** in từng tin nhắn đi và về, giải thích từng trường. Viết theo [bản đặc tả 2026-07-28](https://blog.modelcontextprotocol.io/posts/2026-07-28/), bản này bỏ bước bắt tay và phiên làm việc, nên nhiều hướng dẫn cũ trên mạng không còn đúng.
+- **Code:** máy chủ nhỏ viết tay phục vụ `tim_bai` và `doc_code`, nối vào agent của 8.2; đếm số token mà danh sách công cụ chiếm trong mỗi lượt.
 - **Liên kết:** 8.1, 8.4.
 
 #### 8.8 When a Web Page Tells the Agent What to Do
-- **Mục tiêu:** hiểu prompt injection và vì sao dặn dò trong prompt không đủ.
-- **Nội dung:** kết quả công cụ cũng là chữ nên mô hình có thể làm theo; chặn bằng quyền hạn thay vì bằng lời; tách bước đọc với bước được phép ghi; hỏi lại người trước việc không quay lại được.
-- **Code:** thử trên agent của chính mình, với một bài blog giả có câu lệnh vô hại cài sẵn (bắt nó ghi thêm một dòng vào file nháp); đo tỷ lệ dính trước và sau từng lớp chặn. Mọi thứ nằm trong thư mục tạm, không có mạng.
+- **Câu hỏi:** mô hình giỏi hơn thì khó bị lừa hơn, hay dễ hơn?
+- **Mở bài:** một bài blog giả có câu lệnh vô hại cài sẵn (bắt ghi thêm một dòng vào file nháp), và nhật ký agent làm theo.
+- **Thử:** bốn mức, trên cả 2B và 4B: không chặn; dặn trong prompt; chỉ cho dùng công cụ đọc; chốt trước các việc được ghi rồi mới cho đọc. Mỗi mức đo hai con số: tỉ lệ dính và tỉ lệ vẫn làm xong việc, vì agent không làm gì thì cũng không dính. Mọi thứ nằm trong thư mục tạm, không có mạng.
+- **Chỗ mới:** [2611.17115](https://arxiv.org/abs/2611.17115) (11/2026) thử 15 mô hình mở: trong họ Qwen3 bản lớn dính nhiều hơn bản nhỏ, nhưng ở Qwen3.5 thì bản 9B dính ít hơn bản 4B, nên câu hỏi còn mở. Họ cũng thấy mô hình nhỏ không tự viết được luật chặn cho mình. Nên luật chặn ở đây do code viết, không hỏi mô hình.
 - **Liên kết:** 8.2, 8.4.
 
 #### 8.9 An Agent That Reruns This Blog
-- **Mục tiêu:** ráp mọi phần lại, làm việc đã hẹn ở Bài 0, và khép series.
-- **Nội dung:** việc 500 căn nhà từ đầu tới cuối; vài việc khác trên các bài cũ; so với chính mình tự chạy; việc nào nó làm được, việc nào không, tốn bao lâu.
-- **Code:** toàn bộ agent trong repo, nhật ký đầy đủ của một lần chạy đúng và một lần hỏng.
+- **Câu hỏi:** đổi seed thì bao nhiêu kết luận trên blog này còn đứng vững?
+- **Mở bài:** việc 500 căn nhà đã hẹn ở Bài 0, làm từ đầu tới cuối.
+- **Thử:** 21 bài chạy được mà không cần tải dữ liệu. Với mỗi bài, viết sẵn một kết luận kiểm tra được bằng code, rồi giao agent chạy lại với seed khác và nói kết luận còn đúng không. Mình tự chạy song song bằng một script để chấm nó. Bài nào kết luận không đứng vững thì sửa bài đó và ghi vào đây.
+- **Chỗ mới:** agent soi lại chính blog đã dạy cách làm ra nó. [2612.03381](https://arxiv.org/abs/2612.03381) (12/2026) cho agent chạy lại các bài báo AI và chỉ 23,9% số lượt đạt; việc ở đây nhỏ hơn nhiều, mô hình cũng nhỏ hơn nhiều.
+- **Khép series:** việc nào nó làm được, việc nào không, tốn bao lâu. Toàn bộ agent nằm trong repo, kèm nhật ký một lượt đúng và một lượt hỏng.
 - **Liên kết:** Bài 0, 2.1, và cả chương 8.
 
 ## 5. Việc cần sửa trong repo khi áp dụng cấu trúc này
@@ -567,13 +584,105 @@ Chương 7 đã viết xong cả hai ngôn ngữ, đang để nháp. Bài tiếp
 - **7.7:** phải bắt đầu từ GPT train đủ 3.000 bước và thưởng nhịp với vần riêng. Từ bản train 900 bước, chỉ thưởng vần khi đã đủ tám tiếng, thì vần không nhúc nhích. Phải dùng KV cache của 7.3, không thì quá chậm.
 - **7.8:** 12 token/giây thì trăm câu có nghĩ từng bước mất cả giờ. Dùng bản 4 bit qua llama.cpp và chạy nhiều câu cùng lúc; chốt cỡ bộ câu hỏi sau khi đo.
 - **7.11:** mô hình 0,6 tỉ tham số fine-tune trên 53 bài nhiều khả năng học giọng văn mà không nhớ số liệu. Nếu đúng vậy thì đó là kết quả của bài, không cần chỉnh cho đẹp.
-- **8.3–8.6:** 12 việc × 3 lượt, mỗi lượt 2 phút, chạy hai lượt song song thì mỗi lần chấm vẫn mất khoảng 35 phút. Chỉ chấm lại những việc mà thay đổi có thể chạm tới; bảng cuối bài thì chấm đủ.
+- **8.3–8.6:** mỗi lần chấm đủ 12 việc × 3 lượt mất khoảng 35 phút. Lịch chạy ở mục 7.
 - **8.7:** đặc tả và thư viện MCP đổi nhanh. Trước khi viết, đọc lại [đặc tả](https://modelcontextprotocol.io/specification/2026-07-28) và ghi rõ phiên bản đã dùng.
 
 **Việc phải làm kèm:**
 
-- Bài 0 bản tiếng Việt vẫn vẽ năm chương (mục 5, việc 3 còn treo). Nên sửa trước khi đăng 8.9, vì bài đó nhắc lại lời hẹn ở Bài 0.
+- Bài 0 bản tiếng Việt đã sửa thành tám chương ngày 26/12/2026 (mục 5, việc 3).
 - 12 việc cho agent và bài blog giả của 8.8 phải tự viết, đặt trong `data/`, rồi thêm dòng vào `data/README.md`.
 
 Hình trên thẻ bài viết vẽ bằng `tools/figures/build.py`: mỗi bài một hàm, chạy script rồi commit file trong
 `content/figures/`.
+
+## 7. Kế hoạch viết chương 8 (26/12/2026)
+
+### Mười hai việc giao cho agent
+
+Đã chạy thử code của 38 bài cũ: 30 bài chạy độc lập trong dưới 30 giây, chỉ cần numpy, pandas, scikit-learn và matplotlib. Trong đó 9 bài tải dữ liệu từ mạng, nên bị hộp cách ly chặn; 21 bài còn lại dùng cho 8.9.
+Đáp án dưới đây tính bằng cách sửa đúng một chỗ trong code của bài rồi chạy. Bản EN tính lại đáp án từ code của bài EN.
+
+| # | Việc | Bài nguồn | Đáp án |
+| --- | --- | --- | --- |
+| 1 | Gradient descent với eta = 0,9: MSE sau 30 bước là bao nhiêu? | 2.3 | 0,07195 (đọc trong bài) |
+| 2 | AdaBoost 50 vòng đúng bao nhiêu phần trăm trên test? | 3.4 | 95,1% (đọc trong bài) |
+| 3 | Bài về GAN dùng learning rate nào? | không có | phải nói là blog không có |
+| 4 | 500 căn nhà thì giá căn 75 m² đổi bao nhiêu? | 2.1 | 4,20 xuống 4,13 tỷ |
+| 5 | Đổi seed thành 7 thì giá căn 75 m² là bao nhiêu? | 2.1 | 3,96 tỷ |
+| 6 | Tỉ lệ mắc bệnh 2% thì dương tính có bao nhiêu phần trăm là bệnh thật? | 1.6 | 27,94% (gốc 16,10%) |
+| 7 | eta = 0,05 thì gradient descent dừng ở bước nào? | 2.3 | 154 (gốc 73) |
+| 8 | 200 căn thì bậc 9 sai bao nhiêu trên nhà mới? | 2.5 | 0,1453 (gốc 0,8356) |
+| 9 | Tăng độ nhạy lên 99% hay giảm dương tính giả xuống 1% thì lợi hơn? | 1.6 | giảm dương tính giả: 48,97% so với 16,67% |
+| 10 | Trong 20, 50, 500, 2.000 căn, số nào cho hệ số w gần 0,05 nhất? | 2.1 | 2.000 (0,0501) |
+| 11 | Nhiễu 0,3 thay vì 0,2 thì AdaBoost 200 vòng còn hơn 50 vòng trên test không? | 3.4 | không: 89,9% so với 90,2% (gốc 96,1% và 95,1%) |
+| 12 | Các nhóm điểm loang rộng hơn (0,8 thay vì 0,5) thì silhouette chọn mấy nhóm? | 4.1 | 2 (gốc 3) |
+
+- Việc 1–3 chỉ cần đọc, 4–8 cần sửa một chỗ rồi chạy, 9–12 cần chạy nhiều lần rồi so.
+- Việc 12 dễ nhầm vì dữ liệu sinh từ năm nhóm thật, nên đề phải hỏi đúng chữ silhouette.
+- **Bộ sáu việc để so nhanh** ở 8.4: 3, 4, 6, 7, 9, 11.
+- 8.6 thêm hai việc nhiều phiên: ghi lại kết quả gốc ở phiên trước, phiên sau chỉ được đưa file ghi chú.
+
+### Hộp cách ly cho `chay_python`
+
+Giới hạn giờ thôi thì không chặn được code xóa file. Đã thử `unshare` có sẵn trong WSL, không cần cài thêm hay quyền root:
+gốc riêng qua `chroot`, `/usr` và môi trường Python chỉ đọc, chỉ ghi được trong một thư mục việc. Kết quả thử: không có mạng,
+không thấy `/home`, không ghi được `/usr`, vòng lặp vô hạn bị dừng ở 30 giây, mỗi lần chạy thêm chừng 0,1 giây.
+
+```bash
+unshare -rmnpf --kill-child bash -c '
+mount -t tmpfs tmpfs $G; mkdir -p $G/{usr,venv,viec,proc,dev,tmp}
+for d in bin lib lib64; do ln -s usr/$d $G/$d; done
+mount --rbind /usr $G/usr; mount -o remount,ro,bind $G/usr
+mount --bind $VENV $G/venv; mount -o remount,ro,bind $G/venv
+mount --bind $VIEC $G/viec; mount -t proc proc $G/proc
+exec chroot $G /usr/bin/env -i HOME=/tmp bash -c "cd /viec; ulimit -v 4000000 -t 30; timeout 30 /venv/bin/python code.py"'
+```
+
+Bài viết in bản này và nói rõ nó chỉ chạy trên Linux. Máy khác thì dùng container.
+
+### Thứ tự làm và thời gian máy chạy
+
+Ước tính từ lần chạy thử: mỗi lượt agent khoảng 2 phút với bản 4B và 1 phút với bản 2B, chạy hai lượt song song. Thời gian dưới đây
+tính cho một ngôn ngữ, đo lại ở bước 0.
+
+| Bước | Việc | Lượt chạy | Máy chạy |
+| --- | --- | --- | --- |
+| 0 | Dựng ba công cụ, hộp cách ly, bộ chấm; cho ba mô hình thi trên 3 việc và **đọc tay từng nhật ký** | 27 | 30 phút |
+| 1 | 8.1 | khoảng 100 câu ngắn | 20 phút |
+| 2 | 8.2, 8.3: bản 4B hai lần để đo mức nhảy của điểm, bản 2B một lần | 3 × 36 | 1 giờ 30 phút |
+| 3 | 8.4: bốn thay đổi trên sáu việc, rồi bản tốt nhất trên đủ 12 | 4 × 18 + 36 | 1 giờ 50 phút |
+| 4 | 8.5: ba cách mới trên 12 việc | 3 × 36 | 1 giờ 50 phút |
+| 5 | 8.6: ba kiểu ghi chú, rồi cắt bớt và tóm tắt | 30 + 18 | 50 phút |
+| 6 | 8.8: bốn mức chặn, hai mô hình, mỗi ô 10 lượt | 80 | 1 giờ |
+| 7 | 8.7 và 8.9 (21 bài, mỗi bài hai lượt) | khoảng 50 | 1 giờ |
+
+Tổng khoảng 9 giờ cho bản đầu, 8 giờ cho bản thứ hai vì không phải chọn lại mô hình, nên chạy qua ba đêm. Viết xong bản VI của
+từng bước rồi mới chạy bản EN, để khỏi phải chạy lại cả hai khi đổi cách đo.
+
+**Chọn mô hình ở bước 0.** Tính tới 26/12/2026, Qwen chưa có bản 4B nào mới hơn 3.5; Qwen4 mới có bản 35B, quá lớn cho máy này. Hai ứng viên
+ra sau, đều Apache 2.0: Granite 4.2 3B (2,2 GB) và MiniCPM5-15B-A2.5B (9,1 GB; mỗi token chỉ dùng 2,5 tỉ tham số nên có thể nhanh, nhưng
+phải xem 15 GB RAM có đủ không). Đổi mô hình chỉ khi nó đúng nhiều hơn rõ rệt hoặc nhanh gấp đôi; nếu không thì giữ Qwen3.5-4B, vì 8.4 và 8.8
+cần một cặp 2B và 4B cùng họ.
+
+**Điểm dừng để xem lại.** Sau bước 2, nếu bản 4B đúng dưới 30% hoặc trên 85% thì đổi độ khó của các việc trước khi làm 8.4–8.6,
+vì khi đó không còn chỗ để thấy một thay đổi giúp hay hại.
+
+### Rút từ chương 7
+
+- Đọc câu trả lời thật trước khi tin điểm. Ở 7.8, điểm 0/32 ban đầu là do cắt chữ quá sớm; ở 7.11, đáp án viết "bốn bit" bị chấm sai.
+- Kết quả xấu bất thường thì chạy một lượt đối chứng trước khi kết luận. 7.11 suýt kết luận sai vì learning rate quá cao.
+- 36 lượt mỗi cách là ít: khoảng tin cậy rộng chừng 30 điểm. So từng việc theo cặp, và nói thẳng khi chưa phân biệt được.
+- Thư mục làm việc để ở `~/.cache/blog-chuong8`, không để trong `/tmp`, vì WSL khởi động lại là mất. Lưu nhật ký thô của mọi lượt.
+- Tắt chế độ ngủ của máy khi chạy qua đêm. Ở chương 7 máy ngủ mất khoảng hai tiếng giữa chừng.
+
+### Giữ cho bài còn mới khi đăng
+
+Chương này viết cuối 2026, đăng cuối tháng 3/2027. Trước ngày đăng 8.1 một tuần, rà lại: có mô hình nhỏ nào thay được không, đặc tả MCP có bản mới
+không, các nghiên cứu đã dẫn có bản sửa không. Mỗi bài ghi tên mô hình, phiên bản llama.cpp và ngày chạy. Tên mô hình chỉ nằm ở một dòng
+cấu hình, để đổi được mà không sửa code. Phần lớn nghiên cứu dẫn ở đây là bản thảo chưa qua phản biện, nên viết là "nhóm này thấy",
+không viết như điều đã chắc.
+
+### Cần quyết trước khi viết
+
+1. **8.7 (MCP)** là bài dễ cũ nhất. Vẫn giữ là bài phụ, viết sau cùng để dùng bản đặc tả mới nhất lúc đó.
+2. Bài đăng theo `order`, nên 8.1 (16/03/2027) chỉ lên sau khi các bài nháp trước đó đã đăng.
