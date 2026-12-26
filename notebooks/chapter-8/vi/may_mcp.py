@@ -10,8 +10,10 @@ BO = {t: BO[t] for t in ("tim_bai", "doc_code")}
 
 
 def xu_ly(cach, p):
-    if p["_meta"][META + "protocolVersion"] != BAN:
-        return -32022, "Unsupported protocol version"
+    ban = p.get("_meta", {}).get(META + "protocolVersion")
+    if ban != BAN:
+        return -32022, "Unsupported protocol version", {
+            "supported": [BAN], "requested": ban}
     if cach == "server/discover":
         return {"supportedVersions": [BAN],
                 "capabilities": {"tools": {}},
@@ -41,7 +43,7 @@ for dong in sys.stdin:
     kq = xu_ly(tin["method"], tin.get("params", {}))
     ra = {"jsonrpc": "2.0", "id": tin["id"]}
     if isinstance(kq, tuple):
-        ra["error"] = {"code": kq[0], "message": kq[1]}
+        ra["error"] = dict(zip(("code", "message", "data"), kq))
     else:
         ra["result"] = {
             "resultType": "complete", **kq, "_meta": {

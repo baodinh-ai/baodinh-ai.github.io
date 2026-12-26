@@ -10,8 +10,10 @@ TOOLS = {t: TOOLS[t] for t in ("find_posts", "read_code")}
 
 
 def handle(method, p):
-    if p["_meta"][META + "protocolVersion"] != VERSION:
-        return -32022, "Unsupported protocol version"
+    asked = p.get("_meta", {}).get(META + "protocolVersion")
+    if asked != VERSION:
+        return -32022, "Unsupported protocol version", {
+            "supported": [VERSION], "requested": asked}
     if method == "server/discover":
         return {"supportedVersions": [VERSION],
                 "capabilities": {"tools": {}},
@@ -42,8 +44,8 @@ for line in sys.stdin:
                     message.get("params", {}))
     reply = {"jsonrpc": "2.0", "id": message["id"]}
     if isinstance(result, tuple):
-        reply["error"] = {"code": result[0],
-                          "message": result[1]}
+        reply["error"] = dict(
+            zip(("code", "message", "data"), result))
     else:
         reply["result"] = {
             "resultType": "complete", **result, "_meta": {
