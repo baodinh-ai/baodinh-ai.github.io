@@ -46,7 +46,8 @@ for dong in sys.stdin:
     kq = xu_ly(tin["method"], tin.get("params", {}))
     ra = {"jsonrpc": "2.0", "id": tin["id"]}
     if isinstance(kq, tuple):
-        ra["error"] = dict(zip(("code", "message", "data"), kq))
+        ra["error"] = dict(
+            zip(("code", "message", "data"), kq))
     else:
         ra["result"] = {
             "resultType": "complete", **kq, "_meta": {

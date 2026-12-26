@@ -28,9 +28,10 @@ bang = dem.fit_transform(
 def tim_bai(tu_khoa):
     diem = bang @ dem.transform([tu_khoa]).T
     diem = diem.toarray()[:, 0]
-    top = [i for i in diem.argsort()[::-1][:4] if diem[i] > 0]
-    dong = [f"{TEN[i]}: {muc(BAI[TEN[i]], 'title')}" for i in top]
-    return "\n".join(dong) or "Không tìm thấy bài nào."
+    top = diem.argsort()[::-1][:4]
+    return "\n".join(
+        f"{TEN[i]}: {muc(BAI[TEN[i]], 'title')}"
+        for i in top if diem[i] > 0) or "Không tìm thấy bài nào."
 
 
 def doc_code(slug):

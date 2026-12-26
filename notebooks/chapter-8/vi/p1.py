@@ -45,14 +45,15 @@ def cau(a, b):
     return f"{a} × {b} bằng bao nhiêu?"
 
 def dung(ds, tra):
-    return sum(a * b in cac_so(t) for (a, b), t in zip(ds, tra))
+    return sum(a * b in cac_so(t)
+               for (a, b), t in zip(ds, tra))
 
 for ten, ds in [("dễ", de_), ("khó", kho)]:
-    nham = [hoi([{"role": "user", "content": cau(a, b)}])
-            for a, b in ds]
+    nham = [hoi([{"role": "user", "content": cau(a, b)}]
+                )["content"] for a, b in ds]
     co = [dung_cong_cu(cau(a, b), BO, BO["nhan"][0])
           for a, b in ds]
-    print(f"{ten:4s} nhẩm {dung(ds, [t['content'] for t in nham])}/20,"
+    print(f"{ten:4s} nhẩm {dung(ds, nham)}/20,"
           f" có công cụ {dung(ds, [t for t, _ in co])}/20,"
           f" gọi {sum(g for _, g in co)}/20")
 # %% thua
@@ -63,7 +64,8 @@ CHUNG = ["Thủ đô của Pháp là gì?", "Trái nghĩa với nóng?",
          "Viết một câu chào buổi sáng.", "Python là gì?"]
 thua = [hoi([{"role": "user", "content": c}], BO)
         for c in CHUNG]
-print("gọi thừa:", sum("tool_calls" in t for t in thua), "/ 10")
+print("gọi thừa:",
+      sum("tool_calls" in t for t in thua), "/ 10")
 # %% doi
 def am(a, b):                  # sai lộ liễu
     return -a * b

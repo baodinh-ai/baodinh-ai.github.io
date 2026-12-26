@@ -16,7 +16,8 @@ def nhat_ky(tin):
             f = goi["function"]
             print("gọi", f["name"], f["arguments"][:46])
         if t["role"] == "tool":
-            print("  →", t["content"].strip().split("\n")[0][:56])
+            dong = t["content"].strip().split("\n")[0]
+            print("  →", dong[:56])
 
 nhat_ky(tin)
 # %% chi_phi
