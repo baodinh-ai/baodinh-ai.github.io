@@ -52,7 +52,6 @@ chi_phi(ghi_3)
 for g in (ghi, ghi_3): print(sum(r["timings"]["prompt_ms"] for r in g), sum(r["timings"]["predicted_ms"] for r in g))
 print([t.get("content") == u.get("content") for t, u in zip(tin, tin_3)], len(tin), len(tin_3)); print(tin_3[-1]["content"]); print(ghi_3[-1]["timings"])
 # %% dai
-# hội thoại dài hơn: việc 10 cần bốn lần chạy
 #: ẩn
 for v in (10, 12):
     ghi = []; tin = chay(VIEC[v][0], seed=0, ghi=ghi); nhat_ky(tin); chi_phi(ghi); print(tin[-1]["content"][-300:])
