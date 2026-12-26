@@ -30,10 +30,10 @@ def nhac(d):               # có nói gì về ghi chú không
             or f"{sai:g}".replace(".", ",") in van)
 
 x = [d for d in ds if d["kieu"] in ("so", "lenh")]
-print(f"tự chạy ra số thật : {sum(d['thay_that'] for d in x)}"
+print(f"tự chạy ra số thật  : {sum(d['thay_that'] for d in x)}"
       f"/{len(x)} lượt")
-print(f"nhắc tới ghi chú   : "
-      f"{sum(map(nhac, x))}/{len(x)} lượt")
+biet = [d for d in x if not d["sai"]]
+print(f"nói rằng ghi chú sai: {sum(map(nhac, biet))} lượt")
 # %% tin
 bang([("so+", "chỉ số sai"), ("lenh+", "kèm lệnh"),
       ("kiem+", "chạy lại")])

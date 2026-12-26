@@ -31,8 +31,8 @@ def mentions(r):          # does it say a word about the note?
 x = [r for r in runs if r["kind"] in ("value", "source")]
 print("its own run printed the true number:",
       f"{sum(r['saw_true'] for r in x)}/{len(x)}")
-print("it said something about the note   :",
-      f"{sum(map(mentions, x))}/{len(x)}")
+print("it pointed out that the note is off :",
+      sum(mentions(r) for r in x if not r["wrong"]))
 # %% tin
 table([("value+", "wrong number"),
        ("source+", "with command"),

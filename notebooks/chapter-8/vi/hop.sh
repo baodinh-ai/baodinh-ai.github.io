@@ -4,9 +4,10 @@
 export VIEC=$(realpath "$1") PY=$(readlink -f "$(which python3)")
 export VENV=$(python3 -c "import sys; print(sys.prefix)")
 export GOC=$(mktemp -d)
-# Máy ảo Colab dùng xong là bỏ và không cho unshare: chỉ giới hạn giờ, bộ nhớ
+# Máy ảo Colab dùng xong là bỏ và không cho unshare: chỉ giới hạn giờ, bộ nhớ, và chặn lối ra web
 if [ -n "$COLAB_RELEASE_TAG" ] && ! unshare -rmn true 2>/dev/null; then
   cd "$VIEC" && ulimit -v 8000000 -t 60 && exec env MPLBACKEND=Agg \
+    http_proxy=http://127.0.0.1:9 https_proxy=http://127.0.0.1:9 \
     PYTHONWARNINGS=ignore OMP_NUM_THREADS=1 timeout 60 python3 code.py; fi
 trap 'rmdir "$GOC" 2>/dev/null' EXIT
 unshare -rmnpf --kill-child bash -c '
