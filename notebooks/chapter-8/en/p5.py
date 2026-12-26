@@ -12,7 +12,7 @@ def table(name, label):
     n = len(runs)
     written = sum(c["completion_tokens"] for c in cost) / n
     each = [sum(r["task"] == t for r in good) for t in TASKS]
-    print(f"{label:18s} {len(good):2d}/{n}  {sourced:7d}"
+    print(f"{label:18s} {len(good):2d}/36  {sourced:7d}"
           f"  {len(cost) / n:5.1f}  {written:6.0f}  {each}")
 
 print(f"{'':18s} right  sourced  steps  tokens  tasks 1–12")

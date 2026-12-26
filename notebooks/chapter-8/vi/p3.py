@@ -14,7 +14,7 @@ def bang(ten):
     dat = [d for d in ds if d["dat"]]
     ba = sum(all(d["dat"] for d in ds if d["viec"] == v)
              for v in VIEC)
-    print(f"{ten}: đúng {len(dat)}/{len(ds)}, "
+    print(f"{ten}: đúng {len(dat)}/36, "
           f"có nguồn {sum(not d['la'] for d in dat)}, "
           f"đúng cả ba lượt {ba}/12 việc")
     return ds

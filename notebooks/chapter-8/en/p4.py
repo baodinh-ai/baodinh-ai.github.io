@@ -15,7 +15,7 @@ def table(name, label):
     runs = read(name)
     each = [sum(correct(t, r["messages"]) for r in runs
                 if r["task"] == t) for t in SIX]
-    print(f"{label:22s} {sum(each):2d}/{len(runs)}  {each}"
+    print(f"{label:22s} {sum(each):2d}/18  {each}"
           f"  {tokens(runs):5.0f} tokens")
 
 print(f"{'':22s} right  by task: 3 4 6 7 9 11")

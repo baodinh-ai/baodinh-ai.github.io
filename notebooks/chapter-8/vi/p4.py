@@ -14,7 +14,7 @@ def bang(ten, ghi):
     ds = doc(ten)
     tung = [sum(dung(v, d["tin"]) for d in ds
                 if d["viec"] == v) for v in SAU_VIEC]
-    print(f"{ghi:22s} {sum(tung):2d}/{len(ds)}  {tung}"
+    print(f"{ghi:22s} {sum(tung):2d}/18  {tung}"
           f"  {token(ds):5.0f} token")
 
 print("                      đúng   từng việc 3 4 6 7 9 11")

@@ -15,7 +15,7 @@ def table(name):
     good = [r for r in runs if r["ok"]]
     thrice = sum(all(r["ok"] for r in runs if r["task"] == t)
                  for t in TASKS)
-    print(f"{name}: {len(good)}/{len(runs)} right, "
+    print(f"{name}: {len(good)}/36 right, "
           f"{sum(not r['loose'] for r in good)} sourced, "
           f"{thrice}/12 tasks right all three times")
     return runs

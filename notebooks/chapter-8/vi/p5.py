@@ -9,7 +9,7 @@ def bang(ten, ghi):
     do = [r for d in ds for r in d["do"]]
     viet = sum(r["completion_tokens"] for r in do) / len(ds)
     tung = [sum(d["viec"] == v for d in dat) for v in VIEC]
-    print(f"{ghi:18s} {len(dat):2d}/{len(ds)}  {co:2d}"
+    print(f"{ghi:18s} {len(dat):2d}/36  {co:2d}"
           f"  {len(do) / len(ds):4.1f}  {viet:5.0f}  {tung}")
 
 print(f"{'':18s} đúng  nguồn  bước  token  việc 1–12")
