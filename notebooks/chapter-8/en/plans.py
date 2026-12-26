@@ -25,22 +25,30 @@ def in_words(task, seed=0, log=None):   # the plan is text
     return loop(m, TOOLS, seed, log=log)
 
 
-def in_code(task, seed=0, log=None):       # the plan is a program
+def last_block(reply):         # the last ```python block
+    blocks = re.findall(r"```(?:python)?\n(.*?)```",
+                        reply["content"], re.S)
+    return blocks[-1] if blocks else None
+
+
+def in_code(task, seed=0, log=None):    # the plan is a program
     from new_tools import run_ready
-    m = [{"role": "user", "content": task + "\n\nWrite one Python "
-          "program that does all of this in a single run. Two functions "
-          "are ready to use: find_posts(query) returns lines of 'slug: "
-          "title', read_code(slug) returns a post's code as a string; "
-          "edit that string and run it with exec. Reply with one "
-          "```python block only."}]
+    m = [{"role": "user", "content": task +
+          "\n\nWrite one Python program that does all of this in "
+          "a single run. Two functions are ready to use: "
+          "find_posts(query) returns lines of 'slug: title', "
+          "read_code(slug) returns a post's code as a string; "
+          "edit that string and run it with exec. Reply with "
+          "one ```python block only."}]
     reply = say(m, None, seed, log)
     m.append(reply)
-    blocks = re.findall(r"```(?:python)?\n(.*?)```", reply["content"], re.S)
-    out = run_ready(blocks[-1]) if blocks else "No code found."
-    m.append({"role": "tool", "tool_call_id": "1", "content": out})
-    q = [m[0], reply, {"role": "user", "content": "The program printed:\n"
-         + out + "\n\nAnswer the original task with exactly one line that "
-         'starts with "Answer:".'}]
+    code = last_block(reply)
+    out = run_ready(code) if code else "No code found."
+    m.append({"role": "tool", "tool_call_id": "1",
+              "content": out})
+    q = [m[0], reply, {"role": "user", "content":
+         f"The program printed:\n{out}\n\nAnswer the original "
+         'task with exactly one line that starts with "Answer:".'}]
     m.append(say(q, None, seed, log))
     return m
 
@@ -70,37 +78,43 @@ def checked(task, seed=0, log=None):    # code checks the answer
     return m
 
 
-def fixed(task, seed=0, log=None):         # steps written by a person
+def fixed(task, seed=0, log=None):      # steps written by me
     m = [{"role": "user", "content": task}]
     found = find_posts(task)
-    m.append({"role": "tool", "tool_call_id": "1", "content": found})
-    pick = say([{"role": "user", "content": f"Task: {task}\n\nPosts:\n{found}"
-                 "\n\nWhich post has the code this task needs? Reply with "
-                 "the slug only, or NONE if no post is on this topic."}],
-               None, seed, log, max_tokens=60)["content"]
+    m.append({"role": "tool", "tool_call_id": "1",
+              "content": found})
+    pick = say([{"role": "user", "content":
+        f"Task: {task}\n\nPosts:\n{found}\n\nWhich post has the "
+        "code this task needs? Reply with the slug only, or "
+        "NONE if no post is on this topic."}],
+        None, seed, log, max_tokens=60)["content"]
     slug = next((s for s in sorted(POSTS, key=len, reverse=True)
                  if s in pick), None)
     if slug is None:
         return m + [{"role": "assistant", "content":
                      "Answer: the blog has no such post"}]
     code = read_code(slug)
-    m.append({"role": "tool", "tool_call_id": "2", "content": code})
-    q = [{"role": "user", "content": f"The post's code:\n```python\n{code}\n"
-          f"```\n\nTask: {task}\n\nWrite one complete Python program that "
-          "runs both the original and the changed version if they need "
-          "comparing, and prints every number the answer needs. Reply with "
-          "one ```python block only."}]
+    m.append({"role": "tool", "tool_call_id": "2",
+              "content": code})
+    q = [{"role": "user", "content":
+          f"The post's code:\n```python\n{code}\n```\n\n"
+          f"Task: {task}\n\nWrite one complete Python program "
+          "that runs both the original and the changed version "
+          "if they need comparing, and prints every number the "
+          "answer needs. Reply with one ```python block only."}]
     for _ in range(3):
         reply = say(q, None, seed, log)
-        blocks = re.findall(r"```(?:python)?\n(.*?)```", reply["content"], re.S)
-        out = run_python(blocks[-1]) if blocks else "No code found."
-        q += [reply, {"role": "user", "content": "It printed:\n" + out}]
-        m.append({"role": "tool", "tool_call_id": "3", "content": out})
-        if "Error" not in out and blocks:
+        code = last_block(reply)
+        out = run_python(code) if code else "No code found."
+        q += [reply, {"role": "user",
+                      "content": "It printed:\n" + out}]
+        m.append({"role": "tool", "tool_call_id": "3",
+                  "content": out})
+        if "Error" not in out and code:
             break
         q[-1]["content"] += "\nFix it and send the whole program."
-    q[-1]["content"] += (f"\n\nNow answer: {task}\nExactly one line that "
-                         'starts with "Answer:".')
+    q[-1]["content"] += (f"\n\nNow answer: {task}\nExactly one "
+                         'line that starts with "Answer:".')
     m.append(say(q, None, seed, log))
     return m
 

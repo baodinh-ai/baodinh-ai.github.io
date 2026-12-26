@@ -25,21 +25,30 @@ def bang_loi(viec, seed=0, ghi=None):   # kế hoạch bằng lời
     return vong(tin, BO, seed, ghi=ghi)
 
 
-def bang_code(viec, seed=0, ghi=None):     # kế hoạch là một chương trình
+def tach_code(tra):            # khối ```python cuối cùng
+    khoi = re.findall(r"```(?:python)?\n(.*?)```",
+                      tra["content"], re.S)
+    return khoi[-1] if khoi else None
+
+
+def bang_code(viec, seed=0, ghi=None):  # kế hoạch là code
     from cong_cu_moi import chay_co_san
-    tin = [{"role": "user", "content": viec + "\n\nViết một chương trình "
-            "Python làm hết việc này trong một lần chạy. Có sẵn hai hàm: "
+    tin = [{"role": "user", "content": viec +
+            "\n\nViết một chương trình Python làm hết việc này "
+            "trong một lần chạy. Có sẵn hai hàm: "
             "tim_bai(tu_khoa) trả về các dòng 'slug: tựa bài', "
-            "doc_code(slug) trả về code của bài dưới dạng chuỗi; sửa chuỗi "
-            "đó rồi dùng exec để chạy. Chỉ trả về một khối ```python."}]
+            "doc_code(slug) trả về code của bài dưới dạng "
+            "chuỗi; sửa chuỗi đó rồi dùng exec để chạy. Chỉ "
+            "trả về một khối ```python."}]
     tra = noi(tin, None, seed, ghi)
     tin.append(tra)
-    khoi = re.findall(r"```(?:python)?\n(.*?)```", tra["content"], re.S)
-    ra = chay_co_san(khoi[-1]) if khoi else "Không thấy code."
-    tin.append({"role": "tool", "tool_call_id": "1", "content": ra})
-    hoi = [tin[0], tra, {"role": "user", "content": "Chương trình in ra:\n"
-           + ra + "\n\nTrả lời việc ban đầu bằng đúng một dòng bắt đầu "
-           'bằng "Đáp án:".'}]
+    code = tach_code(tra)
+    ra = chay_co_san(code) if code else "Không thấy code."
+    tin.append({"role": "tool", "tool_call_id": "1",
+                "content": ra})
+    hoi = [tin[0], tra, {"role": "user", "content":
+           f"Chương trình in ra:\n{ra}\n\nTrả lời việc ban đầu "
+           'bằng đúng một dòng bắt đầu bằng "Đáp án:".'}]
     tin.append(noi(hoi, None, seed, ghi))
     return tin
 
@@ -69,38 +78,47 @@ def co_kiem(viec, seed=0, ghi=None):    # code kiểm tra đáp án
     return tin
 
 
-def co_dinh(viec, seed=0, ghi=None):       # chuỗi bước do người viết
+def co_dinh(viec, seed=0, ghi=None):    # các bước do mình viết
     tin = [{"role": "user", "content": viec}]
     ds = tim_bai(viec)
-    tin.append({"role": "tool", "tool_call_id": "1", "content": ds})
-    chon = noi([{"role": "user", "content": f"Việc: {viec}\n\nCác bài:\n{ds}"
-                "\n\nBài nào có code cần cho việc này? Chỉ ghi slug, hoặc "
-                "ghi KHÔNG nếu không bài nào đúng chủ đề."}],
-               None, seed, ghi, max_tokens=60)["content"]
-    slug = next((s for s in BAI if s in chon), None)
+    tin.append({"role": "tool", "tool_call_id": "1",
+                "content": ds})
+    chon = noi([{"role": "user", "content":
+        f"Việc: {viec}\n\nCác bài:\n{ds}\n\nBài nào có code cần "
+        "cho việc này? Chỉ ghi slug, hoặc ghi KHÔNG nếu không "
+        "bài nào đúng chủ đề."}],
+        None, seed, ghi, max_tokens=60)["content"]
+    slug = next((s for s in sorted(BAI, key=len, reverse=True)
+                 if s in chon), None)
     if slug is None:
         return tin + [{"role": "assistant", "content":
                        "Đáp án: blog không có bài này"}]
     code = doc_code(slug)
-    tin.append({"role": "tool", "tool_call_id": "2", "content": code})
-    hoi = [{"role": "user", "content": f"Code của bài:\n```python\n{code}\n"
-            f"```\n\nViệc: {viec}\n\nViết một chương trình Python đầy đủ, "
-            "chạy cả bản gốc lẫn bản đã sửa nếu cần so, và in ra mọi con số "
-            "cần để trả lời. Chỉ trả về một khối ```python."}]
+    tin.append({"role": "tool", "tool_call_id": "2",
+                "content": code})
+    hoi = [{"role": "user", "content":
+            f"Code của bài:\n```python\n{code}\n```\n\nViệc: {viec}"
+            "\n\nViết một chương trình Python đầy đủ, chạy cả "
+            "bản gốc lẫn bản đã sửa nếu cần so, và in ra mọi "
+            "con số cần để trả lời. Chỉ trả về một khối "
+            "```python."}]
     for _ in range(3):
         tra = noi(hoi, None, seed, ghi)
-        khoi = re.findall(r"```(?:python)?\n(.*?)```", tra["content"], re.S)
-        ra = chay_python(khoi[-1]) if khoi else "Không thấy code."
-        hoi += [tra, {"role": "user", "content": "In ra:\n" + ra}]
-        tin.append({"role": "tool", "tool_call_id": "3", "content": ra})
-        if "Error" not in ra and khoi:
+        code = tach_code(tra)
+        ra = chay_python(code) if code else "Không thấy code."
+        hoi += [tra, {"role": "user",
+                      "content": "In ra:\n" + ra}]
+        tin.append({"role": "tool", "tool_call_id": "3",
+                    "content": ra})
+        if "Error" not in ra and code:
             break
         hoi[-1]["content"] += "\nSửa lại và gửi cả chương trình."
-    hoi[-1]["content"] += (f"\n\nTrả lời: {viec}\nĐúng một dòng bắt đầu "
-                           'bằng "Đáp án:".')
+    hoi[-1]["content"] += (f"\n\nTrả lời: {viec}\nĐúng một "
+                           'dòng bắt đầu bằng "Đáp án:".')
     tin.append(noi(hoi, None, seed, ghi))
     return tin
 
 
-CACH = {"tung_buoc": chay, "bang_loi": bang_loi, "bang_code": bang_code,
-        "co_kiem": co_kiem, "co_dinh": co_dinh}
+CACH = {"tung_buoc": chay, "bang_loi": bang_loi,
+        "bang_code": bang_code, "co_kiem": co_kiem,
+        "co_dinh": co_dinh}
