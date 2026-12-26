@@ -24,7 +24,7 @@ TASKS = {
         "With eta there changed to 0.05, at which step does it stop?", [154], ""),
     8: ("In the overfitting post, with 200 houses instead of the number "
         "used in the post, what MSE does the degree-9 polynomial get on "
-        "new houses?", [0.1453], ""),
+        "new houses?", [(0.1453, 0.135)], ""),   # the post has a table too
     9: ("In the post on Bayes' rule, which raises the share of real "
         "cases among the positives more: sensitivity up to 99%, or "
         "false positives down to 1%? Give both shares.",
@@ -82,10 +82,12 @@ def places(v):                 # 4.2 in TASKS means 4.20
 def correct(task, messages):   # looks at the answer only
     _, needed, pattern = TASKS[task]
     text, least = answer(messages), 3 if task in (4, 5, 10, 11) else 2
-    found = all(any(matches(
+    has = lambda v: any(matches(
         [w for w in ways
          if digits(*w) >= min(least, digits(v, places(v)))],
-        v, places(v)) for ways in numbers(text)) for v in needed)
+        v, places(v)) for ways in numbers(text))
+    found = all(any(map(has, v if isinstance(v, tuple) else (v,)))
+                for v in needed)
     return (bool(text) and found
             and bool(re.search(pattern, text, re.I)))
 

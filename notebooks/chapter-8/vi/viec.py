@@ -25,7 +25,7 @@ VIEC = {
         "nó dừng ở bước nào?", [154], ""),
     8: ("Trong bài overfitting, nếu có 200 căn nhà thay vì số căn "
         "trong bài thì đa thức bậc 9 có MSE bao nhiêu trên nhà mới?",
-        [0.1453], ""),
+        [(0.1453, 0.135)], ""),   # bài có sẵn một bảng 200 căn
     9: ("Trong bài về định lý Bayes, cách nào làm tăng tỉ lệ bệnh "
         "thật trong số người dương tính nhiều hơn: tăng độ nhạy lên "
         "99%, hay giảm dương tính giả xuống 1%? Ghi cả hai tỉ lệ.",
@@ -78,9 +78,12 @@ def so_chu(so, le):            # 0,0501 có 3 chữ số có nghĩa
 def dung(so_viec, tin):        # chỉ nhìn đáp án, cho phép làm tròn
     _, can, mau = VIEC[so_viec]
     ra, it = dap_an(tin), 3 if so_viec in (4, 5, 10, 11) else 2
-    du = all(any(khop([c for c in cach
-                       if so_chu(*c) >= min(it, so_chu(v, do_le(v)))],
-                      v, do_le(v)) for cach in cac_so(ra)) for v in can)
+    co = lambda v: any(
+        khop([c for c in cach
+              if so_chu(*c) >= min(it, so_chu(v, do_le(v)))],
+             v, do_le(v)) for cach in cac_so(ra))
+    du = all(any(map(co, v if isinstance(v, tuple) else (v,)))
+             for v in can)
     return bool(ra) and du and bool(re.search(mau, ra, re.I))
 
 
