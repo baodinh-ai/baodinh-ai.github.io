@@ -1,10 +1,10 @@
 #!/bin/bash
-# hop.sh <thư mục>: chạy code.py trong thư mục đó, 30 giây, không mạng,
-# không thấy file nào khác của máy. Chỉ chạy trên Linux.
+# hop.sh <folder>: run code.py from that folder for at most 30 seconds, no network,
+# with no other file of this machine visible. Linux only.
 export VIEC=$(realpath "$1") PY=$(readlink -f "$(which python3)")
 export VENV=$(python3 -c "import sys; print(sys.prefix)")
 export GOC=$(mktemp -d)
-# Máy ảo Colab dùng xong là bỏ và không cho unshare: chỉ giới hạn giờ, bộ nhớ
+# A Colab machine is thrown away and has no unshare: limit time and memory only
 if [ -n "$COLAB_RELEASE_TAG" ] && ! unshare -rmn true 2>/dev/null; then
   cd "$VIEC" && ulimit -v 8000000 -t 60 && exec env MPLBACKEND=Agg \
     PYTHONWARNINGS=ignore OMP_NUM_THREADS=1 timeout 60 python3 code.py; fi
