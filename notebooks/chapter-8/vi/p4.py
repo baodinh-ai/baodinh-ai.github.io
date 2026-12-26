@@ -19,7 +19,6 @@ def bang(ten, ghi):
 
 print("                      đúng   từng việc 3 4 6 7 9 11")
 for ten, ghi in [("goc", "ban đầu"),
-                 ("goc_lap", "ban đầu, chạy lại"),
                  ("mau", "có kết quả mẫu"),
                  ("loi", "lỗi kèm cách sửa"),
                  ("code", "một công cụ"),

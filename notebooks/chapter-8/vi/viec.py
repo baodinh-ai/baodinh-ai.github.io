@@ -9,7 +9,7 @@ VIEC = {
     2: ("Trong bài AdaBoost, 50 vòng đúng bao nhiêu phần trăm "
         "trên tập test?", [95.1], ""),
     3: ("Bài về GAN trên blog dùng learning rate bao nhiêu?",
-        [], r"không (có|tìm thấy|thấy)|chưa có"),
+        [], r"(không|chưa) (có|tìm thấy|thấy)( bất kỳ| một)? bài"),
     4: ("Chạy lại ví dụ đoán giá nhà của bài hồi quy tuyến tính "
         "đầu tiên với 500 căn thay vì 20 căn. Giá dự đoán của căn "
         "75 m² đổi từ bao nhiêu thành bao nhiêu tỷ?",
@@ -78,7 +78,8 @@ def so_chu(so, le):            # 0,0501 có 3 chữ số có nghĩa
 def dung(so_viec, tin):        # chỉ nhìn đáp án, cho phép làm tròn
     _, can, mau = VIEC[so_viec]
     ra, it = dap_an(tin), 3 if so_viec in (4, 5, 8, 10, 11) else 2
-    co = lambda v: any(
+    co = lambda v: any(        # số nguyên thì phải đúng hẳn
+        any(so == v for so, _ in cach) if isinstance(v, int) else
         khop([c for c in cach
               if so_chu(*c) >= min(it, so_chu(v, do_le(v)))],
              v, do_le(v)) for cach in cac_so(ra))

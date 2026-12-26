@@ -8,7 +8,7 @@ TASKS = {
     2: ("In the AdaBoost post, what percentage of the test set do 50 "
         "rounds get right?", [95.1], ""),
     3: ("What learning rate does the blog's post on GANs use?", [],
-        r"\bno\b|not |n't|none"),
+        r"\bno .{0,20}post|(not|n't) .{0,30}(post|GAN)"),
     4: ("Rerun the house price example from the first linear "
         "regression post with 500 houses instead of 20. The predicted "
         "price of the 75 m² house goes from what to what, in billion "
@@ -82,10 +82,11 @@ def places(v):                 # 4.2 in TASKS means 4.20
 def correct(task, messages):   # looks at the answer only
     _, needed, pattern = TASKS[task]
     text, least = answer(messages), 3 if task in (4, 5, 8, 10, 11) else 2
-    has = lambda v: any(matches(
-        [w for w in ways
-         if digits(*w) >= min(least, digits(v, places(v)))],
-        v, places(v)) for ways in numbers(text))
+    has = lambda v: any(       # whole numbers must match exactly
+        any(w == v for w, _ in ways) if isinstance(v, int) else
+        matches([w for w in ways
+                 if digits(*w) >= min(least, digits(v, places(v)))],
+                v, places(v)) for ways in numbers(text))
     found = all(any(map(has, v if isinstance(v, tuple) else (v,)))
                 for v in needed)
     return (bool(text) and found

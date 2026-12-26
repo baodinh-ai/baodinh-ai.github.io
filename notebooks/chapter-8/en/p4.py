@@ -20,7 +20,6 @@ def table(name, label):
 
 print(f"{'':22s} right  by task: 3 4 6 7 9 11")
 for name, label in [("base", "original"),
-                    ("base_again", "original, second run"),
                     ("sample", "with a sample result"),
                     ("hints", "errors with a fix"),
                     ("code", "a single tool"),
