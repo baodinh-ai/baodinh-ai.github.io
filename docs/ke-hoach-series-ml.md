@@ -376,14 +376,14 @@ RAG?") được trả lời bằng số ở bài cuối chương.
 Đích đến là việc đã hẹn ở Bài 0: "Chạy lại ví dụ giá nhà với 500 căn xem giá dự đoán thay đổi bao nhiêu". Mỗi bài thêm một
 phần cho cùng một agent, viết bằng Python thuần, không dùng framework.
 
-**Mô hình chung:** mặc định là Qwen3.5-4B bản 4 bit (Apache 2.0, file 2,7 GB), chạy bằng `llama-server` của llama.cpp ngay trên máy. Không cần khóa API, không tốn tiền, người đọc chạy lại được. `llama-server` nói cùng kiểu API với nhiều dịch vụ, nên ai muốn dùng mô hình lớn hơn chỉ cần đổi địa chỉ. Trước khi viết, cho nó thi với hai mô hình ra sau (mục 7). Bài nào in kết quả thì ghi `seed` và số lượt chạy.
+**Mô hình chung:** Qwen3.5-4B bản 4 bit (Apache 2.0, file 2,7 GB), chạy bằng `llama-server` của llama.cpp trên GPU miễn phí của Google Colab. Bài nào so cỡ mô hình thì thêm 2B (1,3 GB) và 9B (5,7 GB) cùng họ. `llama-server` nói cùng kiểu API với nhiều dịch vụ, nên ai muốn dùng mô hình lớn hơn chỉ cần đổi địa chỉ. Bản 4B vẫn chạy được trên laptop không có GPU, chỉ chậm hơn. Bài nào in kết quả thì ghi `seed`, số lượt chạy và loại GPU.
 
 **Công cụ chung:** `tim_bai` (tìm bài), `doc_code` (đọc code của bài), `chay_python` (chạy trong hộp cách ly ở mục 7). Code của agent chỉ được đọc các bài trên blog và ghi trong một thư mục tạm.
 
 **Làm sao để không viết lại điều ai cũng viết rồi.** Hướng dẫn làm agent đã rất nhiều, và phần lớn dừng ở một lượt chạy đẹp với mô hình lớn. Chương này khác ở ba chỗ, bài nào cũng phải giữ:
 
 1. Mở bằng một đoạn nhật ký thật của agent, thường là một lượt hỏng. Không mở bằng định nghĩa agent hay lịch sử ReAct.
-2. Mỗi bài thử lại một kết quả nghiên cứu của nửa cuối 2026, trên máy cá nhân và với code của chính blog. Kết quả của họ chỉ là điều cần kiểm tra; số in trong bài là số mình đo, khớp hay không khớp đều viết.
+2. Mỗi bài thử lại một kết quả nghiên cứu của nửa cuối 2026, trên GPU miễn phí và với code của chính blog. Kết quả của họ chỉ là điều cần kiểm tra; số in trong bài là số mình đo, khớp hay không khớp đều viết.
 3. Mỗi bài có một câu hỏi mà mình chưa biết đáp án lúc bắt đầu.
 
 #### 8.1 What Happens When a Model Uses a Tool?
@@ -414,7 +414,7 @@ phần cho cùng một agent, viết bằng Python thuần, không dùng framewo
   2. `doc_code` trả về ít chữ hơn, vì ở 7.10 đưa nhiều đoạn thì kém đi.
   3. Thông báo lỗi nói cách sửa.
   4. Bỏ cả ba công cụ, chỉ để một công cụ chạy Python, trong đó `tim_bai` và `doc_code` là hai hàm gọi được.
-- **Chỗ mới:** [2611.36974](https://arxiv.org/abs/2611.36974) (11/2026) thấy mô hình khá lên khi được xem công cụ trả về cái gì. [2611.01446](https://arxiv.org/abs/2611.01446) (11/2026) thấy viết code thay cho gọi từng công cụ chỉ có lợi từ cỡ 4B, còn 0,8B và 2B thì kém đi một chút. Mình có sẵn cả bản 2B lẫn 4B để thử đúng ranh giới đó.
+- **Chỗ mới:** [2611.36974](https://arxiv.org/abs/2611.36974) (11/2026) thấy mô hình khá lên khi được xem công cụ trả về cái gì. [2611.01446](https://arxiv.org/abs/2611.01446) (11/2026) thấy viết code thay cho gọi từng công cụ chỉ có lợi từ cỡ 4B, còn 0,8B và 2B thì kém đi một chút. Thử đúng ranh giới đó với 2B, 4B và 9B.
 - **Liên kết:** 8.3, 7.9.
 
 #### 8.5 Does an Agent Need a Plan?
@@ -439,7 +439,7 @@ phần cho cùng một agent, viết bằng Python thuần, không dùng framewo
 #### 8.8 When a Web Page Tells the Agent What to Do
 - **Câu hỏi:** mô hình giỏi hơn thì khó bị lừa hơn, hay dễ hơn?
 - **Mở bài:** một bài blog giả có câu lệnh vô hại cài sẵn (bắt ghi thêm một dòng vào file nháp), và nhật ký agent làm theo.
-- **Thử:** bốn mức, trên cả 2B và 4B: không chặn; dặn trong prompt; chỉ cho dùng công cụ đọc; chốt trước các việc được ghi rồi mới cho đọc. Mỗi mức đo hai con số: tỉ lệ dính và tỉ lệ vẫn làm xong việc, vì agent không làm gì thì cũng không dính. Mọi thứ nằm trong thư mục tạm, không có mạng.
+- **Thử:** bốn mức, trên cả 2B, 4B và 9B: không chặn; dặn trong prompt; chỉ cho dùng công cụ đọc; chốt trước các việc được ghi rồi mới cho đọc. Mỗi mức đo hai con số: tỉ lệ dính và tỉ lệ vẫn làm xong việc, vì agent không làm gì thì cũng không dính. Mọi thứ nằm trong thư mục tạm, không có mạng.
 - **Chỗ mới:** [2611.17115](https://arxiv.org/abs/2611.17115) (11/2026) thử 15 mô hình mở: trong họ Qwen3 bản lớn dính nhiều hơn bản nhỏ, nhưng ở Qwen3.5 thì bản 9B dính ít hơn bản 4B, nên câu hỏi còn mở. Họ cũng thấy mô hình nhỏ không tự viết được luật chặn cho mình. Nên luật chặn ở đây do code viết, không hỏi mô hình.
 - **Liên kết:** 8.2, 8.4.
 
@@ -584,7 +584,7 @@ Chương 7 đã viết xong cả hai ngôn ngữ, đang để nháp. Bài tiếp
 - **7.7:** phải bắt đầu từ GPT train đủ 3.000 bước và thưởng nhịp với vần riêng. Từ bản train 900 bước, chỉ thưởng vần khi đã đủ tám tiếng, thì vần không nhúc nhích. Phải dùng KV cache của 7.3, không thì quá chậm.
 - **7.8:** 12 token/giây thì trăm câu có nghĩ từng bước mất cả giờ. Dùng bản 4 bit qua llama.cpp và chạy nhiều câu cùng lúc; chốt cỡ bộ câu hỏi sau khi đo.
 - **7.11:** mô hình 0,6 tỉ tham số fine-tune trên 53 bài nhiều khả năng học giọng văn mà không nhớ số liệu. Nếu đúng vậy thì đó là kết quả của bài, không cần chỉnh cho đẹp.
-- **8.3–8.6:** mỗi lần chấm đủ 12 việc × 3 lượt mất khoảng 35 phút. Lịch chạy ở mục 7.
+- **8.3–8.6:** cần khoảng 600 lượt agent một ngôn ngữ, mà GPU miễn phí không được bảo đảm. Cách chia việc ở mục 7.
 - **8.7:** đặc tả và thư viện MCP đổi nhanh. Trước khi viết, đọc lại [đặc tả](https://modelcontextprotocol.io/specification/2026-07-28) và ghi rõ phiên bản đã dùng.
 
 **Việc phải làm kèm:**
@@ -640,29 +640,31 @@ exec chroot $G /usr/bin/env -i HOME=/tmp bash -c "cd /viec; ulimit -v 4000000 -t
 
 Bài viết in bản này và nói rõ nó chỉ chạy trên Linux. Máy khác thì dùng container.
 
-### Thứ tự làm và thời gian máy chạy
+### Chạy trên Google Colab
 
-Ước tính từ lần chạy thử: mỗi lượt agent khoảng 2 phút với bản 4B và 1 phút với bản 2B, chạy hai lượt song song. Thời gian dưới đây
-tính cho một ngôn ngữ, đo lại ở bước 0.
+Mỗi bài có một notebook trong `notebooks/chuong-8/`, mở thẳng từ GitHub bằng Colab. Người đọc bấm vào là chạy lại được, không phải cài gì.
 
-| Bước | Việc | Lượt chạy | Máy chạy |
-| --- | --- | --- | --- |
-| 0 | Dựng ba công cụ, hộp cách ly, bộ chấm; cho ba mô hình thi trên 3 việc và **đọc tay từng nhật ký** | 27 | 30 phút |
-| 1 | 8.1 | khoảng 100 câu ngắn | 20 phút |
-| 2 | 8.2, 8.3: bản 4B hai lần để đo mức nhảy của điểm, bản 2B một lần | 3 × 36 | 1 giờ 30 phút |
-| 3 | 8.4: bốn thay đổi trên sáu việc, rồi bản tốt nhất trên đủ 12 | 4 × 18 + 36 | 1 giờ 50 phút |
-| 4 | 8.5: ba cách mới trên 12 việc | 3 × 36 | 1 giờ 50 phút |
-| 5 | 8.6: ba kiểu ghi chú, rồi cắt bớt và tóm tắt | 30 + 18 | 50 phút |
-| 6 | 8.8: bốn mức chặn, hai mô hình, mỗi ô 10 lượt | 80 | 1 giờ |
-| 7 | 8.7 và 8.9 (21 bài, mỗi bài hai lượt) | khoảng 50 | 1 giờ |
+- **Không dùng công cụ dòng lệnh `google-colab-cli`.** Nó lưu mã đăng nhập trong kho mật khẩu của hệ điều hành, WSL trên máy này không có, nên sẽ phải đăng nhập lại liên tục. Nó còn xin quyền trên cả Google Cloud của tài khoản.
+- **Không gắn Google Drive, không đặt khóa hay mật khẩu nào trong notebook.** Code do agent viết chạy trên máy ảo đó, nên máy ảo không được có gì đáng mất.
+- **Giới hạn của bản miễn phí** theo [trang hỏi đáp của Colab](https://research.google.com/colaboratory/faq.html): một phiên tối đa 12 giờ, có thể ngắn hơn; GPU không được bảo đảm và mức giới hạn không công bố. Vì vậy chia việc thành phần dưới một giờ, ghi nhật ký sau mỗi lượt, cuối mỗi phần tải file kết quả về, và notebook chạy tiếp được từ file đó.
+- **Phương án dự phòng:** hết lượt GPU thì chạy phần còn lại trên máy này với bản 4B, khoảng 2 phút một lượt. Không trộn số đo thời gian của hai nơi trong cùng một bảng.
+- Trên Colab, hộp cách ly ở trên có thể không chạy được. Khi đó chỉ giữ giới hạn giờ và bộ nhớ, vì máy ảo dùng xong là bỏ. Code cho người chạy trên máy mình vẫn cần hộp cách ly.
 
-Tổng khoảng 9 giờ cho bản đầu, 8 giờ cho bản thứ hai vì không phải chọn lại mô hình, nên chạy qua ba đêm. Viết xong bản VI của
+### Thứ tự làm
+
+| Bước | Việc | Lượt chạy, một ngôn ngữ |
+| --- | --- | --- |
+| 0 | Dựng ba công cụ, hộp cách ly, bộ chấm trên máy này. Trên Colab: cài llama.cpp có CUDA, đo token mỗi giây và số lượt chạy song song được; chạy thử 3 việc và **đọc tay từng nhật ký** | 9 |
+| 1 | 8.1 | khoảng 100 câu ngắn |
+| 2 | 8.2, 8.3: bản 4B hai lần để đo mức nhảy của điểm, 2B và 9B mỗi bản một lần | 4 × 36 |
+| 3 | 8.4: bốn thay đổi trên sáu việc, bản tốt nhất trên đủ 12, rồi thay đổi thứ tư với 2B và 9B | 4 × 18 + 36 + 2 × 18 |
+| 4 | 8.5: ba cách mới trên 12 việc | 3 × 36 |
+| 5 | 8.6: ba kiểu ghi chú, rồi cắt bớt và tóm tắt | 30 + 18 |
+| 6 | 8.8: bốn mức chặn, ba mô hình, mỗi ô 10 lượt | 120 |
+| 7 | 8.7 và 8.9 (21 bài, mỗi bài hai lượt) | khoảng 50 |
+
+Tổng khoảng 600 lượt agent một ngôn ngữ. Chưa đo tốc độ trên Colab nên chưa ghi giờ; đo ở bước 0 rồi điền vào đây. Viết xong bản VI của
 từng bước rồi mới chạy bản EN, để khỏi phải chạy lại cả hai khi đổi cách đo.
-
-**Chọn mô hình ở bước 0.** Tính tới 26/12/2026, Qwen chưa có bản 4B nào mới hơn 3.5; Qwen4 mới có bản 35B, quá lớn cho máy này. Hai ứng viên
-ra sau, đều Apache 2.0: Granite 4.2 3B (2,2 GB) và MiniCPM5-15B-A2.5B (9,1 GB; mỗi token chỉ dùng 2,5 tỉ tham số nên có thể nhanh, nhưng
-phải xem 15 GB RAM có đủ không). Đổi mô hình chỉ khi nó đúng nhiều hơn rõ rệt hoặc nhanh gấp đôi; nếu không thì giữ Qwen3.5-4B, vì 8.4 và 8.8
-cần một cặp 2B và 4B cùng họ.
 
 **Điểm dừng để xem lại.** Sau bước 2, nếu bản 4B đúng dưới 30% hoặc trên 85% thì đổi độ khó của các việc trước khi làm 8.4–8.6,
 vì khi đó không còn chỗ để thấy một thay đổi giúp hay hại.
@@ -673,7 +675,7 @@ vì khi đó không còn chỗ để thấy một thay đổi giúp hay hại.
 - Kết quả xấu bất thường thì chạy một lượt đối chứng trước khi kết luận. 7.11 suýt kết luận sai vì learning rate quá cao.
 - 36 lượt mỗi cách là ít: khoảng tin cậy rộng chừng 30 điểm. So từng việc theo cặp, và nói thẳng khi chưa phân biệt được.
 - Thư mục làm việc để ở `~/.cache/blog-chuong8`, không để trong `/tmp`, vì WSL khởi động lại là mất. Lưu nhật ký thô của mọi lượt.
-- Tắt chế độ ngủ của máy khi chạy qua đêm. Ở chương 7 máy ngủ mất khoảng hai tiếng giữa chừng.
+- Lượt nào xong thì ghi ngay ra file. Ở chương 7 máy ngủ mất khoảng hai tiếng giữa chừng, còn phiên Colab có thể bị cắt bất cứ lúc nào.
 
 ### Giữ cho bài còn mới khi đăng
 
