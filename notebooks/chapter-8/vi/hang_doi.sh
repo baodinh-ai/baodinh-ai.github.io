@@ -5,6 +5,7 @@ chay() { echo "=== $(date +%T) $*"; timeout 5400 "$@" 2>&1; }
 { bash may_chu.sh 4B
   [ -f kq/p1.json ] || chay python o.py p1
   chay python chay_het.py 8.3
+  [ -f kq/p2.json ] || chay python o.py p2
   chay python chay_het.py 8.4
   chay python chay_het.py 8.5
   chay python ghi_chu.py

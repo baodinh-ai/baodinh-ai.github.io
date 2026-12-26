@@ -53,7 +53,7 @@ BO_LOI = {**BO, "doc_code": (doc_loi, *BO["doc_code"][1:]),
           "chay_python": (chay_loi, *BO["chay_python"][1:])}
 
 SAN = '''import json as _j
-_B = _j.load(open("/viec/blog.json"))
+_B = _j.load(open("blog.json"))
 def tim_bai(tu_khoa):
     from sklearn.feature_extraction.text import TfidfVectorizer
     d = TfidfVectorizer(sublinear_tf=True)
