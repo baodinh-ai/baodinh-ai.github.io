@@ -1,0 +1,195 @@
+---
+title: 'Choosing the Next Token'
+description: 'The model gives a probability to 150 thousand tokens, and I decide which one gets written. Temperature, top-k, top-p, and min-p in 10 lines, measured on four prompts.'
+slug: choosing-the-next-token
+lang: en
+type: guide
+date: 2027-03-01
+tags: [llm, nlp, probability]
+draft: true
+series: ml-den-agent
+chapter: 7
+order: 56
+translationOf: choosing-the-next-token
+related:
+  - what-a-base-model-knows
+  - neural-language-models
+  - softmax-regression
+visuals:
+  - kind: image
+    id: sure-and-unsure
+    src: /images/posts/choosing-the-next-token/sure-and-unsure.svg
+    srcDark: /images/posts/choosing-the-next-token/sure-and-unsure-dark.svg
+    alt: 'Two bar charts of the top eight tokens. After “To be, or not to be, that is the”, the token “question” gets 97% and everything else is under 1%. After “Yesterday I went to”, “the” gets 31%, “a” 24%, and the other six are all under 5%.'
+    caption: 'Figure 1. The top eight tokens at two different spots, from the same model.'
+---
+
+The [last post](/en/writing/what-a-base-model-knows/) stopped where the model hands out probabilities to more than 150 thousand tokens. To write a sentence, one of them has to be picked. How to pick is my decision, not the model's.
+
+## Sure in some places, unsure in others
+
+```python
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+NAME = "Qwen/Qwen3-0.6B-Base"
+tk = AutoTokenizer.from_pretrained(NAME)
+m = AutoModelForCausalLM.from_pretrained(
+    NAME, dtype=torch.bfloat16).eval()
+
+@torch.no_grad()
+def probs(text):
+    x = tk(text, return_tensors="pt").input_ids
+    return m(x).logits[0, -1].float().softmax(-1)
+
+for text in ["To be, or not to be, that is the",
+             "Yesterday I went to"]:
+    p, i = probs(text).sort(descending=True)
+    n = int((p.cumsum(0) < 0.9).sum()) + 1
+    print(f"{text} … top {tk.decode(int(i[0]))!r} "
+          f"{p[0]:.0%}, {n:,} tokens to reach 90%")
+```
+
+```text
+To be, or not to be, that is the … top ' question' 97%, 1 tokens to reach 90%
+Yesterday I went to … top ' the' 31%, 633 tokens to reach 90%
+```
+
+<Visual id="sure-and-unsure" />
+
+After Hamlet's line, a single token takes 97% of the probability. After "Yesterday I went to", it takes 633 tokens to cover 90%, since a person can go anywhere. A good way of picking has to handle both.
+
+## Four knobs
+
+- **Temperature** $T$ divides every score before the softmax, as in the [language model post](/en/writing/neural-language-models/). A small $T$ makes likely tokens even likelier, and $T = 0$ always takes the top one, which is called **greedy**.
+- **Top-k** keeps only the $k$ highest tokens.
+- **Top-p** keeps just enough tokens for their probabilities to add up to $p$. Where the model is sure that's a handful, and where it isn't that's hundreds.
+- **Min-p** drops tokens whose probability is below some fraction of the top token's.
+
+```python
+def pick(z, T=1.0, top_k=0, top_p=1.0, min_p=0.0):
+    if T == 0:  # always the top one
+        return z.argmax(-1, keepdim=True)
+    p, i = (z / T).softmax(-1).sort(-1, descending=True)
+    drop = p.cumsum(-1) - p >= top_p  # enough above it
+    drop |= p < min_p * p[:, :1]  # far below the top
+    if top_k:
+        drop[:, top_k:] = True
+    p = p.masked_fill(drop, 0)
+    return i.gather(-1, torch.multinomial(p, 1))
+```
+
+Once the rest are dropped, `torch.multinomial` rescales what's left and draws one.
+
+## Listening to it
+
+```python
+@torch.no_grad()
+def write(starts, length=100, **how):
+    x = tk(starts, padding=True, padding_side="left",
+           return_tensors="pt")
+    mask, x, cache = x.attention_mask, x.input_ids, None
+    out, logp = [], []
+    for _ in range(length):
+        r = m(x, attention_mask=mask, past_key_values=cache)
+        cache, z = r.past_key_values, r.logits[:, -1].float()
+        x = pick(z, **how)  # the token we drew
+        mask = torch.cat([mask, torch.ones_like(x)], 1)
+        out.append(x)
+        logp.append(z.log_softmax(-1).gather(-1, x))
+    return torch.cat(out, 1), torch.cat(logp, 1)
+
+START = "Yesterday I went to the market and"
+torch.manual_seed(1)
+for name, how in [("greedy", dict(T=0)),
+                  ("T = 1", dict(T=1)),
+                  ("T = 0.8, top-p 0.9",
+                   dict(T=0.8, top_p=0.9))]:
+    out, _ = write([START], length=60, **how)
+    print(f"[{name}] {START}{tk.decode(out[0])}\n")
+```
+
+```text
+[greedy] Yesterday I went to the market and bought some fruits. I bought 10 apples, 5 oranges, and 3 bananas. If I want to buy 2 more apples, 3 more oranges, and 1 more banana, how many fruits will I have in total? To determine the total number of fruits you will have
+
+[T = 1] Yesterday I went to the market and bought some fruit. I bought 2 mangoes for $5.00, 2 apples for $2.50, cherry oranges for $1.00, and one pineapple for $3.00. If there is a 9% sales tax applied, how much in
+
+[T = 0.8, top-p 0.9] Yesterday I went to the market and I bought some apples, oranges and bananas. I bought 2 times as many apples as oranges and twice as many bananas as apples. If I bought 12 bananas, how many pieces of fruit did I buy in total? To solve the problem, we need to determine the quantities of apples,
+```
+
+The function takes several openings at once, so they have to be padded to the same length, and `mask` tells the model which positions are padding. `cache` is the subject of the [next post](/en/writing/kv-cache/).
+
+I expected a story and got three math problems. Somewhere in what this model has read, people who buy fruit at the market are mostly there to be counted. Greedy keeps its numbers tidy, and at $T = 1$ there are cherry oranges and a sales tax.
+
+## Counting
+
+Three samples make a strong impression and prove little. So I had each method write 20 passages from four openings (only four for greedy, which gives the same text every time) and measured two things: how many four-token chunks had already appeared in the same passage, and the average probability of the tokens it picked.
+
+```python
+def repeats(ids, n=4):  # share of n-token chunks seen before
+    chunks = [tuple(ids[i:i + n])
+              for i in range(len(ids) - n + 1)]
+    return 1 - len(set(chunks)) / len(chunks)
+
+STARTS = [START, "The weather in Hanoi this month",
+          "If you want to learn programming,", "My cat"]
+METHODS = {"greedy": dict(T=0), "T = 0.7": dict(T=0.7),
+           "T = 1": dict(T=1),
+           "top-k 50": dict(top_k=50),
+           "top-p 0.9": dict(top_p=0.9),
+           "min-p 0.1": dict(min_p=0.1)}
+torch.manual_seed(0)
+print("method     repeats   mean probability")
+for name, how in METHODS.items():
+    copies = 1 if name == "greedy" else 5
+    out, logp = write(STARTS * copies, **how)
+    L = sum(repeats(r) for r in out.tolist()) / len(out)
+    print(f"{name:10s} {L:7.0%}   {logp.mean().exp():.2f}",
+          flush=True)
+```
+
+```text
+method     repeats   mean probability
+greedy          7%   0.63
+T = 0.7         9%   0.39
+T = 1           2%   0.10
+top-k 50        2%   0.19
+top-p 0.9       3%   0.18
+min-p 0.1       6%   0.35
+```
+
+Greedy barely repeats itself here, no more than $T = 0.7$ does. With the same code in Vietnamese it repeats 24% of its chunks. Going in circles feeds itself, because a chunk that was just written makes the same chunk likelier the next time, and my guess is that a model falls in more easily in a language it knows less well.
+
+The second column shows the other danger. At $T = 1$ the average token only had a 10% chance. One rare token does no harm. But with over 150 thousand of them the tail adds up, and it takes a single stray token for the rest of the passage to have to continue from it. Cutting the tail raises that average to 18% or more, and only min-p pays for it with a few more repeats.
+
+This table doesn't say which method is best. For answering questions or writing code I'd keep the temperature low, for fiction I'd raise it, and I'd leave top-p around 0.9 to avoid the worst slips.
+
+## Does temperature 0 always give the same text?
+
+On paper it does, since nothing is drawn at random anymore. I ran one opening twice, once alone and once together with seven copies of itself.
+
+```python
+x = tk(START, return_tensors="pt").input_ids
+with torch.no_grad():
+    one = m(x).logits[0, -1].float()
+    many = m(x.repeat(8, 1)).logits[0, -1].float()
+print(f"largest gap: {(one - many).abs().max():.4f}")
+one, _ = write([START], T=0)
+many, _ = write([START] * 8, T=0)
+diff = (one[0] != many[0]).nonzero()
+print("they part at token:",
+      int(diff[0]) + 1 if len(diff) else "never")
+```
+
+```text
+largest gap: 0.0000
+they part at token: never
+```
+
+This time the two runs wrote the same 100 tokens. With the Vietnamese opening they parted at token 84. One sentence and a batch of eight take different routes through the matrix multiplications, the sums are added in a different order, and the last digits differ. That usually doesn't matter. When the top two tokens are nearly tied, it's enough to swap them.
+
+A hosted service that runs my question in the same batch as other people's is in the same position. Temperature 0 takes away most of the randomness, but it doesn't promise the same answer every time.
+
+## Limits
+
+Neither number in the table can tell whether a passage is any good. For that I'd have to read it, or give the model a job where answers are right or wrong, as in the [post on prompting](/en/writing/prompting/).

@@ -1,0 +1,252 @@
+---
+title: 'From NumPy to PyTorch: The Training Loop'
+description: 'The same neural network in PyTorch, trained on 60,000 clothing images: 86.2% correct against 83.3% for softmax regression. Plus one forgotten line that drops it to 16%.'
+slug: pytorch-training-loop
+lang: en
+type: guide
+date: 2027-02-01
+tags: [deep-learning, python, classification]
+draft: true
+series: ml-den-agent
+chapter: 5
+order: 37
+translationOf: pytorch-training-loop
+related:
+  - backpropagation
+  - softmax-regression
+  - stochastic-and-mini-batch-gradient-descent
+visuals:
+  - kind: image
+    id: clothes
+    src: /images/posts/pytorch-training-loop/clothes.svg
+    srcDark: /images/posts/pytorch-training-loop/clothes-dark.svg
+    alt: 'The ten kinds of clothing in Fashion-MNIST, with two gray 28 by 28 images each: T-shirt, trouser, pullover, dress, coat, sandal, shirt, sneaker, bag, and ankle boot.'
+    caption: 'Figure 1. The ten labels of Fashion-MNIST, with two training images each.'
+  - kind: image
+    id: mistakes
+    src: /images/posts/pytorch-training-loop/mistakes.svg
+    srcDark: /images/posts/pytorch-training-loop/mistakes-dark.svg
+    alt: 'Six wrongly labeled images, all of them tops: a T-shirt called a shirt, a coat called a pullover, a shirt called a pullover, a shirt called a coat, a shirt called a T-shirt, and a pullover called a coat.'
+    caption: 'Figure 4. True label in blue, prediction in orange. At 28 by 28 pixels, I can’t tell some of these apart either.'
+---
+
+The [previous post](/en/writing/backpropagation/) ended with a small Python class that computes its own derivatives. PyTorch is the serious version of that idea. It works on whole matrices, it's fast, and it comes with most of what you need to train a neural network.
+
+## The same calculation, less work
+
+I take the exact two-weight network from last time.
+
+```python title="torch_mlp.py"
+import torch
+
+x, y = torch.tensor(1.5), torch.tensor(1.0)
+w1 = torch.tensor(0.4, requires_grad=True)
+w2 = torch.tensor(-0.6, requires_grad=True)
+
+L = (w2 * torch.tanh(w1 * x) - y) ** 2
+L.backward()
+print(f"L = {L:.4f}, dw1 = {w1.grad:.4f}, "
+      f"dw2 = {w2.grad:.4f}")
+```
+
+```text
+L = 1.7483, dw1 = 1.6936, dw2 = -1.4202
+```
+
+`requires_grad=True` tells PyTorch which numbers need a derivative. Every operation after that is recorded, and `backward()` walks back through them. The results are identical to the 1.6936 and −1.4202 computed by hand.
+
+## Slightly harder data
+
+8 by 8 digits are too easy to show what a hidden layer is good for. From here until near the end of the chapter, I use [Fashion-MNIST](https://github.com/zalandoresearch/fashion-mnist): 70,000 images of clothing at 28 by 28 pixels, in ten categories.
+
+```python
+from torchvision.datasets import FashionMNIST
+
+train = FashionMNIST("data", train=True, download=True)
+test = FashionMNIST("data", train=False)
+X, y = train.data.float() / 255, train.targets
+X_test, y_test = test.data.float() / 255, test.targets
+print(X.shape, X_test.shape)
+print(train.classes)
+```
+
+```text
+torch.Size([60000, 28, 28]) torch.Size([10000, 28, 28])
+['T-shirt/top', 'Trouser', 'Pullover', 'Dress', 'Coat', 'Sandal', 'Shirt', 'Sneaker', 'Bag', 'Ankle boot']
+```
+
+<Visual id="clothes" />
+
+A network in PyTorch is a list of layers in a row.
+
+```python
+from torch import nn
+
+torch.manual_seed(0)
+net = nn.Sequential(
+    nn.Flatten(),                     # 28 × 28 becomes 784
+    nn.Linear(784, 128),
+    nn.ReLU(),
+    nn.Linear(128, 10))
+print(sum(p.numel() for p in net.parameters()), "parameters")
+print(net(X[:3]).shape)
+```
+
+```text
+101770 parameters
+torch.Size([3, 10])
+```
+
+`nn.Linear(784, 128)` is exactly $XW + b$, with random weights already in place. The network takes three images and returns three rows of ten scores.
+
+## The loop
+
+```python
+from torch.utils.data import DataLoader, TensorDataset
+
+def accuracy(m, X, y):
+    with torch.no_grad():
+        return (
+            (m(X).argmax(dim=1) == y).float().mean().item())
+
+def fit(m, epochs, lr=0.1, clear=True):
+    loader = DataLoader(TensorDataset(X, y), batch_size=128,
+                    shuffle=True)
+    optimizer = torch.optim.SGD(m.parameters(), lr=lr)
+    loss_fn = nn.CrossEntropyLoss()     # takes raw scores
+    for epoch in range(epochs):
+        total = 0
+        for X_batch, y_batch in loader:
+            loss = loss_fn(m(X_batch), y_batch)
+            if clear:
+                optimizer.zero_grad()  # clear old gradients
+            loss.backward()            # compute new ones
+            optimizer.step()           # update the weights
+            total += loss.item() * len(y_batch)
+        if epoch + 1 in (1, 2, 5, 10):
+            print(f"epoch {epoch + 1:2d}: "
+                  f"loss {total / len(y):.3f}, "
+                  "accuracy "
+                  f"{accuracy(m, X_test, y_test):.1%}")
+
+fit(net, epochs=10)
+```
+
+```text
+epoch  1: loss 0.731, accuracy 81.7%
+epoch  2: loss 0.495, accuracy 83.4%
+epoch  5: loss 0.390, accuracy 84.7%
+epoch 10: loss 0.331, accuracy 86.2%
+```
+
+The core is only four lines, and nearly every neural network is trained with these same four.
+
+```mermaid caption="Figure 2. One round of training, repeated for each batch of 128 images."
+flowchart LR
+    A["Compute loss"] --> B["Clear old gradients"]
+    B --> C["backward()"]
+    C --> D["step()"]
+    D --> A
+```
+
+`DataLoader` shuffles the data and cuts it into batches, as in the [mini-batch post](/en/writing/stochastic-and-mini-batch-gradient-descent/). `nn.CrossEntropyLoss` takes the raw scores, because it does the softmax and the log internally. Adding another softmax at the end of the network is a fairly common mistake. Nothing complains, the network just learns more slowly. When scoring, `torch.no_grad()` tells PyTorch not to record the operations, since there won't be a backward pass.
+
+Softmax regression also fits in one line. Just leave out the hidden layer.
+
+```python
+torch.manual_seed(0)
+softmax = nn.Sequential(nn.Flatten(), nn.Linear(784, 10))
+fit(softmax, epochs=10)
+```
+
+```text
+epoch  1: loss 0.690, accuracy 80.9%
+epoch  2: loss 0.521, accuracy 82.4%
+epoch  5: loss 0.457, accuracy 83.3%
+epoch 10: loss 0.428, accuracy 83.3%
+```
+
+```chart
+type: line
+title: Accuracy on the test set
+x: Epoch
+y: Correct (%)
+yMin: 80
+yMax: 88
+data: |
+  epoch; Hidden layer; Softmax
+  1; 81.7; 80.9
+  2; 83.4; 82.4
+  5; 84.7; 83.3
+  10; 86.2; 83.3
+caption: 'Figure 3. Softmax stalls from epoch 5, while the network with a hidden layer is still improving.'
+```
+
+This time the hidden layer helps: 86.2% against 83.3%.
+
+## Forgetting one line
+
+PyTorch adds gradients into `.grad`, like the `back` method in the previous post. So the old gradients have to be cleared every round. This is what happens when `zero_grad()` is forgotten:
+
+```python
+torch.manual_seed(0)
+forgetful = nn.Sequential(nn.Flatten(), nn.Linear(784, 128),
+                     nn.ReLU(), nn.Linear(128, 10))
+fit(forgetful, epochs=2, clear=False)
+```
+
+```text
+epoch  1: loss 2.376, accuracy 25.0%
+epoch  2: loss 3.663, accuracy 16.0%
+```
+
+No error shows up. The loss rises instead of falling, and the network is close to guessing. Each step follows the sum of every gradient since the beginning, most of which are out of date. When a loss suddenly shoots up, this is one of the first places to look, along with the learning rate.
+
+## Where the network goes wrong
+
+```python
+with torch.no_grad():
+    pred = net(X_test).argmax(dim=1)
+table = torch.zeros(10, 10, dtype=int)
+for actual, p in zip(y_test, pred):
+    table[actual, p] += 1
+wrong = table - torch.diag(table.diag())
+for v in wrong.flatten().argsort(descending=True)[:4]:
+    actual, p = divmod(v.item(), 10)
+    print(f"{train.classes[actual]:11s} -> "
+          f"{train.classes[p]:11s}: "
+          f"{wrong[actual, p]} images")
+```
+
+```text
+T-shirt/top -> Shirt      : 160 images
+Pullover    -> Coat       : 147 images
+Pullover    -> Shirt      : 146 images
+Shirt       -> T-shirt/top: 100 images
+```
+
+<Visual id="mistakes" />
+
+The most common mistakes are all one kind of top being taken for another. Shoes, trousers, and bags are rarely confused with tops.
+
+## Saving it for later
+
+```python
+torch.save(net.state_dict(), "net.pt")
+copy = nn.Sequential(nn.Flatten(), nn.Linear(784, 128),
+                        nn.ReLU(), nn.Linear(128, 10))
+copy.load_state_dict(torch.load("net.pt"))
+print(torch.equal(copy(X_test), net(X_test)))
+```
+
+```text
+True
+```
+
+Only the weights are saved. To use them again, you build a network with the same structure and load the weights into it.
+
+## Limits
+
+This network flattens an image into 784 numbers, so it doesn't know which pixels are next to each other. Shuffle all the pixels in the same way, train again from scratch, and it would learn just as well. Later in the chapter, convolutional networks fix that.
+
+The learning rate of 0.1 was also picked in advance. Ten times smaller and the network learns very slowly, ten times larger and it breaks. The [next post](/en/writing/momentum-and-adam/) looks at how much easier momentum and Adam make that choice.

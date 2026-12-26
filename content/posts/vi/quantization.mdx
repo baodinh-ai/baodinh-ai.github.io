@@ -1,0 +1,227 @@
+---
+title: 'Lượng tử hóa: vẫn mô hình đó, một phần tư bộ nhớ'
+description: 'Làm tròn 596 triệu trọng số xuống 4 bit. Dùng một bước chung thì 99% của một bảng thành số 0 và mô hình hỏng hẳn. Chia nhóm 32 số thì nó vẫn viết được.'
+englishTitle: 'Quantization: The Same Model in a Quarter of the Memory'
+englishDescription: 'Rounding 596 million weights to 4 bits. With one shared step, 99% of a weight matrix turns to zero and the model breaks. In groups of 32 numbers, it still writes.'
+slug: quantization
+lang: vi
+type: guide
+date: 2027-03-04
+tags:
+  - llm
+  - optimization
+  - deep-learning
+draft: true
+series: ml-den-agent
+chapter: 7
+order: 58
+related:
+  - kv-cache
+  - what-a-base-model-knows
+  - lora-fine-tuning
+visuals:
+  - kind: image
+    id: hai-luoi
+    src: /images/posts/quantization/hai-luoi.svg
+    srcDark: /images/posts/quantization/hai-luoi-dark.svg
+    alt: 'Hai biểu đồ phân bố của cùng một bảng trọng số, gần như tất cả nằm trong khoảng từ -0,1 tới 0,1. Phía trên, lưới 4 bit dùng một bước chung 0,154 nên chỉ có vạch 0 nằm trong vùng có số. Phía dưới, bước riêng 0,009 cho một nhóm 32 số, cả 15 vạch đều nằm trong vùng có số.'
+    caption: 'Hình 1. Trọng số của một bảng ở khối 27. Mỗi vạch cam là một giá trị mà 4 bit viết được.'
+---
+
+Một mô hình 7 tỉ tham số lưu bằng số 16 bit nặng 14 GB. Máy mình có 15 GB bộ nhớ, tính cả phần cho trình duyệt. Vậy mà người ta vẫn chạy những mô hình cỡ đó trên laptop, vì họ lưu mỗi trọng số bằng 4 bit.
+
+4 bit chỉ viết được 16 giá trị khác nhau. Mình muốn biết vì sao cắt mạnh tay như vậy mà mô hình không hỏng.
+
+## Làm tròn về một cái lưới
+
+Cách đơn giản nhất là chọn một bước $s$, rồi lưu mỗi trọng số thành số nguyên gần nhất:
+
+$$
+q = \operatorname{round}(w / s), \qquad w \approx s \cdot q
+$$
+
+Với 4 bit, $q$ chạy từ -7 tới 7. Bước $s$ phải đủ lớn để số to nhất còn nằm trong lưới, nên $s = \max|w| / 7$.
+
+```python
+import torch
+
+def lam_tron(w, bit, nhom=None):
+    """Đưa mỗi nhóm số về lưới 2^bit mức rồi trả lại."""
+    x = w.view(-1, nhom) if nhom else w.view(1, -1)
+    tran = 2 ** (bit - 1) - 1            # 4 bit: 7
+    buoc = x.abs().amax(1, keepdim=True) / tran
+    q = (x / buoc).round()               # số nguyên
+    return (q * buoc).view_as(w)
+
+w = torch.tensor([0.12, -0.31, 0.05, 0.27, -0.08, 0.19,
+                  -0.22, 0.33])
+print(lam_tron(w, 4).numpy().round(2))
+w[0] = 3.0                               # một số quá lớn
+print(lam_tron(w, 4).numpy().round(2))
+```
+
+```text
+[ 0.14 -0.33  0.05  0.28 -0.09  0.19 -0.24  0.33]
+[ 3.   -0.43  0.    0.43 -0.    0.   -0.43  0.43]
+```
+
+Dòng đầu khá sát bản gốc. Ở dòng thứ hai mình đổi đúng một số thành 3,0. Bước phải giãn ra cho vừa số đó, và bảy số còn lại chỉ còn chọn được giữa -0,43, 0 và 0,43.
+
+## Trọng số thật có những số như vậy
+
+```python
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+TEN = "Qwen/Qwen3-0.6B-Base"
+tk = AutoTokenizer.from_pretrained(TEN)
+m = AutoModelForCausalLM.from_pretrained(
+    TEN, dtype=torch.bfloat16).eval()
+lop = [k for k in m.model.modules() if isinstance(
+    k, (torch.nn.Linear, torch.nn.Embedding))]
+goc = [k.weight.detach().clone() for k in lop]
+
+w = m.model.layers[26].mlp.gate_proj.weight.detach().float()
+print(f"{w.numel():,} số, lớn nhất {w.abs().max():.2f}, "
+      f"độ lệch chuẩn {w.std():.3f}")
+for nhom in (None, 1024, 32):
+    q = lam_tron(w, 4, nhom)
+    so_0 = (q == 0).float().mean()
+    print(f"nhóm {str(nhom):>4}: {so_0:.0%} số thành 0")
+```
+
+```text
+3,145,728 số, lớn nhất 1.08, độ lệch chuẩn 0.028
+nhóm None: 99% số thành 0
+nhóm 1024: 22% số thành 0
+nhóm   32: 14% số thành 0
+```
+
+Bảng này có hơn ba triệu số, phần lớn nằm quanh 0 trong khoảng vài phần trăm. Nhưng có một số bằng 1,08, gấp 38 lần độ lệch chuẩn. Dùng chung một bước thì 99% của bảng thành số 0.
+
+Cách chữa là đừng dùng chung. Cắt bảng thành từng nhóm 32 số liền nhau, mỗi nhóm một bước. Số quá lớn khi đó chỉ làm hỏng nhóm của nó.
+
+<Visual id="hai-luoi" />
+
+## Bao nhiêu bit thì hỏng?
+
+Mình làm tròn mọi bảng trọng số, kể cả embedding, rồi đo perplexity trên các bài cũ của blog này.
+
+```python
+blog = [d.split("\t")[3]
+        for d in open("blog.vi.tsv").read().splitlines()]
+ids = tk("\n".join(blog[:60]),
+         return_tensors="pt").input_ids[0][:1025]
+
+@torch.no_grad()
+def perplexity():
+    z = m(ids[None, :-1]).logits[0].float()
+    return torch.nn.functional.cross_entropy(
+        z, ids[1:]).exp().item()
+
+def nen(bit, nhom):
+    for k, w in zip(lop, goc):
+        k.weight.data = lam_tron(w.float(), bit, nhom).to(
+            torch.bfloat16)
+
+def ghi(p):           # tới mức này thì coi như đoán bừa
+    return "hỏng" if p > 10_000 else f"{p:.1f}"
+
+print("16 bit:", ghi(perplexity()))
+print("bit   cả bảng   từng nhóm 32")
+for bit in (8, 6, 4, 3, 2):
+    kq = []
+    for nhom in (None, 32):
+        nen(bit, nhom)
+        kq.append(ghi(perplexity()))
+    print(f"{bit:3d}   {kq[0]:>7}   {kq[1]:>13}")
+```
+
+```text
+16 bit: 24.0
+bit   cả bảng   từng nhóm 32
+  8      24.9            24.2
+  6      50.3            24.5
+  4      hỏng            31.9
+  3      hỏng           150.1
+  2      hỏng            hỏng
+```
+
+8 bit gần như không mất gì. Dùng chung một bước thì 6 bit đã làm perplexity tăng gấp đôi, và xuống 4 bit là hỏng hẳn. Chia nhóm thì ở 4 bit nó vẫn còn 31,9, so với 24,0 của bản gốc. Tới 3 bit mới gãy.
+
+Perplexity là một con số trung bình, nên mình đọc thử nó viết gì.
+
+```python
+def viet(van, dai=40):
+    x = tk(van, return_tensors="pt")
+    y = m.generate(**x, max_new_tokens=dai, do_sample=False)
+    return tk.decode(y[0, x.input_ids.shape[1]:])
+
+for bit in (16, 4, 3, 2):
+    nen(bit, 32)
+    print(f"[{bit} bit]{viet('Hà Nội là thủ đô của')}\n")
+```
+
+```text
+[16 bit] Việt Nam, là một trong những thành phố lớn nhất thế giới. Tuy nhiên, Hà Nội cũng là một thành phố có nhiều điểm đến hấp dẫn khác nhau. Dưới đây là một
+
+[4 bit] Việt Nam, là một trong những thành phố lớn nhất của đất nước. Trong 50 năm qua, Việt Nam đã có những bước tiến lớn về công nghiệp, kinh tế, công
+
+[3 bit] Sá Chi là không có trong Sá Pecat là thủ làng của Sá Chi là thủ làng của Sá Pecat là thủ làng của Sá Pecat
+
+[2 bit]asuring>(() agréresoicularly nightlife.boost单元 globalschos斥考点Clinton化的asley YatesодержLiveDataoscope integersifferentialotesorDMETHOD ierricherninateScaler...
+討成功狒 disappoint煙UserCodeerator�偶尔 monumental障
+```
+
+Bản 4 bit vẫn viết bình thường. Bản 3 bit vẫn còn ra tiếng Việt, nhưng bịa ra Sá Chi với Sá Pecat rồi quay vòng ở đó. Bản 2 bit thì không còn là ngôn ngữ nào.
+
+## Cất vào file
+
+Hàm `lam_tron` trả lại số thực để đo cho tiện, chưa tiết kiệm được byte nào. Muốn tiết kiệm thì phải lưu $q$ và gói hai số vào một byte.
+
+```python
+q = torch.tensor([3, -7, 0, 5, -2, 7, 1, -4])
+a, b = (q + 8).to(torch.uint8).view(-1, 2).T
+goi = a << 4 | b                         # hai số vào một byte
+print(goi.numpy(), f"{goi.nbytes} byte")
+mo = torch.stack([goi >> 4, goi & 15], dim=1).view(-1)
+print((mo.to(torch.int8) - 8).numpy())
+```
+
+```text
+[177 141 111 148] 4 byte
+[ 3 -7  0  5 -2  7  1 -4]
+```
+
+```python
+so = sum(p.numel() for p in m.parameters())
+print(f"16 bit: {so * 2 / 1e6:,.0f} MB")
+for bit in (8, 4):     # mỗi nhóm 32 số thêm một bước 16 bit
+    mb = so * (bit + 16 / 32) / 8 / 1e6
+    print(f"{bit:2d} bit: {mb:,.0f} MB")
+```
+
+```text
+16 bit: 1,192 MB
+ 8 bit: 633 MB
+ 4 bit: 335 MB
+```
+
+Mỗi nhóm phải lưu thêm bước của nó, 16 bit chia cho 32 số là nửa bit mỗi số. 4 bit thật ra là 4,5 bit, và 1.192 MB còn 335 MB.
+
+## GGUF
+
+Ít ai tự viết phần này. File đuôi `.gguf` mà [llama.cpp](https://github.com/ggml-org/llama.cpp) dùng làm đúng như trên, thêm vài chi tiết. Bản `Q8_0` là nhóm 32 số, mỗi số 8 bit. Bản `Q4_K_M` là loại hay gặp nhất, phần lớn 4 bit, vài bảng quan trọng thì giữ 6 bit.
+
+| File | Kích thước | Token mỗi giây |
+| --- | --- | --- |
+| BF16 | 1.198 MB | 39 |
+| Q8_0 | 639 MB | 68 |
+| Q4_K_M | 397 MB | 96 |
+
+Mình đo bằng `llama-bench` trên CPU của laptop. Bản 4 bit nhỏ bằng một phần ba và nhanh gấp hai lần rưỡi. Muốn viết một token, máy phải đọc hết trọng số từ RAM một lượt, và file nhỏ hơn thì đọc xong sớm hơn.
+
+## Giới hạn
+
+Ở đây mình chỉ làm tròn về số gần nhất. Các cách tốt hơn như GPTQ hay AWQ cho mô hình đọc thử một ít văn bản, xem trọng số nào đáng giữ kỹ hơn rồi mới làm tròn. Mình cũng chỉ đo bằng perplexity trên một ngàn token, đủ thấy chỗ nào hỏng chứ không đủ để nói 4 bit và 6 bit khác nhau bao nhiêu trong việc thật.
+
+Ngoài chuyện vừa máy, mô hình nhỏ lại còn mở đường cho việc khác: dạy thêm cho nó ngay trên máy mình. [Bài sau](/vi/writing/lora-fine-tuning/) làm việc đó mà chỉ sửa chưa tới 1% tham số.

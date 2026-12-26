@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 392" width="600" height="392" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Điểm khớp giữa mọi câu hỏi và mọi khóa sau khi train</title>
+<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABoAAAAaCAMAAACelLz8AAAAwFBMVEXKViexUSlzRi5mQy9gQi9bQS9aQS9XQDBUQDBRPzBOPzBMPjBKPjFHPjFEPTFDPTFBPDEzaaAxXogwWX0wV3kwVXUvU3EvUm4vUWo/PDE9PDI8OzI6OzI4OzI2OjI1OjI0OjIyOjIxOTIwOTMuT2cuTmUuTWIuTGAuS14uS10tSlwtSVktR1UtRlMtRVEsRVAsRE4sQ0wsQkosQUgsQEUrP0MrP0IrPkArPT4rPDwrOzotOTMqOjgqOTUsODMqODPKvWtZAAACKklEQVR42g3JaddqUBgA0AeZzj3IQUhEJGPmzPz/f3Xftfa3DbBPXxTHlWddVkHV+UfkKlrLPVIEPODG9Zj0QjB6sU7kSvdmyxh9zmCdgDtuGUNoxD7k1W7ai6A4hqstUIcBFctx8fPW9FMeybNS6uohMxwGXrnF1B5edny6L8c4urY6TtNz5Ak030wqCnfztAYDK05aMVi3jPsqM0hL5iwbVXNDQbB/j+qn2+ZmXwktPN0NiXwNeXgip83+7d1+XBkGHSxMF7KMAldTW/lrzD82qqy16cMXVN9F3Pof7qhN00w7qNHopTYWQxmsoF/7YhgihbLDSXX82GjzOC/yDYL7vWiPyMsVTPGPvmvnpyLuc0Rq+GTapq50JhhSBCGtlur4+vIELS2QoUM9LTTZ/lBa8He6b5IiVLb7AU5vGaryT32Wc8wiEIk+MupxqOYIvuTonq8zZYiXddT/rpSNNfqcDpAO2a7YJeO7YT6MLAGaQ+Fc+esMi8+wzVmmNK5cXW8+DHg2c7XZnw30MDp8WlSSWKJnxn4SHtZtj8RkBDeehqLfjEGICH6JE9l1al7ecXnAm+YOJ3mhWgoYv7guAR1gSKO0JKCfZlEd5aXkt7x8irTFcxWCpqtdiK9FbQpTdj8au47Y0XTqWlMoa7UA9/jCL1eLxUPnmRt5eSHe35iarpAPN6FdQqnaJ9KXXrM31hDGTkslwJUIFbeCsWV8/5mGPYWyNPDjSOA/rX5Tzba3gRYAAAAASUVORK5CYII=" x="150" y="40" width="343.2" height="343.2" preserveAspectRatio="none" style="image-rendering:pixelated"/>
+<text x="156.6" y="34" font-size="11.5" fill="#c1ccc3" text-anchor="middle">A</text>
+<text x="141" y="50.6" font-size="11.5" fill="#c1ccc3" text-anchor="middle">A</text>
+<text x="169.8" y="34" font-size="11.5" fill="#c1ccc3" text-anchor="middle">B</text>
+<text x="141" y="63.8" font-size="11.5" fill="#c1ccc3" text-anchor="middle">B</text>
+<text x="183" y="34" font-size="11.5" fill="#c1ccc3" text-anchor="middle">C</text>
+<text x="141" y="77" font-size="11.5" fill="#c1ccc3" text-anchor="middle">C</text>
+<text x="196.2" y="34" font-size="11.5" fill="#c1ccc3" text-anchor="middle">D</text>
+<text x="141" y="90.2" font-size="11.5" fill="#c1ccc3" text-anchor="middle">D</text>
+<text x="209.4" y="34" font-size="11.5" fill="#c1ccc3" text-anchor="middle">E</text>
+<text x="141" y="103.4" font-size="11.5" fill="#c1ccc3" text-anchor="middle">E</text>
+<text x="222.6" y="34" font-size="11.5" fill="#c1ccc3" text-anchor="middle">F</text>
+<text x="141" y="116.6" font-size="11.5" fill="#c1ccc3" text-anchor="middle">F</text>
+<text x="235.8" y="34" font-size="11.5" fill="#c1ccc3" text-anchor="middle">G</text>
+<text x="141" y="129.8" font-size="11.5" fill="#c1ccc3" text-anchor="middle">G</text>
+<text x="249" y="34" font-size="11.5" fill="#c1ccc3" text-anchor="middle">H</text>
+<text x="141" y="143" font-size="11.5" fill="#c1ccc3" text-anchor="middle">H</text>
+<text x="262.2" y="34" font-size="11.5" fill="#c1ccc3" text-anchor="middle">I</text>
+<text x="141" y="156.2" font-size="11.5" fill="#c1ccc3" text-anchor="middle">I</text>
+<text x="275.4" y="34" font-size="11.5" fill="#c1ccc3" text-anchor="middle">J</text>
+<text x="141" y="169.4" font-size="11.5" fill="#c1ccc3" text-anchor="middle">J</text>
+<text x="288.6" y="34" font-size="11.5" fill="#c1ccc3" text-anchor="middle">K</text>
+<text x="141" y="182.6" font-size="11.5" fill="#c1ccc3" text-anchor="middle">K</text>
+<text x="301.8" y="34" font-size="11.5" fill="#c1ccc3" text-anchor="middle">L</text>
+<text x="141" y="195.8" font-size="11.5" fill="#c1ccc3" text-anchor="middle">L</text>
+<text x="315" y="34" font-size="11.5" fill="#c1ccc3" text-anchor="middle">M</text>
+<text x="141" y="209" font-size="11.5" fill="#c1ccc3" text-anchor="middle">M</text>
+<text x="328.2" y="34" font-size="11.5" fill="#c1ccc3" text-anchor="middle">N</text>
+<text x="141" y="222.2" font-size="11.5" fill="#c1ccc3" text-anchor="middle">N</text>
+<text x="341.4" y="34" font-size="11.5" fill="#c1ccc3" text-anchor="middle">O</text>
+<text x="141" y="235.4" font-size="11.5" fill="#c1ccc3" text-anchor="middle">O</text>
+<text x="354.6" y="34" font-size="11.5" fill="#c1ccc3" text-anchor="middle">P</text>
+<text x="141" y="248.6" font-size="11.5" fill="#c1ccc3" text-anchor="middle">P</text>
+<text x="367.8" y="34" font-size="11.5" fill="#c1ccc3" text-anchor="middle">Q</text>
+<text x="141" y="261.8" font-size="11.5" fill="#c1ccc3" text-anchor="middle">Q</text>
+<text x="381" y="34" font-size="11.5" fill="#c1ccc3" text-anchor="middle">R</text>
+<text x="141" y="275" font-size="11.5" fill="#c1ccc3" text-anchor="middle">R</text>
+<text x="394.2" y="34" font-size="11.5" fill="#c1ccc3" text-anchor="middle">S</text>
+<text x="141" y="288.2" font-size="11.5" fill="#c1ccc3" text-anchor="middle">S</text>
+<text x="407.4" y="34" font-size="11.5" fill="#c1ccc3" text-anchor="middle">T</text>
+<text x="141" y="301.4" font-size="11.5" fill="#c1ccc3" text-anchor="middle">T</text>
+<text x="420.6" y="34" font-size="11.5" fill="#c1ccc3" text-anchor="middle">U</text>
+<text x="141" y="314.6" font-size="11.5" fill="#c1ccc3" text-anchor="middle">U</text>
+<text x="433.8" y="34" font-size="11.5" fill="#c1ccc3" text-anchor="middle">V</text>
+<text x="141" y="327.8" font-size="11.5" fill="#c1ccc3" text-anchor="middle">V</text>
+<text x="447" y="34" font-size="11.5" fill="#c1ccc3" text-anchor="middle">W</text>
+<text x="141" y="341" font-size="11.5" fill="#c1ccc3" text-anchor="middle">W</text>
+<text x="460.2" y="34" font-size="11.5" fill="#c1ccc3" text-anchor="middle">X</text>
+<text x="141" y="354.2" font-size="11.5" fill="#c1ccc3" text-anchor="middle">X</text>
+<text x="473.4" y="34" font-size="11.5" fill="#c1ccc3" text-anchor="middle">Y</text>
+<text x="141" y="367.4" font-size="11.5" fill="#c1ccc3" text-anchor="middle">Y</text>
+<text x="486.6" y="34" font-size="11.5" fill="#c1ccc3" text-anchor="middle">Z</text>
+<text x="141" y="380.6" font-size="11.5" fill="#c1ccc3" text-anchor="middle">Z</text>
+<text x="321.6" y="18" font-size="16" fill="#e6ece4" text-anchor="middle">tên trong danh bạ (khóa)</text>
+<text x="122" y="211.6" font-size="16" fill="#e6ece4" text-anchor="middle" transform="rotate(-90 122 211.6)">tên đang hỏi (câu hỏi)</text>
+</svg>

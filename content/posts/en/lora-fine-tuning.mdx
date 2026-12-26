@@ -1,0 +1,264 @@
+---
+title: 'Fine-Tuning with LoRA'
+description: 'Teaching Qwen3-0.6B Vietnamese verse while training 0.19% of its parameters. Perplexity on unseen verse drops from 4.47 to 4.09 and its lines start to scan, but it gets worse at everything else.'
+slug: lora-fine-tuning
+lang: en
+type: guide
+date: 2027-03-06
+tags: [llm, deep-learning, optimization]
+draft: true
+series: ml-den-agent
+chapter: 7
+order: 59
+translationOf: lora-fine-tuning
+related:
+  - transfer-learning
+  - tiny-gpt
+  - quantization
+visuals:
+  - kind: image
+    id: two-thin-matrices
+    src: /images/posts/lora-fine-tuning/two-thin-matrices.svg
+    srcDark: /images/posts/lora-fine-tuning/two-thin-matrices-dark.svg
+    alt: 'A weight matrix W of 2048 by 1024 is frozen, 2.1 million numbers. Added to it is the product of two very thin matrices, B of 2048 by 8 and A of 8 by 1024. Together they hold 25 thousand numbers, and they are the trained part.'
+    caption: 'Figure 1. One query layer of Qwen3-0.6B. The orange parts are even thinner in reality.'
+---
+
+The [tiny GPT](/en/writing/tiny-gpt/) had read nothing but *The Tale of Kiều*, so its lines sounded like the poem and meant nothing. I ended that post by saying it should read a lot of Vietnamese first and study the poem afterward. Qwen3-0.6B-Base has done the reading. Now for the poem.
+
+The usual way is [fine-tuning](/en/writing/transfer-learning/): keep training the whole network from the weights it already has. With 596 million parameters, each one also needs room for its gradient and two numbers for Adam, about 7 GB in all, and at the end I'd have another 1.2 GB model to store.
+
+## Learning only the difference
+
+LoRA leaves the weight matrix $W$ alone and learns something to add to it:
+
+$$
+W' = W + s \cdot BA
+$$
+
+$B$ and $A$ are both very thin. A query matrix in Qwen3 has 2048 × 1024 numbers, while $B$ is 2048 × 8 and $A$ is 8 × 1024.
+
+<Visual id="two-thin-matrices" />
+
+The 8 is called the **rank**. The product is as large as $W$, but it can only change $W$ along 8 directions. LoRA bets that getting used to a new task doesn't take more than a few.
+
+```python title="lora.py"
+import torch
+from torch import nn
+
+class LoRA(nn.Module):
+    def __init__(self, base, r=8, scale=2.0):
+        super().__init__()
+        self.base, self.scale = base, scale
+        d_in, d_out = base.in_features, base.out_features
+        self.A = nn.Parameter(torch.randn(r, d_in) / r)
+        self.B = nn.Parameter(torch.zeros(d_out, r))
+
+    def forward(self, x):
+        extra = x.to(self.A.dtype) @ self.A.T @ self.B.T
+        return self.base(x) + (self.scale * extra).to(x.dtype)
+
+def add_lora(m, names=("q_proj", "v_proj"), r=8):
+    m.requires_grad_(False)  # freeze the original model
+    for block in m.model.layers:
+        for t in names:
+            base = getattr(block.self_attn, t)
+            setattr(block.self_attn, t, LoRA(base, r))
+    return [p for p in m.parameters() if p.requires_grad]
+```
+
+`B` starts at zero, so right after attaching it the added part is zero and the model hasn't changed.
+
+```python
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer
+from lora import add_lora
+
+NAME = "Qwen/Qwen3-0.6B-Base"
+tk = AutoTokenizer.from_pretrained(NAME)
+m = AutoModelForCausalLM.from_pretrained(
+    NAME, dtype=torch.bfloat16)
+total = sum(p.numel() for p in m.parameters())
+
+x = tk("Trăm năm trong cõi người ta", return_tensors="pt")
+torch.manual_seed(0)
+with torch.no_grad():
+    before = m(**x).logits
+    params = add_lora(m)
+    after = m(**x).logits
+n = sum(p.numel() for p in params)
+print("same as before adding it:", torch.equal(before, after))
+print(f"training {n:,} of {total:,} parameters "
+      f"({n / total:.2%})")
+```
+
+```text
+same as before adding it: True
+training 1,146,880 of 596,049,920 parameters (0.19%)
+```
+
+I only attach it to the queries and values of the 28 blocks. That's 1.1 million parameters, slightly more than the whole tiny GPT.
+
+## Before training
+
+As usual I hold out the last 300 lines. I also measure perplexity on the posts of this blog, to see whether studying an old poem makes the model worse at ordinary English.
+
+```python
+from torch.nn import functional as F
+
+lines = open("kieu.txt").read().splitlines()
+blog = [d.split("\t")[3]
+        for d in open("blog.en.tsv").read().splitlines()]
+train = tk("\n".join(lines[:-300]) + "\n",
+           return_tensors="pt").input_ids[0]
+poem, blog = "\n".join(lines[-300:]), "\n".join(blog[:60])
+
+@torch.no_grad()
+def perplexity(text, N=1024):  # per character
+    ids, total = tk(text, return_tensors="pt").input_ids[0], 0
+    for i in range(0, len(ids) - 1, N):
+        x = ids[i:i + N + 1]
+        z = m(x[None, :-1]).logits[0].float()
+        total += F.cross_entropy(z, x[1:], reduction="sum")
+    return (total / len(text)).exp().item()
+
+print(f"{len(train):,} tokens to train on")
+```
+
+```text
+33,010 tokens to train on
+```
+
+`verse.py` holds the functions from the [tiny GPT post](/en/writing/tiny-gpt/) that count syllables and check rhymes.
+
+```python
+from verse import rhyme_rate, syllables
+
+@torch.no_grad()
+def write(b=16, length=160):
+    torch.manual_seed(0)
+    x = tk(["Trăm năm trong cõi người ta,\n"] * b,
+           return_tensors="pt")
+    y = m.generate(**x, max_new_tokens=length, do_sample=True,
+                   temperature=0.8, top_k=0)
+    return [tk.decode(r).split("\n") for r in y]
+
+def score(poems):
+    poems = [b[1:-1] for b in poems]  # drop the given line
+    length = [len(syllables(c)) for b in poems for c in b]
+    right = sum(d in (6, 8) for d in length) / len(length)
+    copied = sum(c in lines for b in poems for c in b)
+    print(f"{len(length)} lines, "
+          f"6 or 8 syllables {right:.0%}, "
+          f"rhyming {rhyme_rate(poems):.0%}, "
+          f"copied whole {copied}")
+
+poems = write()
+print("\n".join(poems[0][:6]))
+score(poems)
+```
+
+```text
+Trăm năm trong cõi người ta,
+trăm năm đời đời người ta,
+tout cõi mọi cõi trời dưới,
+la đã thay thế từng ngày
+Đường đời xưa đời đời đời,
+người sống thế tục thế tục,
+224 lines, 6 or 8 syllables 48%, rhyming 0%, copied whole 9
+```
+
+Given the first line of the poem, it understands that this is verse and breaks the lines evenly. But fewer than half of them have 6 or 8 syllables, and not one pair rhymes.
+
+## 150 steps
+
+```python
+torch.manual_seed(0)
+optimizer = torch.optim.AdamW(params, lr=3e-4, weight_decay=0)
+print("step  Kiều  blog")
+for step in range(151):
+    if step % 50 == 0:
+        print(f"{step:4d}  {perplexity(poem):.2f}  "
+              f"{perplexity(blog):.2f}", flush=True)
+    i = torch.randint(len(train) - 128, (4, 1))
+    x = train[i + torch.arange(129)]
+    z = m(x[:, :-1]).logits.float().flatten(0, 1)
+    loss = F.cross_entropy(z, x[:, 1:].flatten())
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+```
+
+```text
+step  Kiều  blog
+   0  4.47  2.02
+  50  4.17  2.16
+ 100  4.09  2.25
+ 150  4.13  2.35
+```
+
+The whole run takes about 15 minutes on a CPU. Perplexity on the poem is lowest at step 100 and then creeps up, a sign that the model is starting to memorize lines it has seen. My first attempt used a learning rate of `1e-3`, and by step 200 this number was back up at 4.39.
+
+The right-hand column only goes one way, from 2.02 to 2.35. That column is English text from this blog, which shares nothing with the poem, and the model still gets worse at it. Training 0.19% of the parameters is still enough to forget things.
+
+```python
+poems = write()
+print("\n".join(poems[0][:10]))
+score(poems)
+```
+
+```text
+Trăm năm trong cõi người ta,
+Bất nặng đến đâu đường nhau cũng cõi.
+Kể chăng trọng về đâu đã xa?
+Duyên duyên chịu mức giang hồ có dễ.
+Xót mình càng thương giai càng đau,
+Tinh thần càng nhớ đến đã càng khôn!
+Nỗi lòng ngọc ngọc cành cành,
+Đấu tơ mới khát ắt biết đến ai?
+Một mối tơ tơi tể đã đầy,
+Nửa truyền xuống hòe, nửa nước xanh trường.
+208 lines, 6 or 8 syllables 64%, rhyming 3%, copied whole 0
+```
+
+Lines with 6 or 8 syllables go from 48% to 64%, and none are copied from the poem. Every word is a real word, and some lines almost make sense, which the tiny GPT never managed.
+
+Rhymes only reach 3%, though, while the tiny GPT got 13%. My guess is that tokens are to blame. The tiny GPT writes one character at a time, so it can see that "ta" and "là" both end in "a". To Qwen those are two numbers that have nothing to do with each other.
+
+## Merging
+
+Once training is done, $s \cdot BA$ can be added straight into $W$ and the thin matrices thrown away. The model goes back to its old structure and runs at its old speed.
+
+```python
+x = tk(poem, return_tensors="pt").input_ids[:, :200]
+with torch.no_grad():
+    before = m(x).logits.argmax(-1)
+    for block in m.model.layers:
+        for t in ("q_proj", "v_proj"):
+            l = getattr(block.self_attn, t)
+            extra = l.scale * l.B @ l.A
+            l.base.weight += extra.to(l.base.weight.dtype)
+            setattr(block.self_attn, t, l.base)
+    after = m(x).logits.argmax(-1)
+print(f"same guesses: "
+      f"{(before == after).float().mean():.0%}")
+print(f"perplexity after merging: {perplexity(poem):.2f}")
+print(f"LoRA {n * 4 / 1e6:.1f} MB, "
+      f"model {total * 2 / 1e6:,.0f} MB")
+```
+
+```text
+same guesses: 96%
+perplexity after merging: 4.12
+LoRA 4.6 MB, model 1,192 MB
+```
+
+96% of the guesses match the unmerged model. It isn't 100% because the sums have to be rounded back to 16 bits, and perplexity barely moves.
+
+Left unmerged, everything it learned is a 4.6 MB file. One base model can come with many of these, one per task, attached when needed.
+
+## Limits
+
+I didn't try other ranks, or compare with fine-tuning the whole network. To make it forget less, I could mix some ordinary text into the training data, or simply stop earlier.
+
+After all this it still only continues text. Ask it a question and it will continue the question. The [next post](/en/writing/from-base-model-to-assistant/) uses the same `lora.py` to teach it to answer.

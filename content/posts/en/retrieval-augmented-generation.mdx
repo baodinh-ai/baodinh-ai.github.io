@@ -1,0 +1,185 @@
+---
+title: 'Asking This Blog: Retrieval-Augmented Generation'
+description: 'With nothing to read, Qwen3-0.6B gets 1 of 24 questions about this blog right. Given three passages it gets 20, and it learns to say when the blog has no answer, except once about Australia.'
+slug: retrieval-augmented-generation
+lang: en
+type: guide
+date: 2027-03-13
+tags: [llm, retrieval, nlp]
+draft: true
+series: ml-den-agent
+chapter: 7
+order: 64
+translationOf: retrieval-augmented-generation
+related:
+  - semantic-search
+  - fine-tuning-or-retrieval
+  - structured-output
+visuals:
+  - kind: image
+    id: where-it-breaks
+    src: /images/posts/retrieval-augmented-generation/where-it-breaks.svg
+    srcDark: /images/posts/retrieval-augmented-generation/where-it-breaks-dark.svg
+    alt: 'Correct answers out of 24: 1 with nothing to read, 18 with one passage, 20 with three, 19 with five, 18 with ten, and 23 when handed the right passage. The gray bar behind each one is how many questions had a passage containing the answer: 18, 22, 23, and 24.'
+    caption: 'Figure 1. The gray sticking out is questions where the answer was right there and the reply was still wrong.'
+---
+
+The [semantic search post](/en/writing/semantic-search/) can find the right paragraph on this blog, and leaves the reading to me. By now I have a model that answers questions. So I can put the two together: find a few related passages, give them to the model, and ask.
+
+That combination is called **retrieval-augmented generation**, or RAG.
+
+## One question
+
+The search is taken from that post unchanged. It merges the ranking by embeddings with the ranking by keywords, and lives in `search.py`.
+
+```python
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer
+from search import passages, search
+
+NAME = "Qwen/Qwen3-0.6B"
+tk = AutoTokenizer.from_pretrained(NAME)
+m = AutoModelForCausalLM.from_pretrained(
+    NAME, dtype=torch.bfloat16).eval()
+
+RULES = ("Answer the question using only the blog excerpts.  "
+         "Keep it very short. If the excerpts don't contain "
+         "the answer, write only: Not found.")
+
+def prompt(question, excerpts):
+    excerpts = "\n".join(f"[{i}] {t}"
+                         for i, t in enumerate(excerpts, 1))
+    return f"{RULES}\n\n{excerpts}\n\nQuestion: {question}"
+
+@torch.no_grad()
+def ask(content, length=60):
+    x = tk.apply_chat_template(
+        [{"role": "user", "content": content}],
+        add_generation_prompt=True, return_dict=True,
+        enable_thinking=False, return_tensors="pt")
+    y = m.generate(**x, max_new_tokens=length,
+                   do_sample=False)
+    return tk.decode(y[0, x["input_ids"].shape[1]:],
+                     skip_special_tokens=True)
+```
+
+```python
+Q = "How many spectral bands does Sentinel-2 capture?"
+print("no reading:", ask(Q))
+found = search(Q, k=3)
+for i in found:
+    print(f"  {passages[i][0]}: {passages[i][3][:50]}…")
+print("3 passages:", ask(
+    prompt(Q, [passages[i][3] for i in found])))
+```
+
+```text
+no reading: Sentinel-2 satellites capture **12 spectral bands**. These bands are used to monitor the Earth's surface and atmosphere, providing data for environmental monitoring, agriculture, and climate research.
+  transfer-learning: ResNet also only takes red, green, and blue, while…
+  transfer-learning: EuroSAT has 27,000 images cut from the Sentinel-2 …
+  entropy-cross-entropy-and-kl-divergence: The last line breaks the expected cost down by ban…
+3 passages: Sentinel-2 captures 13 spectral bands.
+```
+
+With nothing to read it says 12, and sounds sure about it. With three passages it says 13, which is right. The answer was in the second passage, and it had to find it there by itself.
+
+## 30 questions
+
+I wrote [30 questions about the blog](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/retrieval-augmented-generation/questions.tsv). For 24 of them the answer is a number or a name in one particular post. The other 6 have no answer here, like how long to simmer the bones for beef noodle soup.
+
+```python
+import re
+
+def norm(s):  # 48,842 and 48842 are the same
+    s = re.sub(r"(?<=\d)[.,](?=\d{3}(?!\d))", "", s.lower())
+    return s.replace(",", ".")
+
+def has(answer, text):  # is the answer in the text
+    return any(re.search(r"(?<![\w.])" + re.escape(norm(a))
+                         + r"(?!\w)", norm(text))
+               for a in answer.split("/"))
+
+rows = [d.split("\t") for d in
+        open("questions.tsv").read().splitlines()]
+answerable = [d for d in rows if d[0] != "-"]
+unanswerable = [d for d in rows if d[0] == "-"]
+print(len(answerable), "answerable,",
+      len(unanswerable), "not")
+print("no reading:", sum(
+    has(d, ask(h + " Keep it very short."))
+    for _, h, d in answerable), "/ 24")
+```
+
+```text
+24 answerable, 6 not
+no reading: 1 / 24
+```
+
+`has` only checks whether the answer appears somewhere in the reply, so a rambling reply with the right number still counts. With nothing to read, it gets one question out of 24.
+
+## How many passages?
+
+```python
+def refused(t):
+    return t.strip().lower().startswith("not found")
+
+print(" k     found        right  wrongly refused"
+      "  rightly refused")
+log = {}
+for k in (1, 3, 5, 10):
+    seen, replies = 0, []
+    for _, h, d in rows:
+        excerpts = [passages[i][3] for i in search(h, k)]
+        seen += d != "-" and has(d, " ".join(excerpts))
+        replies.append(ask(prompt(h, excerpts)))
+    log[k] = replies
+    right = sum(has(d[2], t)
+                for d, t in zip(answerable, replies))
+    wrongly = sum(map(refused, replies[:24]))
+    ok = sum(map(refused, replies[24:]))
+    print(f"{k:2d}  {seen:5d}/24  {right:8d}/24  "
+          f"{wrongly:9d}/24  {ok:9d}/6", flush=True)
+```
+
+```text
+ k     found        right  wrongly refused  rightly refused
+ 1     18/24        18/24          4/24          3/6
+ 3     22/24        20/24          3/24          5/6
+ 5     23/24        19/24          3/24          5/6
+10     24/24        18/24          1/24          5/6
+```
+
+Three passages does best here. With one, the search misses six of the questions. With ten, the answer is among them every single time, and yet the score drops back to 18. For a small model, every extra passage is another place to get lost.
+
+The last column is about the questions this blog can't answer. One line in `RULES` tells the model to say so, and it does for 5 of the 6. The one that gets through is the capital of Australia. With three passages it ignores my instruction and answers from memory: Canberra, correct. With five it answers from memory again: Sydney.
+
+## Where does it break?
+
+A wrong answer can come from two places: the search missed the right passage, or the model had the right passage and misread it. So I skipped the search and handed over the right passage myself.
+
+```python
+right = 0
+for s, h, d in answerable:  # hand over the right passage
+    excerpts = next(v[3] for v in passages
+                    if v[0] == s and has(d, v[3]))
+    right += has(d, ask(prompt(h, [excerpts])))
+print(f"handed the right passage: {right}/24")
+```
+
+```text
+handed the right passage: 23/24
+```
+
+<Visual id="where-it-breaks" />
+
+Handed only the right passage, it gets 23. With three passages from the search it gets 20, and for 22 questions the answer was in front of it. So both halves lose a little: the search misses two questions, and the extra passages trip up the model on a couple more. Ranking the passages better, so that I could hand over fewer, would help with both.
+
+Measuring the two halves separately took a few lines of code. Without it I'd only have the 20 and a guess.
+
+## Limits
+
+24 questions aren't many, and a difference of one or two means nothing. I also wrote them myself, knowing where the answers were, so they're easier to find than what a real reader would ask.
+
+The model doesn't say which passage an answer came from either. In real use I'd show the passages next to the answer, so readers can check.
+
+RAG has the model read the blog every time it's asked. It could also learn the blog by heart with LoRA. The [next post](/en/writing/fine-tuning-or-retrieval/) tries both on these same 24 questions.

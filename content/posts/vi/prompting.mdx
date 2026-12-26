@@ -1,0 +1,266 @@
+---
+title: 'Prompt, đo bằng số'
+description: 'Đổi câu dặn thì điểm nhúc nhích trong khoảng may rủi. Xoay thứ tự đáp án rồi gộp lại thì từ 36% lên 49%. Bắt trả lời ngay một bài toán đố thì 0/32, cho làm từng bước thì 15/32.'
+englishTitle: 'Prompting, Measured'
+englishDescription: 'Advice about wording moved the score within the range of chance. Shuffling the choices took it from 36% to 49%. Answering arithmetic puzzles at once got 0 of 32, working step by step got 15.'
+slug: prompting
+lang: vi
+type: guide
+date: 2027-03-10
+tags:
+  - llm
+  - nlp
+  - evaluation
+draft: true
+series: ml-den-agent
+chapter: 7
+order: 62
+related:
+  - choosing-the-next-token
+  - from-base-model-to-assistant
+  - probability-distributions
+visuals:
+  - kind: image
+    id: khoang-tin-cay
+    src: /images/posts/prompting/khoang-tin-cay.svg
+    srcDark: /images/posts/prompting/khoang-tin-cay-dark.svg
+    alt: 'Tỉ lệ đúng của năm cách hỏi trên 150 câu, mỗi chấm kèm một thanh dài khoảng 16 điểm là khoảng tin cậy 95%. Dặn bằng tiếng Anh nằm ngay vạch đoán bừa 25%. Các cách còn lại chồng lên nhau, từ 35% tới 49%.'
+    caption: 'Hình 1. Thanh ngang là khoảng tin cậy 95%. Hai thanh chồng nhau nhiều thì chưa đủ để nói cách nào hơn.'
+---
+
+Có rất nhiều lời khuyên về cách viết prompt: cho nó đóng vai chuyên gia, dặn bằng tiếng Anh, thêm vài ví dụ. Hầu hết đi kèm một ảnh chụp màn hình, một câu hỏi trả lời được.
+
+Mình muốn đếm. Bài này lấy một bộ câu hỏi có đáp án, giữ nguyên mô hình, chỉ đổi prompt.
+
+## 150 câu đọc hiểu
+
+Bộ [Belebele](https://huggingface.co/datasets/facebook/belebele) gồm các đoạn văn ngắn kèm câu hỏi bốn lựa chọn, dịch ra hơn một trăm ngôn ngữ. Mình lấy [150 câu bản tiếng Việt](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/prompting/doc_hieu.jsonl) và dùng Qwen3-0.6B, bản đã được dạy làm trợ lý.
+
+```python
+import json
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+TEN = "Qwen/Qwen3-0.6B"
+tk = AutoTokenizer.from_pretrained(TEN, padding_side="left")
+m = AutoModelForCausalLM.from_pretrained(
+    TEN, dtype=torch.bfloat16).eval()
+cau = [json.loads(d) for d in open("doc_hieu.jsonl")]
+print(f"{len(cau)} câu hỏi")
+d = cau[111]
+print(d["doan"][:120] + "…")
+print(d["hoi"], d["chon"], "đáp án", "ABCD"[d["dung"]])
+```
+
+```text
+150 câu hỏi
+Đặc biệt là vào mùa hè, bạn phải coi chừng muỗi nếu quyết định đi bộ băng qua rừng mưa nhiệt đới. Ngay cả khi bạn đang l…
+Khi nào phải đặc biệt coi chừng muỗi? ['Vào những tháng mùa hè', 'Khi đi bộ đường dài', 'Trong rừng mưa nhiệt đới', 'Khi lái xe'] đáp án A
+```
+
+Vì đáp án chỉ là một chữ cái nên không cần để nó viết. Mình xem xác suất của bốn token A, B, C, D ở vị trí kế tiếp và lấy chữ cao nhất.
+
+```python
+CHU = [tk.encode(c)[0] for c in "ABCD"]
+
+def de_bai(d, xoay=0):       # xoay: đẩy các lựa chọn đi mấy ô
+    ds = d["chon"][-xoay:] + d["chon"][:-xoay]
+    ds = [f"{c}. {t}" for c, t in zip("ABCD", ds)]
+    return f"{d['doan']}\n\n{d['hoi']}\n" + "\n".join(ds)
+
+@torch.no_grad()
+def chon(tin):               # xác suất của A, B, C, D
+    x = tk.apply_chat_template(
+        tin, add_generation_prompt=True, return_dict=True,
+        enable_thinking=False, return_tensors="pt")
+    z = m(**x, logits_to_keep=1).logits[0, -1]
+    return z[CHU].float().softmax(-1)
+
+NGAN = "Chỉ trả lời bằng một chữ cái A, B, C hoặc D."
+
+def don_gian(d, xoay=0):
+    return [{"role": "user",
+             "content": f"{de_bai(d, xoay)}\n\n{NGAN}"}]
+
+def dung(ds, dap):           # ds: lựa chọn của mô hình
+    return sum(a == b for a, b in zip(ds, dap)) / len(dap)
+
+DAP = [d["dung"] for d in cau]
+goc = [int(chon(don_gian(d)).argmax()) for d in cau]
+print(f"hỏi thẳng: {dung(goc, DAP):.0%}")
+print("chọn A, B, C, D:", [goc.count(i) for i in range(4)])
+print("đáp án thật:    ", [DAP.count(i) for i in range(4)])
+```
+
+```text
+hỏi thẳng: 36%
+chọn A, B, C, D: [112, 22, 7, 9]
+đáp án thật:     [39, 47, 37, 27]
+```
+
+36%, hơn đoán bừa được 11 điểm. Dòng dưới còn đáng nói hơn: nó chọn A tới 112 lần, trong khi A chỉ đúng 39 lần. Ở nhiều câu nó chọn vị trí chứ không chọn đáp án.
+
+## Ba lời khuyên
+
+```python
+def tieng_anh(d):
+    khac = "Answer with a single letter: A, B, C, or D."
+    return [{"role": "user",
+             "content": f"{de_bai(d)}\n\n{khac}"}]
+
+def vai(d):
+    return [{"role": "system", "content": "Bạn là một chuyên "
+             "gia đọc hiểu với 20 năm kinh nghiệm."}
+            ] + don_gian(d)
+
+MAU = cau[:2]                # hai câu đầu làm ví dụ
+
+def co_vi_du(d):
+    tin = []
+    for v in MAU:
+        tin += don_gian(v) + [{"role": "assistant",
+                               "content": "ABCD"[v["dung"]]}]
+    return tin + don_gian(d)
+
+kq = {"hỏi thẳng": goc[2:]}
+for ten, cach in [("dặn bằng tiếng Anh", tieng_anh),
+                  ("đóng vai chuyên gia", vai),
+                  ("có hai ví dụ", co_vi_du)]:
+    kq[ten] = [int(chon(cach(d)).argmax()) for d in cau[2:]]
+for ten, ds in kq.items():
+    doi = sum(a != b for a, b in zip(ds, goc[2:]))
+    print(f"{ten:20s} {dung(ds, DAP[2:]):.0%}, "
+          f"đổi {doi} câu", flush=True)
+```
+
+```text
+hỏi thẳng            35%, đổi 0 câu
+dặn bằng tiếng Anh   24%, đổi 116 câu
+đóng vai chuyên gia  36%, đổi 11 câu
+có hai ví dụ         41%, đổi 60 câu
+```
+
+Đóng vai chuyên gia làm đổi 11 câu, và kết quả gần như y cũ. Hai ví dụ đưa lên 41%. Dặn bằng tiếng Anh thì rơi xuống 24%, ngang đoán bừa, dù mình chỉ đổi đúng một câu dặn ở cuối.
+
+## Chênh bao nhiêu thì mới tính?
+
+150 câu là một mẫu nhỏ. Nếu bốc 150 câu khác thì con số sẽ khác, ngay cả khi không đổi gì trong prompt. Mỗi câu là một lần rút đúng hoặc sai, tức là [phân phối Bernoulli](/vi/writing/probability-distributions/), nên tính được độ dao động đó.
+
+```python
+def khoang(p, n):            # khoảng tin cậy 95%
+    r = 1.96 * (p * (1 - p) / n) ** 0.5
+    return f"{p - r:.0%} tới {p + r:.0%}"
+
+print(khoang(dung(goc, DAP), len(cau)))
+```
+
+```text
+28% tới 44%
+```
+
+Khoảng của cách hỏi thẳng rộng tới 16 điểm. 41% nằm gọn trong đó, nên mình chưa dám nói hai ví dụ có ích. Cú rơi của câu dặn tiếng Anh thì nằm ngoài. Nếu chỉ thử 20 câu rồi thấy 35% lên 45%, mình đã có thể viết hẳn một bài khuyên người khác thêm ví dụ.
+
+## Đổi chỗ các lựa chọn
+
+Con số 112 lần chọn A gợi ra một cách khác, không cần dặn dò gì. Mỗi câu mình hỏi bốn lần, mỗi lần đẩy các lựa chọn đi một ô để đáp án nào cũng có lượt đứng ở A, rồi cộng xác suất của từng đáp án lại.
+
+```python
+P = torch.zeros(len(cau), 4)
+diem = []
+for x in range(4):
+    p = torch.stack([chon(don_gian(d, x)) for d in cau])
+    p = p.roll(-x, dims=1)   # đưa về thứ tự ban đầu
+    diem.append(dung(p.argmax(1).tolist(), DAP))
+    P += p / 4
+print("bốn thứ tự:", [f"{a:.0%}" for a in diem])
+print(f"gộp cả bốn: {dung(P.argmax(1).tolist(), DAP):.0%}")
+```
+
+```text
+bốn thứ tự: ['36%', '34%', '37%', '40%']
+gộp cả bốn: 49%
+```
+
+Từng lượt một thì chỉ được 34% tới 40%. Gộp bốn lượt lại được 49%, và lần này con số nằm hẳn ngoài khoảng dao động. Phần thiên vị vị trí bị triệt tiêu, còn lại là những gì nó thật sự hiểu từ đoạn văn. Đổi lại, mỗi câu phải hỏi bốn lần.
+
+<Visual id="khoang-tin-cay" />
+
+## Cho nó chỗ để nghĩ
+
+Đọc hiểu thì câu trả lời nằm sẵn trong đoạn văn. Mình thử một việc cần vài bước tính.
+
+```python
+import random
+import re
+
+def ra_de(r):
+    a, b, c, d = (r.randint(50, 90), r.randint(5, 25),
+                  r.randint(3, 5), r.randint(4, 10))
+    return r.choice([
+        (f"Cửa hàng có {a} quả táo, bán {b} quả rồi nhập "
+         f"thêm {c} thùng, mỗi thùng {d} quả. Cửa hàng còn "
+         f"bao nhiêu quả?", a - b + c * d),
+        (f"Lan có {a} nghìn đồng, mua {c} quyển vở giá {d} "
+         f"nghìn một quyển, rồi được mẹ cho thêm {b} nghìn. "
+         f"Lan còn bao nhiêu nghìn đồng?", a - c * d + b),
+        (f"Một lớp có {c} nhóm, mỗi nhóm {d} bạn. Hôm nay "
+         f"vắng {c - 1} bạn, và có {b} bạn lớp khác sang học "
+         f"cùng. Trong lớp có bao nhiêu bạn?",
+         c * d - (c - 1) + b)])
+
+r = random.Random(0)
+de = [ra_de(r) for _ in range(32)]
+print(de[0])
+```
+
+```text
+('Một lớp có 3 nhóm, mỗi nhóm 6 bạn. Hôm nay vắng 2 bạn, và có 18 bạn lớp khác sang học cùng. Trong lớp có bao nhiêu bạn?', 34)
+```
+
+```python
+@torch.no_grad()
+def giai(dan, dai, mo="", nghi=False):
+    van = [tk.apply_chat_template(
+        [{"role": "user", "content": f"{h} {dan}"}],
+        tokenize=False, add_generation_prompt=True,
+        enable_thinking=nghi) + mo for h, _ in de]
+    x = tk(van, padding=True, return_tensors="pt")
+    y = m.generate(**x, max_new_tokens=dai, do_sample=False,
+                   pad_token_id=tk.pad_token_id)
+    y = y[:, x["input_ids"].shape[1]:]
+    van = tk.batch_decode(y, skip_special_tokens=True)
+    so = [re.findall(r"\d+", v.split("</think>")[-1])
+          for v in van]
+    vi_tri = 0 if mo else -1    # số đầu tiên hay số cuối
+    dung = sum(bool(s) and int(s[vi_tri]) == d
+               for s, (_, d) in zip(so, de))
+    token = (y != tk.pad_token_id).sum() / len(de)
+    return dung, token, van
+
+for ten, cach in [
+        ("đáp số ngay", dict(dan="", dai=12, mo="Đáp số:")),
+        ("làm từng bước", dict(dan="Hãy làm từng bước, "
+                               "dòng cuối ghi đáp số.",
+                               dai=300)),
+        ("chế độ thinking", dict(dan="", dai=1000,
+                                 nghi=True))]:
+    dung, token, van = giai(**cach)
+    print(f"{ten:16s} {dung}/{len(de)}, "
+          f"{token:.0f} token mỗi câu", flush=True)
+```
+
+```text
+đáp số ngay      0/32, 10 token mỗi câu
+làm từng bước    15/32, 119 token mỗi câu
+chế độ thinking  18/32, 720 token mỗi câu
+```
+
+Bắt trả lời ngay thì không bài nào đúng. Cho nó viết ra từng bước thì đúng 15, và chế độ thinking đúng 18 nhưng tốn gấp sáu lần số token.
+
+Lý do là mỗi token chỉ được tính qua một lượt mạng. Bài ba phép tính mà phải ra kết quả ngay ở token đầu thì không đủ chỗ. Khi viết ra từng bước, kết quả trung gian nằm lại trên trang, và lượt sau chỉ cần đọc lại rồi làm thêm một phép tính nhỏ.
+
+## Giới hạn
+
+Đây là một mô hình rất nhỏ. Mô hình lớn đọc câu dặn tốt hơn nhiều, nên con số nào ở đây cũng có thể khác đi. Cái mang theo được là cách thử: cùng một bộ câu hỏi, mỗi lần đổi một thứ, và nhìn khoảng tin cậy trước khi tin.
+
+Ở đây câu trả lời chỉ là một chữ cái hay một con số nên dễ chấm. Khi cần cả một mẩu dữ liệu để chương trình đọc tiếp thì khó hơn. [Bài sau](/vi/writing/structured-output/) làm việc đó.

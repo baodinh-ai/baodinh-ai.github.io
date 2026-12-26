@@ -1,0 +1,280 @@
+---
+title: 'AdaBoost: học từ những chỗ đã sai'
+description: 'Một cây chỉ hỏi một câu đúng 82,4%. Ghép 200 cây như vậy, cây sau chú ý hơn vào điểm cây trước đoán sai, thì được 96,1%. Tự viết AdaBoost và xem nó khổ sở vì nhãn sai ra sao.'
+englishTitle: 'AdaBoost: Learning from Mistakes'
+englishDescription: 'A tree that asks one question is 82.4% correct. Combine 200 of them, each paying more attention to earlier mistakes, and it is 96.1%. AdaBoost by hand, and how wrong labels hurt it.'
+slug: adaboost
+lang: vi
+type: guide
+date: 2027-01-14
+tags:
+  - ml
+  - ensemble
+  - classification
+draft: true
+series: ml-den-agent
+chapter: 3
+order: 26
+related:
+  - decision-trees
+  - random-forests
+  - cross-entropy-loss
+visuals:
+  - kind: image
+    id: ba-chang
+    src: /images/posts/adaboost/ba-chang.svg
+    srcDark: /images/posts/adaboost/ba-chang-dark.svg
+    alt: 'Ba khung vẽ cùng 300 điểm hình hai vầng trăng đan nhau. Sau 1 vòng, ranh giới là một đường ngang. Sau 5 vòng, ranh giới có dạng bậc thang. Sau 50 vòng, nó bám theo hai vầng trăng, và những điểm to nhất nằm sát ranh giới.'
+    caption: 'Hình 1. Vùng quyết định sau 1, 5 và 50 vòng. Chấm tròn cam và ô vuông xanh là hai lớp.'
+---
+
+[Random forest](/vi/writing/random-forests/) dựng những cây sâu, độc lập, rồi lấy trung bình. **AdaBoost** làm gần như ngược lại. Nó dùng những cây nông nhất có thể, dựng lần lượt, và mỗi cây mới được nhắc phải chú ý vào những điểm mà các cây trước đoán sai.
+
+## Một cây chỉ biết hỏi một câu
+
+Dữ liệu là hai vầng trăng đan vào nhau, 300 điểm để học và 5.000 điểm để kiểm tra. Mình dùng dữ liệu hai chiều để còn vẽ được. Nhãn được viết là −1 và +1, lát nữa công thức sẽ gọn hơn.
+
+```python title="adaboost.py"
+import numpy as np
+from sklearn.datasets import make_moons
+from sklearn.tree import DecisionTreeClassifier
+
+X, y = make_moons(n_samples=300, noise=0.2, random_state=0)
+X_test, y_test = make_moons(
+    n_samples=5000, noise=0.2, random_state=1)
+y, y_test = 2 * y - 1, 2 * y_test - 1         # nhãn là −1 và +1
+
+def goc_cay(X, y, w):
+    cay = DecisionTreeClassifier(max_depth=1, random_state=0)
+    return cay.fit(X, y, sample_weight=w)
+
+goc = goc_cay(X, y, np.ones(300))
+print(f"một gốc cây: train {goc.score(X, y):.1%}, "
+      f"test {goc.score(X_test, y_test):.1%}")
+```
+
+```text
+một gốc cây: train 83.3%, test 82.4%
+```
+
+Cây độ sâu 1 gọi là **decision stump**, tạm dịch là gốc cây. Nó cắt mặt phẳng bằng đúng một đường thẳng đứng hoặc ngang, nên không cách nào tách được hai vầng trăng. Dù vậy 83,3% vẫn hơn đoán mò khá nhiều, và AdaBoost chỉ cần có thế.
+
+## Một vòng
+
+Ban đầu mọi điểm có trọng số bằng nhau. Sau khi dựng gốc cây đầu tiên, mình tính ba thứ:
+
+1. $\varepsilon$ là tổng trọng số của những điểm đoán sai.
+2. $\alpha = \frac12 \log\frac{1 - \varepsilon}{\varepsilon}$ là tiếng nói của gốc cây này. Sai càng ít thì $\alpha$ càng lớn. Sai đúng một nửa thì $\alpha = 0$, coi như không có ý kiến.
+3. Trọng số mới: điểm sai nhân với $e^{\alpha}$, điểm đúng nhân với $e^{-\alpha}$, rồi chia lại cho tổng bằng 1.
+
+```python
+w = np.full(300, 1 / 300)
+h = goc_cay(X, y, w).predict(X)
+eps = w[h != y].sum()
+alpha = 0.5 * np.log((1 - eps) / eps)
+print(f"đoán sai {np.sum(h != y)} điểm, eps {eps:.3f}, "
+      f"alpha {alpha:.3f}")
+
+w = w * np.exp(-alpha * y * h)
+w = w / w.sum()
+print(f"điểm sai nặng gấp {w[h != y][0] / w[h == y][0]:.1f} lần "
+      "điểm đúng")
+print(f"{np.sum(h != y)} điểm sai giữ {w[h != y].sum():.1%} "
+      "tổng trọng số")
+```
+
+```text
+đoán sai 50 điểm, eps 0.167, alpha 0.805
+điểm sai nặng gấp 5.0 lần điểm đúng
+50 điểm sai giữ 50.0% tổng trọng số
+```
+
+50 điểm sai, tức một phần sáu số điểm, giờ giữ đúng một nửa tổng trọng số. Con số này không phải tình cờ, $\alpha$ được chọn để luôn ra như vậy. Với bộ trọng số mới, gốc cây vừa rồi chỉ đúng 50%, ngang tung đồng xu. Vòng sau buộc phải tìm một câu hỏi khác.
+
+## Ghép các vòng lại
+
+Dự đoán cuối cùng là một cuộc bỏ phiếu, phiếu của mỗi gốc cây nặng bằng $\alpha$ của nó.
+
+$$
+F(x) = \sum_m \alpha_m h_m(x), \qquad \hat{y} = \operatorname{sign} F(x) .
+$$
+
+```python
+def adaboost(X, y, so_vong):
+    w = np.full(len(y), 1 / len(y))
+    cac_goc, cac_alpha, cac_w = [], [], []
+    for _ in range(so_vong):
+        goc = goc_cay(X, y, w)
+        h = goc.predict(X)
+        eps = w[h != y].sum()
+        alpha = 0.5 * np.log((1 - eps) / eps)
+        w = w * np.exp(-alpha * y * h)
+        w = w / w.sum()
+        cac_goc.append(goc)
+        cac_alpha.append(alpha)
+        cac_w.append(w)
+    return cac_goc, cac_alpha, cac_w
+
+def diem(cac_goc, cac_alpha, X):
+    return sum(
+        a * goc.predict(X) for goc, a in zip(cac_goc, cac_alpha))
+
+cac_goc, cac_alpha, cac_w = adaboost(X, y, 200)
+for m in [1, 5, 50, 200]:
+    F = diem(cac_goc[:m], cac_alpha[:m], X)
+    F_test = diem(cac_goc[:m], cac_alpha[:m], X_test)
+    print(f"{m:3d} vòng: train {np.mean(np.sign(F) == y):.1%}, "
+          f"test {np.mean(np.sign(F_test) == y_test):.1%}")
+```
+
+```text
+  1 vòng: train 83.3%, test 82.4%
+  5 vòng: train 90.7%, test 90.4%
+ 50 vòng: train 98.7%, test 95.1%
+200 vòng: train 100.0%, test 96.1%
+```
+
+```mermaid caption="Mỗi vòng dùng trọng số do vòng trước để lại."
+flowchart LR
+    A["Trọng số<br/>của các điểm"] --> B["Gốc cây mới"]
+    B -->|"tăng điểm sai"| A
+    B -->|"phiếu α"| C["Tổng phiếu F"]
+```
+
+<Visual id="ba-chang" />
+
+200 đường thẳng đứng và ngang ghép lại thành một ranh giới cong. Để ý những điểm to ở khung cuối: chúng nằm ngay chỗ hai vầng trăng chạm nhau, nơi vòng nào cũng có cây đoán sai.
+
+```chart
+type: line
+title: Tỉ lệ đoán sai theo số vòng
+x: Số vòng
+y: Đoán sai (%)
+yMin: 0
+data: |
+  vòng; Train; Test
+  1; 16.67; 17.58
+  2; 16.67; 17.58
+  3; 9.33; 9.24
+  4; 11.33; 11.96
+  5; 9.33; 9.64
+  7; 3.00; 6.18
+  10; 2.67; 5.14
+  15; 2.67; 5.68
+  20; 2.67; 5.16
+  30; 1.33; 4.84
+  40; 1.33; 4.92
+  50; 1.33; 4.88
+  70; 0.33; 4.02
+  100; 0.00; 4.28
+  150; 0.00; 4.28
+  200; 0.00; 3.88
+caption: 'Hình 2. Lỗi trên train chạm 0 ở vòng 100. Lỗi trên test không tăng lên sau đó.'
+```
+
+Train đã đúng 100% mà chạy tiếp vẫn không hại gì, khác với việc cho một cây mọc sâu thêm. Một cách giải thích là các vòng sau vẫn có ích cho những điểm đã đúng: $F(x)$ của chúng rời xa 0 hơn, nên dự đoán chắc chắn hơn.
+
+```python
+from sklearn.ensemble import AdaBoostClassifier
+
+sk = AdaBoostClassifier(
+    DecisionTreeClassifier(max_depth=1), n_estimators=50,
+    random_state=0).fit(X, y)
+tu_viet = np.sign(diem(cac_goc[:50], cac_alpha[:50], X_test))
+print("cùng kết quả:", np.all(sk.predict(X_test) == tu_viet))
+```
+
+```text
+cùng kết quả: True
+```
+
+`AdaBoostClassifier` cho cùng dự đoán trên cả 5.000 điểm. scikit-learn không có số $\frac12$ trong $\alpha$, nhưng nhân mọi phiếu với cùng một số thì kết quả bầu không đổi.
+
+## Bên trong là một hàm mất mát
+
+Công thức của $\alpha$ và trọng số trông như lấy từ trên trời xuống. AdaBoost ra đời theo cách đó, vài năm sau người ta mới nhận ra nó đang giảm **loss mũ**:
+
+$$
+L = \frac{1}{n}\sum_i e^{-y_i F(x_i)} .
+$$
+
+Tích $y_i F(x_i)$ dương khi đoán đúng, âm khi đoán sai, và càng lớn thì càng chắc. Giữ nguyên các gốc cây cũ, tìm gốc cây mới và $\alpha$ làm $L$ nhỏ nhất, thì ra đúng ba bước ở trên. Trọng số của mỗi điểm chính là phần đóng góp của nó vào loss.
+
+```python
+for m in [1, 5, 50, 200]:
+    F = diem(cac_goc[:m], cac_alpha[:m], X)
+    print(f"{m:3d} vòng: loss mũ {np.mean(np.exp(-y * F)):.3f}")
+
+F = diem(cac_goc[:50], cac_alpha[:50], X)
+w_tu_loss = np.exp(-y * F) / np.sum(np.exp(-y * F))
+print("trọng số khớp với loss mũ:",
+      np.allclose(w_tu_loss, cac_w[49]))
+```
+
+```text
+  1 vòng: loss mũ 0.745
+  5 vòng: loss mũ 0.413
+ 50 vòng: loss mũ 0.082
+200 vòng: loss mũ 0.011
+trọng số khớp với loss mũ: True
+```
+
+Mình không cập nhật trọng số nào bằng tay ở dòng cuối, chỉ tính $e^{-yF}$ rồi chia cho tổng, và ra đúng bộ trọng số của vòng 50.
+
+## Điểm yếu: nhãn sai
+
+Hàm mũ tăng rất nhanh. So với log loss ở [bài cross-entropy](/vi/writing/cross-entropy-loss/), nó phạt những điểm sai nặng hơn nhiều.
+
+```chart
+type: line
+title: Hai cách phạt
+x: y · F(x), âm là đoán sai
+y: Loss
+yMin: 0
+data: |
+  y·F; Loss mũ; Log loss
+  -3; 20.0855; 3.0486
+  -2.5; 12.1825; 2.5789
+  -2; 7.3891; 2.1269
+  -1.5; 4.4817; 1.7014
+  -1; 2.7183; 1.3133
+  -0.5; 1.6487; 0.9741
+  0; 1.0000; 0.6931
+  0.5; 0.6065; 0.4741
+  1; 0.3679; 0.3133
+  1.5; 0.2231; 0.2014
+  2; 0.1353; 0.1269
+  2.5; 0.0821; 0.0789
+  3; 0.0498; 0.0486
+caption: 'Hình 3. Ở mức sai −3, loss mũ là 20, log loss chỉ khoảng 3.'
+```
+
+Nếu một điểm bị gán nhầm nhãn, mô hình càng tốt thì điểm đó càng "sai", và trọng số của nó cứ phồng lên. Mình lật nhãn khoảng 10% số điểm để thử.
+
+```python
+rng = np.random.default_rng(seed=0)
+lat = rng.random(300) < 0.1  # lật nhãn khoảng 10% số điểm
+g, a, cac_w2 = adaboost(X, np.where(lat, -y, y), 200)
+print(f"số điểm bị lật nhãn: {lat.sum()} trong 300")
+for m in [1, 10, 50, 200]:
+    doan = np.sign(diem(g[:m], a[:m], X_test))
+    print(f"{m:3d} vòng: chúng giữ "
+          f"{cac_w2[m - 1][lat].sum():.0%} trọng số, "
+          f"test {np.mean(doan == y_test):.1%}")
+```
+
+```text
+số điểm bị lật nhãn: 32 trong 300
+  1 vòng: chúng giữ 20% trọng số, test 82.8%
+ 10 vòng: chúng giữ 34% trọng số, test 86.3%
+ 50 vòng: chúng giữ 36% trọng số, test 91.4%
+200 vòng: chúng giữ 38% trọng số, test 91.3%
+```
+
+32 điểm gán nhầm, gần 11% dữ liệu, chiếm tới 38% sự chú ý. Độ chính xác trên test từ 96,1% còn 91,3%, và từ vòng 50 trở đi chạy thêm cũng không khá hơn.
+
+## Giới hạn
+
+AdaBoost cần nhãn khá sạch. Với dữ liệu nhiều nhiễu, random forest thường dễ chịu hơn vì nó không dồn sức vào một điểm nào cả. AdaBoost cũng phải chạy tuần tự, cây sau đợi cây trước, nên không chia cho nhiều nhân CPU được như dựng rừng.
+
+Cả hai chuyện đều dẫn tới một câu hỏi tự nhiên. Nếu boosting thực ra là đi giảm một hàm mất mát từng cây một, thì sao không thay loss mũ bằng hàm khác, êm hơn với nhãn sai, hay dùng được cho cả hồi quy? Bài sau làm việc đó, và nó hóa ra là gradient descent.

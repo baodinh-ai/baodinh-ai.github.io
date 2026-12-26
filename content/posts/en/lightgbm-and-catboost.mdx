@@ -1,0 +1,309 @@
+---
+title: 'LightGBM and CatBoost: Faster Trees on Large Data'
+description: 'Trying 254 cuts instead of 999,999 loses only 0.2% of the gain. Histograms by hand, trees that grow leaf by leaf, a meaningless code column with an AUC of 0.860, and three libraries compared.'
+slug: lightgbm-and-catboost
+lang: en
+type: guide
+date: 2027-01-19
+tags: [ml, ensemble, algorithms]
+draft: true
+series: ml-den-agent
+chapter: 3
+order: 29
+translationOf: lightgbm-and-catboost
+related:
+  - xgboost
+  - gradient-boosting
+visuals:
+  - kind: image
+    id: three-shapes
+    src: /images/posts/lightgbm-and-catboost/three-shapes.svg
+    srcDark: /images/posts/lightgbm-and-catboost/three-shapes-dark.svg
+    alt: 'Three trees side by side. The XGBoost tree has three full levels and eight leaves. The LightGBM tree is lopsided, with one branch ending at the first level and another reaching five levels deep. The CatBoost tree has three levels, and all questions in a level share a color because they are the same question.'
+    caption: 'Figure 1. The default way each library grows a tree. For CatBoost, nodes of the same color ask the same question.'
+---
+
+[XGBoost by hand](/en/writing/xgboost/) on six people had only five cuts to try. With a million rows, each column has almost a million of them, and they have to be tried again at every branch of every tree. **LightGBM** and **CatBoost** both revolve around one question: how much of this work can be skipped while keeping almost the same result?
+
+## A million cuts
+
+I create one column with a million values, where the gradient changes once $x$ passes 0.7, and look for the cut with the gain formula from the previous post.
+
+```python title="histogram.py"
+import time
+
+import numpy as np
+
+rng = np.random.default_rng(seed=0)
+n = 1_000_000
+x = rng.normal(size=n)
+g = rng.normal(size=n) - (x > 0.7)  # the true cut is 0.7
+h = np.ones(n)
+
+def gain(G, H, lam=1.0):  # gain of every cut at once
+    GL, HL = np.cumsum(G)[:-1], np.cumsum(H)[:-1]
+    GR, HR = G.sum() - GL, H.sum() - HL
+    return 0.5 * (GL**2 / (HL + lam) + GR**2 / (HR + lam)
+                  - G.sum() ** 2 / (H.sum() + lam))
+
+t = time.perf_counter()
+order = np.argsort(x)
+gains = gain(g[order], h)
+i = gains.argmax()
+print(f"{n - 1} cuts tried: best {x[order][i]:.3f}, "
+      f"gain {gains[i]:.0f}, "
+      f"{1000 * (time.perf_counter() - t):.0f} ms")
+```
+
+```text
+999999 cuts tried: best 0.700, gain 91952, 156 ms
+```
+
+It finds the right place in just under 0.2 seconds on my machine, most of it spent on sorting. That sounds small, but it's a single column at a single branch.
+
+## 255 bins
+
+For two houses of 70.1 and 70.2 m², it makes no difference whether there's a cut between them. So before training, I split each column into 255 ranges with roughly equal numbers of rows and replace every value with the index of its range. Finding a cut then only takes adding up $g$ and $h$ per bin.
+
+```python
+edges = np.quantile(x, np.linspace(0, 1, 256)[1:-1])
+bins = np.searchsorted(edges, x)  # bin of each row, 0 to 254
+
+t = time.perf_counter()
+G, H = np.bincount(bins, weights=g), np.bincount(bins)
+gains = gain(G, H)
+i = gains.argmax()
+print(f"{len(G) - 1} cuts tried: best {edges[i]:.3f}, "
+      f"gain {gains[i]:.0f}, "
+      f"{1000 * (time.perf_counter() - t):.0f} ms")
+```
+
+```text
+254 cuts tried: best 0.699, gain 91789, 3 ms
+```
+
+With only 254 cuts tried, the best one is off by 0.001, the gain is 0.2% lower, and it runs about 50 times faster. Binning takes time too, but it's done once for the whole training run.
+
+Histograms come with a bonus. The parent's histogram minus the left child's is the right child's:
+
+```python
+left = x < 0.7
+G_left = np.bincount(bins[left], weights=g[left], minlength=255)
+G_right = np.bincount(
+    bins[~left], weights=g[~left], minlength=255)
+print(np.allclose(G - G_left, G_right))
+```
+
+```text
+True
+```
+
+So at each split, only the smaller child has to be scanned, and the other one comes from a subtraction.
+
+XGBoost now uses histograms by default as well, so the gap between the two libraries is smaller than when LightGBM came out. The benefit shows against trying every cut, here on 200,000 rows and 20 columns:
+
+```python
+import lightgbm as lgb
+import xgboost as xgb
+
+X_big = rng.normal(size=(300_000, 20)).astype(np.float32)
+y_big = (np.sin(2 * X_big[:, 0]) + np.abs(X_big[:, 1])
+         + rng.normal(size=300_000))
+fit_rows, test_rows = slice(0, 200_000), slice(200_000, None)
+
+shared = dict(n_estimators=50, learning_rate=0.1, n_jobs=4)
+models = {
+    "XGBoost, every cut": xgb.XGBRegressor(
+        tree_method="exact", **shared),
+    "XGBoost, histogram": xgb.XGBRegressor(
+        tree_method="hist", **shared),
+    "LightGBM          ": lgb.LGBMRegressor(verbose=-1, **shared)}
+for name, m in models.items():
+    t = time.perf_counter()
+    m.fit(X_big[fit_rows], y_big[fit_rows])
+    seconds = time.perf_counter() - t
+    error = np.mean(
+        (y_big[test_rows] - m.predict(X_big[test_rows])) ** 2)
+    print(f"{name}: {seconds:4.1f} s, MSE {error:.3f}")
+```
+
+```text
+XGBoost, every cut:  8.7 s, MSE 0.999
+XGBoost, histogram:  0.6 s, MSE 1.001
+LightGBM          :  0.6 s, MSE 1.001
+```
+
+From 8.7 seconds to under 1, with the MSE changing only in the third decimal.
+
+## Skipping rows too
+
+LightGBM has another trick called **GOSS**. Rows with large gradients are the ones predicted badly, so all of them stay. Rows with small gradients are sampled, and the ones kept are scaled up to make up for the rest.
+
+```python
+# the 20% with the largest gradients
+large = np.abs(g) >= np.quantile(np.abs(g), 0.8)
+small = ~large & (rng.random(n) < 0.1 / 0.8)  # plus a random 10%
+scale = np.where(large, 1.0, 8.0)  # that 10% stands in for 80%
+keep = large | small
+G_sample = np.bincount(
+    bins[keep], weights=(scale * g)[keep], minlength=255)
+H_sample = np.bincount(
+    bins[keep], weights=scale[keep], minlength=255)
+gains = gain(G_sample, H_sample)
+print(f"using {keep.mean():.0%} of the rows: "
+      f"best cut {edges[gains.argmax()]:.3f}, "
+      f"gain {gains.max():.0f}")
+```
+
+```text
+using 30% of the rows: best cut 0.699, gain 91666
+```
+
+30% of the rows give the same cut with almost the same gain. GOSS is off by default. To turn it on, set `data_sample_strategy="goss"`.
+
+## Growing by leaf
+
+The difference you'll run into first is the shape of the trees. By default, XGBoost fills one level before moving down to the next. LightGBM always splits the leaf with the highest gain, wherever it is.
+
+<Visual id="three-shapes" />
+
+For the same number of leaves, growing by leaf lowers the training loss more, because no leaves are wasted where there's nothing left to learn. The price is that trees can get very deep. I measure it on Adult, split three ways as in the earlier posts.
+
+```python title="three_libraries.py"
+from catboost import CatBoostClassifier
+from sklearn.datasets import fetch_openml
+from sklearn.metrics import log_loss, roc_auc_score
+from sklearn.model_selection import train_test_split
+
+adult = fetch_openml("adult", version=2, as_frame=True)
+X = adult.data.drop(columns=["fnlwgt", "education"])
+y = (adult.target == ">50K").astype(int).to_numpy()
+X_fit, X_test, y_fit, y_test = train_test_split(
+    X, y, test_size=10_000, random_state=0, stratify=y)
+X_train, X_val, y_train, y_val = train_test_split(
+    X_fit, y_fit, test_size=10_000, random_state=0, stratify=y_fit)
+```
+
+```python
+for name, params in [
+    ("by leaf ", {"num_leaves": 31}),
+    ("by level", {"num_leaves": 32, "max_depth": 5})]:
+    m = lgb.LGBMClassifier(
+        n_estimators=1000, verbose=-1, n_jobs=4, **params)
+    m.fit(X_train, y_train, eval_X=X_val, eval_y=y_val,
+          callbacks=[lgb.early_stopping(50, verbose=False)])
+    nodes = m.booster_.trees_to_dataframe()
+    depth = nodes.groupby("tree_index")["node_depth"].max() - 1
+    print(f"{name}: {m.best_iteration_} trees, "
+          f"depth {depth.min()} to {depth.max()}, "
+          "validation "
+          f"{log_loss(y_val, m.predict_proba(X_val)[:, 1]):.4f}")
+```
+
+```text
+by leaf : 105 trees, depth 8 to 19, validation 0.2784
+by level: 160 trees, depth 5 to 5, validation 0.2768
+```
+
+With about 31 leaves each, some trees are 19 levels deep, and here the validation loss is slightly worse than when growing by level. In LightGBM the main setting is `num_leaves`, so don't look at `max_depth` alone. On small data, lower `num_leaves` or raise `min_child_samples`.
+
+## Text columns and a trap
+
+Adult has columns such as occupation and country, whose values have no natural order. A common encoding replaces each category with its share of label 1. That sounds reasonable, so here it is on a column of completely meaningless codes, where each person gets one of 10,000 codes at random.
+
+```python
+# a meaningless code
+code = rng.integers(0, 10_000, size=len(y_train))
+code_test = rng.integers(0, 10_000, size=len(y_test))
+mean = y_train.mean()
+total = np.bincount(code, weights=y_train, minlength=10_000)
+count = np.bincount(code, minlength=10_000)
+encoded = (total + mean) / (count + 1)
+print("encoded with the mean:",
+      f"AUC train {roc_auc_score(y_train, encoded[code]):.3f},",
+      f"test {roc_auc_score(y_test, encoded[code_test]):.3f}")
+
+total, count = np.zeros(10_000), np.zeros(10_000)
+ordered = np.empty(len(code))
+for i in rng.permutation(len(code)):  # only looks at earlier rows
+    ordered[i] = (total[code[i]] + mean) / (count[code[i]] + 1)
+    total[code[i]] += y_train[i]
+    count[code[i]] += 1
+print("encoded in order: AUC train "
+      f"{roc_auc_score(y_train, ordered):.3f}")
+```
+
+```text
+encoded with the mean: AUC train 0.860, test 0.492
+encoded in order: AUC train 0.502
+```
+
+On the training set, this meaningless column reaches an AUC of 0.860. Each code only has a few people, so "the share of label 1 for this code" is practically that person's own label in disguise. The label has leaked into the input. Any model would love this column, and on the test set it's down to 0.510, which is guessing.
+
+CatBoost fixes this with a simple idea. Shuffle the rows into a random order, and when encoding a row, only use the labels of rows that come before it. A row's own label is never used. The last line shows the meaningless column back to what it is: an AUC of 0.497.
+
+CatBoost also uses symmetric trees, where every branch in a level asks the same question. Each tree is weaker, but it's harder for it to memorize, and predictions are very fast.
+
+## Three libraries, one task
+
+The Adult split from the previous post, a learning rate of 0.1, early stopping after 50 trees, and defaults for everything else.
+
+```python
+def report(name, m, X_val, X_test, seconds):
+    p = m.predict_proba(X_test)[:, 1]
+    print(f"{name}: {seconds:4.1f} s, "
+          f"log loss {log_loss(y_test, p):.4f}, "
+          f"AUC {roc_auc_score(y_test, p):.4f}")
+
+t = time.perf_counter()
+m = xgb.XGBClassifier(
+    n_estimators=2000, learning_rate=0.1, n_jobs=4,
+    enable_categorical=True, early_stopping_rounds=50)
+m.fit(X_train, y_train, eval_set=[(X_val, y_val)], verbose=False)
+report("XGBoost ", m, X_val, X_test, time.perf_counter() - t)
+
+t = time.perf_counter()
+m = lgb.LGBMClassifier(
+    n_estimators=2000, learning_rate=0.1, n_jobs=4, verbose=-1)
+m.fit(X_train, y_train, eval_X=X_val, eval_y=y_val,
+      callbacks=[lgb.early_stopping(50, verbose=False)])
+report("LightGBM", m, X_val, X_test, time.perf_counter() - t)
+```
+
+```text
+XGBoost :  0.5 s, log loss 0.2765, AUC 0.9281
+LightGBM:  0.2 s, log loss 0.2774, AUC 0.9281
+```
+
+```python
+text_cols = list(X.select_dtypes("category").columns)
+def fill(X):  # CatBoost rejects empty cells in text columns
+    return X.assign(**{
+        c: X[c].astype(object).fillna("missing")
+        for c in text_cols})
+
+t = time.perf_counter()
+m = CatBoostClassifier(
+    iterations=2000, learning_rate=0.1, cat_features=text_cols,
+    early_stopping_rounds=50, thread_count=4, verbose=0,
+    allow_writing_files=False)
+m.fit(fill(X_train), y_train, eval_set=(fill(X_val), y_val))
+report(
+    "CatBoost", m, X_val, fill(X_test), time.perf_counter() - t)
+```
+
+```text
+CatBoost:  6.0 s, log loss 0.2748, AUC 0.9292
+```
+
+CatBoost has the lowest log loss and takes more than ten times as long. LightGBM is the fastest. The three are within 0.0026 of each other in log loss, while going from logistic regression to any of them raised the AUC from 0.906 to 0.928. Any of these libraries will do, and the big step was choosing boosting in the first place.
+
+LightGBM is a sensible place to start when the data is large, and CatBoost is worth trying when there are many text columns with many categories. Overall, time spent on thinking of one more useful column pays off better than time spent on switching libraries.
+
+## Limits
+
+These timings come from one machine, four threads, and fewer than 30,000 rows. With tens of millions of rows, or a GPU, the order may change. The defaults differ as well, so this isn't a fair race.
+
+Binning loses detail. If an important boundary falls inside one bin, such as a tax rate that starts at an exact amount, raise `max_bin` or add a column for that threshold.
+
+I now have a good model made of a few hundred trees that nobody can read. The last post in this chapter asks it something specific: for this person, why did you predict that?

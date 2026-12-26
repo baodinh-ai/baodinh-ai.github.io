@@ -1,0 +1,240 @@
+---
+title: 'Bagging: Why Averaging Many Models Works'
+description: 'One tree on 2,000 California blocks has an MSE around 0.757. The average of 200 similar trees gets 0.356. Bagging by hand, and a short formula for when more trees stop helping.'
+slug: bagging
+lang: en
+type: guide
+date: 2027-01-11
+tags: [ml, ensemble, statistics]
+draft: true
+series: ml-den-agent
+chapter: 3
+order: 24
+translationOf: bagging
+related:
+  - decision-trees
+  - overfitting-train-validation-test
+visuals:
+  - kind: image
+    id: five-trees
+    src: /images/posts/bagging/five-trees.svg
+    srcDark: /images/posts/bagging/five-trees-dark.svg
+    alt: 'Two plots of house price by area with 20 dots. On the left, five staircase lines overlap and disagree in many places. On the right, a single and nearly smooth line rises steadily through the dots.'
+    caption: 'Figure 1. Five trees trained on five bootstrap samples of the same 20 houses, and the average of 100 such trees.'
+---
+
+The [previous post](/en/writing/decision-trees/) ended on an awkward note: change a few people in the data and a decision tree changes its mind. Five trees asked about the same person gave five answers between 26% and 80%. **Bagging** doesn't try to make the trees less moody. It grows a lot of them and averages.
+
+## One tree on 2,000 blocks
+
+I go back to California Housing, with 2,000 blocks for training and 5,000 for scoring.
+
+```python title="bagging.py"
+import numpy as np
+from sklearn.datasets import fetch_california_housing
+from sklearn.tree import DecisionTreeRegressor
+
+X, y = fetch_california_housing(return_X_y=True)
+order = np.random.default_rng(seed=0).permutation(len(y))
+train, test = order[:2000], order[2000:7000]
+X_train, y_train = X[train], y[train]
+X_test, y_test = X[test], y[test]
+
+def mse(y, pred):
+    return np.mean((y - pred) ** 2)
+
+tree = DecisionTreeRegressor(random_state=0).fit(X_train, y_train)
+print("one tree: train "
+      f"{mse(y_train, tree.predict(X_train)):.3f}, "
+      f"test {mse(y_test, tree.predict(X_test)):.3f}")
+```
+
+```text
+one tree: train 0.000, test 0.751
+```
+
+The training error is 0, because the tree grows until each leaf only holds blocks with the same value. On the test set it's 0.751.
+
+## Where do 200 datasets come from?
+
+Many different trees need many datasets, and I only have one. The **bootstrap** is a simple trick: from the 2,000 blocks, draw 2,000 times with replacement. Some blocks get drawn two or three times, others never.
+
+```python
+rng = np.random.default_rng(seed=0)
+print(np.sort(rng.integers(0, 10, size=10)))
+
+sample = rng.integers(0, 2000, size=2000)
+print(f"{len(np.unique(sample)) / 2000:.1%} of the blocks are "
+      "in it")
+print(f"formula: {1 - (1 - 1 / 2000) ** 2000:.1%}")
+```
+
+```text
+[0 0 0 1 2 3 5 6 8 8]
+62.6% of the blocks are in it
+formula: 63.2%
+```
+
+The first line is an example with 10 blocks: number 0 shows up three times, while 4, 7, and 9 are missing. The probability that a block is never drawn in $n$ tries is $(1 - 1/n)^n \approx e^{-1}$, so each sample contains only about 63% of the blocks.
+
+Every sample like this produces a different tree. Averaging their predictions gives bagging, short for *bootstrap aggregating*.
+
+```python
+B, n = 200, 2000
+preds = np.empty((B, len(y_test)))          # one row per tree
+for b in range(B):
+    sample = rng.integers(0, n, size=n)
+    tree = DecisionTreeRegressor(random_state=b).fit(
+        X_train[sample], y_train[sample])
+    preds[b] = tree.predict(X_test)
+
+errors = np.array([mse(y_test, d) for d in preds])
+print(f"single trees: {errors.min():.3f} to {errors.max():.3f}, "
+      f"mean {errors.mean():.3f}")
+for k in [2, 10, 50, 200]:
+    pred = preds[:k].mean(axis=0)
+    print(f"average of {k:3d} trees: {mse(y_test, pred):.3f}")
+```
+
+```text
+single trees: 0.666 to 0.864, mean 0.757
+average of   2 trees: 0.549
+average of  10 trees: 0.398
+average of  50 trees: 0.359
+average of 200 trees: 0.356
+```
+
+The single trees are about equally bad, and none of them gets below 0.66. The average of just two already beats the best one by a wide margin, and 200 trees bring it down to 0.356.
+
+<Visual id="five-trees" />
+
+The 20 old houses show why. Each tree is a staircase that jumps in different places. Where one tree guesses high, another guesses low, so the jumps offset each other and the common trend is what's left.
+
+```chart
+type: line
+title: Test error as trees are added
+x: Number of trees
+y: MSE
+yMin: 0
+data: |
+  trees; MSE
+  1; 0.7151
+  2; 0.5490
+  3; 0.4753
+  4; 0.4441
+  5; 0.4285
+  7; 0.4082
+  10; 0.3983
+  15; 0.3814
+  20; 0.3740
+  30; 0.3635
+  40; 0.3629
+  60; 0.3589
+  80; 0.3575
+  100; 0.3552
+  150; 0.3564
+  200; 0.3556
+caption: 'Figure 2. The first few dozen trees do almost all of the work. From about 50 on, the line is nearly flat.'
+```
+
+## Why does the curve flatten?
+
+Call the error of one tree on one block $e$. If the trees made completely independent errors, averaging $k$ of them would divide the error by $k$, and 200 trees would be almost perfect. Clearly they aren't.
+
+The trees are not independent, because they learn from samples of the same 2,000 blocks. Where the data lacks information, all of them are wrong in the same way. I measure this by multiplying the errors of each pair of trees and averaging. Let $v$ be the mean of $e^2$ within one tree and $c$ the mean of $e_a e_b$ between two different trees. Expanding the square of the average, the error of $k$ trees together is
+
+$$
+\text{MSE}_k = c + \frac{v - c}{k} .
+$$
+
+```python
+residuals = preds - y_test
+# cell (a, b): mean of e_a · e_b
+products = residuals @ residuals.T / len(y_test)
+own = np.mean(np.diag(products))
+shared = (products.sum() - np.trace(products)) / (B * (B - 1))
+print(f"a tree with itself: {own:.3f}, two different trees: "
+      f"{shared:.3f}")
+for k in [2, 10, 50, 200]:
+    print(f"formula for {k:3d} trees: "
+          f"{shared + (own - shared) / k:.3f}")
+```
+
+```text
+a tree with itself: 0.757, two different trees: 0.354
+formula for   2 trees: 0.556
+formula for  10 trees: 0.394
+formula for  50 trees: 0.362
+formula for 200 trees: 0.356
+```
+
+Against the actual results above, the formula is almost exact: 0.394 versus 0.398 for 10 trees, and the same number for 200.
+
+The $\frac{v-c}{k}$ part is what averaging can remove. The other part, $c = 0.354$, is shared error, and it stays no matter how many trees I add. 200 trees are already sitting on this floor, so running 1,000 would only burn electricity.
+
+## A free test set
+
+Each tree misses about 37% of the blocks, and to that tree they are new data. So for each block, I average only the trees that never saw it. This score is called **out-of-bag** (OOB).
+
+```python
+total, count = np.zeros(n), np.zeros(n)
+rng = np.random.default_rng(seed=1)
+for b in range(B):
+    sample = rng.integers(0, n, size=n)
+    tree = DecisionTreeRegressor(random_state=b).fit(
+        X_train[sample], y_train[sample])
+    # blocks this tree never saw
+    unseen = np.setdiff1d(np.arange(n), sample)
+    total[unseen] += tree.predict(X_train[unseen])
+    count[unseen] += 1
+print(f"each block is scored by {count.mean():.0f} trees, "
+      f"error {mse(y_train, total / count):.3f}")
+```
+
+```text
+each block is scored by 74 trees, error 0.340
+```
+
+It comes out at 0.340, close to the 0.356 on the 5,000 test blocks, without setting any block aside. When data is scarce, the OOB score is a decent stand-in for [cross-validation](/en/writing/cross-validation-and-regression-metrics/) at almost no extra cost.
+
+## Which models benefit?
+
+scikit-learn's `BaggingRegressor` can wrap any model. I tried three kinds and averaged three runs of each.
+
+```python
+from sklearn.ensemble import BaggingRegressor
+from sklearn.linear_model import LinearRegression
+
+for name, m in [
+    ("unlimited tree   ", DecisionTreeRegressor()),
+    ("tree of depth 3  ", DecisionTreeRegressor(max_depth=3)),
+    ("linear regression", LinearRegression())]:
+    errors = {}
+    for size in [1, 100]:
+        errors[size] = np.mean([
+            mse(
+                y_test,
+                BaggingRegressor(
+                    m, n_estimators=size, random_state=s)
+                .fit(X_train, y_train)
+                .predict(X_test))
+            for s in range(3)])
+    print(f"{name}: one {errors[1]:.3f}, "
+          f"hundred {errors[100]:.3f}")
+```
+
+```text
+unlimited tree   : one 0.739, hundred 0.355
+tree of depth 3  : one 0.681, hundred 0.559
+linear regression: one 0.533, hundred 0.535
+```
+
+Unlimited trees gain the most, with the error cut by more than half. Trees of depth 3 gain less. Linear regression hardly changes. With 2,000 blocks, every sample gives nearly the same line, so $v$ and $c$ are almost equal and there is nothing to cancel.
+
+In the language of the [overfitting post](/en/writing/overfitting-train-validation-test/), bagging lowers variance and leaves bias alone. That's why it's used with deep trees that overfit badly on purpose: their bias is low, and bagging takes care of the variance.
+
+## Limits
+
+The first cost is that nobody can read the model anymore. A tree of depth 2 printed as a few lines. 200 trees with over a thousand leaves each don't.
+
+The second cost is in the formula itself. The error can't go below $c$ unless the trees become less alike. They are alike because every one of them finds the income column the most useful and asks about it first. The next post puts a restriction on that: at each branch, a tree may only look at a few columns drawn at random.

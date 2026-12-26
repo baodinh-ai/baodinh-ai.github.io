@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 268" width="600" height="268" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Only the answer is scored</title>
+<rect x="22" y="28" width="166.4" height="44" rx="6" fill="#cfcdbf"/>
+<text x="105.2" y="56" font-size="14.5" fill="#1b2622" text-anchor="middle" font-family="ui-monospace, 'JetBrains Mono', Menlo, monospace">&lt;|im_start|&gt;user</text>
+<rect x="198.4" y="28" width="135.8" height="44" rx="6" fill="#cfcdbf"/>
+<text x="266.3" y="56" font-size="16" fill="#1b2622" text-anchor="middle">Where is Hue?</text>
+<rect x="344.2" y="28" width="113" height="44" rx="6" fill="#cfcdbf"/>
+<text x="400.7" y="56" font-size="14.5" fill="#1b2622" text-anchor="middle" font-family="ui-monospace, 'JetBrains Mono', Menlo, monospace">&lt;|im_end|&gt;</text>
+<rect x="22" y="120" width="210.9" height="44" rx="6" fill="#cfcdbf"/>
+<text x="127.5" y="148" font-size="14.5" fill="#1b2622" text-anchor="middle" font-family="ui-monospace, 'JetBrains Mono', Menlo, monospace">&lt;|im_start|&gt;assistant</text>
+<rect x="242.9" y="120" width="187.4" height="44" rx="6" fill="#cc4f1c" fill-opacity="0.16" stroke="#cc4f1c" stroke-width="2"/>
+<text x="336.6" y="148" font-size="16" fill="#1b2622" text-anchor="middle">In central Vietnam.</text>
+<rect x="440.3" y="120" width="139.7" height="44" rx="6" fill="#cc4f1c" fill-opacity="0.16" stroke="#cc4f1c" stroke-width="2"/>
+<text x="510.1" y="148" font-size="14.5" fill="#1b2622" text-anchor="middle" font-family="ui-monospace, 'JetBrains Mono', Menlo, monospace">&lt;|endoftext|&gt;</text>
+<rect x="22" y="222" width="20" height="20" rx="4" fill="#cfcdbf"/>
+<text x="52" y="238" font-size="15.5" fill="#35423c">read, not scored</text>
+<rect x="290" y="222" width="20" height="20" rx="4" fill="#cc4f1c" fill-opacity="0.16" stroke="#cc4f1c" stroke-width="2"/>
+<text x="320" y="238" font-size="15.5" fill="#35423c">predicted and scored</text>
+</svg>

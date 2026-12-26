@@ -1,0 +1,199 @@
+---
+title: 'Chọn token tiếp theo'
+description: 'Cùng một mô hình, luôn chọn token cao nhất thì nó lặp lại chính mình, bốc thăm thoải mái thì nó nói linh tinh. Nhiệt độ, top-k, top-p và min-p trong 10 dòng code.'
+englishTitle: 'Choosing the Next Token'
+englishDescription: 'The same model repeats itself when I always take the top token and rambles when I draw freely. Temperature, top-k, top-p, and min-p in 10 lines, measured on four prompts.'
+slug: choosing-the-next-token
+lang: vi
+type: guide
+date: 2027-03-01
+tags:
+  - llm
+  - nlp
+  - probability
+draft: true
+series: ml-den-agent
+chapter: 7
+order: 56
+related:
+  - what-a-base-model-knows
+  - neural-language-models
+  - softmax-regression
+visuals:
+  - kind: image
+    id: chac-va-phan-van
+    src: /images/posts/choosing-the-next-token/chac-va-phan-van.svg
+    srcDark: /images/posts/choosing-the-next-token/chac-va-phan-van-dark.svg
+    alt: 'Hai biểu đồ thanh của tám token cao nhất. Sau “Hà Nội là thủ đô của nước”, token “ta” được 62%, “nào” 12%, “Việt” 8%, “Cộng” 7%. Sau “Hôm qua mình đi”, tám token đầu đều dưới 10%, cao nhất là “làm” 9% và “chơi” 8%.'
+    caption: 'Hình 1. Tám token đứng đầu ở hai chỗ khác nhau của cùng một mô hình.'
+---
+
+[Bài trước](/vi/writing/what-a-base-model-knows/) dừng ở chỗ mô hình đưa ra xác suất cho hơn 150 nghìn token. Viết thành câu thì phải chọn lấy một. Chọn thế nào là quyết định của mình, không phải của mô hình.
+
+## Có chỗ chắc, có chỗ phân vân
+
+```python
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+TEN = "Qwen/Qwen3-0.6B-Base"
+tk = AutoTokenizer.from_pretrained(TEN)
+m = AutoModelForCausalLM.from_pretrained(
+    TEN, dtype=torch.bfloat16).eval()
+
+@torch.no_grad()
+def xac_suat(van):
+    x = tk(van, return_tensors="pt").input_ids
+    return m(x).logits[0, -1].float().softmax(-1)
+
+for van in ["Hà Nội là thủ đô của nước", "Hôm qua mình đi"]:
+    p, i = xac_suat(van).sort(descending=True)
+    du = int((p.cumsum(0) < 0.9).sum()) + 1
+    print(f"{van} … cao nhất {tk.decode(int(i[0]))!r} "
+          f"{p[0]:.0%}, cần {du:,} token để đủ 90%")
+```
+
+```text
+Hà Nội là thủ đô của nước … cao nhất ' ta' 62%, cần 5 token để đủ 90%
+Hôm qua mình đi … cao nhất ' làm' 9%, cần 219 token để đủ 90%
+```
+
+<Visual id="chac-va-phan-van" />
+
+Sau "Hà Nội là thủ đô của nước", năm token đã chiếm hết 90% xác suất. Sau "Hôm qua mình đi" thì cần tới 219 token, vì đi đâu cũng được. Một cách chọn tốt phải xử lý được cả hai chỗ.
+
+## Bốn cái núm
+
+- **Nhiệt độ** $T$ chia mọi điểm số trước khi qua softmax, như ở [bài mô hình ngôn ngữ](/vi/writing/neural-language-models/). $T$ nhỏ thì token cao càng cao, $T = 0$ là luôn lấy token đứng đầu, gọi là **greedy**.
+- **Top-k** chỉ giữ $k$ token đứng đầu.
+- **Top-p** giữ vừa đủ token để tổng xác suất đạt $p$. Chỗ chắc thì còn vài token, chỗ phân vân thì còn vài trăm.
+- **Min-p** bỏ những token có xác suất nhỏ hơn một phần nào đó của token đứng đầu.
+
+```python
+def chon(z, T=1.0, top_k=0, top_p=1.0, min_p=0.0):
+    if T == 0:                          # luôn lấy cao nhất
+        return z.argmax(-1, keepdim=True)
+    p, i = (z / T).softmax(-1).sort(-1, descending=True)
+    bo = p.cumsum(-1) - p >= top_p      # phía trên đã đủ
+    bo |= p < min_p * p[:, :1]          # kém xa hạng nhất
+    if top_k:
+        bo[:, top_k:] = True
+    p = p.masked_fill(bo, 0)
+    return i.gather(-1, torch.multinomial(p, 1))
+```
+
+Sau khi bỏ bớt, `torch.multinomial` tự chia lại tỉ lệ cho những token còn lại rồi bốc thăm.
+
+## Nghe thử
+
+```python
+@torch.no_grad()
+def viet(cac_mo, dai=100, **cach):
+    x = tk(cac_mo, padding=True, padding_side="left",
+           return_tensors="pt")
+    che, x, kho = x.attention_mask, x.input_ids, None
+    ra, logp = [], []
+    for _ in range(dai):
+        r = m(x, attention_mask=che, past_key_values=kho)
+        kho, z = r.past_key_values, r.logits[:, -1].float()
+        x = chon(z, **cach)             # token vừa bốc
+        che = torch.cat([che, torch.ones_like(x)], 1)
+        ra.append(x)
+        logp.append(z.log_softmax(-1).gather(-1, x))
+    return torch.cat(ra, 1), torch.cat(logp, 1)
+
+MO = "Hôm qua mình đi chợ và"
+torch.manual_seed(1)
+for ten, cach in [("greedy", dict(T=0)),
+                  ("T = 1", dict(T=1)),
+                  ("T = 0,8, top-p 0,9",
+                   dict(T=0.8, top_p=0.9))]:
+    ra, _ = viet([MO], dai=60, **cach)
+    print(f"[{ten}] {MO}{tk.decode(ra[0])}\n")
+```
+
+```text
+[greedy] Hôm qua mình đi chợ và thấy một chiếc xe hơi có màu đen, kích thước nhỏ, có thể là xe máy hay xe ô tô. Tôi đã đặt hàng cho nó và đã nhận được hàng. Nhưng hôm nay, tôi thấy chiếc xe hơi này bị hư hỏng, có thể là do lỗi kỹ thuật hay do người
+
+[T = 1] Hôm qua mình đi chợ và thấy một số hươu sữa chú nhảy của nhà bác bà Kim đang xuất hiện. Hươu sữa chú này ở phiên có vẻ rất gay cấn và tiêu cực khi bị bắt bắt khách trader, cạo bỏ thù hươu hột lại chiến thắng.
+Vậy làm thế
+
+[T = 0,8, top-p 0,9] Hôm qua mình đi chợ và thấy một tấm ảnh ấn tượng về một bức tranh vẽ Khi nào 1 người ta bị bắt chước , bao nhiêu thì bị bắt chước . Ảnh được chụp ở Quảng Trị, ngày 26 tháng 6 năm 1940. Khi
+```
+
+Hàm này nhận nhiều câu mở cùng lúc nên phải đệm cho dài bằng nhau, và `che` cho mô hình biết chỗ nào là đệm. `kho` thì để [bài sau](/vi/writing/kv-cache/) nói.
+
+Bản greedy đọc trôi nhất nhưng cứ quanh quẩn với chiếc xe hơi. Bản $T = 1$ thì có hươu sữa, có khách trader. Bản thứ ba nằm giữa, dù chuyện cũng chẳng đi tới đâu. Mô hình 0,6 tỉ tham số chưa đủ để kể chuyện, nhưng đủ để thấy khác biệt giữa ba cách.
+
+## Đếm
+
+Đọc ba đoạn thì dễ bị ấn tượng nhất thời. Mình cho mỗi cách viết 20 đoạn từ bốn câu mở (greedy chỉ có bốn, vì chạy lại cũng ra y như cũ), rồi đo hai thứ: bao nhiêu cụm bốn token đã xuất hiện trước đó trong cùng đoạn, và trung bình mỗi token được chọn có xác suất bao nhiêu.
+
+```python
+def lap(ids, n=4):         # tỷ lệ cụm n token đã gặp rồi
+    cum = [tuple(ids[i:i + n])
+           for i in range(len(ids) - n + 1)]
+    return 1 - len(set(cum)) / len(cum)
+
+CAC_MO = [MO, "Thời tiết ở Hà Nội tháng này",
+          "Muốn học lập trình thì", "Con mèo nhà mình"]
+CACH = {"greedy": dict(T=0), "T = 0,7": dict(T=0.7),
+        "T = 1": dict(T=1),
+        "top-k 50": dict(top_k=50),
+        "top-p 0,9": dict(top_p=0.9),
+        "min-p 0,1": dict(min_p=0.1)}
+torch.manual_seed(0)
+print("cách        lặp   xác suất trung bình")
+for ten, cach in CACH.items():
+    ban = 1 if ten == "greedy" else 5
+    ra, logp = viet(CAC_MO * ban, **cach)
+    L = sum(lap(r) for r in ra.tolist()) / len(ra)
+    print(f"{ten:10s} {L:4.0%}   {logp.mean().exp():.2f}",
+          flush=True)
+```
+
+```text
+cách        lặp   xác suất trung bình
+greedy      24%   0.46
+T = 0,7      8%   0.19
+T = 1        1%   0.04
+top-k 50     4%   0.10
+top-p 0,9    2%   0.08
+min-p 0,1    6%   0.24
+```
+
+Greedy lặp nhiều nhất, 24%. Chuyện này tự nuôi nó: một cụm vừa viết ra làm cho chính cụm đó dễ xuất hiện lần nữa, và greedy thì không có cách nào thoát ra. Chỉ cần $T = 0{,}7$ là còn 8%.
+
+Ở đầu kia, $T = 1$ gần như không lặp nhưng token trung bình chỉ có xác suất 4%. Mỗi token hiếm thì vô hại. Nhưng có hơn 150 nghìn token, phần đuôi cộng lại không nhỏ, và chỉ cần trúng một token lạc quẻ là cả đoạn sau phải viết tiếp theo nó. Ba cách cắt đuôi đều nâng con số này lên ít nhất gấp đôi mà vẫn ít lặp hơn $T = 0{,}7$.
+
+Bảng này không nói cách nào hay nhất. Hỏi đáp hay viết code thì mình để nhiệt độ thấp, viết truyện thì cao hơn, và để top-p quanh 0,9 cho đỡ những cú trượt.
+
+## Nhiệt độ 0 có luôn ra cùng một kết quả?
+
+Trên giấy thì có, vì không còn bốc thăm gì nữa. Mình chạy cùng một câu mở hai lần, một lần đứng riêng, một lần chung với bảy bản sao của nó.
+
+```python
+x = tk(MO, return_tensors="pt").input_ids
+with torch.no_grad():
+    mot = m(x).logits[0, -1].float()
+    chung = m(x.repeat(8, 1)).logits[0, -1].float()
+print(f"lệch lớn nhất: {(mot - chung).abs().max():.4f}")
+mot, _ = viet([MO], T=0)
+nhieu, _ = viet([MO] * 8, T=0)
+khac = (mot[0] != nhieu[0]).nonzero()
+print("khác nhau từ token:",
+      int(khac[0]) + 1 if len(khac) else "không khác")
+```
+
+```text
+lệch lớn nhất: 0.0000
+khác nhau từ token: 84
+```
+
+Ở token đầu tiên hai lần cho điểm số giống hệt nhau. Tới token thứ 84 thì hai bài viết rẽ sang hai hướng. Tính một câu và tính tám câu đi qua các phép nhân ma trận chia khối khác nhau, thứ tự cộng khác nhau, nên lệch ở những chữ số cuối. Bình thường chẳng sao, nhưng khi hai token đứng đầu gần bằng nhau thì chừng đó đủ để đổi ngôi.
+
+Một dịch vụ chạy câu hỏi của bạn chung lượt với câu hỏi của người khác cũng vậy. Đặt nhiệt độ bằng 0 thì bớt ngẫu nhiên đi nhiều, chứ không bảo đảm lần nào cũng như nhau.
+
+## Giới hạn
+
+Tỷ lệ lặp và xác suất trung bình đều không đo được một đoạn văn có hay không. Muốn biết thì phải đọc, hoặc giao cho nó một việc chấm được đúng sai, như ở [bài về prompt](/vi/writing/prompting/).

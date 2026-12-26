@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 330" width="600" height="330" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>LoRA trains two thin matrices next to the original</title>
+<rect x="70" y="40" width="118" height="236" rx="4" fill="#2a3833" stroke="#82967b" stroke-width="1.6"/>
+<text x="129" y="156" font-size="30" fill="#e6ece4" text-anchor="middle" font-weight="600">W</text>
+<text x="129" y="184" font-size="14.5" fill="#c1ccc3" text-anchor="middle">2048 × 1024</text>
+<text x="129" y="306" font-size="15.5" fill="#c1ccc3" text-anchor="middle">frozen, 2.1 million numbers</text>
+<text x="236" y="168" font-size="32" fill="#e6ece4" text-anchor="middle">+</text>
+<rect x="300" y="40" width="5" height="236" rx="1.5" fill="#d95926"/>
+<text x="302" y="28" font-size="20" fill="#d95926" text-anchor="middle" font-weight="600">B</text>
+<text x="318" y="154" font-size="14.5" fill="#c1ccc3">2048 × 8</text>
+<text x="418" y="166" font-size="26" fill="#e6ece4" text-anchor="middle">×</text>
+<rect x="446" y="156" width="118" height="5" rx="1.5" fill="#d95926"/>
+<text x="505" y="142" font-size="20" fill="#d95926" text-anchor="middle" font-weight="600">A</text>
+<text x="505" y="186" font-size="14.5" fill="#c1ccc3" text-anchor="middle">8 × 1024</text>
+<text x="432" y="306" font-size="15.5" fill="#c1ccc3" text-anchor="middle">trained, 25 thousand numbers</text>
+</svg>

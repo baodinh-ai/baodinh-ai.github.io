@@ -1,0 +1,243 @@
+---
+title: 'Random forest: cho mỗi nhánh nhìn ít cột hơn'
+description: 'Bagging dừng ở MSE 0,355 vì mọi cây đều hỏi thu nhập trước tiên. Chỉ cho mỗi nhánh nhìn 3 cột ngẫu nhiên thì còn 0,324. Kèm một bảng xếp hạng cột mà số ngẫu nhiên đứng đầu.'
+englishTitle: 'Random Forests'
+englishDescription: 'Bagging stalls at an MSE of 0.355 because every tree asks about income first. Letting each branch see 3 random columns brings it to 0.324. Plus a feature ranking topped by random numbers.'
+slug: random-forests
+lang: vi
+type: guide
+date: 2027-01-13
+tags:
+  - ml
+  - ensemble
+  - evaluation
+draft: true
+series: ml-den-agent
+chapter: 3
+order: 25
+related:
+  - bagging
+  - decision-trees
+visuals:
+  - kind: image
+    id: hai-cach-xep-hang
+    src: /images/posts/random-forests/hai-cach-xep-hang.svg
+    srcDark: /images/posts/random-forests/hai-cach-xep-hang-dark.svg
+    alt: 'Hai biểu đồ thanh xếp hạng mười cột. Theo độ lẫn lộn giảm trên train, cột số ngẫu nhiên đứng đầu, rồi tới age, education-num, capital-gain. Theo cách xáo trộn cột trên test, số ngẫu nhiên gần bằng 0, còn capital-gain cao nhất.'
+    caption: 'Hình 2. Cùng một rừng, hai cách hỏi "cột nào quan trọng". Mỗi bên được kéo giãn theo thanh dài nhất của nó.'
+---
+
+[Bài bagging](/vi/writing/bagging/) để lại công thức $c + (v - c)/k$. Thêm cây thì phần sau biến mất, còn $c$, tức phần sai chung của các cây, ở lại mãi. Muốn đi tiếp thì phải làm các cây bớt giống nhau. **Random forest** làm việc đó bằng một thay đổi nhỏ trong lúc dựng cây.
+
+## Mọi cây đều hỏi cùng một câu
+
+Vẫn 2.000 khu ở California để học, 5.000 khu để chấm. Mình dựng hai rừng 200 cây. Rừng đầu là bagging thường, mỗi nhánh được chọn trong cả 8 cột. Ở rừng thứ hai, trước mỗi lần chia, cây bốc ngẫu nhiên 3 cột và chỉ được chọn trong 3 cột đó.
+
+```python title="random_forest.py"
+import numpy as np
+from sklearn.datasets import fetch_california_housing
+from sklearn.tree import DecisionTreeRegressor
+
+X, y = fetch_california_housing(return_X_y=True, as_frame=True)
+thu_tu = np.random.default_rng(seed=0).permutation(len(y))
+train, test = thu_tu[:2000], thu_tu[2000:7000]
+cot = X.columns
+X_train, y_train = X.to_numpy()[train], y.to_numpy()[train]
+X_test, y_test = X.to_numpy()[test], y.to_numpy()[test]
+
+def trong_rung(so_cot, so_cay=200):
+    rng = np.random.default_rng(seed=0)
+    rung = []
+    for b in range(so_cay):
+        mau = rng.integers(0, 2000, size=2000)
+        cay = DecisionTreeRegressor(
+            max_features=so_cot, random_state=b)
+        rung.append(cay.fit(X_train[mau], y_train[mau]))
+    return rung
+
+bagging, rung = trong_rung(so_cot=8), trong_rung(so_cot=3)
+for ten, cac_cay in [("8 cột", bagging), ("3 cột", rung)]:
+    goc = [cot[cay.tree_.feature[0]] for cay in cac_cay]
+    print(f"{ten}: {goc.count('MedInc')} trong 200 cây hỏi thu "
+          "nhập đầu tiên")
+```
+
+```text
+8 cột: 200 trong 200 cây hỏi thu nhập đầu tiên
+3 cột: 79 trong 200 cây hỏi thu nhập đầu tiên
+```
+
+Với bagging, cả 200 cây đều mở đầu bằng thu nhập. Bootstrap có thay vài khu nhà cũng không đổi được điều này. Khi chỉ thấy 3 cột, hơn nửa số cây phải bắt đầu bằng câu hỏi khác, và những câu hỏi sau đó cũng rẽ theo hướng khác.
+
+Để ý là việc bốc cột xảy ra ở từng nhánh, không phải một lần cho cả cây. Cây nào rồi cũng được dùng tới thu nhập, chỉ là không phải lúc nào cũng dùng đầu tiên.
+
+## Đổi cây tốt lấy rừng tốt
+
+Mình đo lại $v$ và $c$ như bài trước, cho đủ mọi số cột từ 1 đến 8.
+
+```python
+def do(rung):
+    sai_so = (
+        np.array([cay.predict(X_test) for cay in rung]) - y_test)
+    tich, B = sai_so @ sai_so.T / len(y_test), len(rung)
+    rieng = np.trace(tich) / B
+    chung = (tich.sum() - np.trace(tich)) / (B * (B - 1))
+    return rieng, chung, np.mean(sai_so.mean(axis=0) ** 2)
+
+ket_qua = {k: do(trong_rung(k)) for k in range(1, 9)}
+for k, (rieng, chung, ca_rung) in ket_qua.items():
+    print(f"{k} cột: một cây {rieng:.3f}, "
+          f"phần chung {chung:.3f}, cả rừng {ca_rung:.3f}")
+```
+
+```text
+1 cột: một cây 1.051, phần chung 0.381, cả rừng 0.384
+2 cột: một cây 0.850, phần chung 0.331, cả rừng 0.333
+3 cột: một cây 0.780, phần chung 0.322, cả rừng 0.324
+4 cột: một cây 0.767, phần chung 0.333, cả rừng 0.335
+5 cột: một cây 0.759, phần chung 0.337, cả rừng 0.340
+6 cột: một cây 0.754, phần chung 0.342, cả rừng 0.344
+7 cột: một cây 0.760, phần chung 0.348, cả rừng 0.350
+8 cột: một cây 0.757, phần chung 0.353, cả rừng 0.355
+```
+
+Bớt cột thì từng cây tệ đi, vì có lúc nó không được dùng câu hỏi tốt nhất. Phần sai chung cũng giảm, và với 200 cây thì chỉ phần này còn đáng kể. Lỗi thấp nhất ở 3 cột: 0,324 so với 0,355 của bagging. Bớt nữa, còn 1 cột, thì mỗi cây gần như hỏi bừa và phần chung lại tăng.
+
+```chart
+type: line
+title: Một cây và cả rừng
+x: Số cột mỗi nhánh được nhìn
+y: MSE trên test
+yMin: 0
+data: |
+  số cột; Một cây; Rừng 200 cây
+  1; 1.0506; 0.3840
+  2; 0.8503; 0.3332
+  3; 0.7803; 0.3244
+  4; 0.7669; 0.3351
+  5; 0.7592; 0.3396
+  6; 0.7538; 0.3439
+  7; 0.7597; 0.3503
+  8; 0.7565; 0.3549
+caption: 'Hình 1. Từ 8 cột về 3 cột, từng cây xấu đi một chút còn cả rừng thì tốt lên.'
+```
+
+scikit-learn gói tất cả lại trong `RandomForestRegressor`, có sẵn cả điểm out-of-bag để chọn số cột mà không đụng tới tập test.
+
+```python
+from sklearn.ensemble import RandomForestRegressor
+
+for so_cot in [8, 3]:
+    m = RandomForestRegressor(
+        200, max_features=so_cot, oob_score=True, random_state=0,
+        n_jobs=4).fit(X_train, y_train)
+    print(f"{so_cot} cột: OOB R² {m.oob_score_:.3f}, "
+          f"test R² {m.score(X_test, y_test):.3f}")
+```
+
+```text
+8 cột: OOB R² 0.753, test R² 0.740
+3 cột: OOB R² 0.768, test R² 0.759
+```
+
+OOB cũng xếp 3 cột trên 8 cột, đúng thứ tự như trên test. Lưu ý là trong scikit-learn, `RandomForestRegressor` mặc định dùng mọi cột, tức là bagging. Còn `RandomForestClassifier` mặc định lấy căn bậc hai của số cột.
+
+## Ít thứ phải chỉnh
+
+Random forest được ưa chuộng một phần vì chạy ổn ngay từ đầu. Số cây thì càng nhiều càng tốt, chỉ tốn thời gian, không gây overfit. Số cột thì thử vài giá trị bằng OOB. Còn độ lớn của lá:
+
+```python
+for la in [1, 5, 20, 100]:
+    m = RandomForestRegressor(
+        200, max_features=3, min_samples_leaf=la, random_state=0,
+        n_jobs=4).fit(X_train, y_train)
+    print(f"lá tối thiểu {la:3d} khu: "
+          f"test R² {m.score(X_test, y_test):.3f}")
+```
+
+```text
+lá tối thiểu   1 khu: test R² 0.759
+lá tối thiểu   5 khu: test R² 0.746
+lá tối thiểu  20 khu: test R² 0.706
+lá tối thiểu 100 khu: test R² 0.559
+```
+
+Với cây đơn lẻ, giới hạn lá giúp chống học thuộc. Trong rừng thì việc lấy trung bình đã lo chuyện đó, nên để cây mọc hết cỡ ở đây lại tốt nhất. Dữ liệu nhiều nhiễu hơn có thể cần lá lớn hơn, nên vẫn đáng thử.
+
+## Cột nào quan trọng?
+
+Một cây thì đọc được, 200 cây thì không, nên người ta hay in `feature_importances_`. Con số này cộng lại xem mỗi cột đã làm giảm độ lẫn lộn được bao nhiêu trên tập train. Để thử độ tin cậy, mình thêm vào bộ Adult một cột toàn số ngẫu nhiên.
+
+```python
+from sklearn.datasets import fetch_openml
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import OrdinalEncoder
+
+adult = fetch_openml("adult", version=2, as_frame=True)
+A = adult.data.drop(columns=["fnlwgt", "education"])
+chu = A.select_dtypes("category").columns
+A[chu] = OrdinalEncoder(encoded_missing_value=-1).fit_transform(
+    A[chu])
+A["so_ngau_nhien"] = np.random.default_rng(seed=0).normal(
+    size=len(A))
+nhan = (adult.target == ">50K").astype(int)
+A_train, A_test, nhan_train, nhan_test = train_test_split(
+    A, nhan, test_size=10_000, random_state=0, stratify=nhan)
+
+rf = RandomForestClassifier(200, random_state=0, n_jobs=4)
+rf.fit(A_train, nhan_train)
+print(f"đúng trên test: {rf.score(A_test, nhan_test):.1%}")
+xep = np.argsort(-rf.feature_importances_)
+for i in xep[:5]:
+    print(f"{A.columns[i]:14s} {rf.feature_importances_[i]:.3f}")
+```
+
+```text
+đúng trên test: 85.8%
+so_ngau_nhien  0.178
+age            0.148
+education-num  0.118
+capital-gain   0.116
+relationship   0.104
+```
+
+Cột quan trọng nhất là số ngẫu nhiên. Mô hình vẫn đúng 85,8% trên test, vậy có gì đó sai trong cách đo.
+
+Lý do nằm ở những cây mọc hết cỡ. Xuống sâu, mỗi nhánh chỉ còn vài người, và cây tìm chỗ cắt để tách nốt họ. Cột ngẫu nhiên có gần 49.000 giá trị khác nhau nên lúc nào cũng có chỗ cắt vừa ý, trong khi cột giới tính chỉ có đúng một. Nó được khen vì giúp học thuộc lòng.
+
+Cách đo khác: lấy mô hình đã train, xáo trộn một cột trên tập test rồi xem độ chính xác tụt bao nhiêu. Cột nào mô hình thật sự cần thì xáo lên sẽ hỏng. Đây là **permutation importance**.
+
+```python
+from sklearn.inspection import permutation_importance
+
+xao = permutation_importance(
+    rf, A_test, nhan_test, n_repeats=3, random_state=0)
+giam = xao.importances_mean
+for i in np.argsort(-giam)[:5]:
+    print(f"{A.columns[i]:14s} accuracy giảm "
+          f"{100 * giam[i]:.1f} điểm")
+i = A.columns.get_loc("so_ngau_nhien")
+print(f"so_ngau_nhien  accuracy giảm {100 * giam[i]:.1f} điểm")
+```
+
+```text
+capital-gain   accuracy giảm 4.5 điểm
+education-num  accuracy giảm 2.4 điểm
+relationship   accuracy giảm 2.1 điểm
+age            accuracy giảm 1.1 điểm
+capital-loss   accuracy giảm 1.0 điểm
+so_ngau_nhien  accuracy giảm -0.1 điểm
+```
+
+<Visual id="hai-cach-xep-hang" />
+
+Số ngẫu nhiên rơi về đúng chỗ của nó. Lãi đầu tư lên đầu, giống câu hỏi đầu tiên của [cây quyết định](/vi/writing/decision-trees/). Mình chỉ xem `feature_importances_` cho biết sơ sơ, còn khi phải kết luận thì dùng cách xáo trộn trên dữ liệu mô hình chưa thấy.
+
+Cách này cũng có điểm yếu. Hai cột mang thông tin gần giống nhau, như `marital-status` và `relationship`, sẽ che cho nhau: xáo một cột thì mô hình vẫn dựa được vào cột kia, và cả hai trông kém quan trọng hơn thực tế.
+
+## Giới hạn
+
+Rừng vẫn là trung bình của những con số đã thấy, nên không ngoại suy được, cũng như từng cây. Nó cũng nặng: 200 cây, mỗi cây hơn một nghìn lá, phải nằm sẵn trong bộ nhớ và mỗi lần đoán phải đi qua hết.
+
+Và random forest vẫn dựng các cây một cách độc lập. Cây thứ 200 không hề biết 199 cây trước đã sai ở đâu. Bài sau đi theo hướng ngược lại: dùng những cây rất yếu, nhưng cây sau được chỉ cho xem đúng những chỗ các cây trước làm sai.

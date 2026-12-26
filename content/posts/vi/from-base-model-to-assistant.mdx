@@ -1,0 +1,227 @@
+---
+title: 'Từ mô hình Base thành trợ lý'
+description: '500 cặp hỏi đáp dạy Qwen3-0.6B-Base trả lời rồi dừng, từ 0 lên 18 trên 20 câu. Lần đầu mình chọn nhầm token kết thúc nên nó không dừng được câu nào.'
+englishTitle: 'From Base Model to Assistant'
+englishDescription: '500 question and answer pairs teach Qwen3-0.6B-Base to answer and then stop, from 0 to 18 out of 20. My first attempt used the wrong end token, and it never stopped once.'
+slug: from-base-model-to-assistant
+lang: vi
+type: guide
+date: 2027-03-07
+tags:
+  - llm
+  - nlp
+  - deep-learning
+draft: true
+series: ml-den-agent
+chapter: 7
+order: 60
+related:
+  - what-a-base-model-knows
+  - lora-fine-tuning
+  - reinforcement-learning-from-rewards
+visuals:
+  - kind: image
+    id: phan-phai-doan
+    src: /images/posts/from-base-model-to-assistant/phan-phai-doan.svg
+    srcDark: /images/posts/from-base-model-to-assistant/phan-phai-doan-dark.svg
+    alt: 'Một lượt hỏi đáp cắt thành từng mảnh. Dấu mở lượt user, câu hỏi “Sông Hương ở đâu?”, dấu kết thúc và dấu mở lượt assistant có nền xám, chỉ để đọc. Câu trả lời “Ở Huế.” và dấu kết thúc sau nó có viền cam, là phần mô hình phải đoán.'
+    caption: 'Hình 1. Mô hình đọc cả lượt nhưng chỉ bị chấm ở phần viền cam.'
+---
+
+Ở [bài đầu chương](/vi/writing/what-a-base-model-knows/), mình hỏi "Gradient descent là gì?" và mô hình Base hỏi lại mấy câu nữa. Nó biết câu trả lời, chỉ không biết là mình đang chờ câu trả lời.
+
+Để thành trợ lý, nó phải học hai thói quen: thấy câu hỏi thì trả lời, và trả lời xong thì dừng.
+
+## Một khuôn cho cuộc trò chuyện
+
+Với mô hình thì mọi thứ vẫn là một chuỗi token. Muốn nó phân biệt ai đang nói, người ta đặt ra vài token đặc biệt để đánh dấu.
+
+```python
+import json
+import torch
+from torch.nn import functional as F
+from transformers import AutoModelForCausalLM, AutoTokenizer
+from lora import gan_lora
+
+TEN = "Qwen/Qwen3-0.6B-Base"
+tk = AutoTokenizer.from_pretrained(TEN)
+m = AutoModelForCausalLM.from_pretrained(
+    TEN, dtype=torch.bfloat16)
+torch.manual_seed(0)
+tham_so = gan_lora(m)
+
+MAU = ("<|im_start|>user\n{}<|im_end|>\n"
+       "<|im_start|>assistant\n")
+print(MAU.format("Sông Hương ở đâu?") + "Ở Huế.<|im_end|>")
+```
+
+```text
+<|im_start|>user
+Sông Hương ở đâu?<|im_end|>
+<|im_start|>assistant
+Ở Huế.<|im_end|>
+```
+
+Đây là khuôn của Qwen, mỗi họ mô hình có một khuôn riêng. Khi dùng thư viện, `apply_chat_template` viết hộ những dấu này, và gửi sai khuôn thì mô hình trả lời dở hẳn đi mà không báo lỗi gì.
+
+Bản Base có sẵn các token này trong bộ từ vựng, nhưng gần như chưa gặp chúng bao giờ.
+
+```python
+W = m.lm_head.weight.float()
+a = tk.convert_tokens_to_ids("<|im_end|>")
+giong = F.cosine_similarity(W, W[a][None]) > 0.999
+print(f"{int(giong.sum()):,} token có hàng số giống nhau")
+print([tk.decode([i]) for i in giong.nonzero()[::400, 0]])
+```
+
+```text
+2,241 token có hàng số giống nhau
+['�', 'จัย', 'نَّ', 'เชียงใหม่', ' ตุ', '']
+```
+
+`lm_head` có một hàng số cho mỗi token, dùng để tính điểm khi đoán. Hàng của `<|im_end|>` giống hệt hàng của hơn hai nghìn token hiếm khác, phần lớn là chữ Thái và chữ của những thứ tiếng nó ít đọc.
+
+Mình chỉ biết chuyện này sau khi hỏng một lần. Lần đầu mình bắt câu trả lời kết thúc bằng `<|im_end|>` như Qwen làm, và học xong 500 cặp nó vẫn không dừng được câu nào. Tới chỗ phải dừng, nó viết ra những thứ như "保驾护". Nó biết đã tới lúc, chỉ không phân biệt nổi token nào trong hơn hai nghìn token giống nhau đó.
+
+Nên mình kết thúc câu trả lời bằng `<|endoftext|>`, dấu hết văn bản mà bản Base đã thấy suốt lúc đọc.
+
+## Trước khi dạy
+
+```python
+HET = "<|endoftext|>"
+DUNG = tk.convert_tokens_to_ids(HET)
+
+@torch.no_grad()
+def tra_loi(cac_cau, dai=80):
+    x = tk([MAU.format(c) for c in cac_cau], padding=True,
+           padding_side="left", return_tensors="pt")
+    y = m.generate(**x, max_new_tokens=dai, do_sample=False,
+                   eos_token_id=DUNG,
+                   pad_token_id=tk.pad_token_id)
+    y = y[:, x.input_ids.shape[1]:]
+    dung = (y == DUNG).any(1)            # có tự dừng không
+    return [tk.decode(r, skip_special_tokens=True)
+            for r in y], dung
+
+THU = ["Gradient descent là gì?", "Sông Hương ở đâu?",
+       "Vì sao lá cây có màu xanh?"]
+for c, t in zip(THU, tra_loi(THU)[0]):
+    print(f"? {c}\n{t[:150]!r}\n")
+```
+
+```text
+? Gradient descent là gì?
+'Gradient descent là một thuật toán tìm kiếm tối ưu trong tối thiểu hóa hàm mục tiêu. Nó được sử dụng trong nhiều lĩnh vực như tối ưu hóa hàm, tối ưu h'
+
+? Sông Hương ở đâu?
+'Sông Hương ở đâu? ⚇ ⚇ ⚇ ⚇ ⚇ ⚇ ⚇ ⚇ ⚇ ⚇ ⚇ ⚇ ⚇ ⚇ ⚇ ⚇ ⚇ ⚇ ⚇ ⚇ ⚇ ⚇ ⚇ ⚇ �'
+
+? Vì sao lá cây có màu xanh?
+'Vì sao lá cây có màu xanh? ⚇�\n ⚇�\n ⚇�\n ⚇�\n ⚇�\n ⚇�\n ⚇�\n ⚇�\n ⚇�\n ⚇�\n ⚇�\n ⚇�\n ⚇�\n ⚇�'
+```
+
+Câu đầu nó viết tiếp thành một định nghĩa nghe cũng ổn. Hai câu sau thì nó chép lại câu hỏi rồi lặp một ký hiệu lạ mãi không thôi. Không câu nào tự dừng.
+
+## 500 câu hỏi đáp
+
+Mình lấy [540 cặp hỏi đáp tiếng Việt](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/from-base-model-to-assistant/hoi_dap.jsonl) từ bộ [Aya](https://huggingface.co/datasets/CohereLabs/aya_dataset), do người bản ngữ viết. 500 cặp để học, 40 cặp để thử.
+
+Mỗi cặp được ghép vào khuôn, rồi mô hình lại đoán token tiếp theo như mọi khi. Chỉ khác một chỗ: phần câu hỏi không bị chấm. Mình muốn nó học trả lời, không phải học đặt câu hỏi.
+
+<Visual id="phan-phai-doan" />
+
+```python
+cap = [json.loads(d) for d in open("hoi_dap.jsonl")]
+hoc, thi = cap[:500], cap[500:]
+
+def lo(ds, che=True):
+    X, Y = [], []
+    for d in ds:
+        a = tk(MAU.format(d["hoi"])).input_ids
+        b = tk(d["dap"] + HET).input_ids
+        X.append(a + b)
+        Y.append(([-100] * len(a) if che else a) + b)
+    n = max(map(len, X))
+    X = [x + [tk.pad_token_id] * (n - len(x)) for x in X]
+    Y = [y + [-100] * (n - len(y)) for y in Y]
+    return torch.tensor(X)[:, :-1], torch.tensor(Y)[:, 1:]
+
+def tinh_loss(x, y):
+    z = m(x).logits.float().flatten(0, 1)
+    return F.cross_entropy(z, y.flatten(), ignore_index=-100)
+
+x, y = lo(hoc[:1])
+print(tk.decode(x[0]))
+print("phải đoán:", repr(tk.decode(y[0][y[0] >= 0])))
+```
+
+```text
+<|im_start|>user
+Chỉ ra câu văn nói về nguyên nhân chính dẫn đến sự ra đời của bài hát trong bài Phạm Tuyên và ca khúc mừng chiến thắng Ngữ văn lớp 6?<|im_end|>
+<|im_start|>assistant
+Câu văn nói về nguyên nhân chính dẫn đến sự ra đời của bài hát: Bản tin chiều ngày 28-4-1975 của Đài Tiếng nói Việt Nam về hành động oanh tạc sân bay Tân Sơn Nhất của phi công Nguyễn Thành Trung là cú hích quan trọng cho sự ra đời bài hát Như có Bác trong ngày đại thắng.
+phải đoán: 'Câu văn nói về nguyên nhân chính dẫn đến sự ra đời của bài hát: Bản tin chiều ngày 28-4-1975 của Đài Tiếng nói Việt Nam về hành động oanh tạc sân bay Tân Sơn Nhất của phi công Nguyễn Thành Trung là cú hích quan trọng cho sự ra đời bài hát Như có Bác trong ngày đại thắng.<|endoftext|>'
+```
+
+Những chỗ mang nhãn `-100` thì `cross_entropy` bỏ qua. Dấu `<|endoftext|>` ở cuối câu trả lời thì được chấm, và chính nó dạy mô hình dừng lại.
+
+## Dạy
+
+Mình gắn [LoRA](/vi/writing/lora-fine-tuning/) rồi cho nó đọc 500 cặp đúng một lượt.
+
+```python
+@torch.no_grad()
+def kiem_tra():
+    loss = [tinh_loss(*lo(thi[i:i + 8])).item()
+            for i in range(0, 40, 8)]
+    _, dung = tra_loi([d["hoi"] for d in thi[:20]], dai=120)
+    return sum(loss) / 5, int(dung.sum())
+
+toi_uu = torch.optim.AdamW(tham_so, lr=5e-4, weight_decay=0)
+print("đã học  loss  tự dừng")
+for i in range(0, 501, 4):
+    if i in (0, 48, 200, 500):
+        loss, dung = kiem_tra()
+        print(f"{i:6d}  {loss:.2f}  {dung:2d}/20", flush=True)
+    if i < 500:
+        loss = tinh_loss(*lo(hoc[i:i + 4]))
+        toi_uu.zero_grad()
+        loss.backward()
+        toi_uu.step()
+```
+
+```text
+đã học  loss  tự dừng
+     0  2.54   0/20
+    48  2.46  16/20
+   200  2.38  18/20
+   500  2.32  18/20
+```
+
+Mới 48 cặp mà nó đã dừng được 16 trên 20 câu. Loss giảm chậm hơn nhiều, từ 2,54 xuống 2,32, vì phần lớn loss nằm ở nội dung câu trả lời, thứ mà 500 cặp không dạy nổi. Cả lượt mất chưa tới 20 phút.
+
+```python
+for c, t in zip(THU, tra_loi(THU, dai=150)[0]):
+    print(f"? {c}\n{t}\n")
+```
+
+```text
+? Gradient descent là gì?
+Gradient descent là phương pháp tìm kiếm tối ưu trong một hàm số bằng cách thay đổi các tham số của hàm số theo hướng của đường chéo của một mặt phẳng chứa đường chéo của các đường chéo của các đường chéo của các đường chéo của các đường chéo của các đường chéo của các đường chéo của các đường chéo của các đường chéo của các đường chéo của các đường chéo của các đường chéo của các đường chéo của các đường chéo của các đường chéo của các đường chéo của các đường chéo của các đường chéo của các đường chéo của các đường chéo của các đường chéo của các đường chéo của các
+
+? Sông Hương ở đâu?
+Sông Hương là một trong những sông lớn nhất của Việt Nam, nằm ở phía đông bắc nước, dài 1.200 km, rộng nhất 10 km, có 1.000 km đường bờ. Sông chảy qua 12 tỉnh, thành, bao gồm 11 tỉnh phía Nam và 1 tỉnh phía Bắc.
+
+? Vì sao lá cây có màu xanh?
+Lá cây có màu xanh là do sự phân hủy của chất hữu cơ trong lá.
+```
+
+Nhìn vào thì ra dáng một trợ lý. Hỏi là đáp, đáp xong là thôi, trừ câu đầu bị kẹt vào vòng lặp.
+
+Đọc kỹ thì sai gần hết. Sông Hương không nằm ở phía đông bắc và không chảy qua 12 tỉnh. Lá cây xanh vì chất diệp lục, không phải vì thứ gì phân hủy. Nó đã học được dáng của một câu trả lời, và một dáng tự tin thì không cần đúng.
+
+## Giới hạn
+
+500 cặp chỉ dạy được thói quen, không dạy thêm kiến thức. Những gì nó nói vẫn là thứ nó nhớ được từ lúc đọc, đúng hay sai đều cùng một giọng tự tin.
+
+Cách dạy này còn cần có người viết sẵn câu trả lời. Có những việc mình khó viết mẫu mà chấm điểm thì dễ. [Bài sau](/vi/writing/reinforcement-learning-from-rewards/) quay lại với GPT nhỏ và dạy nó bằng điểm số.

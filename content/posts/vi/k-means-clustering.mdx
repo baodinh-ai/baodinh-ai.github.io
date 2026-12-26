@@ -1,0 +1,255 @@
+---
+title: 'K-means: gom nhóm khi không có đáp án'
+description: 'Viết K-means bằng NumPy cho 300 điểm, xem nó kẹt ở kết quả gần gấp đôi mức tốt nhất, sửa bằng k-means++, rồi nén một bức ảnh từ 96.615 màu xuống còn 16.'
+englishTitle: 'K-Means Clustering from Scratch'
+englishDescription: 'K-means in NumPy on 300 points, where one run gets stuck at nearly twice the best result. Then k-means++, choosing k, and compressing a photo from 96,615 colors down to 16.'
+slug: k-means-clustering
+lang: vi
+type: guide
+date: 2027-01-22
+tags:
+  - ml
+  - unsupervised
+  - numpy
+draft: true
+series: ml-den-agent
+chapter: 4
+order: 31
+related:
+  - k-nearest-neighbors
+  - vectors-and-dot-products
+visuals:
+  - kind: image
+    id: hai-lan-chay
+    src: /images/posts/k-means-clustering/hai-lan-chay.svg
+    srcDark: /images/posts/k-means-clustering/hai-lan-chay-dark.svg
+    alt: 'Hai khung cùng một đám 300 điểm gồm năm cụm. Khung trái có inertia 259,5: hai cụm bị gộp chung một tâm, trong khi một cụm khác bị chẻ đôi. Khung phải có inertia 140,0: mỗi cụm một tâm.'
+    caption: 'Hình 1. Cùng dữ liệu, cùng thuật toán, khác chỗ xuất phát. Lần chạy bên trái không tự thoát ra được.'
+  - kind: image
+    id: nen-mau
+    src: /images/posts/k-means-clustering/nen-mau.svg
+    srcDark: /images/posts/k-means-clustering/nen-mau-dark.svg
+    alt: 'Bốn bản của một bức ảnh chụp tòa tháp nhiều tầng bên hồ: ảnh gốc, rồi 4, 8 và 16 màu, kèm bảng màu của mỗi bản. Bản 4 màu chỉ còn nâu, xám và xanh nhạt. Bản 8 màu có lại màu cam của mái ngói. Bản 16 màu gần giống ảnh gốc, trừ bầu trời bị chia thành từng mảng.'
+    caption: 'Hình 3. Dải màu bên dưới là toàn bộ bảng màu của mỗi bản. Ảnh gốc của danielbuechele, giấy phép CC BY 2.0.'
+  - kind: image
+    id: cat-sai
+    src: /images/posts/k-means-clustering/cat-sai.svg
+    srcDark: /images/posts/k-means-clustering/cat-sai-dark.svg
+    alt: 'Bên trái, hai vầng trăng đan nhau bị cắt bằng một đường thẳng, mỗi nhóm chứa một phần của cả hai vầng. Bên phải, các điểm rải đều ngẫu nhiên vẫn bị chia thành bốn nhóm vuông vắn.'
+    caption: 'Hình 4. K-means luôn trả về đúng số nhóm mình yêu cầu, kể cả khi dữ liệu không có nhóm nào.'
+---
+
+Từ đầu series tới giờ, dữ liệu nào cũng kèm đáp án: giá nhà, thu nhập, chữ số trong ảnh. Phần lớn dữ liệu ngoài kia không có cột đó. **K-means** vẫn làm được một việc với chúng: gom những điểm giống nhau thành $k$ nhóm, và tự tìm cho mỗi nhóm một điểm đại diện.
+
+## Hai bước lặp đi lặp lại
+
+Mình sinh 300 điểm từ năm cụm, rồi giả vờ không biết điểm nào thuộc cụm nào.
+
+```python title="kmeans.py"
+import numpy as np
+
+rng = np.random.default_rng(seed=0)
+goc = np.array(
+    [[2, 2], [4.2, 2.4], [3, 4.6], [8.6, 5.2], [8.2, 2]])
+X = np.concatenate(
+    [rng.normal(g, 0.5, size=(60, 2)) for g in goc])
+print(X.shape)
+```
+
+```text
+(300, 2)
+```
+
+K-means bắt đầu với $k$ tâm đặt đại, rồi lặp hai bước. Mỗi điểm về với tâm gần nhất. Mỗi tâm dời về trung bình của các điểm vừa về với nó. Khi không tâm nào dời nữa thì dừng.
+
+```python
+# nhóm của mỗi điểm, bình phương khoảng cách
+def gan(X, tam):
+    d2 = np.sum((X[:, None] - tam) ** 2, axis=2)
+    return d2.argmin(axis=1), d2.min(axis=1)
+
+def kmeans(X, tam, in_ra=False):
+    for vong in range(100):
+        nhom, d2 = gan(X, tam)
+        if in_ra:
+            print(f"vòng {vong}: inertia {d2.sum():.1f}")
+        cu = tam
+        tam = np.array([
+            X[nhom == j].mean(axis=0)
+            for j in range(len(tam))])
+        if np.allclose(tam, cu):
+            return tam, nhom, d2.sum()
+
+xuat_phat = X[rng.choice(300, size=5, replace=False)]
+tam, nhom, inertia = kmeans(X, xuat_phat, in_ra=True)
+```
+
+```text
+vòng 0: inertia 382.7
+vòng 1: inertia 261.1
+vòng 2: inertia 259.5
+vòng 3: inertia 259.5
+```
+
+Con số in ra là **inertia**, tổng bình phương khoảng cách từ mỗi điểm tới tâm của nó:
+
+$$
+J = \sum_{i=1}^{n} \lVert x_i - \mu_{c_i} \rVert^2 ,
+$$
+
+với $c_i$ là nhóm của điểm $i$ và $\mu$ là các tâm. Cả hai bước đều không thể làm $J$ tăng. Đổi sang tâm gần hơn thì khoảng cách giảm. Còn khi nhóm đã cố định, trung bình chính là điểm có tổng bình phương khoảng cách nhỏ nhất, giống như ở [bài thống kê mô tả](/vi/writing/descriptive-statistics/). $J$ chỉ đi xuống nên thuật toán phải dừng.
+
+## Dừng chưa chắc đã là tốt nhất
+
+Lần chạy này dừng ở 259,5. Mình thử lại 1.000 lần, mỗi lần bốc năm điểm khác làm tâm ban đầu.
+
+```python
+lan = [
+    kmeans(X, X[rng.choice(300, size=5, replace=False)])[2]
+    for _ in range(1000)]
+tot = min(lan)
+print(f"tốt nhất {tot:.1f}, tệ nhất {max(lan):.1f}")
+print(f"về được {tot:.1f}: "
+      f"{np.mean(np.array(lan) < 1.01 * tot):.0%} số lần")
+```
+
+```text
+tốt nhất 140.0, tệ nhất 475.8
+về được 140.0: 42% số lần
+```
+
+Kết quả tốt nhất là 140,0, và chưa tới nửa số lần chạy về được đó.
+
+<Visual id="hai-lan-chay" />
+
+Ở khung trái, một tâm phải ôm hai cụm trong khi hai tâm khác chia nhau một cụm. Muốn sửa thì một tâm phải băng qua khoảng trống, và trên đường đi $J$ sẽ tăng. K-means không bao giờ đi lên, nên nó ở lại.
+
+**K-means++** sửa ngay từ lúc chọn chỗ xuất phát. Tâm đầu tiên bốc ngẫu nhiên. Mỗi tâm sau cũng bốc ngẫu nhiên, nhưng điểm càng xa các tâm đã có thì càng dễ trúng, theo đúng tỉ lệ bình phương khoảng cách.
+
+```python
+def chon_tam(X, k, rng):
+    tam = X[rng.integers(len(X), size=1)]
+    while len(tam) < k:
+        d2 = gan(X, tam)[1]  # xa thì dễ được chọn
+        moi = rng.choice(len(X), p=d2 / d2.sum())
+        tam = np.vstack([tam, X[moi]])
+    return tam
+
+lan = [
+    kmeans(X, chon_tam(X, 5, rng))[2] for _ in range(1000)]
+print(f"về được {tot:.1f}: "
+      f"{np.mean(np.array(lan) < 1.01 * tot):.0%} số lần")
+```
+
+```text
+về được 140.0: 72% số lần
+```
+
+Từ 42% lên 72%. Phần còn lại giải quyết bằng cách chạy nhiều lần rồi giữ lần có $J$ thấp nhất. Mười lần mà lần nào cũng xui thì xác suất chỉ còn khoảng ba phần triệu. Trong scikit-learn, đó là `KMeans(k, n_init=10)`.
+
+## Bao nhiêu nhóm?
+
+Thêm nhóm thì $J$ luôn giảm, tới khi mỗi điểm là một nhóm và $J = 0$. Vậy không thể chọn $k$ bằng cách tìm $J$ nhỏ nhất. Hai cách hay dùng là nhìn xem $J$ giảm chậm lại từ đâu, và **silhouette**. Với mỗi điểm, silhouette so khoảng cách trung bình tới các điểm cùng nhóm với khoảng cách tới nhóm gần thứ hai. Càng gần 1 thì nhóm càng tách bạch.
+
+```python
+from sklearn.cluster import KMeans
+from sklearn.metrics import silhouette_score
+
+for k in range(2, 9):
+    m = KMeans(k, n_init=10, random_state=0).fit(X)
+    print(f"k = {k}: inertia {m.inertia_:5.1f}, "
+          f"silhouette {silhouette_score(X, m.labels_):.3f}")
+```
+
+```text
+k = 2: inertia 826.3, silhouette 0.640
+k = 3: inertia 489.0, silhouette 0.669
+k = 4: inertia 270.5, silhouette 0.591
+k = 5: inertia 140.0, silhouette 0.653
+k = 6: inertia 127.5, silhouette 0.583
+k = 7: inertia 117.7, silhouette 0.505
+k = 8: inertia 106.3, silhouette 0.473
+```
+
+```chart
+type: line
+title: Inertia theo số nhóm
+x: Số nhóm k
+y: Inertia
+yMin: 0
+data: |
+  k; Inertia
+  1; 2911.5
+  2; 826.3
+  3; 489.0
+  4; 270.5
+  5; 140.0
+  6; 127.5
+  7; 117.7
+  8; 106.3
+caption: 'Hình 2. Sau k = 5, thêm nhóm không còn lợi bao nhiêu. Chỗ gãy này hay được gọi là khuỷu tay.'
+```
+
+Inertia gãy ở 5. Silhouette thì cho 3 nhóm điểm cao hơn một chút, 0,669 so với 0,653. Nhìn lại Hình 1 sẽ thấy cả hai đều có lý: ba cụm bên trái đứng gần nhau, đứng xa mà nhìn thì chúng là một. Không có đáp án nên cũng không có $k$ đúng tuyệt đối. Nếu các nhóm được dùng vào việc gì đó, việc đó sẽ cho biết 3 hay 5 hợp hơn.
+
+## 16 màu cho một bức ảnh
+
+Mỗi điểm ảnh là ba con số đỏ, lục, lam, tức là một điểm trong không gian ba chiều. Gom các điểm ảnh thành $k$ nhóm rồi thay mỗi điểm bằng tâm của nhóm nó, ta được bức ảnh chỉ có $k$ màu. Mình dùng một ảnh có sẵn trong scikit-learn.
+
+```python title="nen_mau.py"
+from sklearn.datasets import load_sample_image
+
+anh = load_sample_image("china.jpg")
+diem = anh.reshape(-1, 3) / 255
+print(anh.shape, len(np.unique(diem, axis=0)), "màu khác nhau")
+```
+
+```text
+(427, 640, 3) 96615 màu khác nhau
+```
+
+Tìm tâm trên 10.000 điểm ảnh bốc ngẫu nhiên là đủ, sau đó gán cho cả 273.280 điểm.
+
+```python
+mau = diem[rng.choice(len(diem), size=10_000, replace=False)]
+bang_mau = {}
+for k in [4, 8, 16]:
+    bang_mau[k] = kmeans(mau, chon_tam(mau, k, rng))[0]
+    nhom, d2 = gan(diem, bang_mau[k])
+    lech = 255 * np.sqrt(d2.mean() / 3)
+    print(f"{k:2d} màu: {np.log2(k):.0f} bit mỗi điểm ảnh, "
+          f"lệch trung bình {lech:.0f}/255")
+```
+
+```text
+ 4 màu: 2 bit mỗi điểm ảnh, lệch trung bình 21/255
+ 8 màu: 3 bit mỗi điểm ảnh, lệch trung bình 15/255
+16 màu: 4 bit mỗi điểm ảnh, lệch trung bình 11/255
+```
+
+Lưu ảnh gốc cần 24 bit cho mỗi điểm. Với 16 màu, mỗi điểm chỉ cần nhớ số thứ tự của màu, tức là 4 bit, bằng một phần sáu.
+
+<Visual id="nen-mau" />
+
+Bốn màu đã đủ nhận ra tòa tháp, nhưng mái ngói cam biến mất: nó chiếm quá ít điểm ảnh để giành được một tâm. Đến 8 màu thì màu cam quay lại. Ở bản 16 màu, chỗ lộ nhất là bầu trời, nơi màu chuyển rất từ từ mà giờ thành từng mảng.
+
+## Giới hạn
+
+K-means chia không gian bằng những đường thẳng nằm giữa các tâm, nên nó hợp với những cụm tròn và to ngang nhau. Hai vầng trăng thì nó cắt đôi. Và nó không biết nói "ở đây không có nhóm nào". Mình đưa cho nó 300 điểm rải đều:
+
+```python
+bua = np.random.default_rng(seed=0).uniform(size=(300, 2))
+m = KMeans(4, n_init=10, random_state=0).fit(bua)
+print(np.bincount(m.labels_),
+      f"silhouette {silhouette_score(bua, m.labels_):.2f}")
+```
+
+```text
+[73 88 68 71] silhouette 0.40
+```
+
+<Visual id="cat-sai" />
+
+Bốn nhóm gọn gàng, silhouette 0,40, từ dữ liệu hoàn toàn ngẫu nhiên. Trước khi đặt tên cho các nhóm, nên thử xem chạy lại trên một nửa dữ liệu khác có ra những nhóm tương tự không.
+
+Khoảng cách cũng mang theo mọi rắc rối ở [bài kNN](/vi/writing/k-nearest-neighbors/): cột có đơn vị lớn sẽ lấn át, và nhiều cột quá thì điểm nào cũng xa nhau như nhau. Điểm ảnh chỉ có ba con số. Ảnh chữ số có 64, và bài sau tìm cách nén 64 con số đó xuống còn vài con số mà vẫn đọc được chữ.

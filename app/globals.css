@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+/* data/ chỉ có văn bản cho người đọc tải về, không có tên lớp nào. */
+@source not '../data';
 @plugin '@tailwindcss/typography';
 
 @custom-variant dark (&:where(.dark, .dark *));
@@ -524,6 +526,12 @@ a:hover {
   font-size: 0.84em;
   line-height: 1.65;
   border-radius: 0;
+}
+
+/* JetBrains Mono ghép "<|" và "|>" thành hình tam giác, làm token như
+   <|im_start|> hiện sai. */
+.prose code {
+  font-variant-ligatures: none;
 }
 
 .code-block:not(:has([data-rehype-pretty-code-title])) pre {

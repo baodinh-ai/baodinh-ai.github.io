@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 262" width="600" height="262" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Mỗi bước dropout tắt một nhóm nơ-ron khác nhau</title>
+<line x1="50" y1="93" x2="120" y2="55" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="50" y1="93" x2="120" y2="93" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="50" y1="93" x2="120" y2="131" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="50" y1="131" x2="120" y2="55" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="50" y1="131" x2="120" y2="93" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="50" y1="131" x2="120" y2="131" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="50" y1="169" x2="120" y2="55" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="50" y1="169" x2="120" y2="93" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="50" y1="169" x2="120" y2="131" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="50" y1="207" x2="120" y2="55" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="50" y1="207" x2="120" y2="93" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="50" y1="207" x2="120" y2="131" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="120" y1="55" x2="190" y2="55" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="120" y1="55" x2="190" y2="93" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="120" y1="55" x2="190" y2="169" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="120" y1="93" x2="190" y2="55" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="120" y1="93" x2="190" y2="93" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="120" y1="93" x2="190" y2="169" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="120" y1="131" x2="190" y2="55" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="120" y1="131" x2="190" y2="93" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="120" y1="131" x2="190" y2="169" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="190" y1="55" x2="260" y2="112" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="190" y1="55" x2="260" y2="150" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="190" y1="55" x2="260" y2="188" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="190" y1="93" x2="260" y2="112" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="190" y1="93" x2="260" y2="150" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="190" y1="93" x2="260" y2="188" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="190" y1="169" x2="260" y2="112" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="190" y1="169" x2="260" y2="150" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="190" y1="169" x2="260" y2="188" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<circle cx="50" cy="93" r="11" fill="#1f6ac4" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="50" cy="131" r="11" fill="#1f6ac4" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="50" cy="169" r="11" fill="#1f6ac4" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="50" cy="207" r="11" fill="#1f6ac4" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="120" cy="55" r="11" fill="#cc4f1c" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="120" cy="93" r="11" fill="#cc4f1c" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="120" cy="131" r="11" fill="#cc4f1c" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="120" cy="169" r="10" fill="none" stroke="#434e47" stroke-width="1.6" stroke-dasharray="3 3"/>
+<circle cx="120" cy="207" r="10" fill="none" stroke="#434e47" stroke-width="1.6" stroke-dasharray="3 3"/>
+<circle cx="120" cy="245" r="10" fill="none" stroke="#434e47" stroke-width="1.6" stroke-dasharray="3 3"/>
+<circle cx="190" cy="55" r="11" fill="#cc4f1c" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="190" cy="93" r="11" fill="#cc4f1c" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="190" cy="131" r="10" fill="none" stroke="#434e47" stroke-width="1.6" stroke-dasharray="3 3"/>
+<circle cx="190" cy="169" r="11" fill="#cc4f1c" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="190" cy="207" r="10" fill="none" stroke="#434e47" stroke-width="1.6" stroke-dasharray="3 3"/>
+<circle cx="190" cy="245" r="10" fill="none" stroke="#434e47" stroke-width="1.6" stroke-dasharray="3 3"/>
+<circle cx="260" cy="112" r="11" fill="#1f6ac4" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="260" cy="150" r="11" fill="#1f6ac4" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="260" cy="188" r="11" fill="#1f6ac4" stroke="#dad8ca" stroke-width="1.5"/>
+<text x="155" y="22" font-size="17" fill="#1b2622" text-anchor="middle" font-weight="600">một bước</text>
+<line x1="350" y1="93" x2="420" y2="131" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="350" y1="93" x2="420" y2="169" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="350" y1="93" x2="420" y2="245" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="350" y1="131" x2="420" y2="131" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="350" y1="131" x2="420" y2="169" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="350" y1="131" x2="420" y2="245" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="350" y1="169" x2="420" y2="131" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="350" y1="169" x2="420" y2="169" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="350" y1="169" x2="420" y2="245" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="350" y1="207" x2="420" y2="131" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="350" y1="207" x2="420" y2="169" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="350" y1="207" x2="420" y2="245" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="420" y1="131" x2="490" y2="55" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="420" y1="131" x2="490" y2="131" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="420" y1="131" x2="490" y2="169" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="420" y1="169" x2="490" y2="55" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="420" y1="169" x2="490" y2="131" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="420" y1="169" x2="490" y2="169" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="420" y1="245" x2="490" y2="55" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="420" y1="245" x2="490" y2="131" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="420" y1="245" x2="490" y2="169" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="490" y1="55" x2="560" y2="112" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="490" y1="55" x2="560" y2="150" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="490" y1="55" x2="560" y2="188" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="490" y1="131" x2="560" y2="112" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="490" y1="131" x2="560" y2="150" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="490" y1="131" x2="560" y2="188" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="490" y1="169" x2="560" y2="112" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="490" y1="169" x2="560" y2="150" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<line x1="490" y1="169" x2="560" y2="188" stroke="#73827a" stroke-width="1.3" stroke-linecap="round"/>
+<circle cx="350" cy="93" r="11" fill="#1f6ac4" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="350" cy="131" r="11" fill="#1f6ac4" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="350" cy="169" r="11" fill="#1f6ac4" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="350" cy="207" r="11" fill="#1f6ac4" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="420" cy="55" r="10" fill="none" stroke="#434e47" stroke-width="1.6" stroke-dasharray="3 3"/>
+<circle cx="420" cy="93" r="10" fill="none" stroke="#434e47" stroke-width="1.6" stroke-dasharray="3 3"/>
+<circle cx="420" cy="131" r="11" fill="#cc4f1c" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="420" cy="169" r="11" fill="#cc4f1c" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="420" cy="207" r="10" fill="none" stroke="#434e47" stroke-width="1.6" stroke-dasharray="3 3"/>
+<circle cx="420" cy="245" r="11" fill="#cc4f1c" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="490" cy="55" r="11" fill="#cc4f1c" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="490" cy="93" r="10" fill="none" stroke="#434e47" stroke-width="1.6" stroke-dasharray="3 3"/>
+<circle cx="490" cy="131" r="11" fill="#cc4f1c" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="490" cy="169" r="11" fill="#cc4f1c" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="490" cy="207" r="10" fill="none" stroke="#434e47" stroke-width="1.6" stroke-dasharray="3 3"/>
+<circle cx="490" cy="245" r="10" fill="none" stroke="#434e47" stroke-width="1.6" stroke-dasharray="3 3"/>
+<circle cx="560" cy="112" r="11" fill="#1f6ac4" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="560" cy="150" r="11" fill="#1f6ac4" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="560" cy="188" r="11" fill="#1f6ac4" stroke="#dad8ca" stroke-width="1.5"/>
+<text x="455" y="22" font-size="17" fill="#1b2622" text-anchor="middle" font-weight="600">bước sau</text>
+</svg>

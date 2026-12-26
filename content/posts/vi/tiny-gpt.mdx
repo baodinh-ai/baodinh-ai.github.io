@@ -1,0 +1,314 @@
+---
+title: 'Train một GPT nhỏ làm thơ lục bát'
+description: 'Mô hình 842 nghìn tham số, train 12 phút trên CPU với Truyện Kiều. Nó nắm được nhịp 6–8, gieo vần thì còn kém, nhưng có một đầu attention đã biết nhìn về tiếng cần gieo vần.'
+englishTitle: 'Training a Tiny GPT on Vietnamese Verse'
+englishDescription: 'An 842-thousand-parameter model, trained for 12 minutes on a CPU, picks up the rhythm of a Vietnamese epic but rarely its rhyme, even though one attention head knows where to look.'
+slug: tiny-gpt
+lang: vi
+type: guide
+date: 2027-02-23
+tags:
+  - llm
+  - nlp
+  - deep-learning
+draft: true
+series: ml-den-agent
+chapter: 6
+order: 52
+related:
+  - transformer
+  - neural-language-models
+  - recurrent-neural-networks
+visuals:
+  - kind: image
+    id: sau-tam
+    src: /images/posts/tiny-gpt/sau-tam.svg
+    srcDark: /images/posts/tiny-gpt/sau-tam-dark.svg
+    alt: 'Bảy câu thơ do mô hình viết, mỗi tiếng một ô, xen kẽ câu sáu ô và câu tám ô. Các cặp trời – chơi, xong – nghòng, bao – ao, ao – ngào được tô cam.'
+    caption: 'Hình 2. Bảy câu trong đoạn trên, mỗi ô một tiếng. Tiếng tô cam là tiếng gieo vần đúng.'
+  - kind: image
+    id: dau-tim-van
+    src: /images/posts/tiny-gpt/dau-tim-van.svg
+    srcDark: /images/posts/tiny-gpt/dau-tim-van-dark.svg
+    alt: 'Đoạn thơ “Khúc đâu êm ái xuân tình, ấy hồn Thục đế hay m…” với dấu hỏi ở chữ cần đoán. Ô “tình” ở câu trên được tô cam đậm, các ô khác gần như không có màu.'
+    caption: 'Hình 3. Đang cần viết tiếp sau chữ “m”, đầu này dồn 95% trọng số vào tiếng “tình” ở câu trên. Bản thật viết “mình”.'
+---
+
+[Bài trước](/vi/writing/transformer/) đã có lớp `GPT`. Bài này lấy đúng lớp đó, cho nó to hơn một chút, train trên Truyện Kiều rồi bắt nó làm thơ. Lục bát có một điểm tiện: luật của nó đếm được, nên có thể chấm bằng máy xem mô hình học tới đâu.
+
+## Mô hình
+
+```python title="kieu_gpt.py"
+import torch
+from torch.nn import functional as F
+
+from transformer import GPT
+
+cau = open("kieu.txt").read().splitlines()
+chu = sorted(set("\n".join(cau)))
+so = {c: i for i, c in enumerate(chu)}
+
+def ma(ds):
+    return torch.tensor(
+        [so[c] for c in "\n".join(ds) + "\n"])
+
+hoc, thi = ma(cau[:-300]), ma(cau[-300:])
+N = 128  # nhìn lại 128 ký tự
+torch.manual_seed(0)
+m = GPT(len(chu), d=128, lop=4, dau=4, N=N, p=0.25)
+print(f"{len(hoc):,} ký tự,",
+      f"{sum(p.numel() for p in m.parameters()):,} tham số")
+```
+
+```text
+94,851 ký tự, 842,367 tham số
+```
+
+Bốn khối, bốn đầu, vector 128 chiều. Nó nhìn lại được 128 ký tự, khoảng bốn câu thơ. GPT-3 có 175 tỉ tham số, gấp hơn 200 nghìn lần, nhưng cấu trúc thì cùng một kiểu.
+
+```python
+def lo(b=32):
+    i = torch.randint(len(hoc) - N, (b, 1))   # chỗ bắt đầu
+    i = i + torch.arange(N + 1)
+    return hoc[i][:, :-1], hoc[i][:, 1:]
+
+@torch.no_grad()
+def perplexity(van):
+    m.eval()
+    k = (len(van) - 1) // N * N
+    z = m(van[:k].view(-1, N)).flatten(0, 1)
+    m.train()
+    return F.cross_entropy(z, van[1:k + 1]).exp().item()
+```
+
+Mỗi lượt lấy 32 đoạn ngẫu nhiên. Đáp án `y` là chính đoạn `x` dịch đi một chữ, nên một đoạn 128 ký tự cho luôn 128 câu hỏi "chữ tiếp theo là gì".
+
+## Train
+
+```python
+BUOC = 3000
+toi_uu = torch.optim.AdamW(m.parameters(), lr=2e-3,
+                           weight_decay=0.1)
+lich = torch.optim.lr_scheduler.OneCycleLR(toi_uu, 2e-3,
+                                           total_steps=BUOC)
+for buoc in range(1, BUOC + 1):
+    x, y = lo()
+    loss = F.cross_entropy(m(x).flatten(0, 1), y.flatten())
+    toi_uu.zero_grad()
+    loss.backward()
+    toi_uu.step()
+    lich.step()
+    if buoc in (100, 300, 1000, 2000, 3000):
+        print(f"bước {buoc:4d}: train"
+              f" {perplexity(hoc[:9000]):.2f}, test"
+              f" {perplexity(thi):.2f}", flush=True)
+```
+
+```text
+bước  100: train 24.24, test 24.82
+bước  300: train 10.26, test 9.87
+bước 1000: train 5.55, test 5.36
+bước 2000: train 4.08, test 4.81
+bước 3000: train 3.46, test 4.89
+```
+
+Khoảng 12 phút trên CPU. Từ bước 2.000 tới 3.000, train vẫn giảm mà test nhích lên: nó bắt đầu học thuộc, y như [bài overfitting](/vi/writing/overfitting-train-validation-test/). Truyện Kiều chỉ có 95 nghìn ký tự, quá ít cho 842 nghìn tham số.
+
+Gom lại các mô hình đã thử trên cùng 300 câu này từ đầu chương:
+
+```chart
+type: bar
+title: Perplexity trên 300 câu cuối của Truyện Kiều
+x: Mô hình
+y: Perplexity
+yMin: 0
+data: |
+  mô hình; Perplexity
+  1 chữ; 8.9
+  2 chữ; 6.6
+  MLP; 5.63
+  LSTM; 5.37
+  GPT; 4.89
+caption: 'Hình 1. Càng thấp càng tốt. Hai cột đầu là bảng đếm, nhìn lại một và hai chữ. Không nhìn gì thì được 36,1.'
+```
+
+## Viết thơ
+
+Viết thì vẫn như [bài mô hình ngôn ngữ](/vi/writing/neural-language-models/): đoán chữ tiếp theo, bốc thăm, nối vào, đoán tiếp.
+
+```python
+@torch.no_grad()
+def viet(mo, dai, b=1, T=0.8):  # viết b bài cùng lúc
+    m.eval()
+    x = torch.tensor([[so[c] for c in mo]] * b)
+    for _ in range(dai):
+        p = (m(x[:, -N:])[:, -1] / T).softmax(1)
+        x = torch.cat([x, torch.multinomial(p, 1)], dim=1)
+    return ["".join(chu[i] for i in s) for s in x]
+
+torch.manual_seed(2)
+print(viet("Trăm năm trong cõi người ta,\n", 300)[0])
+```
+
+```text
+Trăm năm trong cõi người ta,
+Thiệt vào thoắt nhặt buôn người tham người.
+Cơ ngoài cũng chốn dang trời,
+Ba chi nghĩa ấy tình chơi một xong.
+Thanh đường đông đã lễ nghòng,
+Lần quyết nàng thế cũng đường biết bao.
+Có đây là yến ngọc ao,
+Tiếng đàn địa ngựa đến ngào hết xưa.
+Đóa bay mặt ngộ ngày sao,
+Trăm rằng: "Tước số đến nơi vơi.
+```
+
+<Visual id="sau-tam" />
+
+Nghĩa thì không có, nhưng đọc lên nghe ra lục bát. Không ai dạy nó đếm tiếng hay xuống dòng. Nó tự rút ra từ việc đoán từng ký tự.
+
+## Chấm nhịp và vần
+
+Đoạn trên là đoạn hay nhất trong vài lần mình thử, bạn train lại sẽ ra câu khác. Muốn biết nó giỏi thật tới đâu thì cho nó viết 32 bài rồi đếm.
+
+```python
+import re
+
+def tieng(c):
+    return re.findall(r"[^\W\d_]+", c.lower())
+
+torch.manual_seed(0)
+tho = [b.split("\n")[1:-1]                # bỏ câu viết dở
+       for b in viet("\n", 700, b=32)]
+dai = torch.tensor([len(tieng(c)) for b in tho for c in b])
+dung = (dai == 6) | (dai == 8)
+lech = (dai == 5) | (dai == 7) | (dai == 9)
+print(f"{len(dai)} câu, đúng 6 hoặc 8 tiếng:",
+      f"{dung.float().mean():.0%}")
+print(f"lệch một tiếng: {lech.float().mean():.0%}")
+```
+
+```text
+672 câu, đúng 6 hoặc 8 tiếng: 62%
+lệch một tiếng: 38%
+```
+
+62% số câu có đúng 6 hoặc 8 tiếng. Phần còn lại gần như đều chỉ lệch một tiếng. Nó biết câu dài chừng nào, chỉ đếm chưa chuẩn.
+
+Vần khó hơn. Tiếng thứ sáu của câu tám phải vần với tiếng thứ sáu của câu sáu ngay trên. Mình bỏ dấu thanh và phụ âm đầu, rồi xem phần còn lại có giống nhau không.
+
+```python
+import unicodedata
+
+DAU = "\u0300\u0301\u0303\u0309\u0323"    # năm dấu thanh
+AM = "ngh|ng|nh|th|tr|ch|ph|gh|gi|kh|qu|[bcdđghklmnprstvx]"
+
+def van(t):
+    t = "".join(c for c in unicodedata.normalize("NFD", t)
+                if c not in DAU)
+    return re.sub(f"^({AM})(?=.)", "",
+                  unicodedata.normalize("NFC", t))
+
+print([van(t) for t in ["trăng", "người", "nghiêng"]])
+
+def hop_van(cac_bai):  # tiếng 6 với tiếng 6
+    cap = [(tieng(a), tieng(b)) for bai in cac_bai
+           for a, b in zip(bai, bai[1:])]
+    k = [van(a[5]) == van(b[5]) for a, b in cap
+         if len(a) == 6 and len(b) == 8]
+    return sum(k) / len(k)
+
+that = cau[-300:]
+tam = that[1::2]
+doi = tam[7:] + tam[:7]  # đổi sang câu 8 khác
+xao = [c for hai in zip(that[::2], doi) for c in hai]
+print(f"Truyện Kiều {hop_van([that]):.0%}, "
+      f"GPT {hop_van(tho):.0%}, "
+      f"ghép bừa {hop_van([xao]):.0%}")
+```
+
+```text
+['ăng', 'ươi', 'iêng']
+Truyện Kiều 61%, GPT 13%, ghép bừa 6%
+```
+
+Bản thật cũng chỉ được 61% vì cách chấm này chỉ nhận vần trùng hẳn. Vần thông như "tiên" với "đen" bị tính là sai. GPT được 13%, gấp đôi ghép bừa và còn xa mới tới bản thật.
+
+## Nó có biết phải gieo vần không?
+
+Con số 13% làm mình tò mò, nên mình đặt nó vào đúng tình huống: cho đọc thơ thật tới phụ âm đầu của tiếng thứ sáu ở câu tám, rồi xem các đầu attention ở khối cuối đang nhìn đi đâu.
+
+<Visual id="dau-tim-van" />
+
+Hình 3 là ví dụ rõ nhất. Tính trung bình trên 150 cặp câu cuối:
+
+```python
+@torch.no_grad()
+def nhin(s):  # bốn đầu ở khối cuối
+    x = torch.tensor([[so[c] for c in s]])
+    h = m.khoi[:-1](
+        m.chu(x) + m.vi_tri(torch.arange(len(s))))
+    k = m.khoi[-1]
+    q, key, _ = k.attn.qkv(k.ln1(h)).chunk(3, dim=-1)
+    q, key = [z.view(len(s), 4, 32).transpose(0, 1)
+              for z in (q, key)]
+    Z = q[:, -1:] @ key.transpose(1, 2) / 32 ** 0.5
+    return Z.softmax(-1)[:, 0]            # chữ cuối nhìn đâu
+
+def nhin_van(i):                          # câu i có 6 tiếng
+    truoc = "\n".join(cau[i - 1:i + 1]) + "\n"
+    t = tieng(cau[i])[5]
+    j = truoc.lower().rindex(t)  # chỗ tiếng gieo vần
+    c8 = cau[i + 1].split()
+    dau = re.match(f"({AM})?", c8[5].lower()).group()
+    s = truoc + " ".join(c8[:5]) + " " + dau
+    return nhin(s)[:, j:j + len(t)].sum(1), len(t) / len(s)
+
+def du_cap(i):  # câu 6 rồi tới câu 8
+    return (len(tieng(cau[i])) == 6
+            and len(cau[i + 1].split()) == 8)
+
+cap = [i for i in range(2, len(cau) - 1) if du_cap(i)]
+A, deu = zip(*[nhin_van(i) for i in cap[-150:]])
+print("bốn đầu:", torch.stack(A).mean(0).numpy().round(2))
+print(f"nếu chia đều: {sum(deu) / len(deu):.2f}")
+```
+
+```text
+bốn đầu: [0.23 0.   0.08 0.11]
+nếu chia đều: 0.04
+```
+
+Một đầu dành 23% trọng số cho tiếng gieo vần, trong khi chia đều cho mọi chữ thì chỉ được 4%. Vậy là nó đã tìm ra chỗ cần nhìn, dù chưa phải lúc nào cũng dùng được thông tin đó. Khi tự viết, nó còn hay đếm lệch một tiếng, và lệch rồi thì chỗ cần gieo vần cũng trượt theo.
+
+LSTM muốn làm việc này thì phải ôm chữ "tình" qua gần hai chục ký tự. Ở đây chữ "m" nhìn thẳng tới nó.
+
+## Nó có chép lại không?
+
+```python
+moi = [c for b in tho for c in b]
+co = {t for c in cau for t in tieng(c)}
+viet_ra = [t for c in moi for t in tieng(c)]
+print(f"câu chép nguyên: {sum(c in cau for c in moi)}")
+print(f"tiếng có trong Truyện Kiều: "
+      f"{sum(t in co for t in viet_ra) / len(viet_ra):.0%}")
+```
+
+```text
+câu chép nguyên: 0
+tiếng có trong Truyện Kiều: 97%
+```
+
+Không câu nào chép nguyên. 97% số tiếng là tiếng có thật trong truyện, dù nó viết từng ký tự một. Phần còn lại là những tiếng tự chế như "nghòng", nghe cũng ra tiếng Việt.
+
+## Từ đây tới ChatGPT
+
+Các mô hình lớn khác bản này ở ba chỗ: token là [mẩu từ](/vi/writing/tokenization-and-bpe/) thay vì ký tự, dữ liệu là hàng nghìn tỉ token, và tham số tính bằng tỉ. Vòng lặp train thì vẫn là đoán token tiếp theo.
+
+Train xong bước đó, mô hình chỉ biết viết tiếp. Đưa cho nó một câu hỏi thì có khi nó viết thêm ba câu hỏi nữa. Để nó chịu trả lời cần một giai đoạn sau, và đó là chuyện của chương 7.
+
+## Giới hạn
+
+Với chừng này dữ liệu thì làm mô hình to hơn chỉ khiến nó học thuộc nhanh hơn. Muốn thơ có nghĩa thì nó phải đọc nhiều tiếng Việt trước, rồi mới học Kiều, giống [bài học lại từ mạng đã train](/vi/writing/transfer-learning/).
+
+GPT chỉ được nhìn về phía trước chữ đang đoán. [Bài sau](/vi/writing/bert-and-contextual-embeddings/) xem một mô hình được nhìn cả hai phía, và trả lời câu hỏi còn treo từ đầu chương: "đá" trong "đá bóng" và "đá" trong "nước đá" có còn là một vector không.

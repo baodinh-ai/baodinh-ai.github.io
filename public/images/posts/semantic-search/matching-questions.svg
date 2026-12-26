@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 310" width="600" height="310" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Similarity between five questions and five posts</title>
+<text x="416" y="20" font-size="16" fill="#35423c" text-anchor="middle">post</text>
+<text x="234" y="103" font-size="14.5" fill="#1b2622" text-anchor="end">Counting words to catch spam</text>
+<text x="278" y="46" font-size="14.5" fill="#1b2622" text-anchor="middle">Naive</text>
+<text x="278" y="64" font-size="14.5" fill="#1b2622" text-anchor="middle">Bayes</text>
+<rect x="246" y="74" width="64" height="42" rx="5" fill="#cc4f1c" fill-opacity="0.92"/>
+<text x="278" y="101" font-size="15" fill="#1b2622" text-anchor="middle" font-weight="600">0.89</text>
+<rect x="314" y="74" width="64" height="42" rx="5" fill="#cc4f1c" fill-opacity="0.638"/>
+<text x="346" y="101" font-size="15" fill="#1b2622" text-anchor="middle">0.87</text>
+<rect x="382" y="74" width="64" height="42" rx="5" fill="#cc4f1c" fill-opacity="0.397"/>
+<text x="414" y="101" font-size="15" fill="#1b2622" text-anchor="middle">0.85</text>
+<rect x="450" y="74" width="64" height="42" rx="5" fill="#cc4f1c" fill-opacity="0.302"/>
+<text x="482" y="101" font-size="15" fill="#1b2622" text-anchor="middle">0.84</text>
+<rect x="518" y="74" width="64" height="42" rx="5" fill="#cc4f1c" fill-opacity="0.431"/>
+<text x="550" y="101" font-size="15" fill="#1b2622" text-anchor="middle">0.85</text>
+<text x="234" y="149" font-size="14.5" fill="#1b2622" text-anchor="end">Teach a machine poetry</text>
+<text x="346" y="46" font-size="14.5" fill="#1b2622" text-anchor="middle">tiny</text>
+<text x="346" y="64" font-size="14.5" fill="#1b2622" text-anchor="middle">GPT</text>
+<rect x="246" y="120" width="64" height="42" rx="5" fill="#cc4f1c" fill-opacity="0.236"/>
+<text x="278" y="147" font-size="15" fill="#1b2622" text-anchor="middle">0.83</text>
+<rect x="314" y="120" width="64" height="42" rx="5" fill="#cc4f1c" fill-opacity="0.471"/>
+<text x="346" y="147" font-size="15" fill="#1b2622" text-anchor="middle" font-weight="600">0.85</text>
+<rect x="382" y="120" width="64" height="42" rx="5" fill="#cc4f1c" fill-opacity="0.139"/>
+<text x="414" y="147" font-size="15" fill="#1b2622" text-anchor="middle">0.81</text>
+<rect x="450" y="120" width="64" height="42" rx="5" fill="#cc4f1c" fill-opacity="0.064"/>
+<text x="482" y="147" font-size="15" fill="#1b2622" text-anchor="middle">0.80</text>
+<rect x="518" y="120" width="64" height="42" rx="5" fill="#cc4f1c" fill-opacity="0.157"/>
+<text x="550" y="147" font-size="15" fill="#1b2622" text-anchor="middle">0.82</text>
+<text x="234" y="195" font-size="14.5" fill="#1b2622" text-anchor="end">Forgot how the sentence began</text>
+<text x="414" y="56" font-size="14.5" fill="#1b2622" text-anchor="middle">RNN</text>
+<rect x="246" y="166" width="64" height="42" rx="5" fill="#cc4f1c" fill-opacity="0.331"/>
+<text x="278" y="193" font-size="15" fill="#1b2622" text-anchor="middle">0.84</text>
+<rect x="314" y="166" width="64" height="42" rx="5" fill="#cc4f1c" fill-opacity="0.439"/>
+<text x="346" y="193" font-size="15" fill="#1b2622" text-anchor="middle">0.85</text>
+<rect x="382" y="166" width="64" height="42" rx="5" fill="#cc4f1c" fill-opacity="0.255"/>
+<text x="414" y="193" font-size="15" fill="#1b2622" text-anchor="middle" font-weight="600">0.83</text>
+<rect x="450" y="166" width="64" height="42" rx="5" fill="#cc4f1c" fill-opacity="0.093"/>
+<text x="482" y="193" font-size="15" fill="#1b2622" text-anchor="middle">0.81</text>
+<rect x="518" y="166" width="64" height="42" rx="5" fill="#cc4f1c" fill-opacity="0.191"/>
+<text x="550" y="193" font-size="15" fill="#1b2622" text-anchor="middle">0.82</text>
+<text x="234" y="241" font-size="14.5" fill="#1b2622" text-anchor="end">I tested positive</text>
+<text x="482" y="46" font-size="14.5" fill="#1b2622" text-anchor="middle">Bayes</text>
+<text x="482" y="64" font-size="14.5" fill="#1b2622" text-anchor="middle">rule</text>
+<rect x="246" y="212" width="64" height="42" rx="5" fill="#cc4f1c" fill-opacity="0.156"/>
+<text x="278" y="239" font-size="15" fill="#1b2622" text-anchor="middle">0.82</text>
+<rect x="314" y="212" width="64" height="42" rx="5" fill="#cc4f1c" fill-opacity="0.179"/>
+<text x="346" y="239" font-size="15" fill="#1b2622" text-anchor="middle">0.82</text>
+<rect x="382" y="212" width="64" height="42" rx="5" fill="#cc4f1c" fill-opacity="0.06"/>
+<text x="414" y="239" font-size="15" fill="#1b2622" text-anchor="middle">0.79</text>
+<rect x="450" y="212" width="64" height="42" rx="5" fill="#cc4f1c" fill-opacity="0.389"/>
+<text x="482" y="239" font-size="15" fill="#1b2622" text-anchor="middle" font-weight="600">0.85</text>
+<rect x="518" y="212" width="64" height="42" rx="5" fill="#cc4f1c" fill-opacity="0.07"/>
+<text x="550" y="239" font-size="15" fill="#1b2622" text-anchor="middle">0.80</text>
+<text x="234" y="287" font-size="14.5" fill="#1b2622" text-anchor="end">Split customers into groups</text>
+<text x="550" y="56" font-size="14.5" fill="#1b2622" text-anchor="middle">K-means</text>
+<rect x="246" y="258" width="64" height="42" rx="5" fill="#cc4f1c" fill-opacity="0.122"/>
+<text x="278" y="285" font-size="15" fill="#1b2622" text-anchor="middle">0.81</text>
+<rect x="314" y="258" width="64" height="42" rx="5" fill="#cc4f1c" fill-opacity="0.087"/>
+<text x="346" y="285" font-size="15" fill="#1b2622" text-anchor="middle">0.80</text>
+<rect x="382" y="258" width="64" height="42" rx="5" fill="#cc4f1c" fill-opacity="0.067"/>
+<text x="414" y="285" font-size="15" fill="#1b2622" text-anchor="middle">0.80</text>
+<rect x="450" y="258" width="64" height="42" rx="5" fill="#cc4f1c" fill-opacity="0.062"/>
+<text x="482" y="285" font-size="15" fill="#1b2622" text-anchor="middle">0.80</text>
+<rect x="518" y="258" width="64" height="42" rx="5" fill="#cc4f1c" fill-opacity="0.291"/>
+<text x="550" y="285" font-size="15" fill="#1b2622" text-anchor="middle" font-weight="600">0.84</text>
+</svg>

@@ -1,0 +1,287 @@
+---
+title: 'Mượn một mạng đã học sẵn để nhìn ảnh vệ tinh'
+description: 'ResNet-18 học từ ảnh chụp đời thường, vậy mà chỉ cần 5 ảnh mỗi loại là nhận đúng 71% ảnh vệ tinh. Với 100 ảnh mỗi loại và fine-tune, nó lên 94,1%, còn mạng học từ đầu được 84,7%.'
+englishTitle: 'Transfer Learning on Satellite Images'
+englishDescription: 'ResNet-18 learned from everyday photos, yet with 5 images per class it labels 71% of satellite images correctly. With 100 per class and fine-tuning it gets 94.1%, against 84.7% from scratch.'
+slug: transfer-learning
+lang: vi
+type: guide
+date: 2027-02-13
+tags:
+  - deep-learning
+  - computer-vision
+  - remote-sensing
+draft: true
+series: ml-den-agent
+chapter: 5
+order: 45
+related:
+  - convolutional-neural-networks
+  - residual-connections
+  - dropout-and-weight-decay
+visuals:
+  - kind: image
+    id: muoi-loai
+    src: /images/posts/transfer-learning/muoi-loai.svg
+    srcDark: /images/posts/transfer-learning/muoi-loai-dark.svg
+    alt: 'Mười nhóm ảnh vệ tinh nhỏ, mỗi nhóm bốn ảnh: cây hằng năm, rừng, cỏ và bụi thấp, đường lớn, khu công nghiệp, đồng cỏ, cây lâu năm, khu dân cư, sông, biển và hồ.'
+    caption: 'Hình 1. Mười loại trong EuroSAT, mỗi loại bốn ảnh.'
+  - kind: image
+    id: ban-do
+    src: /images/posts/transfer-learning/ban-do.svg
+    srcDark: /images/posts/transfer-learning/ban-do-dark.svg
+    alt: 'Một tấm lưới 360 ảnh vệ tinh nhỏ. Ảnh rừng tối màu dồn về một phía, ảnh biển thành một mảng riêng, các khu dân cư và khu công nghiệp nằm cạnh nhau, sông và đường nằm lẫn vào nhau.'
+    caption: 'Hình 2. Các ảnh test xếp theo 512 số của ResNet, ép xuống hai chiều bằng t-SNE rồi dàn đều lên lưới. Ảnh gần nhau là ảnh mạng thấy giống nhau.'
+  - kind: image
+    id: bon-cach
+    src: /images/posts/transfer-learning/bon-cach.svg
+    srcDark: /images/posts/transfer-learning/bon-cach-dark.svg
+    alt: 'Biểu đồ thanh ngang: chỉ nhìn màu 63,4%, CNN học từ đầu 84,7%, ResNet giữ nguyên 90,9%, ResNet fine-tune 94,1%.'
+    caption: 'Hình 4. Bốn cách, cùng 1.000 ảnh để học và 1.000 ảnh để chấm.'
+  - kind: image
+    id: song-hay-duong
+    src: /images/posts/transfer-learning/song-hay-duong.svg
+    srcDark: /images/posts/transfer-learning/song-hay-duong-dark.svg
+    alt: 'Sáu ảnh vệ tinh. Ba con sông hẹp chạy chéo qua ruộng bị đoán là đường, ba con đường chạy cong bị đoán là sông.'
+    caption: 'Hình 5. Ở độ phân giải 10 mét mỗi điểm, sông và đường đều là một vệt dài.'
+---
+
+Train một mạng lớn từ đầu cần rất nhiều ảnh. **Transfer learning** đi đường vòng: lấy một mạng người khác đã train trên cả triệu ảnh, rồi dạy lại phần cuối cho bài toán của mình. Mình thử với ảnh vệ tinh, thứ mà mạng đó chưa từng được thấy.
+
+## Dữ liệu
+
+[EuroSAT](https://github.com/phelber/EuroSAT) có 27.000 ảnh cắt từ vệ tinh Sentinel-2, mỗi ảnh 64 × 64 điểm, mỗi điểm ứng với 10 mét trên mặt đất. File zip tải ở [Zenodo](https://zenodo.org/records/7711810). Để giống tình huống thiếu nhãn, mình chỉ lấy 200 ảnh mỗi loại, một nửa để học và một nửa để chấm.
+
+```python title="ve_tinh.py"
+import io
+import zipfile
+
+import numpy as np
+import torch
+from PIL import Image
+
+tep = zipfile.ZipFile("EuroSAT_RGB.zip")
+ten = sorted(t for t in tep.namelist() if t.endswith(".jpg"))
+loai = sorted({t.split("/")[-2] for t in ten})
+print(len(ten), loai)
+
+rng = np.random.default_rng(seed=0)
+def lay(l, k=200):                        # mỗi loại 200 ảnh
+    cua = [t for t in ten if t.split("/")[-2] == l]
+    return [np.asarray(Image.open(io.BytesIO(tep.read(t))))
+            for t in rng.permutation(cua)[:k]]
+
+# loại, ảnh, 64, 64, 3
+anh = np.array([lay(l) for l in loai])
+hoc, thi = anh[:, :100], anh[:, 100:]
+print(hoc.shape, thi.shape)
+```
+
+```text
+27000 ['AnnualCrop', 'Forest', 'HerbaceousVegetation', 'Highway', 'Industrial', 'Pasture', 'PermanentCrop', 'Residential', 'River', 'SeaLake']
+(10, 100, 64, 64, 3) (10, 100, 64, 64, 3)
+```
+
+<Visual id="muoi-loai" />
+
+## Bỏ lớp cuối đi
+
+ResNet-18 là một mạng tích chập 18 lớp có [đường tắt](/vi/writing/residual-connections/), đã được train để phân biệt 1.000 loại trong ImageNet: chó, xe, ghế, tách cà phê. Không có loại nào là "đồng cỏ nhìn từ trên cao". Nhưng lớp cuối chỉ là một phép nhân ma trận. Bỏ nó đi thì phần còn lại nhận một tấm ảnh và trả về 512 con số mô tả ảnh đó.
+
+```python
+from torchvision.models import ResNet18_Weights, resnet18
+
+w = ResNet18_Weights.DEFAULT
+than = resnet18(weights=w)
+so = sum(p.numel() for p in than.parameters())
+print(f"{so:,} tham số, lớp cuối {than.fc}")
+
+than.fc = torch.nn.Identity()             # bỏ lớp cuối
+than.eval()
+
+@torch.no_grad()
+def dac_trung(A):
+    A = torch.tensor(A.reshape(-1, 64, 64, 3)).permute(
+        0, 3, 1, 2)
+    return np.concatenate([than(w.transforms()(a)).numpy()
+                           for a in A.split(50)])
+
+F_hoc, F_thi = dac_trung(hoc), dac_trung(thi)
+print(F_hoc.shape, F_thi.shape)
+```
+
+```text
+11,689,512 tham số, lớp cuối Linear(in_features=512, out_features=1000, bias=True)
+(1000, 512) (1000, 512)
+```
+
+`w.transforms()` phóng ảnh lên 224 × 224 và chuẩn hóa màu theo đúng cách mạng đã được train. Bỏ quên bước này là một lỗi hay gặp.
+
+Mình chưa train gì cả. Nhưng nếu xếp các ảnh theo 512 số đó thì đã thấy chúng tự gom thành nhóm.
+
+<Visual id="ban-do" />
+
+Mạng học từ ảnh chó và ảnh ghế đã biết nhìn kết cấu, cạnh, màu và hình lặp lại. Những thứ đó dùng được cho ruộng và mái nhà.
+
+## Chỉ cần logistic regression
+
+Đặt một mô hình logistic regression lên trên 512 số này là có bộ phân loại. Để so sánh, mình làm y như vậy với sáu số đơn giản: trung bình và độ lệch chuẩn của ba kênh màu.
+
+```python
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+y_thi = np.repeat(np.arange(10), 100)
+def mau(A):                               # chỉ nhìn màu
+    A = A.reshape(-1, 64 * 64, 3) / 255
+    return np.concatenate([A.mean(1), A.std(1)], axis=1)
+
+def cham(A_hoc, A_thi, k):                # k ảnh mỗi loại
+    chon = np.arange(1000) % 100 < k
+    m = make_pipeline(StandardScaler(),
+                      LogisticRegression(max_iter=2000))
+    m.fit(A_hoc[chon], np.repeat(np.arange(10), k))
+    return m.score(A_thi, y_thi)
+
+for k in [5, 10, 20, 50, 100]:
+    print(f"{k:3d} ảnh mỗi loại: "
+          f"đặc trưng {cham(F_hoc, F_thi, k):.1%}, "
+          f"màu {cham(mau(hoc), mau(thi), k):.1%}")
+```
+
+```text
+  5 ảnh mỗi loại: đặc trưng 71.0%, màu 45.6%
+ 10 ảnh mỗi loại: đặc trưng 79.0%, màu 51.9%
+ 20 ảnh mỗi loại: đặc trưng 84.6%, màu 57.9%
+ 50 ảnh mỗi loại: đặc trưng 87.8%, màu 60.5%
+100 ảnh mỗi loại: đặc trưng 90.9%, màu 63.4%
+```
+
+```chart
+type: line
+title: Càng ít ảnh, mạng có sẵn càng quý
+x: Số ảnh mỗi loại
+y: Đúng (%)
+yMin: 40
+yMax: 100
+data: |
+  ảnh; Đặc trưng ResNet; Chỉ nhìn màu
+  5; 71.0; 45.6
+  10; 79.0; 51.9
+  20; 84.6; 57.9
+  50; 87.8; 60.5
+  100; 90.9; 63.4
+caption: 'Hình 3. Năm ảnh mỗi loại, tức 50 ảnh tất cả, đã được 71%.'
+```
+
+Năm ảnh mỗi loại thì gán nhãn trong vài phút là xong, và đã đúng 71%. Từ 50 lên 100 ảnh chỉ còn thêm được 3 điểm.
+
+## Học từ đầu, và fine-tune
+
+Vậy nếu train một CNN từ đầu với cùng 1.000 ảnh thì sao? Ảnh vệ tinh không có trên dưới, nên mình [tăng cường dữ liệu](/vi/writing/dropout-and-weight-decay/) bằng cách xoay và lật thoải mái.
+
+```python
+from torch import nn
+
+tb = torch.tensor(w.transforms().mean)[:, None, None]
+dl = torch.tensor(w.transforms().std)[:, None, None]
+def anh_chuan(A):
+    A = torch.tensor(A.reshape(-1, 64, 64, 3)).permute(
+        0, 3, 1, 2)
+    return (A.float() / 255 - tb) / dl
+
+X, X_thi = anh_chuan(hoc), anh_chuan(thi)
+y = torch.arange(10).repeat_interleave(100)
+y_thi = y.clone()
+
+def bien(a):                              # xoay và lật
+    a = a.rot90(torch.randint(4, ()).item(), (2, 3))
+    return a.flip(3) if torch.rand(()) < 0.5 else a
+
+def huan_luyen(m, so_vong, lr):
+    toi_uu = torch.optim.AdamW(m.parameters(), lr=lr)
+    lich = torch.optim.lr_scheduler.OneCycleLR(
+        toi_uu, lr, total_steps=20 * so_vong)
+    for _ in range(so_vong):
+        m.train()
+        for i in torch.randperm(1000).split(50):
+            loss = nn.functional.cross_entropy(
+                m(bien(X[i])), y[i])
+            toi_uu.zero_grad()
+            loss.backward()
+            toi_uu.step()
+            lich.step()
+    m.eval()
+    with torch.no_grad():
+        doan = torch.cat(
+            [m(a).argmax(1) for a in X_thi.split(100)])
+    return doan
+
+def khoi(vao, ra):
+    return [
+        nn.Conv2d(vao, ra, 3, padding=1), nn.BatchNorm2d(ra),
+        nn.ReLU(), nn.MaxPool2d(2)]
+
+torch.manual_seed(0)
+nho = nn.Sequential(
+    *khoi(3, 32), *khoi(32, 64), *khoi(64, 128),
+    nn.AdaptiveAvgPool2d(1), nn.Flatten(), nn.Linear(128, 10))
+d = huan_luyen(nho, 40, 3e-3)
+print(f"CNN học từ đầu: {(d == y_thi).float().mean():.1%}")
+```
+
+```text
+CNN học từ đầu: 84.7%
+```
+
+Bốn mươi vòng, 84,7%. Không tệ, nhưng vẫn thua mạng có sẵn mà chưa chỉnh trọng số nào.
+
+Cách cuối cùng là **fine-tune**: thay lớp cuối bằng một lớp mới có 10 đầu ra, rồi train tiếp cả mạng, xuất phát từ trọng số đã có.
+
+```python
+torch.manual_seed(0)
+than = resnet18(weights=w)
+than.fc = nn.Linear(512, 10)              # lớp cuối mới
+d = huan_luyen(than, 8, 1e-3)
+print(f"fine-tune: {(d == y_thi).float().mean():.1%}")
+```
+
+```text
+fine-tune: 94.1%
+```
+
+<Visual id="bon-cach" />
+
+Tám vòng là lên 94,1%. Lần này mình đưa thẳng ảnh 64 × 64 vào, vì mạng có thể tự điều chỉnh theo cỡ ảnh mới. Khi fine-tune, learning rate nên nhỏ. Bước đầu quá lớn sẽ xóa mất những gì mạng đã học trước đó.
+
+## Nó nhầm gì?
+
+```python
+bang = torch.zeros(10, 10, dtype=int)
+for that, doan in zip(y_thi, d):
+    bang[that, doan] += 1
+bang.fill_diagonal_(0)
+for k in bang.flatten().argsort(descending=True)[:4]:
+    a, b = divmod(k.item(), 10)
+    print(f"{loai[a]} -> {loai[b]}: {bang[a, b]} ảnh")
+```
+
+```text
+River -> Highway: 10 ảnh
+PermanentCrop -> HerbaceousVegetation: 9 ảnh
+Highway -> PermanentCrop: 4 ảnh
+Highway -> River: 3 ảnh
+```
+
+<Visual id="song-hay-duong" />
+
+Nhầm nhiều nhất là sông thành đường. Phóng to ra xem thì mình thấy cũng khó trách.
+
+## Giới hạn
+
+Các ảnh ở đây được chọn ngẫu nhiên từ cùng một bộ, nên ảnh học và ảnh chấm có thể đến từ cùng một vùng của châu Âu. Đem mô hình này đi nhìn đồng bằng sông Cửu Long thì con số chắc chắn sẽ thấp hơn, và phải đo lại trên ảnh ở đó.
+
+ResNet cũng chỉ nhận ba kênh đỏ, lục, lam, trong khi Sentinel-2 chụp 13 dải phổ. Dải cận hồng ngoại rất có ích để nhìn cây cối, và muốn dùng nó thì phải sửa lớp đầu của mạng.
+
+Chương này đi từ hai nơ-ron gập mặt phẳng tới một mạng nhìn được ảnh vệ tinh. Ảnh vốn đã là số. Chữ thì không, nên chương sau bắt đầu từ chuyện [cắt câu thành từng mảnh](/vi/writing/tokenization-and-bpe/).

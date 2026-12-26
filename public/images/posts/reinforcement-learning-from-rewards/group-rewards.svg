@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 296" width="600" height="296" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Four attempts, their rewards, and how they compare with the average</title>
+<defs><marker id="akey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 10 5 0 10z" fill="#cc4f1c"/></marker><marker id="ablue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 10 5 0 10z" fill="#1f6ac4"/></marker></defs>
+<text x="20" y="30" font-size="17" fill="#1b2622" font-weight="600">Trăm năm trong cõi người ta,</text>
+<text x="382" y="30" font-size="15" fill="#35423c" text-anchor="middle">reward</text>
+<text x="500" y="30" font-size="15" fill="#35423c" text-anchor="middle">minus 0.25</text>
+<path d="M20 46L580 46" fill="none" stroke="#73827a" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="20" y="80" font-size="16" fill="#1b2622">Trời thầm: cất thua nhường đà là nhau.</text>
+<text x="382" y="80" font-size="16" fill="#1b2622" text-anchor="middle">1.0</text>
+<text x="500" y="80" font-size="17" fill="#cc4f1c" text-anchor="middle" font-weight="600">+0.75</text>
+<path d="M556 85L556 61" fill="none" stroke="#cc4f1c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#akey)"/>
+<text x="20" y="124" font-size="16" fill="#1b2622">Nước treo thước tráng thồng nhau vàng.</text>
+<text x="382" y="124" font-size="16" fill="#1b2622" text-anchor="middle">0.0</text>
+<text x="500" y="124" font-size="17" fill="#1f6ac4" text-anchor="middle" font-weight="600">−0.25</text>
+<path d="M556 106L556 130" fill="none" stroke="#1f6ac4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ablue)"/>
+<text x="20" y="168" font-size="16" fill="#1b2622">Ngày ngoài cũng đã vừa rằng:</text>
+<text x="382" y="168" font-size="16" fill="#1b2622" text-anchor="middle">0.0</text>
+<text x="500" y="168" font-size="17" fill="#1f6ac4" text-anchor="middle" font-weight="600">−0.25</text>
+<path d="M556 150L556 174" fill="none" stroke="#1f6ac4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ablue)"/>
+<text x="20" y="212" font-size="16" fill="#1b2622">Đè bìm gưa trả một nơi tha.</text>
+<text x="382" y="212" font-size="16" fill="#1b2622" text-anchor="middle">0.0</text>
+<text x="500" y="212" font-size="17" fill="#1f6ac4" text-anchor="middle" font-weight="600">−0.25</text>
+<path d="M556 194L556 218" fill="none" stroke="#1f6ac4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ablue)"/>
+<text x="20" y="272" font-size="15" fill="#35423c">arrows: whether the line becomes more or less likely</text>
+</svg>

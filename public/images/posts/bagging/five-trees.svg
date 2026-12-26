@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 332" width="600" height="332" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Five separate trees and the average of 100 trees on 20 houses</title>
+<line x1="40" y1="241.6" x2="286" y2="241.6" stroke="#b6b7a6" stroke-width="1" stroke-linecap="round"/>
+<text x="32" y="247.6" font-size="17" fill="#434e47" text-anchor="end">2</text>
+<line x1="40" y1="165.6" x2="286" y2="165.6" stroke="#b6b7a6" stroke-width="1" stroke-linecap="round"/>
+<text x="32" y="171.6" font-size="17" fill="#434e47" text-anchor="end">4</text>
+<line x1="40" y1="89.6" x2="286" y2="89.6" stroke="#b6b7a6" stroke-width="1" stroke-linecap="round"/>
+<text x="32" y="95.6" font-size="17" fill="#434e47" text-anchor="end">6</text>
+<text x="67.3" y="294" font-size="17" fill="#434e47" text-anchor="middle">40</text>
+<text x="163" y="294" font-size="17" fill="#434e47" text-anchor="middle">75</text>
+<text x="258.7" y="294" font-size="17" fill="#434e47" text-anchor="middle">110</text>
+<path d="M40 245.7L59.4 245.7L59.4 235L67.6 235L67.6 218L109.9 218L109.9 179.4L148.6 179.4L148.6 161.4L150 161.4L150 162.7L163.7 162.7L163.7 152.1L187.4 152.1L187.4 142.1L205.1 142.1L205.1 128.2L219.3 128.2L219.3 108.2L228.8 108.2L228.8 115.5L236.6 115.5L236.6 115.5L246.6 115.5L246.6 82.3L259.8 82.3L259.8 92.3L273.9 92.3L273.9 83.3L286 83.3" fill="none" stroke="#1f6ac4" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M40 245.7L63.5 245.7L63.5 218L83.5 218L83.5 191.5L113.6 191.5L113.6 153.5L140 153.5L140 161.4L150 161.4L150 162.7L173.2 162.7L173.2 128.7L196.9 128.7L196.9 142.1L205.1 142.1L205.1 128.2L219.3 128.2L219.3 108.2L230.2 108.2L230.2 106.1L237.9 106.1L237.9 115.5L255.2 115.5L255.2 92.3L273.9 92.3L273.9 83.3L286 83.3" fill="none" stroke="#cc4f1c" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M40 245.7L59.4 245.7L59.4 235L79.4 235L79.4 191.5L121.8 191.5L121.8 179.4L148.6 179.4L148.6 161.4L150 161.4L150 162.7L173.2 162.7L173.2 128.7L203.3 128.7L203.3 128.2L219.3 128.2L219.3 108.2L228.8 108.2L228.8 115.5L236.6 115.5L236.6 115.5L242.9 115.5L242.9 114.8L247.5 114.8L247.5 82.3L259.8 82.3L259.8 92.3L273.9 92.3L273.9 83.3L286 83.3" fill="none" stroke="#0b8a63" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M40 235L97.2 235L97.2 153.5L139.5 153.5L139.5 179.4L148.6 179.4L148.6 161.4L150 161.4L150 162.7L174.6 162.7L174.6 142.1L216.1 142.1L216.1 106.1L237.9 106.1L237.9 115.5L242.9 115.5L242.9 114.8L261.6 114.8L261.6 83.3L286 83.3" fill="none" stroke="#9a6900" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M40 245.7L59.4 245.7L59.4 235L67.6 235L67.6 218L83.5 218L83.5 191.5L136.3 191.5L136.3 152.1L186 152.1L186 128.7L211.5 128.7L211.5 108.2L228.8 108.2L228.8 115.5L232 115.5L232 106.1L237.9 106.1L237.9 115.5L242.9 115.5L242.9 114.8L247.5 114.8L247.5 82.3L259.8 82.3L259.8 92.3L286 92.3" fill="none" stroke="#5a48cf" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="230.4" cy="115.5" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="148" cy="179.4" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="251.2" cy="82.3" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="211.6" cy="128.2" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="63.2" cy="235" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="280" cy="83.3" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="227.2" cy="108.2" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="233.4" cy="106.1" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="71.5" cy="218" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="150.8" cy="162.7" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="131.2" cy="153.5" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="268" cy="92.3" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="198.4" cy="142.1" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="242.4" cy="115.5" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="149.1" cy="161.4" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="95.9" cy="191.5" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="176.4" cy="152.1" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="55.7" cy="245.7" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="243.6" cy="114.8" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="195.4" cy="128.7" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<text x="163" y="26" font-size="19" fill="#1b2622" text-anchor="middle" font-weight="600">Five trees</text>
+<line x1="330" y1="241.6" x2="576" y2="241.6" stroke="#b6b7a6" stroke-width="1" stroke-linecap="round"/>
+<line x1="330" y1="165.6" x2="576" y2="165.6" stroke="#b6b7a6" stroke-width="1" stroke-linecap="round"/>
+<line x1="330" y1="89.6" x2="576" y2="89.6" stroke="#b6b7a6" stroke-width="1" stroke-linecap="round"/>
+<text x="357.3" y="294" font-size="17" fill="#434e47" text-anchor="middle">40</text>
+<text x="453" y="294" font-size="17" fill="#434e47" text-anchor="middle">75</text>
+<text x="548.7" y="294" font-size="17" fill="#434e47" text-anchor="middle">110</text>
+<path d="M330 237.5L332.3 237.5L334.6 237.5L336.8 237.5L339.1 237.5L341.4 237.5L343.7 237.5L345.9 237.5L348.2 237.5L350.5 233.2L352.8 233.2L355.1 228.2L357.3 228.2L359.6 221.4L361.9 221.4L364.2 221.4L366.4 218.7L368.7 218.7L371 212.2L373.3 212.2L375.6 202.9L377.8 202.9L380.1 202.9L382.4 202.9L384.7 201.1L386.9 201.1L389.2 197.8L391.5 187.5L393.8 187.5L396.1 187L398.3 186.2L400.6 180.3L402.9 179.2L405.2 164L407.4 164L409.7 164L412 162.9L414.3 160.1L416.6 160.1L418.8 160.1L421.1 160.1L423.4 160.1L425.7 160.1L427.9 159.3L430.2 171.9L432.5 172.3L434.8 172.3L437.1 172.3L439.3 164.7L441.6 163L443.9 163L446.2 163L448.4 163L450.7 163L453 161.3L455.3 157.6L457.6 157.6L459.8 157.6L462.1 156.1L464.4 145.8L466.7 143.9L468.9 143.9L471.2 142.2L473.5 142.2L475.8 142.2L478.1 134.3L480.3 133.2L482.6 133.2L484.9 132L487.2 137.1L489.4 137.1L491.7 137.1L494 136.5L496.3 130.3L498.6 130.3L500.8 130.3L503.1 125.2L505.4 124.7L507.7 123.2L509.9 112.7L512.2 110.3L514.5 109.5L516.8 109.5L519.1 112.7L521.3 112.4L523.6 109.3L525.9 110L528.2 113.6L530.4 114L532.7 112.6L535 112.3L537.3 106.4L539.6 92.5L541.8 92.1L544.1 92.1L546.4 87.6L548.7 87.3L550.9 91.8L553.2 90.5L555.5 90.5L557.8 90.6L560.1 90.6L562.3 90.6L564.6 86.4L566.9 86.4L569.2 86.4L571.4 86.4L573.7 86.4L576 86.4" fill="none" stroke="#cc4f1c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="520.4" cy="115.5" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="438" cy="179.4" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="541.2" cy="82.3" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="501.6" cy="128.2" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="353.2" cy="235" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="570" cy="83.3" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="517.2" cy="108.2" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="523.4" cy="106.1" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="361.5" cy="218" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="440.8" cy="162.7" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="421.2" cy="153.5" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="558" cy="92.3" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="488.4" cy="142.1" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="532.4" cy="115.5" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="439.1" cy="161.4" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="385.9" cy="191.5" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="466.4" cy="152.1" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="345.7" cy="245.7" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="533.6" cy="114.8" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="485.4" cy="128.7" r="4.5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<text x="453" y="26" font-size="19" fill="#1b2622" text-anchor="middle" font-weight="600">Average of 100 trees</text>
+<text x="308" y="320" font-size="17" fill="#434e47" text-anchor="middle">Area (m²), with price (billion) on the vertical axis</text>
+</svg>

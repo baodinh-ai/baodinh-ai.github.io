@@ -1,0 +1,276 @@
+---
+title: 'Lan truyền ngược: mỗi trọng số cần sửa bao nhiêu?'
+description: 'Đi ngược qua một mạng có hai trọng số bằng vài phép nhân, viết lại bằng NumPy cho mạng 2.410 tham số, rồi dựng một bộ tính đạo hàm tự động dài khoảng 30 dòng.'
+englishTitle: 'Backpropagation in NumPy'
+englishDescription: 'Walking backward through a network with two weights by hand, doing the same in NumPy for 2,410 parameters, then building automatic differentiation in about 30 lines.'
+slug: backpropagation
+lang: vi
+type: guide
+date: 2027-01-30
+tags:
+  - deep-learning
+  - calculus
+  - numpy
+draft: true
+series: ml-den-agent
+chapter: 5
+order: 36
+related:
+  - first-neural-network
+  - derivatives-and-gradients
+  - softmax-regression
+visuals:
+  - kind: image
+    id: duong-di
+    src: /images/posts/backpropagation/duong-di.svg
+    srcDark: /images/posts/backpropagation/duong-di-dark.svg
+    alt: 'Bốn ô tròn a, h, z, L nối nhau. Mũi tên xanh đi từ trái sang phải mang các giá trị 0,60; 0,54; −0,32; 1,75. Mũi tên cam đi ngược lại mang các đạo hàm, mỗi lần nhân với một số: −2,64, rồi −0,60, rồi 0,71. Từ ô a và ô z có nhánh xuống cho ra dw₁ = 1,69 và dw₂ = −1,42.'
+    caption: 'Hình 1. Màu xanh là giá trị lúc đi tới. Màu cam là đạo hàm của L theo ô đó, tính từ phải sang trái.'
+  - kind: image
+    id: lop-dau
+    src: /images/posts/backpropagation/lop-dau.svg
+    srcDark: /images/posts/backpropagation/lop-dau-dark.svg
+    alt: 'Mười sáu ô 8 × 8, mỗi ô là trọng số của một nơ-ron ẩn. Vài ô có vệt cam và vệt xanh nằm cạnh nhau thành nét, nhiều ô khác trông lộn xộn.'
+    caption: 'Hình 2. Trọng số của 16 trong 32 nơ-ron ẩn. Cam là chỗ nơ-ron muốn thấy mực, xanh là chỗ nó không muốn.'
+---
+
+Mạng nơ-ron ở [bài trước](/vi/writing/first-neural-network/) học bằng cách nhích từng trọng số rồi đo lại loss. Với 2.410 trọng số, mỗi bước đã mất cả giây. **Lan truyền ngược** (backpropagation) tính tất cả đạo hàm đó trong một lượt đi về, và cả deep learning ngày nay đều dựa vào nó.
+
+## Một mạng có hai trọng số
+
+Lấy mạng nhỏ nhất có thể: một đầu vào, một nơ-ron ẩn, một đầu ra. Loss là bình phương sai số.
+
+```python title="backprop.py"
+import numpy as np
+
+x, y = 1.5, 1.0
+w1, w2 = 0.4, -0.6
+
+a = w1 * x  # đi tới: tính và nhớ lại
+h = np.tanh(a)
+z = w2 * h
+L = (z - y) ** 2
+print(f"a = {a:.4f}, h = {h:.4f}, z = {z:.4f}, L = {L:.4f}")
+
+dz = 2 * (z - y)  # đi ngược: nhân dần đạo hàm
+dw2 = dz * h
+dh = dz * w2
+da = dh * (1 - h**2)
+dw1 = da * x
+print(f"dz = {dz:.4f}, dh = {dh:.4f}, da = {da:.4f}")
+print(f"dw1 = {dw1:.4f}, dw2 = {dw2:.4f}")
+```
+
+```text
+a = 0.6000, h = 0.5370, z = -0.3222, L = 1.7483
+dz = -2.6445, dh = 1.5867, da = 1.1290
+dw1 = 1.6936, dw2 = -1.4202
+```
+
+Nửa đầu tính xuôi như bình thường, và giữ lại các giá trị trung gian. Nửa sau bắt đầu từ cuối. $L$ đổi theo $z$ với tốc độ $2(z - y)$. Còn $z$ đổi theo $h$ với tốc độ $w_2$, nên $L$ đổi theo $h$ với tốc độ bằng tích của hai số đó. Cứ thế lùi thêm một bước thì nhân thêm một số. Đây là [quy tắc dây chuyền](/vi/writing/derivatives-and-gradients/), áp dụng từ phải sang trái.
+
+<Visual id="duong-di" />
+
+Có hai điều làm cách này nhanh. Số $-2{,}64$ ở ô $z$ được dùng cho cả `dw2` lẫn mọi thứ phía trước nó, chỉ tính một lần. Và những con số cần để nhân, như $h$ hay $x$, đều đã có từ lúc đi tới.
+
+Dấu của kết quả cũng đọc được. `dw1` dương, nên giảm $w_1$ thì loss giảm. `dw2` âm, nên phải tăng $w_2$.
+
+## Cả lớp cùng lúc
+
+Với ảnh chữ số, mỗi ô tròn trở thành một ma trận: 1.400 ảnh nhân với số nơ-ron. Mình viết cho mạng có bao nhiêu lớp cũng được, dùng ReLU ở các lớp ẩn.
+
+```python
+from sklearn.datasets import load_digits
+
+digits = load_digits()
+rng = np.random.default_rng(seed=0)
+thu_tu = rng.permutation(1797)
+X, y = digits.data[thu_tu] / 16, digits.target[thu_tu]
+X_train, y_train = X[:1400], y[:1400]
+X_test, y_test = X[1400:], y[1400:]
+
+def khoi_tao(kich_thuoc, rng):
+    return [(rng.normal(0, np.sqrt(2 / vao), size=(vao, ra)),
+             np.zeros(ra))
+            for vao, ra in zip(kich_thuoc, kich_thuoc[1:])]
+
+def di_toi(lop, X):
+    H = [X]  # nhớ đầu vào của từng lớp
+    for i, (W, b) in enumerate(lop):
+        Z = H[-1] @ W + b
+        H.append(np.maximum(Z, 0) if i < len(lop) - 1 else Z)
+    return H
+```
+
+Hàm `di_toi` giữ lại đầu vào của từng lớp trong danh sách `H`. Đi ngược thì dùng lại danh sách đó.
+
+```python
+def softmax(Z):
+    e = np.exp(Z - Z.max(axis=1, keepdims=True))
+    return e / e.sum(axis=1, keepdims=True)
+
+def loss(lop, X, y):
+    P = softmax(di_toi(lop, X)[-1])
+    return -np.mean(np.log(P[np.arange(len(y)), y]))
+
+def lan_truyen_nguoc(lop, X, y):
+    H = di_toi(lop, X)
+    D = softmax(H[-1])
+    D[np.arange(len(y)), y] -= 1
+    D /= len(y)                       # lỗi ở mười điểm số
+    grad = []
+    for i in reversed(range(len(lop))):
+        W, b = lop[i]
+        grad.append((H[i].T @ D, D.sum(axis=0)))
+        D = (D @ W.T) * (H[i] > 0)  # lỗi của lớp phía trước
+    return grad[::-1]
+```
+
+`D` là phần đạo hàm đang được chuyền ngược, mỗi hàng một ảnh. Ở điểm số cuối cùng, nó là xác suất trừ nhãn, đúng như trong [bài softmax](/vi/writing/softmax-regression/). Sau đó mỗi lớp chỉ cần hai công thức:
+
+$$
+\nabla_W L = H^\top D, \qquad D_{\text{prev}} = (D\, W^\top) \odot [H > 0] .
+$$
+
+Công thức đầu là gradient để sửa trọng số. Công thức sau chuyền phần lỗi về lớp trước, nhân với đạo hàm của ReLU: bằng 1 ở nơ-ron đang bật và bằng 0 ở nơ-ron đang tắt. Một nơ-ron tắt thì không nhận trách nhiệm gì cho lần đoán đó.
+
+Công thức có vẻ hợp lý, nhưng vẫn nên kiểm tra với cách nhích từng trọng số.
+
+```python
+lop = khoi_tao([64, 32, 10], rng)
+grad = lan_truyen_nguoc(lop, X_train, y_train)
+h = 1e-5
+for i, vi_tri in [(0, (20, 3)), (0, (43, 30)), (1, (5, 8))]:
+    W = lop[i][0]
+    cu = W[vi_tri]
+    W[vi_tri] = cu + h
+    tang = loss(lop, X_train, y_train)
+    W[vi_tri] = cu - h
+    giam = loss(lop, X_train, y_train)
+    W[vi_tri] = cu
+    print(f"lớp {i + 1}: {grad[i][0][vi_tri]:.8f} "
+          f"{(tang - giam) / (2 * h):.8f}")
+```
+
+```text
+lớp 1: 0.01134839 0.01134839
+lớp 1: 0.00225588 0.00225588
+lớp 2: -0.00574819 -0.00574819
+```
+
+Khớp cả ở lớp đầu lẫn lớp cuối. Giờ đo thời gian:
+
+```python
+import time
+
+def do(f, lan=200):
+    t = time.perf_counter()
+    for _ in range(lan):
+        f()
+    return 1000 * (time.perf_counter() - t) / lan
+
+toi = do(lambda: loss(lop, X_train, y_train))
+nguoc = do(lambda: lan_truyen_nguoc(lop, X_train, y_train))
+print(f"chỉ đi tới: {toi:.2f} ms, tới rồi ngược: "
+      f"{nguoc:.2f} ms")
+print("tính số cho 2.410 tham số: "
+      f"{2 * 2410 * toi / 1000:.1f} giây")
+```
+
+```text
+chỉ đi tới: 0.35 ms, tới rồi ngược: 1.08 ms
+tính số cho 2.410 tham số: 1.7 giây
+```
+
+Đi tới rồi đi ngược tốn khoảng ba lần một lượt đi tới, bất kể có bao nhiêu trọng số. Ở đây nó nhanh hơn cách tính số chừng 1.600 lần, và mạng càng lớn thì khoảng cách càng xa.
+
+## Train thật
+
+```python
+def do_dung(lop, X, y):
+    return np.mean(di_toi(lop, X)[-1].argmax(axis=1) == y)
+
+for buoc in range(2001):
+    if buoc in (0, 10, 100, 500, 2000):
+        print(f"bước {buoc:4d}: "
+              f"loss {loss(lop, X_train, y_train):.4f}, "
+              "đúng trên test "
+              f"{do_dung(lop, X_test, y_test):.1%}")
+    grad = lan_truyen_nguoc(lop, X_train, y_train)
+    lop = [(W - 0.5 * gW, b - 0.5 * gb)
+           for (W, b), (gW, gb) in zip(lop, grad)]
+```
+
+```text
+bước    0: loss 2.4030, đúng trên test 7.6%
+bước   10: loss 1.3266, đúng trên test 75.8%
+bước  100: loss 0.1626, đúng trên test 97.5%
+bước  500: loss 0.0428, đúng trên test 98.0%
+bước 2000: loss 0.0078, đúng trên test 98.0%
+```
+
+Mạng lên 98,0%, bằng đúng softmax regression trên cùng 397 ảnh. Loss trên tập train thì thấp hơn hẳn, 0,008 so với 0,090. Lớp ẩn giúp mạng nhớ tập train kỹ hơn, còn chữ số 8 × 8 thì vốn đã dễ, không còn mấy chỗ để cải thiện. Dịch ảnh sang phải một điểm, nó cũng rớt còn 47,1%, chẳng khá hơn softmax bao nhiêu.
+
+<Visual id="lop-dau" />
+
+Khác với mười ô của softmax, không nơ-ron nào ở đây ứng với một chữ số. Có cái để ý một nét xiên, có cái để ý khoảng trống ở giữa, và nhiều cái thì mình không đọc ra được gì. Lớp sau mới ghép chúng thành chữ số.
+
+## Để máy tự đi ngược
+
+Mỗi lần đổi kiến trúc mà phải tự viết lại phần đi ngược thì rất dễ sai. Nhưng việc đó hoàn toàn máy móc: mỗi phép tính chỉ cần nhớ nó được tính từ những số nào, và đạo hàm theo từng số là bao nhiêu.
+
+```python title="tu_dong.py"
+class So:
+    def __init__(self, v, cha=()):
+        self.v, self.cha, self.grad = v, cha, 0.0
+
+    def __add__(self, o):
+        return So(self.v + o.v, [(self, 1.0), (o, 1.0)])
+
+    def __mul__(self, o):
+        return So(self.v * o.v, [(self, o.v), (o, self.v)])
+
+    def tanh(self):
+        t = np.tanh(self.v)
+        return So(t, [(self, 1 - t**2)])
+
+    def nguoc(self):
+        thu_tu, da_qua = [], set()
+        def tham(n):
+            if n not in da_qua:
+                da_qua.add(n)
+                for c, _ in n.cha:
+                    tham(c)
+                thu_tu.append(n)
+        tham(self)
+        self.grad = 1.0
+        for n in reversed(thu_tu):
+            for c, dao_ham in n.cha:
+                c.grad += n.grad * dao_ham
+```
+
+Khi cộng, nhân hay lấy `tanh`, một `So` mới ra đời và ghi lại cha của nó. Hàm `nguoc` xếp các số theo thứ tự rồi đi từ cuối về đầu, cộng dồn đạo hàm vào từng cha. Phải cộng dồn, vì một số có thể được dùng ở nhiều chỗ.
+
+```python
+x, tru_y = So(1.5), So(-1.0)
+w1, w2 = So(0.4), So(-0.6)
+e = (w1 * x).tanh() * w2 + tru_y
+L = e * e
+L.nguoc()
+print(f"L = {L.v:.4f}, dw1 = {w1.grad:.4f}, "
+      f"dw2 = {w2.grad:.4f}")
+```
+
+```text
+L = 1.7483, dw1 = 1.6936, dw2 = -1.4202
+```
+
+Ra đúng hai con số đã tính tay ở đầu bài, và lần này mình chỉ viết phần đi tới.
+
+## Giới hạn
+
+Nhanh hơn thì đổi lại là tốn bộ nhớ. Mọi giá trị trung gian phải được giữ tới lúc đi ngược, nên khi train, một mạng cần nhiều bộ nhớ hơn hẳn lúc chỉ dùng để đoán.
+
+Một chuyện khác cũng đáng để ý. Đi ngược là nhân liên tiếp nhiều số. Qua hai lớp thì không sao, qua hai mươi lớp thì tích đó có thể nhỏ tới mức những lớp đầu không học được gì. Series sẽ gặp lại chuyện này sau vài bài nữa.
+
+Lớp `So` ở trên làm việc với từng số một nên rất chậm. PyTorch dùng cùng ý tưởng đó trên cả ma trận, và [bài sau](/vi/writing/pytorch-training-loop/) chuyển sang dùng nó.

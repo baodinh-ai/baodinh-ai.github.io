@@ -1,0 +1,210 @@
+---
+title: 'Convolution: Sliding a Small Filter Over an Image'
+description: 'Nine numbers sliding over a photo are enough to find its edges. Let a network learn such filters and digits shifted by one pixel are still read 98.0% correctly, up from 44.1%.'
+slug: convolution
+lang: en
+type: guide
+date: 2027-02-08
+tags: [deep-learning, computer-vision, numpy]
+draft: true
+series: ml-den-agent
+chapter: 5
+order: 42
+translationOf: convolution
+related:
+  - softmax-regression
+  - matrices-and-matrix-multiplication
+  - pytorch-training-loop
+visuals:
+  - kind: image
+    id: sliding
+    src: /images/posts/convolution/sliding.svg
+    srcDark: /images/posts/convolution/sliding-dark.svg
+    alt: 'A 4 by 5 image whose two right columns are 9 and the rest 0, a 3 by 3 filter, and a 2 by 3 output. The outlined 3 by 3 patch gives 36, computed as 9 · 1 + 9 · 2 + 9 · 1.'
+    caption: 'Figure 1. Place the filter on the outlined patch, multiply cell by cell, add everything up, and you get one number.'
+  - kind: image
+    id: finding-edges
+    src: /images/posts/convolution/finding-edges.svg
+    srcDark: /images/posts/convolution/finding-edges-dark.svg
+    alt: 'A black and white photo of a tiered pavilion by a lake. Below it are two filtered versions. The vertical edge filter brings out columns and tree trunks, the horizontal one brings out roofs and railings.'
+    caption: 'Figure 2. The same photo through two filters. The darker a spot, the stronger the filter responds there.'
+  - kind: image
+    id: shifted-digit
+    src: /images/posts/convolution/shifted-digit.svg
+    srcDark: /images/posts/convolution/shifted-digit-dark.svg
+    alt: 'The digit 3 and a copy shifted one pixel to the right. Next to each is the response of the same filter: two identical orange shapes, the second one cell further right. The maximum is 5.17 in both.'
+    caption: 'Figure 3. The response of one filter in the second layer. Shift the image by one cell and the response shifts by one cell, while its maximum stays the same.'
+---
+
+In the [softmax post](/en/writing/softmax-regression/), I shifted the digits one pixel to the right and the model fell from 98.0% to 44.1%. Adding a hidden layer didn't help. The reason is that every weight is tied to one position in the image. **Convolution** uses the same group of weights at every position.
+
+## Nine numbers
+
+Take a 3 by 3 matrix, called a **filter**. Place it on the top left corner of the image, multiply each cell by the pixel underneath, and add everything up to get one number. Slide one cell to the right and do it again. At the end of the row, move down one.
+
+```python title="convolution.py"
+import numpy as np
+from sklearn.datasets import load_sample_image
+
+photo = load_sample_image("china.jpg").mean(axis=2) / 255
+print(photo.shape)
+
+def convolve(X, K):
+    k = len(K)
+    height, width = X.shape[0] - k + 1, X.shape[1] - k + 1
+    out = np.zeros((height, width))
+    for i in range(height):
+        for j in range(width):
+            out[i, j] = np.sum(X[i:i + k, j:j + k] * K)
+    return out
+```
+
+```text
+(427, 640)
+```
+
+I try it on a tiny image that is dark on the left and bright on the right:
+
+```python
+X = np.array([[0, 0, 0, 9, 9],
+              [0, 0, 0, 9, 9],
+              [0, 0, 0, 9, 9],
+              [0, 0, 0, 9, 9]])
+vertical_edge = np.array([[-1, 0, 1],
+                [-2, 0, 2],
+                [-1, 0, 1]])
+print(convolve(X, vertical_edge))
+```
+
+```text
+[[ 0. 36. 36.]
+ [ 0. 36. 36.]]
+```
+
+<Visual id="sliding" />
+
+This filter subtracts the left column from the right one. Where the color is even, the two sides cancel and the result is 0. Right where dark turns to bright, it gives 36. It's a detector for vertical edges. Turn it by 90 degrees and it detects horizontal ones.
+
+Now a real photo, 427 by 640 pixels. Two Python loops are a bit slow, so I use PyTorch's `F.conv2d` and check that it gives the same result.
+
+```python
+import torch
+from torch.nn import functional as F
+
+def fast(X, K):
+    X = torch.tensor(X, dtype=torch.float64)[None, None]
+    K = torch.tensor(K, dtype=torch.float64)[None, None]
+    return F.conv2d(X, K)[0, 0].numpy()
+
+vertical, horizontal = fast(photo, vertical_edge), fast(
+    photo, vertical_edge.T)
+print(np.allclose(vertical, convolve(photo, vertical_edge)))
+print(vertical.shape)
+```
+
+```text
+True
+(425, 638)
+```
+
+<Visual id="finding-edges" />
+
+The output is two rows and two columns smaller than the photo, because the filter isn't allowed to hang over the edge. To keep the size, you add a border of zeros around the image, called **padding**. And if the filter moves two cells at a time instead of one, the output is half as large. That step is called the **stride**.
+
+## Far fewer parameters
+
+A `Linear` layer could also take a 28 by 28 image and return 26 by 26 numbers. Here is the parameter count for both:
+
+```python
+from torch import nn
+
+count = lambda m: sum(p.numel() for p in m.parameters())
+print(f"{count(nn.Linear(28 * 28, 26 * 26)):,}")
+print(f"{count(nn.Conv2d(1, 1, 3)):,}")
+```
+
+```text
+530,660
+10
+```
+
+More than half a million against 10, which is the nine numbers of the filter plus one offset. A convolutional layer gets this cheap by making two assumptions. A pixel is only related to a few pixels around it, and anything worth finding in one corner is worth finding in another.
+
+The second assumption has a consequence that's easy to check. Shifting the image and then filtering is the same as filtering and then shifting.
+
+```python
+shifted = np.roll(photo, 7, axis=1)
+a = np.roll(fast(photo, vertical_edge), 7, axis=1)[:, 10:]
+b = fast(shifted, vertical_edge)[:, 10:]
+print(np.allclose(a, b))
+```
+
+```text
+True
+```
+
+I leave out the first ten columns of the comparison, because `np.roll` wraps whatever falls off the right edge around to the left.
+
+## Letting the network choose the filters
+
+A person came up with the edge filter above. In a neural network those nine numbers are parameters. They start out random and gradient descent adjusts them. A layer has many filters, each producing its own image, and the next layer filters all of those images again.
+
+I train a small network on the same 8 by 8 digits as the softmax post.
+
+```python
+from sklearn.datasets import load_digits
+
+digits = load_digits()
+order = np.random.default_rng(seed=0).permutation(1797)
+X = torch.tensor(
+    digits.data[order] / 16, dtype=torch.float32)
+X, y = X.reshape(-1, 1, 8, 8), torch.tensor(
+    digits.target[order])
+
+torch.manual_seed(0)
+net = nn.Sequential(
+    nn.Conv2d(1, 32, 3, padding=1), nn.ReLU(),
+    nn.Conv2d(32, 64, 3, padding=1), nn.ReLU(),
+    nn.AdaptiveMaxPool2d(1), nn.Flatten(),  # the best match
+    nn.Linear(64, 10))
+optimizer = torch.optim.Adam(net.parameters(), lr=0.01)
+for _ in range(40):
+    for i in torch.randperm(1400).split(100):
+        loss = F.cross_entropy(net(X[i]), y[i])
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+
+@torch.no_grad()
+def accuracy(X):
+    return (net(X).argmax(1) == y[1400:]).float().mean()
+
+test_images = X[1400:]
+for name, A in [
+    ("original", test_images),
+    ("shifted right 1 px", test_images.roll(1, 3)),
+    ("shifted down 1 px", test_images.roll(1, 2))]:
+    print(f"{name}: {accuracy(A):.1%}")
+print(count(net), "parameters")
+```
+
+```text
+original: 98.7%
+shifted right 1 px: 98.0%
+shifted down 1 px: 71.8%
+19466 parameters
+```
+
+Shifted right by one pixel, it still gets 98.0%. The deciding line is `AdaptiveMaxPool2d(1)`, which keeps only the largest value over the whole image for each filter in the second layer. The network knows whether a curve is there and doesn't care where.
+
+<Visual id="shifted-digit" />
+
+Shifted down, it gets only 71.8%, still better than softmax (50.1%) but well below the sideways shift. These digits fill all eight rows, so when `roll` moves them down, the last row of ink wraps around to the top. The network really is looking at a different shape then.
+
+## Limits
+
+Throwing away all the position information can hurt too. A 6 and a 9 have similar strokes in different places, and a network that cares too little about position will struggle to tell them apart. Convolutional networks usually keep a rough sense of position by shrinking the image step by step instead of taking one maximum for the whole thing.
+
+Convolution also only takes care of shifts. A rotated or enlarged image is still unfamiliar to it.
+
+The [next post](/en/writing/convolutional-neural-networks/) stacks these layers into a full network and goes back to the clothing images.

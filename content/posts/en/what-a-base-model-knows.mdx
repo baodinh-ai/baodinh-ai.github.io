@@ -1,0 +1,263 @@
+---
+title: 'What a Base Model Already Knows'
+description: 'Inside Qwen3-0.6B is the same frame as my tiny GPT, 700 times larger. It knows that Tokyo is the capital of Japan, yet when I ask it a question it answers with more questions.'
+slug: what-a-base-model-knows
+lang: en
+type: guide
+date: 2027-02-28
+tags: [llm, nlp, deep-learning]
+draft: true
+series: ml-den-agent
+chapter: 7
+order: 55
+translationOf: what-a-base-model-knows
+related:
+  - tiny-gpt
+  - transformer
+  - neural-language-models
+visuals:
+  - kind: image
+    id: two-models
+    src: /images/posts/what-a-base-model-knows/two-models.svg
+    srcDark: /images/posts/what-a-base-model-knows/two-models-dark.svg
+    alt: 'Two squares drawn to scale by area. The large one is Qwen3-0.6B with 596 million parameters, split into embedding 26%, attention 30%, and MLP 44%. The tiny one next to it is the small GPT with 842 thousand parameters.'
+    caption: 'Figure 1. Area is proportional to the number of parameters. The small dot on the left is the GPT from last chapter.'
+---
+
+The [tiny GPT](/en/writing/tiny-gpt/) from last chapter read a single book of verse. The Qwen3 models read [about 36 trillion tokens](https://arxiv.org/abs/2505.09388). The way they learn is the same: guess the next token, and adjust the weights when the guess is off.
+
+This stage is called **pretraining**. A model that has just finished it and hasn't been taught anything else is called a **base model**. In this post I open one up to see what it's made of and what it already knows.
+
+## The same old frame
+
+I'm using Qwen3-0.6B-Base, the smallest of the Qwen3 family. It's a 1.2 GB download and runs on a CPU.
+
+```python
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+NAME = "Qwen/Qwen3-0.6B-Base"
+tk = AutoTokenizer.from_pretrained(NAME)
+m = AutoModelForCausalLM.from_pretrained(
+    NAME, dtype=torch.bfloat16).eval()
+c = m.config
+print(f"{c.num_hidden_layers} blocks, "
+      f"vectors of {c.hidden_size}, "
+      f"{c.num_attention_heads} heads, "
+      f"{c.vocab_size:,} tokens")
+```
+
+```text
+28 blocks, vectors of 1024, 16 heads, 151,936 tokens
+```
+
+```python
+def count(params):
+    return sum(p.numel() for p in params)
+
+k = m.model.layers[0]
+block = {"attention": count(k.self_attn.parameters()),
+         "MLP": count(k.mlp.parameters())}
+total = count(m.parameters())
+table = m.model.embed_tokens
+print(f"embedding: {count(table.parameters()):,}")
+for name, n in block.items():
+    print(f"{name} in {c.num_hidden_layers} blocks: "
+          f"{n * c.num_hidden_layers:,}")
+print(f"total: {total:,}")
+```
+
+```text
+embedding: 155,582,464
+attention in 28 blocks: 176,167,936
+MLP in 28 blocks: 264,241,152
+total: 596,049,920
+```
+
+That's 596 million parameters, about 700 times my tiny GPT. Each block is still attention followed by an MLP, with a normalization in front and a shortcut around each, as in the [Transformer post](/en/writing/transformer/).
+
+<Visual id="two-models" />
+
+A few details have changed. LayerNorm became RMSNorm, which divides by the size of the vector without subtracting its mean. The MLP has an extra gate that lets it turn down parts of its own output. The table of positions is gone. Instead, every query and key vector is rotated by an angle that depends on where the token stands, so their dot product only depends on the distance between two tokens. This is called RoPE.
+
+## It guesses the next token
+
+```python
+@torch.no_grad()
+def guess(text, k=3):
+    x = tk(text, return_tensors="pt").input_ids
+    p = m(x).logits[0, -1].float().softmax(-1)
+    top = p.topk(k)
+    return "  ".join(f"{tk.decode(int(i))!r} {v:.0%}"
+                     for v, i in zip(top.values, top.indices))
+
+for text in ["The capital of Japan is",
+             "To be, or not to be, that is the",
+             "Water freezes at",
+             "Yesterday I went to"]:
+    print(f"{text} … {guess(text)}")
+```
+
+```text
+The capital of Japan is … ' Tokyo' 47%  ' __' 9%  ' ____' 8%
+To be, or not to be, that is the … ' question' 97%  ' essence' 1%  ' rub' 0%
+Water freezes at … ' ' 68%  ' $' 9%  ' -' 6%
+Yesterday I went to … ' the' 31%  ' a' 24%  ' my' 4%
+```
+
+Nobody taught it geography. It read enough sentences with "Japan" and "Tokyo" in them to know what tends to follow what. It's nearly certain about Hamlet, which it must have seen many times over. The last line has no right answer, and the probabilities spread out accordingly.
+
+The blanks after "The capital of Japan is" made me smile. To this model the sentence could be from an encyclopedia, and it could just as well be from a quiz sheet.
+
+## Ask it something and it asks back
+
+```python
+@torch.no_grad()
+def write(text, length=60):
+    x = tk(text, return_tensors="pt")
+    y = m.generate(**x, max_new_tokens=length,
+                   do_sample=False)
+    return tk.decode(y[0, x.input_ids.shape[1]:])
+
+print(write("What is gradient descent used for?"))
+```
+
+```text
+ How does it work? What is the role of the learning rate in gradient descent? How does the learning rate affect the convergence of gradient descent? What is the difference between gradient descent and stochastic gradient descent? How does the learning rate affect the convergence of stochastic gradient descent? What is the role of the
+```
+
+I asked one question and got a page of them. At the end of the [tiny GPT post](/en/writing/tiny-gpt/) I guessed this would happen. The model is doing exactly what it was trained to do, which is continue the text, and in its training data a question like this often sits in a list of review questions.
+
+To get an answer, I have to set up a text whose most likely continuation is the answer.
+
+```python
+EXAMPLE = """Question: What is the capital of France?
+Answer: Paris
+
+Question: What is the capital of Japan?
+Answer:"""
+print(write(EXAMPLE, length=42))
+```
+
+```text
+ Tokyo
+
+Question: What is the capital of the United States?
+Answer: Washington, D.C.
+
+Question: What is the capital of Germany?
+Answer: Berlin
+
+Question: What is the capital of India?
+```
+
+One example is enough for it to catch the pattern. It gets Japan right, then writes its own questions and answers those too. It doesn't know when to stop, because nothing in the text said the quiz was over.
+
+## Against the tiny GPT
+
+The tiny GPT scored a perplexity of 4.89 on the last 300 lines of *The Tale of Kiều*, a Vietnamese epic. This model works in tokens instead of characters, so to compare the two I divide its total loss by the number of characters.
+
+```python
+@torch.no_grad()
+def perplexity(text, N=1024):
+    ids = tk(text, return_tensors="pt").input_ids[0]
+    total = 0
+    for i in range(0, len(ids) - 1, N):
+        x = ids[i:i + N + 1]
+        z = m(x[None, :-1]).logits[0].float()
+        total += torch.nn.functional.cross_entropy(
+            z, x[1:], reduction="sum").item()
+    return 2.71828 ** (total / len(text))  # per character
+
+poem = open("kieu.txt").read().splitlines()
+blog = [d.split("\t")[3]
+        for d in open("blog.en.tsv").read().splitlines()]
+for name, lines in [("The Tale of Kiều:", poem[-300:]),
+                    ("this blog:", blog[:60])]:
+    print(f"{name:17s} {perplexity(chr(10).join(lines)):.2f}")
+```
+
+```text
+The Tale of Kiều: 4.47
+this blog:        2.02
+```
+
+This model predicts Kiều better than the model that studied nothing else, 4.47 against 4.89. Knowing Vietnamese explains much of that, but the poem is all over the web, so it has quite possibly read it too.
+
+That's why I trust the second number more. The posts on this blog were written after the model came out, so it can't have seen them. On average it hesitates between about two characters at a time.
+
+## What does being bigger buy?
+
+Between 842 thousand and 596 million, both the size of the model and the amount of data changed, so it's hard to say which one deserves the credit. Here is a smaller experiment with the same data, the same number of steps, and only the size changing. The poem is far too short for this, so I use six million characters of English Wikipedia.
+
+```python
+from datasets import load_dataset
+
+wiki = load_dataset("wikimedia/wikipedia", "20231101.en",
+                    split="train", streaming=True)
+text, size = [], 0
+for article in wiki:
+    text.append(article["text"])
+    size += len(article["text"])
+    if size > 6_000_000:
+        break
+text = "\n".join(text)
+common = {c for c in set(text) if text.count(c) >= 500}
+text = "".join(c if c in common else "?" for c in text)
+print(f"{len(text):,} characters, {len(set(text))} kinds")
+```
+
+```text
+6,045,445 characters, 77 kinds
+```
+
+```python
+import torch
+from torch.nn import functional as F
+from transformer import GPT
+
+index = {c: i for i, c in enumerate(sorted(set(text)))}
+ids = torch.tensor([index[c] for c in text])
+train, test, N = ids[:-50_000], ids[-50_000:], 128
+
+def fit(d, STEPS=1000):
+    torch.manual_seed(0)
+    m = GPT(len(index), d=d, layers=4, heads=4, N=N, p=0.0)
+    optimizer = torch.optim.AdamW(m.parameters(), lr=2e-3)
+    schedule = torch.optim.lr_scheduler.OneCycleLR(
+        optimizer, 2e-3, total_steps=STEPS)
+    for _ in range(STEPS):
+        i = torch.randint(len(train) - N, (32, 1))
+        x = train[i + torch.arange(N + 1)]
+        z = m(x[:, :-1]).flatten(0, 1)
+        loss = F.cross_entropy(z, x[:, 1:].flatten())
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+        schedule.step()
+    k = (len(test) - 1) // N * N
+    with torch.no_grad():
+        z = m(test[:k].view(-1, N)).flatten(0, 1)
+    count = sum(p.numel() for p in m.parameters())
+    return count, F.cross_entropy(z, test[1:k + 1]).item()
+
+for d in (32, 64, 128, 256):
+    count, loss = fit(d)
+    print(f"{count:>9,} parameters: loss {loss:.3f}",
+          flush=True)
+```
+
+```text
+   59,981 parameters: loss 2.474
+  218,189 parameters: loss 2.192
+  829,517 parameters: loss 1.857
+3,231,821 parameters: loss 1.666
+```
+
+Each model is about four times the size of the one before. The loss drops by 0.28, then 0.34, then only 0.19. With this much text and this many steps, the largest one never gets to use everything it has. Making a model bigger only pays off if it also reads more, which is why 596 million parameters came with trillions of tokens.
+
+## Limits
+
+What it knows stops at the moment it stopped reading. With 0.6 billion parameters it can't remember all that much either, and when it doesn't remember, it still writes down something that sounds right.
+
+I always took the most likely token in this post. But 47% for "Tokyo" leaves 53% for everything else. The [next post](/en/writing/choosing-the-next-token/) looks at what happens when I choose differently.

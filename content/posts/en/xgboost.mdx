@@ -1,0 +1,295 @@
+---
+title: 'XGBoost: Second-Order Boosting with Regularization'
+description: 'One XGBoost tree by hand for six people: gradients, the gain of five cuts, and leaf values that match the library. Then 28,842 people, with early stopping at tree 222.'
+slug: xgboost
+lang: en
+type: guide
+date: 2027-01-17
+tags: [ml, ensemble, optimization]
+draft: true
+series: ml-den-agent
+chapter: 3
+order: 28
+translationOf: xgboost
+related:
+  - gradient-boosting
+  - regularization-ridge-lasso-elastic-net
+visuals:
+  - kind: image
+    id: cuts
+    src: /images/posts/xgboost/cuts.svg
+    srcDark: /images/posts/xgboost/cuts-dark.svg
+    alt: 'Six people ordered by age, 22, 27, 31, 38, 45, and 52, where the 38- and 52-year-olds earn over 50K. Below them, the gain of the five cuts: −0.04, 0.13, 0.51, 0.05, and 0.40. The best cut is between 31 and 38.'
+    caption: 'Figure 2. The cut at 34.5 years has the highest gain. The first bar is negative, so cutting there is worse than not cutting at all.'
+---
+
+[Gradient boosting](/en/writing/gradient-boosting/) uses the second derivative to compute leaf values, then forgets about it when choosing questions. **XGBoost** uses one formula for both jobs and puts the penalty into the same formula. I'll work out one tree by hand for six people before calling the library.
+
+## Two numbers per person
+
+The task is still whether someone earns over 50K. There are no trees yet, so everyone has a logit of 0 and a probability of 0.5. For log loss, the first derivative with respect to the logit is $g = p - y$ and the second is $h = p(1 - p)$.
+
+```python title="xgboost_by_hand.py"
+import numpy as np
+
+age = np.array([22, 27, 31, 38, 45, 52])
+y = np.array([0, 0, 0, 1, 0, 1])  # 1 means income over 50K
+p = np.full(6, 0.5)               # no trees yet, all logits are 0
+g, h = p - y, p * (1 - p)
+print("g:", g)
+print("h:", h)
+```
+
+```text
+g: [ 0.5  0.5  0.5 -0.5  0.5 -0.5]
+h: [0.25 0.25 0.25 0.25 0.25 0.25]
+```
+
+From here on, the tree doesn't need to see the labels. Everything it needs is in $g$ and $h$. Switching to a different problem only takes the $g$ and $h$ of a different loss.
+
+## The best value for a leaf
+
+Suppose a leaf adds $w$ to the logit of everyone in it. The new loss is awkward to compute exactly, but near the current point a parabola can stand in for it. Let $G$ and $H$ be the sums of $g$ and $h$ in the leaf, and add a Ridge penalty $\frac{\lambda}{2}w^2$:
+
+$$
+L(w) \approx L(0) + G w + \tfrac12 (H + \lambda) w^2 .
+$$
+
+The bottom of this parabola, and the drop in loss $\Delta$ from moving there, have closed forms:
+
+$$
+w^* = -\frac{G}{H + \lambda}, \qquad \Delta = \frac12 \cdot \frac{G^2}{H + \lambda} .
+$$
+
+```chart
+type: line
+title: A leaf with three label-0 people
+x: Value w added to the logit
+y: Loss of the leaf
+data: |
+  w; True loss; Parabola; Parabola plus penalty, λ = 1
+  -3; 0.1458; 0.9544; 5.4544
+  -2.75; 0.1859; 0.7904; 4.5716
+  -2.5; 0.2367; 0.6732; 3.7982
+  -2.25; 0.3006; 0.6029; 3.1341
+  -2; 0.3808; 0.5794; 2.5794
+  -1.75; 0.4807; 0.6029; 2.1341
+  -1.5; 0.6042; 0.6732; 1.7982
+  -1.25; 0.7558; 0.7904; 1.5716
+  -1; 0.9398; 0.9544; 1.4544
+  -0.75; 1.1606; 1.1654; 1.4466
+  -0.5; 1.4222; 1.4232; 1.5482
+  -0.25; 1.7278; 1.7279; 1.7591
+  0; 2.0794; 2.0794; 2.0794
+  0.25; 2.4778; 2.4779; 2.5091
+  0.5; 2.9222; 2.9232; 3.0482
+  0.75; 3.4106; 3.4154; 3.6966
+  1; 3.9398; 3.9544; 4.4544
+caption: 'Figure 1. Without a penalty, the parabola bottoms out at w = −2. With it, the bottom moves back to −0.86, closer to 0.'
+```
+
+With three people who are all label 0, the true loss keeps falling as $w$ becomes more negative. The parabola has a bottom, so there is a place to stop, and the penalty pulls that place toward 0. Three people aren't enough to be that sure.
+
+## Scoring a cut
+
+To see whether a question is worth asking, compare the drop in loss with two leaves against the drop with one:
+
+$$
+\text{gain} = \frac12\left[\frac{G_L^2}{H_L + \lambda} + \frac{G_R^2}{H_R + \lambda} - \frac{G^2}{H + \lambda}\right] - \gamma .
+$$
+
+The number $\gamma$ is a fee for each added leaf. If the gain isn't positive, there's no cut. This takes the place of Gini in a [decision tree](/en/writing/decision-trees/).
+
+```python
+def score(g, h, lam=1.0):
+    return g.sum() ** 2 / (h.sum() + lam)
+
+def leaf(g, h, lam=1.0):
+    return (-g).sum() / (h.sum() + lam)
+
+for i in range(1, 6):
+    gain = 0.5 * (score(g[:i], h[:i]) + score(g[i:], h[i:])
+                  - score(g, h))
+    cut = (age[i - 1] + age[i]) / 2
+    print(f"age < {cut}: gain {gain:6.3f}, "
+          f"left leaf {leaf(g[:i], h[:i]):6.3f}, "
+          f"right leaf {leaf(g[i:], h[i:]):.3f}")
+```
+
+```text
+age < 24.5: gain -0.044, left leaf -0.400, right leaf -0.222
+age < 29.0: gain  0.133, left leaf -0.667, right leaf 0.000
+age < 34.5: gain  0.514, left leaf -0.857, right leaf 0.286
+age < 41.5: gain  0.050, left leaf -0.500, right leaf 0.000
+age < 48.5: gain  0.400, left leaf -0.667, right leaf 0.400
+```
+
+<Visual id="cuts" />
+
+The best cut is at 34.5 years: the three younger people are all label 0, and two of the other three are label 1. Now I ask the library:
+
+```python
+import xgboost as xgb
+
+m = xgb.XGBClassifier(
+    n_estimators=1, max_depth=1, learning_rate=1.0,
+    reg_lambda=1.0, min_child_weight=0, base_score=0.5,
+    tree_method="exact")
+m.fit(age.reshape(-1, 1), y)
+print(m.get_booster().get_dump(with_stats=True)[0])
+```
+
+```text
+0:[f0<34.5] yes=1,no=2,missing=1,gain=1.02857149,cover=1.5
+	1:leaf=-0.857142866,cover=0.75
+	2:leaf=0.285714298,cover=0.75
+```
+
+It picks the same cut and the same two leaf values. XGBoost reports a `gain` of 1.0286, exactly twice mine, because it drops the $\frac12$ in front. `cover` is the sum of $h$, which is $H$.
+
+## Small leaves get pulled toward 0
+
+Adding $\lambda$ to the denominator penalizes every leaf, but a crowded leaf hardly notices.
+
+```python
+# 100 people, all label 1
+g_100, h_100 = np.full(100, -0.5), np.full(100, 0.25)
+for lam in [0, 1, 10]:
+    print(f"λ = {lam:2d}: leaf of 1 person "
+          f"{leaf(g_100[:1], h_100[:1], lam):.2f}, "
+          f"leaf of 100 {leaf(g_100, h_100, lam):.2f}")
+```
+
+```text
+λ =  0: leaf of 1 person 2.00, leaf of 100 2.00
+λ =  1: leaf of 1 person 0.40, leaf of 100 1.92
+λ = 10: leaf of 1 person 0.05, leaf of 100 1.43
+```
+
+Everyone in both leaves has label 1. With $\lambda = 1$, the one-person leaf gets only 0.40 instead of 2.00, while the leaf of 100 still gets 1.92. This is Ridge from the [regularization post](/en/writing/regularization-ridge-lasso-elastic-net/), applied to leaf values.
+
+## Running it on Adult
+
+The split is the same as in the [classification metrics post](/en/writing/classification-metrics/). I allow up to 2,000 trees and set `early_stopping_rounds=50`: if the validation loss doesn't improve for 50 trees in a row, training stops and the best number of trees is kept.
+
+```python
+from sklearn.datasets import fetch_openml
+from sklearn.metrics import log_loss, roc_auc_score
+from sklearn.model_selection import train_test_split
+
+adult = fetch_openml("adult", version=2, as_frame=True)
+X = adult.data.drop(columns=["fnlwgt", "education"])
+y = (adult.target == ">50K").astype(int).to_numpy()
+X_fit, X_test, y_fit, y_test = train_test_split(
+    X, y, test_size=10_000, random_state=0, stratify=y)
+X_train, X_val, y_train, y_val = train_test_split(
+    X_fit, y_fit, test_size=10_000, random_state=0, stratify=y_fit)
+
+m = xgb.XGBClassifier(
+    n_estimators=2000, learning_rate=0.1, max_depth=6,
+    enable_categorical=True, early_stopping_rounds=50, n_jobs=4)
+m.fit(X_train, y_train, eval_set=[(X_val, y_val)], verbose=False)
+p = m.predict_proba(X_test)[:, 1]
+print(f"stopped at tree {m.best_iteration + 1}, "
+      f"validation {m.best_score:.4f}")
+print(f"test: log loss {log_loss(y_test, p):.4f}, "
+      f"AUC {roc_auc_score(y_test, p):.3f}, "
+      f"correct {np.mean((p > 0.5) == y_test):.1%}")
+```
+
+```text
+stopped at tree 222, validation 0.2768
+test: log loss 0.2765, AUC 0.928, correct 87.2%
+```
+
+On the same test set, logistic regression had an AUC of 0.906 and was 85.3% correct. XGBoost gets 0.928 and 87.2%, in under two seconds on my machine.
+
+```chart
+type: line
+title: Log loss over a full 1,000 trees
+x: Number of trees
+y: Log loss
+yMin: 0.2
+data: |
+  trees; Train; Validation
+  1; 0.5081; 0.5094
+  5; 0.4131; 0.4173
+  10; 0.3554; 0.3616
+  20; 0.3079; 0.3166
+  30; 0.2906; 0.3021
+  50; 0.2735; 0.2901
+  75; 0.2620; 0.2826
+  100; 0.2563; 0.2799
+  150; 0.2493; 0.2777
+  200; 0.2445; 0.2772
+  300; 0.2357; 0.2778
+  400; 0.2280; 0.2799
+  600; 0.2160; 0.2835
+  800; 0.2086; 0.2870
+  1000; 0.2024; 0.2902
+caption: 'Figure 3. After about 200 trees, the training loss keeps falling while the validation loss climbs.'
+```
+
+## Where do empty cells go?
+
+Adult has a few thousand empty cells in the occupation and country columns, and I passed them in without filling anything. At each question, XGBoost tries sending everyone with a missing value to the left, then to the right, and remembers the direction with the higher gain. I add two people of unknown age, both label 1, to see it happen.
+
+```python
+print("missing cells per column:",
+      X.isna().sum()[lambda s: s > 0].to_dict())
+
+age_2 = np.array([22, 27, 31, 38, 45, 52, np.nan, np.nan])
+y_2 = np.array([0, 0, 0, 1, 0, 1, 1, 1])
+m_2 = xgb.XGBClassifier(
+    n_estimators=1, max_depth=1, learning_rate=1.0,
+    reg_lambda=1.0, min_child_weight=0, base_score=0.5,
+    tree_method="exact")
+m_2.fit(age_2.reshape(-1, 1), y_2)
+print(m_2.get_booster().get_dump()[0])
+```
+
+```text
+missing cells per column: {'workclass': 2799, 'occupation': 2809, 'native-country': 857}
+0:[f0<34.5] yes=1,no=2,missing=2
+	1:leaf=-0.857142866
+	2:leaf=0.666666687
+```
+
+`missing=2` means that anyone with no age goes to the right leaf, along with the older group. A missing value is sometimes informative in itself, and this lets the data decide.
+
+## What to tune?
+
+```python
+def run(**params):
+    m = xgb.XGBClassifier(**{
+        "n_estimators": 2000, "learning_rate": 0.1,
+        "max_depth": 6, "n_jobs": 4, "enable_categorical": True,
+        "early_stopping_rounds": 50, **params})
+    m.fit(
+        X_train, y_train, eval_set=[(X_val, y_val)], verbose=False)
+    return m.best_iteration + 1, m.best_score
+
+for params in [
+    {"max_depth": 3}, {"max_depth": 10}, {"reg_lambda": 100},
+    {"gamma": 5}, {"subsample": 0.7, "colsample_bytree": 0.5}]:
+    n_trees, loss = run(**params)
+    print(f"{params}: {n_trees} trees, validation {loss:.4f}")
+```
+
+```text
+{'max_depth': 3}: 626 trees, validation 0.2770
+{'max_depth': 10}: 108 trees, validation 0.2795
+{'reg_lambda': 100}: 795 trees, validation 0.2781
+{'gamma': 5}: 72 trees, validation 0.2864
+{'subsample': 0.7, 'colsample_bytree': 0.5}: 164 trees, validation 0.2769
+```
+
+None of these five changes beats the original 0.2768. That's fairly common: once early stopping is in place, most settings only move the score in the third decimal. A simple routine is to keep the learning rate between 0.05 and 0.1, let early stopping handle the number of trees, try a few depths from 3 to 8, and only then look at `subsample` and `colsample_bytree`, which borrow the random draws from random forests.
+
+## Limits
+
+The validation set both decided the number of trees and compared the configurations, so its score is a little optimistic. The number to report is 0.2765 on the test set, which had no part in any decision.
+
+On tabular data, a model like this is hard to beat. It still can't extrapolate, though, and it's a poor fit for images or text, where a single column means nothing by itself.
+
+My hand version tried every cut, because there were only five. With millions of rows, that's where most of the time goes. The next post looks at what LightGBM and CatBoost do to avoid trying them all.

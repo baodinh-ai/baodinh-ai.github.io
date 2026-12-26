@@ -1,0 +1,240 @@
+---
+title: 'Random Forests: Showing Each Branch Fewer Columns'
+description: 'Bagging stalls at an MSE of 0.355 because every tree asks about income first. Letting each branch see 3 random columns brings it to 0.324. Plus a feature ranking topped by random numbers.'
+slug: random-forests
+lang: en
+type: guide
+date: 2027-01-13
+tags: [ml, ensemble, evaluation]
+draft: true
+series: ml-den-agent
+chapter: 3
+order: 25
+translationOf: random-forests
+related:
+  - bagging
+  - decision-trees
+visuals:
+  - kind: image
+    id: two-rankings
+    src: /images/posts/random-forests/two-rankings.svg
+    srcDark: /images/posts/random-forests/two-rankings-dark.svg
+    alt: 'Two bar charts ranking ten columns. By impurity drop on the training set, the random number column comes first, followed by age, education-num, and capital-gain. By shuffling a column on the test set, the random number is near 0 and capital-gain is highest.'
+    caption: 'Figure 2. One forest, two ways to ask which column matters. Each side is scaled to its own longest bar.'
+---
+
+The [bagging post](/en/writing/bagging/) ended with the formula $c + (v - c)/k$. More trees make the second part vanish, while $c$, the error the trees share, never goes away. Going further means making the trees less alike. A **random forest** does that with one small change to how the trees are grown.
+
+## Every tree asks the same question
+
+Still 2,000 California blocks for training and 5,000 for scoring. I grow two forests of 200 trees. The first is plain bagging, where each branch can choose among all 8 columns. In the second, before every split, the tree draws 3 columns at random and may only choose among those.
+
+```python title="random_forest.py"
+import numpy as np
+from sklearn.datasets import fetch_california_housing
+from sklearn.tree import DecisionTreeRegressor
+
+X, y = fetch_california_housing(return_X_y=True, as_frame=True)
+order = np.random.default_rng(seed=0).permutation(len(y))
+train, test = order[:2000], order[2000:7000]
+columns = X.columns
+X_train, y_train = X.to_numpy()[train], y.to_numpy()[train]
+X_test, y_test = X.to_numpy()[test], y.to_numpy()[test]
+
+def grow_forest(n_cols, n_trees=200):
+    rng = np.random.default_rng(seed=0)
+    forest = []
+    for b in range(n_trees):
+        sample = rng.integers(0, 2000, size=2000)
+        tree = DecisionTreeRegressor(
+            max_features=n_cols, random_state=b)
+        forest.append(tree.fit(X_train[sample], y_train[sample]))
+    return forest
+
+bagging, forest = grow_forest(n_cols=8), grow_forest(n_cols=3)
+for name, trees in [
+    ("8 columns", bagging), ("3 columns", forest)]:
+    roots = [columns[tree.tree_.feature[0]] for tree in trees]
+    print(f"{name}: {roots.count('MedInc')} of 200 trees ask "
+          "about income first")
+```
+
+```text
+8 columns: 200 of 200 trees ask about income first
+3 columns: 79 of 200 trees ask about income first
+```
+
+With bagging, all 200 trees open with income. Swapping a few blocks through the bootstrap isn't enough to change that. When a tree sees only 3 columns, more than half of them have to start with something else, and the questions after that branch off differently too.
+
+The columns are drawn again at every branch, not once per tree. Every tree gets to use income eventually, just not always first.
+
+## Trading good trees for a good forest
+
+I measure $v$ and $c$ as in the previous post, for every number of columns from 1 to 8.
+
+```python
+def measure(forest):
+    preds = np.array([tree.predict(X_test) for tree in forest])
+    residuals, B = preds - y_test, len(forest)
+    products = residuals @ residuals.T / len(y_test)
+    own = np.trace(products) / B
+    shared = (products.sum() - np.trace(products)) / (B * (B - 1))
+    return own, shared, np.mean(residuals.mean(axis=0) ** 2)
+
+results = {k: measure(grow_forest(k)) for k in range(1, 9)}
+for k, (own, shared, whole) in results.items():
+    print(f"{k} columns: one tree {own:.3f}, "
+          f"shared part {shared:.3f}, forest {whole:.3f}")
+```
+
+```text
+1 columns: one tree 1.051, shared part 0.381, forest 0.384
+2 columns: one tree 0.850, shared part 0.331, forest 0.333
+3 columns: one tree 0.780, shared part 0.322, forest 0.324
+4 columns: one tree 0.767, shared part 0.333, forest 0.335
+5 columns: one tree 0.759, shared part 0.337, forest 0.340
+6 columns: one tree 0.754, shared part 0.342, forest 0.344
+7 columns: one tree 0.760, shared part 0.348, forest 0.350
+8 columns: one tree 0.757, shared part 0.353, forest 0.355
+```
+
+With fewer columns, each tree gets worse, because sometimes the best question isn't available. The shared error drops as well, and with 200 trees it's the only part that still matters. The lowest error is at 3 columns: 0.324, against 0.355 for bagging. With a single column, each tree is almost asking at random, and the shared part rises again.
+
+```chart
+type: line
+title: One tree and the whole forest
+x: Columns each branch can see
+y: Test MSE
+yMin: 0
+data: |
+  columns; One tree; Forest of 200
+  1; 1.0506; 0.3840
+  2; 0.8503; 0.3332
+  3; 0.7803; 0.3244
+  4; 0.7669; 0.3351
+  5; 0.7592; 0.3396
+  6; 0.7538; 0.3439
+  7; 0.7597; 0.3503
+  8; 0.7565; 0.3549
+caption: 'Figure 1. Going from 8 columns to 3, single trees get slightly worse while the forest gets better.'
+```
+
+scikit-learn packs all of this into `RandomForestRegressor`, including the out-of-bag score, so the number of columns can be chosen without touching the test set.
+
+```python
+from sklearn.ensemble import RandomForestRegressor
+
+for n_cols in [8, 3]:
+    m = RandomForestRegressor(
+        200, max_features=n_cols, oob_score=True, random_state=0,
+        n_jobs=4).fit(X_train, y_train)
+    print(f"{n_cols} columns: OOB R² {m.oob_score_:.3f}, "
+          f"test R² {m.score(X_test, y_test):.3f}")
+```
+
+```text
+8 columns: OOB R² 0.753, test R² 0.740
+3 columns: OOB R² 0.768, test R² 0.759
+```
+
+OOB also ranks 3 columns above 8, the same order as on the test set. One thing to watch: in scikit-learn, `RandomForestRegressor` uses all columns by default, which is bagging. `RandomForestClassifier` defaults to the square root of the number of columns.
+
+## Not much to tune
+
+Random forests are popular partly because they work well out of the box. More trees are always at least as good, they cost time and don't cause overfitting. For the number of columns, try a few values with OOB. As for the size of the leaves:
+
+```python
+for leaf in [1, 5, 20, 100]:
+    m = RandomForestRegressor(
+        200, max_features=3, min_samples_leaf=leaf,
+        random_state=0, n_jobs=4).fit(X_train, y_train)
+    print(f"at least {leaf:3d} blocks per leaf: "
+          f"test R² {m.score(X_test, y_test):.3f}")
+```
+
+```text
+at least   1 blocks per leaf: test R² 0.759
+at least   5 blocks per leaf: test R² 0.746
+at least  20 blocks per leaf: test R² 0.706
+at least 100 blocks per leaf: test R² 0.559
+```
+
+In a single tree, a minimum leaf size guards against memorizing. In a forest the averaging already takes care of that, so letting the trees grow fully works best here. Noisier data may want larger leaves, so it's still worth a try.
+
+## Which column matters?
+
+One tree can be read, 200 can't, so people often print `feature_importances_`. It adds up how much each column reduced the impurity on the training set. To see how far it can be trusted, I add a column of random numbers to the Adult data.
+
+```python
+from sklearn.datasets import fetch_openml
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import OrdinalEncoder
+
+adult = fetch_openml("adult", version=2, as_frame=True)
+A = adult.data.drop(columns=["fnlwgt", "education"])
+text = A.select_dtypes("category").columns
+A[text] = OrdinalEncoder(encoded_missing_value=-1).fit_transform(
+    A[text])
+A["random_number"] = np.random.default_rng(seed=0).normal(
+    size=len(A))
+label = (adult.target == ">50K").astype(int)
+A_train, A_test, label_train, label_test = train_test_split(
+    A, label, test_size=10_000, random_state=0, stratify=label)
+
+rf = RandomForestClassifier(200, random_state=0, n_jobs=4)
+rf.fit(A_train, label_train)
+print(f"test accuracy: {rf.score(A_test, label_test):.1%}")
+ranked = np.argsort(-rf.feature_importances_)
+for i in ranked[:5]:
+    print(f"{A.columns[i]:14s} {rf.feature_importances_[i]:.3f}")
+```
+
+```text
+test accuracy: 85.8%
+random_number  0.178
+age            0.148
+education-num  0.118
+capital-gain   0.116
+relationship   0.104
+```
+
+The most important column is the random number. The model is still 85.8% correct on the test set, so something must be off with the measurement.
+
+The reason lies in the fully grown trees. Deep down, each branch holds only a few people, and the tree looks for a cut that separates them. The random column has nearly 49,000 distinct values, so there is always a convenient cut, while the sex column has exactly one. It gets credit for helping the tree memorize.
+
+There's another way to measure. Take the trained model, shuffle one column of the test set, and see how far accuracy falls. If the model really needs the column, shuffling it does damage. This is **permutation importance**.
+
+```python
+from sklearn.inspection import permutation_importance
+
+shuffled = permutation_importance(
+    rf, A_test, label_test, n_repeats=3, random_state=0)
+drop = shuffled.importances_mean
+for i in np.argsort(-drop)[:5]:
+    print(f"{A.columns[i]:14s} accuracy drops "
+          f"{100 * drop[i]:.1f} points")
+i = A.columns.get_loc("random_number")
+print(f"random_number  accuracy drops {100 * drop[i]:.1f} points")
+```
+
+```text
+capital-gain   accuracy drops 4.5 points
+education-num  accuracy drops 2.4 points
+relationship   accuracy drops 2.1 points
+age            accuracy drops 1.1 points
+capital-loss   accuracy drops 1.0 points
+random_number  accuracy drops -0.1 points
+```
+
+<Visual id="two-rankings" />
+
+The random number falls back to where it belongs. Investment gains move to the top, matching the first question of the [decision tree](/en/writing/decision-trees/). I treat `feature_importances_` as a rough first look, and use shuffling on unseen data when I need a conclusion.
+
+Shuffling has a weakness of its own. Two columns that carry nearly the same information, such as `marital-status` and `relationship`, cover for each other. When one is shuffled the model can still lean on the other, so both look less important than they are.
+
+## Limits
+
+A forest is still an average of values it has seen, so it can't extrapolate any more than a single tree can. It's also heavy: 200 trees with over a thousand leaves each have to stay in memory, and every prediction walks through all of them.
+
+And a random forest still grows its trees independently. Tree number 200 has no idea where the first 199 went wrong. The next post goes the other way, with very weak trees where each new one is shown exactly what the earlier ones got wrong.

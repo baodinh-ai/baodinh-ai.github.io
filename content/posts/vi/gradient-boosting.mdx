@@ -1,0 +1,285 @@
+---
+title: 'Gradient boosting từ con số không'
+description: 'Mỗi cây học phần dư của các cây trước. Trên 20 căn nhà, bốn gốc cây kéo MSE từ 1,530 xuống 0,120. Tự viết gradient boosting khớp scikit-learn và thấy vì sao nó là gradient descent.'
+englishTitle: 'Gradient Boosting from Scratch'
+englishDescription: 'Each tree learns the residuals left by the ones before it. On 20 houses, four stumps cut the MSE from 1.530 to 0.120. Gradient boosting by hand, matching scikit-learn, and why it is gradient descent.'
+slug: gradient-boosting
+lang: vi
+type: guide
+date: 2027-01-16
+tags:
+  - ml
+  - ensemble
+  - optimization
+draft: true
+series: ml-den-agent
+chapter: 3
+order: 27
+related:
+  - adaboost
+  - tu-cai-dat-gradient-descent
+  - random-forests
+visuals:
+  - kind: image
+    id: tung-cay
+    src: /images/posts/gradient-boosting/tung-cay.svg
+    srcDark: /images/posts/gradient-boosting/tung-cay-dark.svg
+    alt: 'Ba biểu đồ giá theo diện tích của 20 căn nhà. Sau 1 cây, dự đoán là một bậc và phần dư còn dài, MSE 0,483. Sau 3 cây có ba bậc, MSE 0,194. Sau 20 cây, đường bậc thang bám sát các chấm, MSE 0,030.'
+    caption: 'Hình 1. Đoạn xanh nối mỗi căn nhà với dự đoán hiện tại. Cây sau chỉ học những đoạn xanh đó.'
+---
+
+[AdaBoost](/vi/writing/adaboost/) bắt cây sau chú ý vào điểm sai bằng cách tăng trọng số. Có một cách thẳng hơn: lấy giá thật trừ dự đoán hiện tại, rồi bảo cây tiếp theo đoán chính phần chênh đó. **Gradient boosting** chỉ có vậy, và nhờ một cái nhìn khác về phần chênh, nó dùng được cho gần như mọi hàm mất mát.
+
+## Sửa sai từng cây một
+
+Quay về 20 căn nhà. Dự đoán đầu tiên là giá trung bình cho mọi căn. Mỗi vòng, mình tính phần dư, dựng một cây chỉ hỏi một câu để đoán phần dư, rồi cộng kết quả vào dự đoán.
+
+```python title="gradient_boosting.py"
+import numpy as np
+from sklearn.tree import DecisionTreeRegressor
+
+rng = np.random.default_rng(seed=42)
+dien_tich = rng.uniform(30, 120, size=20)
+gia = 0.05 * dien_tich + 0.4 + rng.normal(0, 0.35, size=20)
+x = dien_tich.reshape(-1, 1)
+
+F = np.full(20, gia.mean())
+print(f"chỉ đoán trung bình: MSE {np.mean((gia - F) ** 2):.3f}")
+for vong in range(1, 5):
+    phan_du = gia - F
+    cay = DecisionTreeRegressor(max_depth=1).fit(x, phan_du)
+    F = F + cay.predict(x)
+    print(f"thêm cây {vong}, cắt ở "
+          f"{cay.tree_.threshold[0]:5.1f} m²: "
+          f"MSE {np.mean((gia - F) ** 2):.3f}")
+```
+
+```text
+chỉ đoán trung bình: MSE 1.530
+thêm cây 1, cắt ở  83.4 m²: MSE 0.483
+thêm cây 2, cắt ở  46.0 m²: MSE 0.246
+thêm cây 3, cắt ở  83.4 m²: MSE 0.194
+thêm cây 4, cắt ở 105.9 m²: MSE 0.120
+```
+
+Cây 1 tách nhà to với nhà nhỏ. Cây 2 sửa nhóm nhà rất nhỏ, vốn đang bị đoán cao quá. Bốn câu hỏi đưa MSE từ 1,530 về 0,120.
+
+<Visual id="tung-cay" />
+
+Từng cây riêng lẻ rất kém. Không cây nào cần đúng, chỉ cần làm phần còn sai nhỏ đi một chút.
+
+## Phần dư là gradient
+
+Lấy loss của một căn nhà là $\frac12 (y - F)^2$, với $F$ là dự đoán hiện tại. Đạo hàm theo $F$:
+
+$$
+\frac{\partial}{\partial F}\, \tfrac12 (y - F)^2 = -(y - F) .
+$$
+
+Phần dư $y - F$ chính là âm gradient. Cộng nó vào $F$ là đi ngược gradient, y như [gradient descent](/vi/writing/tu-cai-dat-gradient-descent/), chỉ khác ở thứ được cập nhật. Trước đây mình chỉnh vài trọng số. Lần này mình chỉnh thẳng dự đoán của từng căn nhà.
+
+Nếu cộng nguyên phần dư thì sau một bước mọi dự đoán đều đúng, nhưng chẳng biết đoán gì cho căn nhà mới. Cái cây đứng giữa để lo việc đó: nó tìm một quy tắc theo diện tích xấp xỉ được phần dư, và quy tắc thì áp dụng được cho nhà chưa thấy.
+
+```mermaid caption="Một vòng của gradient boosting."
+flowchart LR
+    A["Dự đoán F"] --> B["Phần dư<br/>y − F"]
+    B --> C["Cây nhỏ<br/>học phần dư"]
+    C -->|"nhân η rồi cộng"| A
+```
+
+Đã là gradient descent thì có tốc độ học $\eta$. Mỗi cây chỉ được cộng một phần, chẳng hạn 0,1, để chừa việc cho những cây sau.
+
+## Viết cho 4.000 khu nhà
+
+```python
+from sklearn.datasets import fetch_california_housing
+
+X, y = fetch_california_housing(return_X_y=True)
+thu_tu = np.random.default_rng(seed=0).permutation(len(y))
+train, val, test = thu_tu[:4000], thu_tu[4000:8000], thu_tu[8000:]
+
+def mse(y, F):
+    return np.mean((y - F) ** 2)
+
+class GradientBoosting:
+    def __init__(self, so_cay=100, eta=0.1, max_depth=3):
+        self.so_cay, self.eta, self.max_depth = (
+            so_cay, eta, max_depth)
+
+    def fit(self, X, y):
+        self.goc, self.rung = y.mean(), []
+        F = np.full(len(y), self.goc)
+        for _ in range(self.so_cay):
+            cay = DecisionTreeRegressor(
+                max_depth=self.max_depth, random_state=0)
+            cay.fit(X, y - F)               # học phần còn sai
+            F += self.eta * cay.predict(X)  # bước một bước nhỏ
+            self.rung.append(cay)
+        return self
+
+    def tung_buoc(self, X):  # dự đoán sau từng cây
+        cac_buoc = [cay.predict(X) for cay in self.rung]
+        return self.goc + self.eta * np.cumsum(cac_buoc, axis=0)
+
+m = GradientBoosting().fit(X[train], y[train])
+print(f"train {mse(y[train], m.tung_buoc(X[train])[-1]):.3f}, "
+      f"validation {mse(y[val], m.tung_buoc(X[val])[-1]):.3f}")
+```
+
+```text
+train 0.214, validation 0.335
+```
+
+Cả thuật toán nằm gọn trong vòng lặp. Mình lưu lại từng cây, vì dự đoán cho khu mới cần cộng đủ mọi cây theo đúng thứ tự.
+
+```python
+from sklearn.ensemble import GradientBoostingRegressor
+
+sk = GradientBoostingRegressor(
+    n_estimators=100, learning_rate=0.1, max_depth=3,
+    random_state=0)
+sk.fit(X[train], y[train])
+print("scikit-learn, validation "
+      f"{mse(y[val], sk.predict(X[val])):.3f}")
+```
+
+```text
+scikit-learn, validation 0.335
+```
+
+scikit-learn cũng ra 0,335.
+
+## Bước to hay bước nhỏ?
+
+```python
+duong = {}
+for eta in [1.0, 0.3, 0.1, 0.03]:
+    m = GradientBoosting(so_cay=300, eta=eta).fit(
+        X[train], y[train])
+    duong[eta] = np.array(
+        [mse(y[val], F) for F in m.tung_buoc(X[val])])
+    print(f"eta = {eta:<4}: thấp nhất {duong[eta].min():.3f} ở "
+          f"cây {duong[eta].argmin() + 1:3d}, "
+          f"cây cuối {duong[eta][-1]:.3f}")
+```
+
+```text
+eta = 1.0 : thấp nhất 0.391 ở cây  32, cây cuối 0.472
+eta = 0.3 : thấp nhất 0.303 ở cây 281, cây cuối 0.303
+eta = 0.1 : thấp nhất 0.299 ở cây 300, cây cuối 0.299
+eta = 0.03: thấp nhất 0.345 ở cây 299, cây cuối 0.345
+```
+
+```chart
+type: line
+title: Lỗi trên validation khi thêm cây
+x: Số cây
+y: MSE
+data: |
+  cây; η = 1; η = 0.3; η = 0.1; η = 0.03
+  1; 0.6742; 0.9725; 1.2058; 1.3030
+  2; 0.5866; 0.7784; 1.0899; 1.2617
+  3; 0.5259; 0.6790; 0.9975; 1.2220
+  5; 0.4570; 0.5557; 0.8556; 1.1506
+  10; 0.4306; 0.4331; 0.6586; 1.0050
+  15; 0.4244; 0.3789; 0.5627; 0.8961
+  20; 0.4204; 0.3602; 0.5082; 0.8140
+  30; 0.3983; 0.3443; 0.4302; 0.6996
+  40; 0.4136; 0.3336; 0.3957; 0.6267
+  60; 0.4256; 0.3305; 0.3630; 0.5357
+  80; 0.4290; 0.3225; 0.3468; 0.4769
+  100; 0.4337; 0.3142; 0.3353; 0.4350
+  130; 0.4399; 0.3111; 0.3258; 0.4005
+  160; 0.4446; 0.3087; 0.3196; 0.3783
+  200; 0.4516; 0.3054; 0.3123; 0.3623
+  250; 0.4609; 0.3041; 0.3051; 0.3503
+  300; 0.4724; 0.3034; 0.2988; 0.3454
+caption: 'Hình 2. Bước nhỏ đi chậm hơn nhưng xuống thấp hơn. Bước 1,0 thì quay đầu đi lên từ cây thứ 32.'
+```
+
+Với $\eta = 1$, mỗi cây sửa hết những gì nó thấy, kể cả nhiễu, và lỗi bắt đầu tăng rất sớm. Với $\eta = 0{,}03$ thì 300 cây chưa đủ để tới đích. Hai số này đi cặp với nhau: giảm $\eta$ thì phải thêm cây.
+
+Khác với random forest, ở đây thêm cây có thể gây overfit. Cách thường làm là chọn $\eta$ nhỏ, khoảng 0,05 đến 0,1, rồi theo dõi lỗi trên tập validation và dừng khi nó không giảm nữa.
+
+## So với random forest
+
+Cùng 4.000 khu để học, chấm trên 12.640 khu còn lại:
+
+```python
+from sklearn.ensemble import RandomForestRegressor
+
+rung = RandomForestRegressor(
+    300, max_features=3, random_state=0, n_jobs=4)
+rung.fit(X[train], y[train])
+print("random forest        : "
+      f"test {mse(y[test], rung.predict(X[test])):.3f}")
+for do_sau in [1, 3, 5]:
+    m = GradientBoosting(so_cay=300, max_depth=do_sau).fit(
+        X[train], y[train])
+    print(f"boosting, cây sâu {do_sau}  : "
+          f"test {mse(y[test], m.tung_buoc(X[test])[-1]):.3f}")
+```
+
+```text
+random forest        : test 0.293
+boosting, cây sâu 1  : test 0.384
+boosting, cây sâu 3  : test 0.270
+boosting, cây sâu 5  : test 0.257
+```
+
+Gốc cây độ sâu 1 thua xa. Mỗi cây chỉ nhìn được một cột, cộng lại bao nhiêu cây cũng chỉ là tổng của những hàm một biến. Giá nhà lại phụ thuộc vào vĩ độ *và* kinh độ cùng lúc, nên cần cây sâu hơn để kết hợp các cột. Từ độ sâu 3, boosting vượt random forest.
+
+Hai cách này sửa hai loại lỗi khác nhau. Random forest lấy những cây sâu, bias thấp, rồi dùng trung bình để giảm variance. Boosting bắt đầu từ những cây nông, bias cao, rồi giảm bias từng chút một.
+
+## Đổi hàm mất mát
+
+Muốn phân loại, chỉ việc thay loss. Với [log loss](/vi/writing/cross-entropy-loss/), âm gradient theo điểm số là $y - p$, vẫn là một phần dư. Cây học $y - p$, còn $F$ là logit.
+
+Chỉ có một chỗ phải sửa. Trung bình của $y - p$ ở một lá cho biết nên đi hướng nào, chưa cho biết nên đi bao xa trên thang logit. Chia thêm cho đạo hàm bậc hai $p(1-p)$ là có độ dài bước hợp lý. Giá trị $w$ của mỗi lá là
+
+$$
+w = \frac{\sum_i (y_i - p_i)}{\sum_i p_i (1 - p_i)} .
+$$
+
+```python
+from sklearn.datasets import make_moons
+
+def sigmoid(z):
+    return 1 / (1 + np.exp(-z))
+
+def boosting_log_loss(X, y, X_moi, so_cay, eta=0.1):
+    F, F_moi = np.zeros(len(y)), np.zeros(len(X_moi))
+    for _ in range(so_cay):
+        p = sigmoid(F)
+        cay = DecisionTreeRegressor(
+            max_depth=1, random_state=0).fit(X, y - p)
+        la, la_moi = cay.apply(X), cay.apply(X_moi)
+        for k in np.unique(la):
+            o = la == k
+            buoc = np.sum((y - p)[o]) / np.sum((p * (1 - p))[o])
+            F[o] += eta * buoc
+            F_moi[la_moi == k] += eta * buoc
+    return F_moi
+
+X_m, y_m = make_moons(300, noise=0.2, random_state=0)
+X_t, y_t = make_moons(5000, noise=0.2, random_state=1)
+lat = np.random.default_rng(seed=0).random(300) < 0.1
+for ten, nhan in [
+    ("nhãn sạch   ", y_m),
+    ("lật 32 nhãn", np.where(lat, 1 - y_m, y_m))]:
+    F = boosting_log_loss(X_m, nhan, X_t, so_cay=200)
+    print(f"{ten}: test {np.mean((F > 0) == y_t):.1%}")
+```
+
+```text
+nhãn sạch   : test 95.9%
+lật 32 nhãn: test 93.4%
+```
+
+Đây là hai vầng trăng của bài trước, cùng 32 điểm bị lật nhãn. AdaBoost với 200 gốc cây còn 91,3%, ở đây được 93,4%. Hai mô hình còn khác nhau ở tốc độ học, nhưng hướng thì đúng như mong đợi: log loss không để vài nhãn sai kéo mọi thứ theo chúng.
+
+## Giới hạn
+
+Gradient boosting có nhiều nút phải vặn hơn random forest: số cây, tốc độ học, độ sâu, và chúng phụ thuộc lẫn nhau. Nó cũng phải dựng cây lần lượt. Bản mình viết còn chậm, vì ở mỗi nhánh scikit-learn phải thử từng chỗ cắt trên dữ liệu đã sắp xếp.
+
+Công thức ở lá phía trên có một chi tiết đáng để ý: nó dùng cả đạo hàm bậc hai, nhưng cây thì vẫn chọn câu hỏi bằng phương sai của phần dư, như thể không biết gì về log loss. Bài sau sửa chỗ này. XGBoost dùng đạo hàm bậc hai cho cả việc chọn câu hỏi, và thêm một khoản phạt Ridge vào từng lá.

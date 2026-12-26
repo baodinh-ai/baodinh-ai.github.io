@@ -1,0 +1,211 @@
+---
+title: 'The KV Cache: Stop Rereading Everything'
+description: 'Without a cache, every new token gets slower because the model rereads the whole text. Keeping the keys and values holds the speed nearly flat, at 115 KB of memory per token.'
+slug: kv-cache
+lang: en
+type: note
+date: 2027-03-03
+tags: [llm, deep-learning, algorithms]
+draft: true
+series: ml-den-agent
+chapter: 7
+order: 57
+translationOf: kv-cache
+related:
+  - attention
+  - transformer
+  - choosing-the-next-token
+visuals:
+  - kind: image
+    id: attention-table
+    src: /images/posts/kv-cache/attention-table.svg
+    srcDark: /images/posts/kv-cache/attention-table-dark.svg
+    alt: 'Two triangular attention tables for six tokens. On the left, with no cache, all 21 cells are computed when the sixth token arrives. On the right, with a cache, only the six cells of the last row are computed and the 15 above are left alone.'
+    caption: 'Figure 1. When the sixth token arrives, only the last row is new.'
+---
+
+With a chatbot there's usually a short wait before the first word shows up, and then the rest streams out at a steady pace. Those two phases do different work, and what sits between them is the **KV cache**.
+
+## Which part is wasted?
+
+To write one more token, the model reads everything so far. For the token after that, it reads all of it again plus one. But in a GPT, the fifth token only ever looks backward. Adding a sixth changes nothing about the [queries, keys, and values](/en/writing/attention/) of the first five.
+
+<Visual id="attention-table" />
+
+The sixth row needs the query of the sixth token and the keys and values of all six. So it's enough to keep the old keys and values around.
+
+## Adding a cache to the Transformer
+
+I rewrote the forward pass for the `GPT` class from the [Transformer post](/en/writing/transformer/) and left the weights alone.
+
+```python title="cache.py"
+import torch
+from torch.nn import functional as F
+from transformer import GPT
+
+def attention(a, x, cache):  # a: a MultiHead layer
+    b, t, d = x.shape
+    q, k, v = [z.view(b, t, a.heads, -1).transpose(1, 2)
+               for z in a.qkv(x).chunk(3, dim=-1)]
+    if cache:  # append to what we have
+        k = torch.cat([cache[0], k], dim=2)
+        v = torch.cat([cache[1], v], dim=2)
+    cache[:] = [k, v]
+    H = F.scaled_dot_product_attention(
+        q, k, v, is_causal=t > 1)
+    return a.out(H.transpose(1, 2).reshape(b, t, d))
+
+@torch.no_grad()
+def step(m, x, cache):  # x: only the new tokens
+    old = cache[0][0].shape[2] if cache[0] else 0
+    h = m.chars(x) + m.pos(old + torch.arange(x.shape[1]))
+    for k, o in zip(m.blocks, cache):
+        h = h + attention(k.attn, k.ln1(h), o)
+        h = h + k.mlp(k.ln2(h))
+    return m.out(m.ln(h))
+```
+
+`cache` is a list with one pair of keys and values per block. The first call takes the whole text and needs the usual mask. Later calls take a single token, which is allowed to look at everything in the cache, so there's nothing left to hide.
+
+```python
+torch.manual_seed(0)
+m = GPT(V=127, d=256, layers=6, heads=8, N=1024).eval()
+x = torch.randint(127, (1, 300))
+cache = [[] for _ in m.blocks]
+step(m, x[:, :200], cache)  # read the first 200
+for i in range(200, 300):  # then one at a time
+    z = step(m, x[:, i:i + 1], cache)
+with torch.no_grad():
+    print(torch.allclose(z[:, -1], m(x)[:, -1], atol=1e-4))
+```
+
+```text
+True
+```
+
+The result matches starting over from scratch. The cache isn't an approximation. It only skips work that has been done already.
+
+## How much faster?
+
+```python
+import time
+
+def measure(use_cache, length=1000):
+    x = torch.randint(127, (1, 1))
+    cache = [[] for _ in m.blocks]
+    marks = [time.perf_counter()]
+    for _ in range(length - 1):
+        with torch.no_grad():
+            z = (step(m, x[:, -1:], cache) if use_cache
+                 else m(x))
+        x = torch.cat([x, z[:, -1:].argmax(-1)], dim=1)
+        marks.append(time.perf_counter())
+    return [1000 * (marks[i] - marks[i - 50]) / 50
+            for i in (100, 300, 500, 700, 900)]
+
+print("length so far", *[f"{i:5d}" for i in
+                         (100, 300, 500, 700, 900)])
+for name, flag in [("start over", False),
+                   ("with cache", True)]:
+    print(f"{name:13s}",
+          *[f"{t:5.1f}" for t in measure(flag)], "ms")
+```
+
+```text
+length so far   100   300   500   700   900
+start over      8.0  24.9  43.1  59.5  87.4 ms
+with cache      3.3   2.9   3.3   4.2   4.4 ms
+```
+
+These are the times per new token. Without a cache, token 900 takes eleven times as long as token 100. With one, it goes from about 3 milliseconds to a little over 4.
+
+```chart
+type: line
+title: Time per new token
+x: Tokens so far
+y: Milliseconds
+yMin: 0
+data: |
+  n; Start over; With a cache
+  100; 8.0; 3.3
+  300; 24.9; 2.9
+  500; 43.1; 3.3
+  700; 59.5; 4.2
+  900; 87.4; 4.4
+caption: 'Figure 2. A network with 6 blocks and 256-dimensional vectors, on a CPU.'
+```
+
+## On a real model
+
+```python
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+NAME = "Qwen/Qwen3-0.6B"
+tk = AutoTokenizer.from_pretrained(NAME)
+q = AutoModelForCausalLM.from_pretrained(
+    NAME, dtype=torch.bfloat16).eval()
+text = " ".join(d.split("\t")[3] for d in
+                open("blog.en.tsv").read().splitlines()[:60])
+ids = tk(text, return_tensors="pt").input_ids
+
+@torch.no_grad()
+def read(x, cache=None):
+    t = time.perf_counter()
+    r = q(x, past_key_values=cache, use_cache=True,
+          logits_to_keep=1)
+    return r.past_key_values, time.perf_counter() - t
+
+read(ids[:, :50])  # warm up
+for n in (100, 400, 1600):
+    cache, first = read(ids[:, :n])
+    _, later = read(ids[:, n:n + 1], cache)
+    size = sum(o.keys.nbytes + o.values.nbytes
+               for o in cache.layers) / 1e6
+    print(f"{n:4d} tokens: read {first:.2f}s, next token "
+          f"{later:.2f}s, cache {size:.0f} MB")
+```
+
+```text
+ 100 tokens: read 0.32s, next token 0.10s, cache 12 MB
+ 400 tokens: read 1.14s, next token 0.11s, cache 46 MB
+1600 tokens: read 5.09s, next token 0.16s, cache 184 MB
+```
+
+Here are the two phases from the start of the post. Reading 1,600 tokens takes about five seconds, because all of them have to go through the network once. After that, each token takes about a tenth of a second.
+
+The price is memory. Qwen3-0.6B has 28 blocks. Each one keeps a key and a value per token, 1,024 numbers each, at 2 bytes per number. That comes to 115 KB for one token. 1,600 tokens take 184 MB, and filling all 40 thousand tokens the model allows would take over 4.5 GB, almost four times the size of the model. And this model already economizes: its 16 query heads share 8 pairs of keys and values, or the figure would be twice as large.
+
+## Reusing it for another question
+
+The cache only depends on what has been read. Two questions about the same document can share the work of reading it.
+
+```python
+import copy
+
+shared = ids[:, :1500]
+asks = ["Summarize the text above in one sentence:",
+        "Which model is the text above about?"]
+questions = [tk("\n\n" + h, return_tensors="pt").input_ids
+             for h in asks]
+cache, seconds = read(shared)
+print(f"reading the shared part: {seconds:.2f}s")
+for h in questions:
+    _, fresh = read(torch.cat([shared, h], dim=1))
+    _, reused = read(h, copy.deepcopy(cache))
+    print(f"{h.shape[1]}-token question: read all again "
+          f"{fresh:.2f}s, reuse cache {reused:.2f}s")
+```
+
+```text
+reading the shared part: 4.72s
+11-token question: read all again 4.98s, reuse cache 0.23s
+9-token question: read all again 4.76s, reuse cache 0.20s
+```
+
+From almost five seconds down to two tenths of one. Hosted services call this *prompt caching*. It only works when the beginning is identical, token for token, so whatever stays fixed should go first and whatever changes should go last. An agent that calls the model dozens of times on one growing conversation depends on this.
+
+## Limits
+
+These times are from my machine. Yours will give other numbers with the same shape. The cache doesn't fix everything, either. A new token still has to look at every old one, so with tens of thousands of tokens the lower line would start climbing as well, and memory usually runs out first.
+
+One way to save memory is to store each number in fewer bits. The [next post](/en/writing/quantization/) does that to the weights.

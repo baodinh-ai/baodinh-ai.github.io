@@ -1,0 +1,230 @@
+---
+title: 'Mạng nơ-ron: thêm một lớp ở giữa'
+description: 'Hai nơ-ron gập mặt phẳng để giải XOR, rồi một mạng 33 tham số tự học đường cong tách hai vầng trăng: đúng 96,5%, trong khi logistic regression dừng ở 86,9%.'
+englishTitle: 'A Neural Network with One Hidden Layer'
+englishDescription: 'Two units fold the plane to solve XOR, then a 33-parameter network learns the curve between two moons: 96.5% correct, where logistic regression stops at 86.9%.'
+slug: first-neural-network
+lang: vi
+type: guide
+date: 2027-01-29
+tags:
+  - deep-learning
+  - classification
+  - numpy
+draft: true
+series: ml-den-agent
+chapter: 5
+order: 35
+related:
+  - softmax-regression
+  - logistic-regression
+  - derivatives-and-gradients
+visuals:
+  - kind: image
+    id: gap-mat-phang
+    src: /images/posts/first-neural-network/gap-mat-phang.svg
+    srcDark: /images/posts/first-neural-network/gap-mat-phang-dark.svg
+    alt: 'Bên trái, bốn điểm của bài XOR ở bốn góc hình vuông, hai điểm cam và hai điểm xanh nằm chéo nhau, cùng hai đường đứt nét là chỗ mỗi nơ-ron bắt đầu bật. Bên phải, sau khi đổi sang hai cột mới, hai điểm cam trùng nhau và một đường thẳng tách được chúng khỏi hai điểm xanh.'
+    caption: 'Hình 1. Đường đứt nét là chỗ mỗi nơ-ron bắt đầu bật. Trong tọa độ mới, một đường thẳng là đủ.'
+  - kind: image
+    id: tung-buoc
+    src: /images/posts/first-neural-network/tung-buoc.svg
+    srcDark: /images/posts/first-neural-network/tung-buoc-dark.svg
+    alt: 'Bốn khung ở bước 0, 100, 500 và 1.500 của lúc huấn luyện. Ban đầu màu nền không liên quan gì tới các điểm. Ở bước 100 ranh giới gần như thẳng. Từ bước 500, ranh giới uốn hình chữ S đi giữa hai vầng trăng.'
+    caption: 'Hình 2. Màu nền là điều mạng tin ở từng chỗ: càng đậm càng chắc chắn.'
+  - kind: image
+    id: tam-no-ron
+    src: /images/posts/first-neural-network/tam-no-ron.svg
+    srcDark: /images/posts/first-neural-network/tam-no-ron-dark.svg
+    alt: 'Tám khung nhỏ, mỗi khung là một nơ-ron ẩn chia mặt phẳng thành nửa cam và nửa xanh bằng một đường thẳng, mỗi đường nghiêng một hướng. Hệ số của chúng ở lớp cuối từ 6,6 xuống 1,1.'
+    caption: 'Hình 3. Tám nơ-ron ẩn sau khi train, xếp theo độ lớn của hệ số ở lớp cuối.'
+---
+
+Softmax regression đọc chữ số khá tốt, nhưng mỗi lớp vẫn chỉ có một điểm số tuyến tính. Khi có hai lớp, ranh giới của nó luôn là một đường thẳng. Bài này bắt đầu từ bốn điểm mà không đường thẳng nào tách nổi.
+
+## Bốn điểm và hai cột mới
+
+Bài toán XOR: đáp án là 1 khi hai số khác nhau. Vẽ bốn điểm lên giấy thì hai điểm cùng đáp án nằm chéo góc nhau, nên kẻ đường thẳng kiểu gì cũng sai ít nhất một điểm.
+
+Mình thêm hai cột tính từ hai cột cũ. Hàm `relu` giữ nguyên số dương và biến số âm thành 0.
+
+```python title="mang.py"
+import numpy as np
+
+X = np.array([[0, 0], [0, 1], [1, 0], [1, 1]])
+y = np.array([0, 1, 1, 0])  # 1 nếu hai số khác nhau
+
+def relu(z):
+    return np.maximum(z, 0)
+
+H = np.column_stack([relu(X[:, 0] + X[:, 1]),
+                     relu(X[:, 0] + X[:, 1] - 1)])
+print(H)
+print(H @ [1, -2])
+```
+
+```text
+[[0 0]
+ [1 0]
+ [1 0]
+ [2 1]]
+[0 1 1 0]
+```
+
+Cột thứ nhất là tổng hai số. Cột thứ hai chỉ khác 0 khi cả hai số đều là 1. Lấy cột một trừ hai lần cột hai là ra đúng bốn đáp án.
+
+<Visual id="gap-mat-phang" />
+
+Hai điểm cam ban đầu ở hai góc, giờ rơi vào cùng một chỗ. Mặt phẳng đã bị gập lại, và sau khi gập thì bài toán trở thành tuyến tính.
+
+Mỗi cột mới như vậy gọi là một **nơ-ron ẩn**, cả nhóm là một **lớp ẩn**. Phần phía sau vẫn là logistic regression quen thuộc, chỉ khác là nó nhìn vào các cột mới. Ở XOR mình tự nghĩ ra hai cột đó. Chuyện hay là mạng có thể tự tìm.
+
+## Hai vầng trăng
+
+Dữ liệu là hai vầng trăng đan vào nhau, 400 điểm để học và 2.000 điểm để chấm.
+
+```python
+from sklearn.datasets import make_moons
+from sklearn.linear_model import LogisticRegression
+
+X, y = make_moons(400, noise=0.2, random_state=0)
+X_test, y_test = make_moons(2000, noise=0.2, random_state=1)
+thang = LogisticRegression().fit(X, y)
+print(f"logistic: {thang.score(X_test, y_test):.1%}")
+```
+
+```text
+logistic: 86.9%
+```
+
+Logistic regression được 86,9%, và không cách nào hơn được nhiều vì nó chỉ có một đường thẳng. Mình viết một mạng có $k$ nơ-ron ẩn:
+
+$$
+h = \tanh(x W_1 + b_1), \qquad z = h \cdot w_2 + b_2 .
+$$
+
+Ở đây mình dùng $\tanh$ thay cho ReLU. Nó cũng là hàm cong, ép mọi số vào khoảng từ −1 đến 1, và vẽ ra trơn hơn.
+
+```python
+def mang(t, X, k=8):
+    W1, b1 = t[:2 * k].reshape(2, k), t[2 * k:3 * k]
+    w2, b2 = t[3 * k:4 * k], t[4 * k]
+    H = np.tanh(X @ W1 + b1)          # lớp ẩn: k cột mới
+    return H @ w2 + b2                # điểm số, như logistic
+
+def loss(t, X, y, k=8):
+    z = mang(t, X, k)
+    return np.mean(np.logaddexp(0, z) - y * z)
+```
+
+Với $k = 8$ có tất cả 33 tham số, gộp chung trong vector `t`. Loss vẫn là [cross-entropy](/vi/writing/cross-entropy-loss/) như cũ, tính thẳng từ điểm số $z$.
+
+Muốn dùng gradient descent thì cần đạo hàm của loss theo cả 33 số. Mình chưa tính đạo hàm qua hai lớp bao giờ, nhưng [bài đạo hàm](/vi/writing/derivatives-and-gradients/) có sẵn một cách không cần nghĩ: nhích từng tham số lên xuống một chút rồi xem loss đổi bao nhiêu.
+
+```python
+def gradient_so(f, t, h=1e-5):
+    g = np.zeros_like(t)
+    for i in range(len(t)):
+        e = np.zeros_like(t)
+        e[i] = h
+        g[i] = (f(t + e) - f(t - e)) / (2 * h)
+    return g
+
+rng = np.random.default_rng(seed=0)
+t = rng.normal(size=33)
+luu = {}
+for buoc in range(1501):
+    if buoc in (0, 100, 500, 1500):
+        dung = np.mean((mang(t, X_test) > 0) == y_test)
+        print(f"bước {buoc:4d}: loss {loss(t, X, y):.3f}, "
+              f"đúng trên test {dung:.1%}")
+        luu[buoc] = t.copy()
+    t = t - 1.0 * gradient_so(lambda t: loss(t, X, y), t)
+```
+
+```text
+bước    0: loss 1.410, đúng trên test 26.4%
+bước  100: loss 0.276, đúng trên test 87.7%
+bước  500: loss 0.096, đúng trên test 96.8%
+bước 1500: loss 0.083, đúng trên test 96.5%
+```
+
+<Visual id="tung-buoc" />
+
+Đến bước 100, mạng mới bằng một mô hình tuyến tính, đúng 87,7%. Rồi ranh giới uốn dần theo hai vầng trăng và lên khoảng 96,5%. Hai đám điểm chồng lên nhau ở vài chỗ, nên khó mà đúng hết.
+
+Tách mạng ra từng nơ-ron thì thấy mỗi cái đơn giản hơn nhiều.
+
+<Visual id="tam-no-ron" />
+
+Mỗi nơ-ron chỉ biết chia mặt phẳng làm hai bằng một đường thẳng. Lớp cuối cộng tám tấm này lại theo hệ số của chúng, và tổng của tám đường thẳng mềm là đường cong ở Hình 2.
+
+## Bỏ hàm cong đi thì sao
+
+Nếu bỏ $\tanh$, mạng vẫn có hai lớp trọng số, nhưng không còn làm được gì hơn trước.
+
+```python
+W1, W2 = rng.normal(size=(2, 8)), rng.normal(size=(8, 1))
+hai_lop = (X @ W1) @ W2
+mot_lop = X @ (W1 @ W2)
+print(np.allclose(hai_lop, mot_lop))
+```
+
+```text
+True
+```
+
+Nhân với $W_1$ rồi nhân với $W_2$ cũng là nhân với một ma trận $W_1 W_2$, như ở [bài ma trận](/vi/writing/matrices-and-matrix-multiplication/). Chồng một trăm lớp tuyến tính lên nhau vẫn chỉ ra một lớp tuyến tính. Hàm cong ở giữa, gọi là **hàm kích hoạt**, là thứ khiến lớp ẩn có ý nghĩa.
+
+## Bao nhiêu nơ-ron là đủ?
+
+```python
+for k in [1, 2, 4, 8]:
+    kq = []
+    for hat in range(3):
+        s = np.random.default_rng(hat).normal(size=4 * k + 1)
+        for _ in range(800):
+            s = s - 1.0 * gradient_so(
+                lambda s: loss(s, X, y, k), s)
+        kq.append(
+            np.mean((mang(s, X_test, k) > 0) == y_test))
+    print(f"{k:2d} nơ-ron ẩn, {4 * k + 1:3d} tham số: "
+          f"đúng {np.median(kq):.1%}")
+```
+
+```text
+ 1 nơ-ron ẩn,   5 tham số: đúng 86.8%
+ 2 nơ-ron ẩn,   9 tham số: đúng 87.0%
+ 4 nơ-ron ẩn,  17 tham số: đúng 96.7%
+ 8 nơ-ron ẩn,  33 tham số: đúng 96.8%
+```
+
+Một hay hai nơ-ron thì chưa uốn được. Bốn là đủ, và tám không hơn gì. Có một định lý nói rằng một lớp ẩn đủ rộng thì xấp xỉ được mọi hàm liên tục trên một miền giới hạn. Định lý đó không cho biết "đủ rộng" là bao nhiêu, cũng không hứa gradient descent sẽ tìm ra bộ trọng số ấy.
+
+## Giới hạn
+
+Khác với logistic regression, loss của mạng nơ-ron có nhiều chỗ trũng. Xuất phát khác nhau có thể dừng ở những chỗ khác nhau, nên ở bảng trên mình lấy trung vị của ba lần chạy.
+
+Vấn đề lớn hơn là tốc độ. Nhích từng tham số thì mỗi bước phải tính loss hai lần cho mỗi tham số. Mình thử đo với một mạng nhỏ cho ảnh chữ số 8 × 8, có 32 nơ-ron ẩn:
+
+```python
+import time
+
+from sklearn.datasets import load_digits
+
+anh = load_digits().data[:1400] / 16
+W1, W2 = rng.normal(size=(64, 32)), rng.normal(size=(32, 10))
+bat_dau = time.perf_counter()
+for _ in range(200):
+    np.tanh(anh @ W1) @ W2
+mot_lan = (time.perf_counter() - bat_dau) / 200
+so = 64 * 32 + 32 + 32 * 10 + 10
+print(f"{so} tham số: một gradient cần "
+      f"{2 * so * mot_lan:.1f} giây")
+```
+
+```text
+2410 tham số: một gradient cần 1.0 giây
+```
+
+Hai nghìn bước sẽ mất hơn nửa tiếng, cho một bài mà softmax regression làm trong vài giây. [Bài sau](/vi/writing/backpropagation/) tính cả 2.410 đạo hàm cùng lúc, với thời gian chỉ bằng khoảng ba lần tính loss.

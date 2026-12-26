@@ -1,0 +1,402 @@
+---
+title: 'Logistic regression: từ dự đoán giá đến có hay không'
+description: 'Ngân sách 4 tỷ, căn này có vượt không? Đường thẳng trả lời 1,09, nên cần sigmoid và log loss. Tự viết logistic regression cho 200 căn nhà, đoán đúng 93,5% trên nhà mới.'
+englishTitle: 'Logistic Regression: From Prices to Yes-or-No'
+englishDescription: 'With a budget of 4 billion, is this house over? A line answers 1.09, so we need a sigmoid and log loss. Logistic regression by hand on 200 houses, 93.5% correct on new ones.'
+slug: logistic-regression
+lang: vi
+type: guide
+date: 2027-01-01
+tags:
+  - ml
+  - classification
+  - numpy
+draft: true
+series: ml-den-agent
+chapter: 2
+order: 17
+related:
+  - tu-cai-dat-gradient-descent
+  - maximum-likelihood-estimation
+visuals:
+  - kind: image
+    id: duong-bien
+    src: /images/posts/logistic-regression/duong-bien.svg
+    srcDark: /images/posts/logistic-regression/duong-bien-dark.svg
+    alt: 'Biểu đồ 200 căn nhà, trục ngang là diện tích từ 30 đến 120 m², trục dọc là tuổi nhà từ 0 đến 30 năm. Căn trong ngân sách nằm bên trái, căn vượt ngân sách nằm bên phải. Đường biên là một đường thẳng nghiêng, đi từ 68 m² ở nhà mới xây đến khoảng 90 m² ở nhà 30 tuổi.'
+    caption: 'Hình 2. Trên đường đen, mô hình đoán đúng 50%. Trong dải màu, xác suất nằm giữa 10% và 90%.'
+---
+
+Khi đi tìm nhà với một ngân sách cố định, câu hỏi đầu tiên thường là "có vừa tiền không", chưa phải "giá bao nhiêu". Câu trả lời chỉ có hai khả năng. Bài này dạy mô hình trả lời câu đó, kèm theo xác suất.
+
+## 200 căn, 89 căn vượt ngân sách
+
+Mình sinh 200 căn nhà có diện tích và tuổi. Mỗi mét vuông thêm 50 triệu, mỗi năm tuổi bớt 30 triệu, cộng một ít nhiễu. Căn nào trên 4 tỷ thì nhãn là 1, còn lại là 0. Mô hình chỉ được xem nhãn, không được xem giá.
+
+```python title="logistic.py"
+import numpy as np
+
+def lay_nha(rng, n):
+    dien_tich = rng.uniform(30, 120, size=n)
+    tuoi = rng.integers(0, 31, size=n)
+    gia = (0.05 * dien_tich - 0.03 * tuoi + 0.4
+           + rng.normal(0, 0.35, size=n))
+    return np.column_stack([dien_tich, tuoi]), gia
+
+X, gia = lay_nha(np.random.default_rng(seed=42), 200)
+y = (gia > 4).astype(int)
+for (dt, tuoi), g, nhan in zip(X[:3], gia, y):
+    print(f"{dt:5.1f} m², {tuoi:2.0f} năm, {g:.2f} tỷ → {nhan}")
+print(f"{y.sum()} trong {len(y)} căn vượt ngân sách")
+```
+
+```text
+ 99.7 m², 30 năm, 4.38 tỷ → 1
+ 69.5 m², 24 năm, 3.12 tỷ → 0
+107.3 m²,  9 năm, 5.41 tỷ → 1
+89 trong 200 căn vượt ngân sách
+```
+
+## Thử dùng đường thẳng
+
+Nhãn cũng là số, nên về lý thuyết cứ fit một đường thẳng qua các số 0 và 1 rồi lấy 0,5 làm ngưỡng.
+
+```python
+w, b = np.polyfit(X[:, 0], y, 1)
+for dt in [35, 70, 115]:
+    print(f"{dt:3d} m²: {w * dt + b:.2f}")
+
+w2, b2 = np.polyfit(
+    np.append(X[:, 0], [400] * 10), np.append(y, [1] * 10), 1)
+print(f"đạt 0,5 ở {(0.5 - b) / w:.1f} m²")
+print(f"thêm 10 căn 400 m²: đạt 0,5 ở {(0.5 - b2) / w2:.1f} m²")
+```
+
+```text
+ 35 m²: -0.19
+ 70 m²: 0.37
+115 m²: 1.09
+đạt 0,5 ở 77.9 m²
+thêm 10 căn 400 m²: đạt 0,5 ở 98.6 m²
+```
+
+Căn 35 m² được −0,19, căn 115 m² được 1,09. Không đọc hai số này như xác suất được. Phiền hơn là ngưỡng dễ bị kéo đi: thêm 10 căn biệt thự 400 m², vốn quá rõ là vượt ngân sách, thì điểm cắt 0,5 trượt từ 77,9 lên 98,6 m². Đường thẳng phải nghiêng về phía những căn đó để giảm bình phương sai số, dù chúng chẳng cho biết thêm gì về ranh giới 4 tỷ.
+
+## Bẻ cong đường thẳng
+
+**Logistic regression** giữ nguyên phần tính điểm $z = w^\top x + b$, rồi cho $z$ đi qua hàm **sigmoid**:
+
+$$
+\sigma(z) = \frac{1}{1 + e^{-z}} .
+$$
+
+```python
+def sigmoid(z):
+    return 1 / (1 + np.exp(-z))
+
+print(sigmoid(np.array([-4, -1, 0, 1, 4])).round(3))
+```
+
+```text
+[0.018 0.269 0.5   0.731 0.982]
+```
+
+Điểm bằng 0 thì ra đúng 0,5. Điểm càng lớn thì càng sát 1, càng âm thì càng sát 0, và không bao giờ ra ngoài khoảng đó.
+
+```chart
+type: line
+title: Sigmoid biến điểm thành xác suất
+x: Điểm z
+y: Xác suất
+yMin: 0
+yMax: 1
+data: |
+  z; σ(z)
+  -6; 0.0025
+  -5.5; 0.0041
+  -5; 0.0067
+  -4.5; 0.0110
+  -4; 0.0180
+  -3.5; 0.0293
+  -3; 0.0474
+  -2.5; 0.0759
+  -2; 0.1192
+  -1.5; 0.1824
+  -1; 0.2689
+  -0.5; 0.3775
+  0; 0.5000
+  0.5; 0.6225
+  1; 0.7311
+  1.5; 0.8176
+  2; 0.8808
+  2.5; 0.9241
+  3; 0.9526
+  3.5; 0.9707
+  4; 0.9820
+  4.5; 0.9890
+  5; 0.9933
+  5.5; 0.9959
+  6; 0.9975
+caption: 'Hình 1. Quanh 0, thay đổi nhỏ của điểm làm xác suất đổi nhiều. Ở hai đầu thì gần như không đổi.'
+```
+
+Giải ngược công thức cho $z$ thì được $z = \log \frac{p}{1-p}$. Tỉ số $p/(1-p)$ là **tỉ lệ cược**: $p = 0{,}8$ thì cược 4 ăn 1. Vậy mô hình đang giả định log của tỉ lệ cược là một hàm tuyến tính theo diện tích và tuổi. Nhờ vậy mỗi trọng số vẫn đọc được, mình sẽ quay lại chỗ này sau khi huấn luyện.
+
+## Hàm mất mát và một gradient quen mặt
+
+Mỗi nhãn là một lần tung đồng xu với xác suất $p_i$ riêng. Likelihood của nhãn $y_i$ là $p_i$ nếu $y_i = 1$ và $1 - p_i$ nếu $y_i = 0$. Lấy log âm rồi trung bình, như ở [bài likelihood](/vi/writing/maximum-likelihood-estimation/), ta được **log loss**:
+
+$$
+L = -\frac{1}{n}\sum_i \bigl[y_i \log p_i + (1 - y_i)\log(1 - p_i)\bigr] .
+$$
+
+Bài sau sẽ mổ xẻ công thức này. Ở đây mình cần đạo hàm của nó, và nó gọn bất ngờ. Với một căn nhà, đạo hàm của loss theo $z$ là $p - y$, nên với cả bộ dữ liệu:
+
+$$
+\nabla L = \frac{1}{n} X^\top (p - y) .
+$$
+
+Nhìn y như gradient của hồi quy tuyến tính, chỉ khác là phần dư giờ là xác suất trừ nhãn. Mình thêm một cột toàn số 1 để hệ số chặn nằm chung trong `theta`, rồi so gradient với cách tính số từ [bài đạo hàm](/vi/writing/derivatives-and-gradients/).
+
+```python
+tb, dlc = X.mean(axis=0), X.std(axis=0)
+Z = np.column_stack([(X - tb) / dlc, np.ones(len(X))])
+
+def loss(theta):
+    p = sigmoid(Z @ theta)
+    return -np.mean(y * np.log(p) + (1 - y) * np.log(1 - p))
+
+def grad(theta):
+    return Z.T @ (sigmoid(Z @ theta) - y) / len(y)
+
+def numerical_grad(f, theta, h=1e-5):
+    return np.array([(f(theta + buoc) - f(theta - buoc)) / (2 * h)
+                     for buoc in h * np.eye(len(theta))])
+
+for theta in [np.zeros(3), np.array([1.0, -2.0, 0.5])]:
+    print(np.allclose(grad(theta), numerical_grad(loss, theta)))
+```
+
+```text
+True
+True
+```
+
+Hai điểm bất kỳ đều khớp. Log loss là hàm lồi theo $\theta$ nên không có thung lũng phụ nào để mắc kẹt, cứ đi theo gradient là tới.
+
+```python
+theta = np.zeros(3)
+for buoc in range(5001):
+    if buoc in (0, 10, 100, 1000, 5000):
+        dung = np.mean((sigmoid(Z @ theta) > 0.5) == y)
+        print(f"bước {buoc:4d}: loss {loss(theta):.4f}, "
+              f"đoán đúng {dung:.1%}")
+    theta = theta - 1.0 * grad(theta)
+print(theta.round(3))
+```
+
+```text
+bước    0: loss 0.6931, đoán đúng 55.5%
+bước   10: loss 0.2589, đoán đúng 92.5%
+bước  100: loss 0.1701, đoán đúng 93.0%
+bước 1000: loss 0.1640, đoán đúng 93.0%
+bước 5000: loss 0.1640, đoán đúng 93.0%
+[ 5.386 -1.427 -1.019]
+```
+
+Lúc đầu mọi xác suất đều là 0,5, loss bằng $\log 2 = 0{,}693$. Sau 10 bước đã đúng 92,5%. Từ bước 1.000 trở đi loss không giảm nữa.
+
+```python
+from sklearn.linear_model import LogisticRegression
+
+sk = LogisticRegression(alpha=0, tol=1e-8, max_iter=1000).fit(
+    Z[:, :2], y)
+print(sk.coef_[0].round(3), sk.intercept_.round(3))
+```
+
+```text
+[ 5.386 -1.427] [-1.019]
+```
+
+scikit-learn ra cùng bộ số. Phải đặt `alpha=0` vì mặc định `LogisticRegression` có phạt Ridge, loại phạt ở [bài trước](/vi/writing/regularization-ridge-lasso-elastic-net/). Nếu máy bạn dùng scikit-learn cũ hơn 1.10, tham số này chưa có và phải viết `C=np.inf`.
+
+## Đọc trọng số theo mét vuông
+
+`theta` tính trên cột đã chuẩn hóa. Đổi về đơn vị gốc thì dễ hiểu hơn nhiều.
+
+```python
+w = theta[:2] / dlc
+b = theta[2] - w @ tb
+print(f"diện tích {w[0]:.3f}, tuổi {w[1]:.3f}, "
+      f"hệ số chặn {b:.2f}")
+print(f"nhà mới xây đạt 0,5 ở {-b / w[0]:.1f} m²")
+print("già thêm 10 năm thì cần rộng thêm "
+      f"{-10 * w[1] / w[0]:.1f} m²")
+print(f"thêm 1 m² thì tỉ lệ cược nhân với {np.exp(w[0]):.2f}")
+```
+
+```text
+diện tích 0.213, tuổi -0.152, hệ số chặn -14.53
+nhà mới xây đạt 0,5 ở 68.4 m²
+già thêm 10 năm thì cần rộng thêm 7.2 m²
+thêm 1 m² thì tỉ lệ cược nhân với 1.24
+```
+
+Dấu của trọng số đúng như mong đợi: nhà rộng dễ vượt ngân sách, nhà cũ thì khó hơn. Con số 1,24 đến từ $e^{0{,}213}$, vì cộng thêm vào log của tỉ lệ cược cũng là nhân vào tỉ lệ cược. Đừng đọc nó thành "xác suất tăng 24%". Từ 0,5, thêm một mét vuông đưa xác suất lên khoảng 0,55, còn từ 0,98 thì gần như đứng im.
+
+Tập hợp các căn có xác suất đúng bằng 0,5 là nơi $z = 0$, tức một đường thẳng trên mặt phẳng diện tích và tuổi. Đó là **đường biên quyết định**.
+
+<Visual id="duong-bien" />
+
+## So với xác suất thật
+
+Dữ liệu tự sinh có một cái lợi: mình biết công thức giá, nên tính được xác suất thật để một căn vượt 4 tỷ rồi đem so.
+
+```python
+from scipy.stats import norm
+
+def xac_suat_that(X):
+    gia_goc = 0.05 * X[:, 0] - 0.03 * X[:, 1] + 0.4
+    return norm.cdf((gia_goc - 4) / 0.35)
+
+vai_can = np.array(
+    [[60, 5], [75, 5], [90, 5], [75, 25], [90, 25]])
+p, p_that = sigmoid(vai_can @ w + b), xac_suat_that(vai_can)
+for i, (dt, tuoi) in enumerate(vai_can):
+    print(f"{dt} m², {tuoi:2d} năm: mô hình {p[i]:.2f}, "
+          f"tính từ công thức {p_that[i]:.2f}")
+
+X_moi, gia_moi = lay_nha(np.random.default_rng(seed=1), 10_000)
+y_moi = gia_moi > 4
+print("đúng trên 10.000 căn mới: "
+      f"{np.mean((X_moi @ w + b > 0) == y_moi):.1%}")
+print("nếu biết trước công thức: "
+      f"{np.mean((xac_suat_that(X_moi) > 0.5) == y_moi):.1%}")
+```
+
+```text
+60 m²,  5 năm: mô hình 0.07, tính từ công thức 0.02
+75 m²,  5 năm: mô hình 0.66, tính từ công thức 0.50
+90 m²,  5 năm: mô hình 0.98, tính từ công thức 0.98
+75 m², 25 năm: mô hình 0.08, tính từ công thức 0.04
+90 m², 25 năm: mô hình 0.69, tính từ công thức 0.67
+đúng trên 10.000 căn mới: 93.5%
+nếu biết trước công thức: 93.8%
+```
+
+Ở những căn rõ ràng thì hai cột gần nhau. Ở vùng giáp ranh, mô hình lệch nhiều hơn, như căn 75 m² 5 tuổi được 0,66 trong khi đáng ra là 0,50, vì 200 căn chỉ có vài chục căn nằm sát ranh giới. Dù vậy nó đoán đúng 93,5% trên 10.000 căn mới, còn người biết trước công thức cũng chỉ được 93,8%. Phần còn lại là nhiễu, không mô hình nào đoán được.
+
+## Sao không dùng MSE?
+
+Xác suất trừ nhãn rồi bình phương cũng ra một hàm mất mát. Thử xem nó phản ứng thế nào khi nhãn là 1 mà mô hình cho điểm $z$ rất âm, tức là vừa sai vừa tự tin.
+
+```python
+for z in [-8, -4, 0, 4]:
+    p = sigmoid(z)
+    print(f"z = {z:2d}: log loss {-np.log(p):.2f}, "
+          f"đạo hàm {p - 1:.4f}; MSE {(1 - p) ** 2:.2f}, "
+          f"đạo hàm {-2 * (1 - p) ** 2 * p:.4f}")
+```
+
+```text
+z = -8: log loss 8.00, đạo hàm -0.9997; MSE 1.00, đạo hàm -0.0007
+z = -4: log loss 4.02, đạo hàm -0.9820; MSE 0.96, đạo hàm -0.0347
+z =  0: log loss 0.69, đạo hàm -0.5000; MSE 0.25, đạo hàm -0.2500
+z =  4: log loss 0.02, đạo hàm -0.0180; MSE 0.00, đạo hàm -0.0006
+```
+
+Ở $z = -8$, log loss có độ dốc gần bằng 1, còn MSE chỉ còn 0,0007. Đạo hàm của MSE bị nhân thêm $p(1-p)$, và số này gần 0 khi sigmoid bão hòa. Chỗ cần sửa nhiều nhất lại là chỗ gradient gần như tắt.
+
+```chart
+type: line
+title: Mất mát khi nhãn là 1
+x: Điểm z
+y: Mất mát
+yMin: 0
+data: |
+  z; Log loss; MSE
+  -8; 8.0003; 0.9993
+  -7.5; 7.5006; 0.9989
+  -7; 7.0009; 0.9982
+  -6.5; 6.5015; 0.9970
+  -6; 6.0025; 0.9951
+  -5.5; 5.5041; 0.9919
+  -5; 5.0067; 0.9867
+  -4.5; 4.5110; 0.9781
+  -4; 4.0181; 0.9644
+  -3.5; 3.5298; 0.9422
+  -3; 3.0486; 0.9074
+  -2.5; 2.5789; 0.8540
+  -2; 2.1269; 0.7758
+  -1.5; 1.7014; 0.6684
+  -1; 1.3133; 0.5344
+  -0.5; 0.9741; 0.3875
+  0; 0.6931; 0.2500
+  0.5; 0.4741; 0.1425
+  1; 0.3133; 0.0723
+  1.5; 0.2014; 0.0333
+  2; 0.1269; 0.0142
+  2.5; 0.0789; 0.0058
+  3; 0.0486; 0.0022
+  3.5; 0.0298; 0.0009
+  4; 0.0181; 0.0003
+caption: 'Hình 3. Bên trái là vùng sai mà tự tin. Log loss vẫn dốc, MSE thì nằm ngang.'
+```
+
+Để thấy hậu quả, mình cho cả hai xuất phát từ một chỗ rất tệ: trọng số ngược dấu hoàn toàn.
+
+```python
+def grad_mse(theta):
+    p = sigmoid(Z @ theta)
+    return 2 * Z.T @ ((p - y) * p * (1 - p)) / len(y)
+
+for ten, g in [("log loss", grad), ("MSE     ", grad_mse)]:
+    theta_xau = np.array([-10.0, 10.0, 0.0])
+    for buoc in range(1001):
+        if buoc in (0, 100, 1000):
+            dung = np.mean((sigmoid(Z @ theta_xau) > 0.5) == y)
+            print(f"{ten} bước {buoc:4d}: đoán đúng {dung:.0%}")
+        theta_xau = theta_xau - 1.0 * g(theta_xau)
+```
+
+```text
+log loss bước    0: đoán đúng 18%
+log loss bước  100: đoán đúng 93%
+log loss bước 1000: đoán đúng 93%
+MSE      bước    0: đoán đúng 18%
+MSE      bước  100: đoán đúng 24%
+MSE      bước 1000: đoán đúng 63%
+```
+
+Cùng tốc độ học, log loss thoát ra sau 100 bước. MSE sau 1.000 bước vẫn mới đúng 63%.
+
+## Giới hạn
+
+Logistic regression vẽ một đường biên thẳng. Nếu vùng "vượt ngân sách" có hình tròn hay nằm rải nhiều nơi, phải tự thêm cột như $x^2$ hoặc đổi mô hình.
+
+Chuyện thứ hai ngược đời hơn: dữ liệu quá dễ cũng gây phiền. Mình bỏ hết những căn có giá gần 4 tỷ để hai nhóm tách hẳn nhau.
+
+```python
+ro_rang = np.abs(gia - 4) > 0.8  # bỏ những căn sát ngân sách
+Z_r, y_r = Z[ro_rang], y[ro_rang]
+theta_r = np.zeros(3)
+for buoc in range(1, 100_001):
+    theta_r -= Z_r.T @ (sigmoid(Z_r @ theta_r) - y_r) / len(y_r)
+    if buoc in (100, 10_000, 100_000):
+        print(f"bước {buoc:6d}: {theta_r.round(1)}")
+
+phat = LogisticRegression(alpha=1).fit(Z_r[:, :2], y_r)
+print("có phạt Ridge:", phat.coef_[0].round(1),
+      phat.intercept_.round(1))
+```
+
+```text
+bước    100: [ 4.4 -0.8 -1. ]
+bước  10000: [13.  -2.7 -4.6]
+bước 100000: [21.1 -4.3 -8.1]
+có phạt Ridge: [ 3.5 -0.7] [-1.]
+```
+
+Trọng số cứ lớn mãi. Khi một đường thẳng đã tách được hết hai nhóm, nhân đôi mọi trọng số làm mọi xác suất sát 0 hoặc 1 hơn và loss giảm tiếp, nên không có điểm dừng. Thêm một chút phạt là xong, và đó là lý do scikit-learn bật sẵn.
+
+Bài sau quay lại log loss: vì sao lại là log, cùng một công thức đó đi ra từ entropy như thế nào, và chuyện gì xảy ra khi máy làm tròn xác suất thành đúng 1.

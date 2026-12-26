@@ -1,0 +1,237 @@
+---
+title: 'Momentum và Adam: đi nhanh hơn trong một cái khe hẹp'
+description: 'Viết momentum và Adam bằng NumPy, xem chúng đi 50 bước trong một khe hẹp, rồi thử năm learning rate từ 0,0001 đến 1 trên ảnh quần áo.'
+englishTitle: 'Momentum and Adam from Scratch'
+englishDescription: 'Momentum and Adam in NumPy, 50 steps each in a narrow ravine, then five learning rates from 0.0001 to 1 on clothing images.'
+slug: momentum-and-adam
+lang: vi
+type: guide
+date: 2027-02-02
+tags:
+  - deep-learning
+  - optimization
+  - numpy
+draft: true
+series: ml-den-agent
+chapter: 5
+order: 38
+related:
+  - pytorch-training-loop
+  - tu-cai-dat-gradient-descent
+  - stochastic-and-mini-batch-gradient-descent
+visuals:
+  - kind: image
+    id: ba-duong-di
+    src: /images/posts/momentum-and-adam/ba-duong-di.svg
+    srcDark: /images/posts/momentum-and-adam/ba-duong-di-dark.svg
+    alt: 'Ba khung cùng một loss hình khe dài và hẹp, xuất phát từ góc trên bên trái, đích ở giữa. SGD nhảy qua lại hai vách rồi bò rất chậm và chưa tới đích. Momentum lượn sóng, đi quá đích một chút rồi vòng lại. Adam đi một đường cong êm, cũng quá đích rồi vòng lại.'
+    caption: 'Hình 1. Mỗi chấm là một bước, dấu × là đáy của loss. Cả ba đều đi 50 bước.'
+  - kind: image
+    id: quet-lr
+    src: /images/posts/momentum-and-adam/quet-lr.svg
+    srcDark: /images/posts/momentum-and-adam/quet-lr-dark.svg
+    alt: 'Độ chính xác theo learning rate từ 0,0001 đến 1. SGD cao nhất 72% ở 0,1. Momentum cao nhất gần 83% ở 0,1. Adam đạt trên 70% ngay từ 0,0001, cao nhất gần 84% ở 0,01, rồi tụt xuống 60% ở 0,1.'
+    caption: 'Hình 2. Mỗi điểm là một lần train hai vòng trên 20.000 ảnh.'
+---
+
+Gradient descent có đúng một con số phải chọn là learning rate, và nó áp dụng cho mọi trọng số như nhau. Bài này xem chỗ nào khiến một con số đó không đủ, và hai cách sửa mà gần như ai train mạng nơ-ron cũng dùng.
+
+## Cái khe
+
+Mình lấy một loss đơn giản có hai trọng số, dốc theo hướng $w_2$ gấp 40 lần hướng $w_1$. Vẽ ra thì nó giống một cái khe dài và hẹp.
+
+```python title="adam.py"
+import numpy as np
+
+def grad(w):  # loss = 0,5·(w₁² + 40·w₂²)
+    return np.array([1.0, 40.0]) * w
+
+def sgd(w, lr, so_buoc):
+    duong = [w]
+    for _ in range(so_buoc):
+        w = w - lr * grad(w)
+        duong.append(w)
+    return np.array(duong)
+
+dau = np.array([-9.0, 1.5])
+for lr in [0.02, 0.045, 0.051]:
+    d = sgd(dau, lr, 50)
+    print(f"lr {lr:<5}: sau 50 bước w = {d[-1].round(3)}")
+```
+
+```text
+lr 0.02 : sau 50 bước w = [-3.278  0.   ]
+lr 0.045: sau 50 bước w = [-0.9  0. ]
+lr 0.051: sau 50 bước w = [-0.657 10.66 ]
+```
+
+Hướng dốc quyết định learning rate tối đa. Ở $w_2$, mỗi bước nhân trọng số với $1 - 40\,\text{lr}$, nên lr vượt quá 0,05 là văng ra ngoài. Nhưng với lr nhỏ như vậy thì hướng thoai thoải $w_1$ hầu như không nhúc nhích: sau 50 bước vẫn còn cách đích khá xa.
+
+Loss của mạng nơ-ron thật có rất nhiều khe kiểu này, vì các trọng số ảnh hưởng tới kết quả ở những mức rất khác nhau.
+
+## Momentum: nhớ hướng đang đi
+
+Thay vì đi theo gradient của riêng bước này, **momentum** giữ một vận tốc $v$ và cộng gradient mới vào đó:
+
+$$
+v \leftarrow \beta v + g, \qquad w \leftarrow w - \text{lr} \cdot v .
+$$
+
+```python
+def momentum(w, lr, so_buoc, beta=0.9):
+    v, duong = np.zeros(2), [w]
+    for _ in range(so_buoc):
+        v = beta * v + grad(w)        # vận tốc cộng dồn
+        w = w - lr * v
+        duong.append(w)
+    return np.array(duong)
+
+print(momentum(dau, 0.02, 50)[-1].round(3))
+```
+
+```text
+[-0.665 -0.072]
+```
+
+Ở hướng $w_1$, gradient lần nào cũng cùng chiều, nên vận tốc tích dần lên, tới tối đa khoảng $1/(1-\beta) = 10$ lần. Ở hướng $w_2$, gradient đổi dấu liên tục nên các bước tự triệt tiêu bớt. Với cùng lr 0,02, SGD còn cách đích 3,3 sau 50 bước, momentum còn 0,7.
+
+## Adam: mỗi trọng số một cỡ bước
+
+**Adam** giữ thêm một thứ nữa: trung bình của bình phương gradient. Nó cho biết gradient ở trọng số này thường lớn hay nhỏ. Chia bước đi cho căn của số đó thì trọng số nào cũng nhận được bước xấp xỉ bằng nhau.
+
+```python
+def adam(w, lr, so_buoc, b1=0.9, b2=0.999, eps=1e-8):
+    m, s, duong = np.zeros(2), np.zeros(2), [w]
+    for t in range(1, so_buoc + 1):
+        g = grad(w)
+        m = b1 * m + (1 - b1) * g     # hướng đi trung bình
+        s = b2 * s + (1 - b2) * g**2  # độ lớn trung bình
+        m_, s_ = m / (1 - b1**t), s / (1 - b2**t)
+        w = w - lr * m_ / (np.sqrt(s_) + eps)
+        duong.append(w)
+    return np.array(duong)
+
+d = adam(dau, 0.5, 50)
+print(d[1] - d[0])
+print(d[-1].round(3))
+```
+
+```text
+[ 0.5 -0.5]
+[0.031 0.014]
+```
+
+Bước đầu tiên là 0,5 ở cả hai hướng, đúng bằng lr, dù gradient ở đó là −9 và 60. Với Adam, learning rate gần như chính là độ dài của mỗi bước.
+
+Hai dòng chia cho $1 - b^t$ là để sửa lúc khởi đầu. Vì `m` và `s` bắt đầu từ 0 nên vài bước đầu chúng thấp hơn thực tế nhiều. Chia như vậy bù lại đúng phần thiếu, và càng về sau thì mẫu số càng gần 1.
+
+<Visual id="ba-duong-di" />
+
+Kiểm tra lại với PyTorch, cả hai khớp:
+
+```python
+import torch
+
+for ten, cua_minh, lop, k in [
+        ("momentum", momentum(dau, 0.02, 50),
+         torch.optim.SGD, dict(lr=0.02, momentum=0.9)),
+        ("Adam", adam(dau, 0.5, 50),
+         torch.optim.Adam, dict(lr=0.5))]:
+    w = torch.tensor(dau, requires_grad=True)
+    toi_uu = lop([w], **k)
+    for _ in range(50):
+        toi_uu.zero_grad()
+        (0.5 * (w[0] ** 2 + 40 * w[1] ** 2)).backward()
+        toi_uu.step()
+    print(ten, np.allclose(w.detach().numpy(), cua_minh[-1]))
+```
+
+```text
+momentum True
+Adam True
+```
+
+## Trên ảnh quần áo
+
+Hai trọng số thì dễ nhìn, nhưng mình muốn biết chuyện này có xảy ra với mạng thật không. Vẫn là mạng 101.770 tham số ở [bài trước](/vi/writing/pytorch-training-loop/), train nhanh trên 20.000 ảnh.
+
+```python
+from torch import nn
+from torchvision.datasets import FashionMNIST
+
+hoc = FashionMNIST("data", train=True, download=True)
+thi = FashionMNIST("data", train=False)
+X, y = hoc.data[:20000].float() / 255, hoc.targets[:20000]
+X_test, y_test = thi.data.float() / 255, thi.targets
+
+def chay(lop, so_vong=2, cuoi=1.0, **k):
+    torch.manual_seed(0)
+    m = nn.Sequential(nn.Flatten(), nn.Linear(784, 128),
+                      nn.ReLU(), nn.Linear(128, 10))
+    toi_uu = lop(m.parameters(), **k)
+    lich = torch.optim.lr_scheduler.LinearLR(
+        toi_uu, 1.0, cuoi, total_iters=157 * so_vong)
+    for _ in range(so_vong):
+        for i in torch.randperm(len(y)).split(128):
+            loss = nn.functional.cross_entropy(m(X[i]), y[i])
+            toi_uu.zero_grad()
+            loss.backward()
+            toi_uu.step()
+            lich.step()               # đổi lr theo lịch
+    with torch.no_grad():
+        dung = m(X_test).argmax(1) == y_test
+    return dung.float().mean().item()
+```
+
+```python
+SGD, Adam = torch.optim.SGD, torch.optim.Adam
+KQ = {}
+for lr in [0.0001, 0.001, 0.01, 0.1, 1]:
+    a = chay(SGD, lr=lr)
+    b = chay(SGD, lr=lr, momentum=0.9)
+    c = chay(Adam, lr=lr)
+    KQ[lr] = (a, b, c)
+    print(f"lr {lr:<6}: SGD {a:.1%}, momentum {b:.1%}, "
+          f"Adam {c:.1%}")
+```
+
+```text
+lr 0.0001: SGD 6.9%, momentum 36.4%, Adam 71.9%
+lr 0.001 : SGD 36.7%, momentum 65.0%, Adam 81.8%
+lr 0.01  : SGD 64.4%, momentum 80.0%, Adam 83.6%
+lr 0.1   : SGD 72.0%, momentum 82.8%, Adam 59.7%
+lr 1     : SGD 44.6%, momentum 10.0%, Adam 10.0%
+```
+
+<Visual id="quet-lr" />
+
+Nếu chọn lr khéo, momentum và Adam gần bằng nhau, đều hơn SGD thường khoảng mười điểm sau hai vòng. Khác nhau ở những chỗ chọn chưa khéo. Với lr 0,001, giá trị mặc định của Adam trong PyTorch, Adam đã được 81,8%, còn SGD mới 36,7%. Đó là lý do Adam hay được dùng để thử một mạng mới: nó chịu được những lựa chọn vụng về hơn ở phía nhỏ. Ở phía lớn thì không, và nó còn hỏng sớm hơn cả SGD.
+
+## Giảm dần learning rate
+
+Càng gần đáy thì bước dài càng dễ nhảy qua nhảy lại quanh đích. Cách thường làm là giảm lr dần về 0 trong lúc train.
+
+```python
+cach = {"SGD": (SGD, dict(lr=0.1)),
+        "momentum": (SGD, dict(lr=0.03, momentum=0.9)),
+        "Adam": (Adam, dict(lr=0.003))}
+for ten, (lop, k) in cach.items():
+    a = chay(lop, 8, **k)
+    b = chay(lop, 8, cuoi=0.0, **k)
+    print(f"{ten:8s}: giữ nguyên lr {a:.1%}, "
+          f"giảm dần {b:.1%}")
+```
+
+```text
+SGD     : giữ nguyên lr 78.5%, giảm dần 82.7%
+momentum: giữ nguyên lr 85.4%, giảm dần 85.0%
+Adam    : giữ nguyên lr 85.2%, giảm dần 86.2%
+```
+
+SGD được lợi nhiều nhất, hơn 4 điểm. Với momentum và Adam thì chênh lệch chỉ trong khoảng một điểm, ở mức này mình không dám kết luận gì. Khi train lâu và mạng lớn, việc giảm lr thường quan trọng hơn thế này.
+
+## Giới hạn
+
+Mình đo sau vài vòng, tức là đo xem ai chạy nhanh lúc đầu. Có những bài toán, nhất là với ảnh, mà SGD kèm momentum train đủ lâu lại cho kết quả trên tập test tốt hơn Adam. Nếu có thời gian thì nên thử cả hai, và lần nào cũng phải thử vài learning rate trước khi so sánh.
+
+Không optimizer nào cứu được gradient bằng 0. [Bài sau](/vi/writing/vanishing-gradients-and-initialization/) chồng mười lớp lên nhau và gặp đúng chuyện đó.

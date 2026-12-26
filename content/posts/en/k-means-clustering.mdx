@@ -1,0 +1,258 @@
+---
+title: 'K-Means Clustering from Scratch'
+description: 'K-means in NumPy on 300 points, where one run gets stuck at nearly twice the best result. Then k-means++, choosing k, and compressing a photo from 96,615 colors down to 16.'
+slug: k-means-clustering
+lang: en
+type: guide
+date: 2027-01-22
+tags: [ml, unsupervised, numpy]
+draft: true
+series: ml-den-agent
+chapter: 4
+order: 31
+translationOf: k-means-clustering
+related:
+  - k-nearest-neighbors
+  - vectors-and-dot-products
+visuals:
+  - kind: image
+    id: two-runs
+    src: /images/posts/k-means-clustering/two-runs.svg
+    srcDark: /images/posts/k-means-clustering/two-runs-dark.svg
+    alt: 'Two panels with the same 300 points in five clusters. The left panel has an inertia of 259.5: two clusters share one center while another cluster is split in half. The right panel has an inertia of 140.0, with one center per cluster.'
+    caption: 'Figure 1. Same data, same algorithm, different starting points. The run on the left cannot get out on its own.'
+  - kind: image
+    id: color-compression
+    src: /images/posts/k-means-clustering/color-compression.svg
+    srcDark: /images/posts/k-means-clustering/color-compression-dark.svg
+    alt: 'Four versions of a photo of a tiered tower by a lake: the original, then 4, 8, and 16 colors, each with its palette. The 4-color version has only browns, gray, and pale blue. The 8-color version gets the orange roof tiles back. The 16-color version is close to the original except for bands in the sky.'
+    caption: 'Figure 3. The strip under each version is its entire palette. Original photo by danielbuechele, CC BY 2.0.'
+  - kind: image
+    id: wrong-cuts
+    src: /images/posts/k-means-clustering/wrong-cuts.svg
+    srcDark: /images/posts/k-means-clustering/wrong-cuts-dark.svg
+    alt: 'On the left, two interleaved moons are cut by a straight line, so each group contains part of both moons. On the right, points scattered evenly at random are still divided into four tidy groups.'
+    caption: 'Figure 4. K-means always returns the number of groups you ask for, even when the data has none.'
+---
+
+Until now, every dataset in this series has come with answers: house prices, incomes, the digit in an image. Most data doesn't have that column. **K-means** can still do something with it. It gathers similar points into $k$ groups and finds a representative point for each one.
+
+## Two steps, repeated
+
+I generate 300 points from five clusters, then pretend I don't know which point came from where.
+
+```python title="kmeans.py"
+import numpy as np
+
+rng = np.random.default_rng(seed=0)
+middles = np.array(
+    [[2, 2], [4.2, 2.4], [3, 4.6], [8.6, 5.2], [8.2, 2]])
+X = np.concatenate(
+    [rng.normal(g, 0.5, size=(60, 2)) for g in middles])
+print(X.shape)
+```
+
+```text
+(300, 2)
+```
+
+K-means starts with $k$ centers placed anywhere and repeats two steps. Each point goes to its nearest center. Each center moves to the mean of the points that just joined it. When no center moves anymore, it stops.
+
+```python
+# group of each point, squared distance
+def nearest(X, centers):
+    d2 = np.sum((X[:, None] - centers) ** 2, axis=2)
+    return d2.argmin(axis=1), d2.min(axis=1)
+
+def kmeans(X, centers, verbose=False):
+    for step in range(100):
+        group, d2 = nearest(X, centers)
+        if verbose:
+            print(f"step {step}: inertia {d2.sum():.1f}")
+        old = centers
+        centers = np.array([
+            X[group == j].mean(axis=0)
+            for j in range(len(centers))])
+        if np.allclose(centers, old):
+            return centers, group, d2.sum()
+
+start = X[rng.choice(300, size=5, replace=False)]
+centers, group, inertia = kmeans(X, start, verbose=True)
+```
+
+```text
+step 0: inertia 382.7
+step 1: inertia 261.1
+step 2: inertia 259.5
+step 3: inertia 259.5
+```
+
+The number being printed is the **inertia**, the sum of squared distances from each point to its center:
+
+$$
+J = \sum_{i=1}^{n} \lVert x_i - \mu_{c_i} \rVert^2 ,
+$$
+
+where $c_i$ is the group of point $i$ and $\mu$ are the centers. Neither step can make $J$ go up. Switching to a closer center shortens a distance. And once the groups are fixed, the mean is the point with the smallest sum of squared distances, as in the [descriptive statistics post](/en/writing/descriptive-statistics/). Since $J$ only goes down, the algorithm has to stop.
+
+## Stopping doesn't mean it's the best
+
+This run stopped at 259.5. I try 1,000 more, each time drawing five different points as the starting centers.
+
+```python
+runs = [
+    kmeans(X, X[rng.choice(300, size=5, replace=False)])[2]
+    for _ in range(1000)]
+best = min(runs)
+print(f"best {best:.1f}, worst {max(runs):.1f}")
+print(f"reached {best:.1f}: "
+      f"{np.mean(np.array(runs) < 1.01 * best):.0%} of the "
+      "runs")
+```
+
+```text
+best 140.0, worst 475.8
+reached 140.0: 42% of the runs
+```
+
+The best result is 140.0, and fewer than half of the runs get there.
+
+<Visual id="two-runs" />
+
+In the left panel, one center has to cover two clusters while two others share a single one. To fix that, a center would have to cross the empty space, and $J$ would rise along the way. K-means never goes uphill, so it stays.
+
+**K-means++** fixes this when choosing where to start. The first center is drawn at random. Each later one is also random, but a point is likelier to be drawn the farther it is from the centers already chosen, in proportion to the squared distance.
+
+```python
+def pick_centers(X, k, rng):
+    centers = X[rng.integers(len(X), size=1)]
+    while len(centers) < k:
+        # far points are likelier
+        d2 = nearest(X, centers)[1]
+        new = rng.choice(len(X), p=d2 / d2.sum())
+        centers = np.vstack([centers, X[new]])
+    return centers
+
+runs = [
+    kmeans(X, pick_centers(X, 5, rng))[2]
+    for _ in range(1000)]
+print(f"reached {best:.1f}: "
+      f"{np.mean(np.array(runs) < 1.01 * best):.0%} of the "
+      "runs")
+```
+
+```text
+reached 140.0: 72% of the runs
+```
+
+That's 72%, up from 42%. The rest is handled by running several times and keeping the lowest $J$. The chance of ten unlucky runs in a row is about three in a million. In scikit-learn, that is `KMeans(k, n_init=10)`.
+
+## How many groups?
+
+More groups always lower $J$, until every point is its own group and $J = 0$. So $k$ can't be chosen by looking for the smallest $J$. Two common approaches are to look for where $J$ starts to fall more slowly, and the **silhouette**. For each point, the silhouette compares the mean distance to its own group with the distance to the second-closest group. The closer to 1, the better separated the groups are.
+
+```python
+from sklearn.cluster import KMeans
+from sklearn.metrics import silhouette_score
+
+for k in range(2, 9):
+    m = KMeans(k, n_init=10, random_state=0).fit(X)
+    print(f"k = {k}: inertia {m.inertia_:5.1f}, "
+          f"silhouette {silhouette_score(X, m.labels_):.3f}")
+```
+
+```text
+k = 2: inertia 826.3, silhouette 0.640
+k = 3: inertia 489.0, silhouette 0.669
+k = 4: inertia 270.5, silhouette 0.591
+k = 5: inertia 140.0, silhouette 0.653
+k = 6: inertia 127.5, silhouette 0.583
+k = 7: inertia 117.7, silhouette 0.505
+k = 8: inertia 106.3, silhouette 0.473
+```
+
+```chart
+type: line
+title: Inertia by number of groups
+x: Number of groups k
+y: Inertia
+yMin: 0
+data: |
+  k; Inertia
+  1; 2911.5
+  2; 826.3
+  3; 489.0
+  4; 270.5
+  5; 140.0
+  6; 127.5
+  7; 117.7
+  8; 106.3
+caption: 'Figure 2. After k = 5, extra groups bring little. This bend is often called the elbow.'
+```
+
+The inertia bends at 5. The silhouette gives 3 groups a slightly higher score, 0.669 against 0.653. Looking back at Figure 1, both make sense: the three clusters on the left are close together, and from far away they look like one. Without answers there is no single correct $k$. If the groups are going to be used for something, that use will tell you whether 3 or 5 fits better.
+
+## 16 colors for a photo
+
+Every pixel is three numbers, red, green, and blue, which makes it a point in three dimensions. Group the pixels into $k$ groups, replace each one with the center of its group, and the photo has only $k$ colors. I use a photo that ships with scikit-learn.
+
+```python title="color_compression.py"
+from sklearn.datasets import load_sample_image
+
+photo = load_sample_image("china.jpg")
+pixels = photo.reshape(-1, 3) / 255
+print(photo.shape, len(np.unique(pixels, axis=0)),
+      "different colors")
+```
+
+```text
+(427, 640, 3) 96615 different colors
+```
+
+Finding the centers on 10,000 randomly drawn pixels is enough. After that, all 273,280 are assigned.
+
+```python
+sample = pixels[
+    rng.choice(len(pixels), size=10_000, replace=False)]
+palettes = {}
+for k in [4, 8, 16]:
+    palettes[k] = kmeans(
+        sample, pick_centers(sample, k, rng))[0]
+    group, d2 = nearest(pixels, palettes[k])
+    error = 255 * np.sqrt(d2.mean() / 3)
+    print(f"{k:2d} colors: {np.log2(k):.0f} bits per pixel, "
+          f"typical error {error:.0f}/255")
+```
+
+```text
+ 4 colors: 2 bits per pixel, typical error 21/255
+ 8 colors: 3 bits per pixel, typical error 15/255
+16 colors: 4 bits per pixel, typical error 11/255
+```
+
+The original needs 24 bits per pixel. With 16 colors, each pixel only has to remember the number of its color, which takes 4 bits, one sixth as much.
+
+<Visual id="color-compression" />
+
+Four colors are enough to recognize the tower, but the orange roof tiles disappear, because they cover too few pixels to win a center. At 8 colors the orange comes back. In the 16-color version the weak spot is the sky, where a very gradual change has turned into bands.
+
+## Limits
+
+K-means divides space with straight lines halfway between centers, so it suits round clusters of similar size. It cuts two moons in half. It also has no way to say "there are no groups here." I give it 300 points scattered evenly:
+
+```python
+noise = np.random.default_rng(seed=0).uniform(size=(300, 2))
+m = KMeans(4, n_init=10, random_state=0).fit(noise)
+print(np.bincount(m.labels_),
+      f"silhouette {silhouette_score(noise, m.labels_):.2f}")
+```
+
+```text
+[73 88 68 71] silhouette 0.40
+```
+
+<Visual id="wrong-cuts" />
+
+Four tidy groups and a silhouette of 0.40, out of completely random data. Before naming the groups, it's worth checking whether a different half of the data gives similar ones.
+
+Distance also brings every problem from the [kNN post](/en/writing/k-nearest-neighbors/): a column with large units takes over, and with too many columns every point is about equally far from every other. A pixel has only three numbers. A digit image has 64, and the next post looks for a way to squeeze those 64 down to a few while keeping the digit readable.

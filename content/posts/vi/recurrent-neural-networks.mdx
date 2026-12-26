@@ -1,0 +1,277 @@
+---
+title: 'RNN và LSTM: đọc từng chữ và nhớ'
+description: 'RNN đọc chuỗi từng bước và mang theo một trí nhớ, nhưng quên mất ký hiệu đầu tiên sau khoảng 40 bước. LSTM sửa được, với điều kiện mở sẵn cổng quên.'
+englishTitle: 'RNNs and LSTMs: Reading One Step at a Time'
+englishDescription: 'An RNN reads a sequence step by step and carries a memory, but it loses the first symbol after about 40 steps. An LSTM fixes that, provided its forget gate starts out open.'
+slug: recurrent-neural-networks
+lang: vi
+type: guide
+date: 2027-02-19
+tags:
+  - nlp
+  - deep-learning
+draft: true
+series: ml-den-agent
+chapter: 6
+order: 49
+related:
+  - neural-language-models
+  - vanishing-gradients-and-initialization
+  - attention
+visuals:
+  - kind: image
+    id: doc-tung-tu
+    src: /images/posts/recurrent-neural-networks/doc-tung-tu.svg
+    srcDark: /images/posts/recurrent-neural-networks/doc-tung-tu-dark.svg
+    alt: 'Năm ô h₁ tới h₅ nối nhau bằng mũi tên cam. Mỗi ô nhận một từ của câu “Trăm năm trong cõi người”. Từ ô cuối có mũi tên đi lên, đoán từ “ta”.'
+    caption: 'Hình 1. Mũi tên cam là trạng thái ẩn, thứ duy nhất nối một bước với các bước trước.'
+  - kind: image
+    id: anh-huong
+    src: /images/posts/recurrent-neural-networks/anh-huong.svg
+    srcDark: /images/posts/recurrent-neural-networks/anh-huong-dark.svg
+    alt: 'Ảnh hưởng của mỗi ký hiệu tới đáp án, trục dọc là lũy thừa của 10. RNN và LSTM thường giảm từ khoảng 10⁻² ở cuối chuỗi xuống dưới 10⁻¹⁴ ở đầu chuỗi. LSTM mở cổng quên gần như đi ngang quanh 10⁻³.'
+    caption: 'Hình 3. Gradient của đáp án theo từng ký hiệu trong chuỗi dài 60, đo lúc chưa train.'
+  - kind: image
+    id: ba-cong
+    src: /images/posts/recurrent-neural-networks/ba-cong.svg
+    srcDark: /images/posts/recurrent-neural-networks/ba-cong-dark.svg
+    alt: 'Đường trí nhớ dài c chạy ngang phía trên, đi qua một dấu nhân và một dấu cộng. Cổng quên điều khiển dấu nhân, cổng vào điều khiển dấu cộng, cổng ra quyết định phần nào của c được đưa ra ngoài. Cả ba cổng nhận tín hiệu từ trạng thái ẩn h phía dưới.'
+    caption: 'Hình 2. LSTM có thêm một đường trí nhớ riêng, và ba cổng quyết định đọc ghi trên đó.'
+---
+
+Mạng ở [bài trước](/vi/writing/neural-language-models/) chỉ nhìn được đúng 12 ký tự. **RNN** (recurrent neural network) bỏ giới hạn đó bằng cách đọc như người đọc: từng chữ một, và mang theo những gì còn nhớ.
+
+## Một bước, lặp lại mãi
+
+Trí nhớ là một vector $h$, gọi là **trạng thái ẩn**. Mỗi bước, mạng trộn chữ mới $x_t$ với trí nhớ cũ để ra trí nhớ mới:
+
+$$
+h_t = \tanh(x_t W_x + h_{t-1} W_h + b).
+$$
+
+<Visual id="doc-tung-tu" />
+
+```python title="rnn.py"
+import torch
+from torch import nn
+
+def rnn(X, Wx, Wh, b):
+    h, ra = torch.zeros(X.shape[1], len(Wh)), []
+    for x in X:  # từng bước thời gian
+        h = torch.tanh(x @ Wx + h @ Wh + b)
+        ra.append(h)
+    return torch.stack(ra)
+
+torch.manual_seed(0)
+X = torch.randn(7, 2, 3)  # 7 bước, 2 câu, 3 cột
+m = nn.RNN(3, 5)
+Wx, Wh = m.weight_ih_l0.T, m.weight_hh_l0.T
+b = m.bias_ih_l0 + m.bias_hh_l0
+print(torch.allclose(rnn(X, Wx, Wh, b), m(X)[0], atol=1e-6))
+```
+
+```text
+True
+```
+
+Bộ trọng số chỉ có một, dùng lại ở mọi bước, nên câu dài bao nhiêu cũng đọc được. Hàm tự viết khớp với `nn.RNN` của PyTorch.
+
+## Nó nhớ được bao lâu?
+
+Mình thử bằng một trò đơn giản. Ký hiệu đầu tiên là một trong bốn loại, sau đó toàn là ký hiệu nhiễu. Đọc hết chuỗi, mạng phải nói ký hiệu đầu tiên là gì. Đoán bừa thì được 25%.
+
+```python
+class Nho(nn.Module):
+    def __init__(self, lop):
+        super().__init__()
+        self.lop = lop(8, 32)
+        self.ra = nn.Linear(32, 4)
+
+    def forward(self, X):
+        # chỉ dùng bước cuối
+        return self.ra(self.lop(X)[0][-1])
+
+def de(dai, b=128):
+    X = torch.randint(4, 8, (dai, b))  # toàn ký hiệu nhiễu
+    X[0] = y = torch.randint(4, (b,))  # trừ ký hiệu đầu
+    return nn.functional.one_hot(X, 8).float(), y
+
+def hoc(lop, dai):
+    torch.manual_seed(0)
+    m = Nho(lop)
+    toi_uu = torch.optim.Adam(m.parameters(), lr=0.01)
+    for _ in range(600):
+        X, y = de(dai)
+        loss = nn.functional.cross_entropy(m(X), y)
+        toi_uu.zero_grad()
+        loss.backward()
+        nn.utils.clip_grad_norm_(m.parameters(), 1.0)
+        toi_uu.step()
+    X, y = de(dai, 2000)
+    return (m(X).argmax(1) == y).float().mean().item()
+
+for dai in [5, 20, 40, 80]:
+    print(f"dài {dai:2d}: RNN đúng {hoc(nn.RNN, dai):.0%}")
+```
+
+```text
+dài  5: RNN đúng 100%
+dài 20: RNN đúng 100%
+dài 40: RNN đúng 52%
+dài 80: RNN đúng 31%
+```
+
+Chuỗi 20 ký hiệu thì không sao. Tới 40 thì chỉ còn 52%, tới 80 thì gần như đoán bừa. Thông tin vẫn đi được tới cuối chuỗi, nhưng mạng không học được cách giữ nó lại. Nhìn gradient thì hiểu ngay:
+
+```python
+def anh_huong(lop, dai=60):
+    torch.manual_seed(0)
+    m = Nho(lop)
+    X, y = de(dai)
+    X.requires_grad_()
+    nn.functional.cross_entropy(m(X), y).backward()
+    return X.grad.norm(dim=(1, 2))  # theo từng bước
+
+g = anh_huong(nn.RNN)
+print(" ".join(f"{v:.0e}" for v in g[[0, 20, 40, 59]]))
+```
+
+```text
+5e-17 3e-12 2e-07 1e-02
+```
+
+Bốn số này là ảnh hưởng của ký hiệu thứ 1, 21, 41 và 60 lên đáp án, trong chuỗi dài 60. Ký hiệu đầu tiên chỉ còn khoảng $10^{-17}$. Đây lại là [gradient tiêu biến](/vi/writing/vanishing-gradients-and-initialization/): đi ngược 59 bước là nhân 59 lần với cùng một ma trận. Một câu dài 60 chữ, với RNN, cũng là một mạng sâu 60 lớp.
+
+## LSTM: thêm một đường riêng cho trí nhớ
+
+**LSTM** (long short-term memory, 1997) tách trí nhớ dài thành một vector $c$ riêng, và không nhân nó với ma trận nào cả.
+
+<Visual id="ba-cong" />
+
+Ba **cổng** là ba vector số từ 0 đến 1, tính từ chữ vừa đọc và trạng thái ẩn. Cổng quên nhân vào $c$: gần 1 là giữ, gần 0 là xóa. Cổng vào quyết định ghi thêm gì. Cổng ra quyết định phần nào của $c$ được dùng ở bước này. Khi cổng quên gần 1, $c$ đi qua bao nhiêu bước cũng gần như nguyên vẹn. Ý tưởng này rất gần với [đường tắt](/vi/writing/residual-connections/) của ResNet, mà ra đời trước gần hai mươi năm.
+
+```python
+def buoc_lstm(x, h, c, W, b):
+    f, i, g, o = (torch.cat([x, h], 1) @ W + b).chunk(
+        4, dim=1)
+    c = c * torch.sigmoid(f) + torch.sigmoid(i) * torch.tanh(
+        g)
+    return torch.tanh(c) * torch.sigmoid(o), c
+
+m = nn.LSTM(3, 5)
+W = torch.cat([m.weight_ih_l0, m.weight_hh_l0], 1).T
+b = m.bias_ih_l0 + m.bias_hh_l0
+i, f, g, o = [torch.arange(5) + 5 * k for k in range(4)]
+thu_tu = torch.cat([f, i, g, o])  # PyTorch xếp i trước f
+h = c = torch.zeros(2, 5)
+for x in X:
+    h, c = buoc_lstm(x, h, c, W[:, thu_tu], b[thu_tu])
+print(torch.allclose(h, m(X)[0][-1], atol=1e-6))
+```
+
+```text
+True
+```
+
+Mình tưởng tới đây là xong, rồi chạy thử.
+
+```python
+def lstm_mo(vao, k):
+    m = nn.LSTM(vao, k)
+    m.bias_hh_l0.data[k:2 * k] = 3.0  # mở sẵn cổng quên
+    return m
+
+for dai in [5, 20, 40, 80]:
+    print(f"dài {dai:2d}: LSTM {hoc(nn.LSTM, dai):.0%}, "
+          f"LSTM mở cổng quên {hoc(lstm_mo, dai):.0%}")
+for lop in [nn.LSTM, lstm_mo]:
+    g = anh_huong(lop)
+    print(" ".join(f"{v:.0e}" for v in g[[0, 20, 40, 59]]))
+```
+
+```text
+dài  5: LSTM 100%, LSTM mở cổng quên 100%
+dài 20: LSTM 27%, LSTM mở cổng quên 100%
+dài 40: LSTM 24%, LSTM mở cổng quên 100%
+dài 80: LSTM 25%, LSTM mở cổng quên 24%
+3e-15 2e-11 2e-07 4e-03
+3e-03 1e-03 1e-03 3e-03
+```
+
+LSTM có sẵn của PyTorch lại tệ hơn cả RNN: chuỗi 20 đã đoán bừa. Lý do là lúc mới khởi tạo, cổng quên ở quanh $\sigma(0) = 0{,}5$, tức là mỗi bước xóa đi một nửa trí nhớ. Sau 20 bước còn lại chừng một phần triệu, và mạng không nhận được tín hiệu nào để biết rằng nó nên nhớ.
+
+Cách sửa chỉ có một dòng: cho độ lệch của cổng quên bắt đầu ở 3, để $\sigma(3) \approx 0{,}95$. Khi chưa biết gì thì mặc định là nhớ. Chuỗi 40 lên thẳng 100%.
+
+<Visual id="anh-huong" />
+
+Chuỗi 80 thì vẫn chưa được trong 600 bước train, vì $0{,}95^{80}$ cũng chỉ còn khoảng 2%.
+
+## Truyện Kiều, lần nữa
+
+Mình đặt LSTM vào chỗ của mạng 12 ký tự ở bài trước, cùng 300 câu cuối để chấm. Gradient chỉ được đi ngược 64 bước rồi cắt, để khỏi phải nhớ cả tập thơ, còn trạng thái ẩn thì vẫn chuyền tiếp.
+
+```python
+cau = open("kieu.txt").read().splitlines()
+chu = sorted(set("\n".join(cau)))
+so = {c: i for i, c in enumerate(chu)}
+
+def ma(ds):
+    return torch.tensor(
+        [so[c] for c in "\n".join(ds) + "\n"])
+
+class KieuLSTM(nn.Module):
+    def __init__(self, V, d=64, k=192):
+        super().__init__()
+        self.chu = nn.Embedding(V, d)
+        self.lstm = nn.LSTM(d, k, batch_first=True)
+        self.drop = nn.Dropout(0.3)
+        self.ra = nn.Linear(k, V)
+
+    def forward(self, x, nho=None):
+        h, nho = self.lstm(self.drop(self.chu(x)), nho)
+        return self.ra(self.drop(h)), nho
+
+van, thi = ma(cau[:-300]), ma(cau[-300:])
+# 32 đoạn song song
+D = van[:len(van) // 32 * 32].view(32, -1)
+torch.manual_seed(0)
+m = KieuLSTM(len(chu))
+toi_uu = torch.optim.AdamW(m.parameters(), lr=5e-3,
+                           weight_decay=0.05)
+lich = torch.optim.lr_scheduler.LinearLR(
+    toi_uu, 1, 0.05, 12 * 46)
+mat = nn.functional.cross_entropy
+for vong in range(1, 13):
+    m.train()
+    nho = None
+    for i in range(0, D.shape[1] - 65, 64):
+        z, nho = m(D[:, i:i + 64], nho)
+        nho = [v.detach() for v in nho]  # cắt gradient ở đây
+        loss = mat(
+            z.flatten(0, 1), D[:, i + 1 : i + 65].flatten())
+        toi_uu.zero_grad()
+        loss.backward()
+        nn.utils.clip_grad_norm_(m.parameters(), 1.0)
+        toi_uu.step()
+        lich.step()
+    if vong in (1, 4, 12):
+        m.eval()
+        with torch.no_grad():
+            z = m(thi[None, :-1])[0][0]
+        print(f"vòng {vong:2d}: "
+              f"perplexity {mat(z, thi[1:]).exp():.2f}")
+```
+
+```text
+vòng  1: perplexity 8.94
+vòng  4: perplexity 6.25
+vòng 12: perplexity 5.37
+```
+
+Perplexity 5,37 so với 5,63. Tốt hơn, nhưng không nhiều như mình mong khi nó có thể nhìn lại xa bao nhiêu tùy ý.
+
+## Giới hạn
+
+LSTM vẫn phải nhét mọi thứ đã đọc vào một vector có kích thước cố định. Đọc tới câu thứ mười thì tiếng cuối của câu thứ nhất đã bị ghi đè nhiều lần. Nó cũng phải đọc tuần tự: bước 60 phải chờ xong bước 59, nên GPU có hàng nghìn nhân cũng không giúp được bao nhiêu.
+
+Cả hai chuyện đều đến từ việc bắt trí nhớ đi qua từng bước một. [Bài sau](/vi/writing/attention/) bỏ luôn chuỗi đó, và cho mỗi chữ nhìn thẳng tới chữ nó cần.

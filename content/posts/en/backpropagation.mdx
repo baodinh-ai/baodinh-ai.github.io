@@ -1,0 +1,278 @@
+---
+title: 'Backpropagation in NumPy'
+description: 'Walking backward through a network with two weights by hand, doing the same in NumPy for 2,410 parameters, then building automatic differentiation in about 30 lines.'
+slug: backpropagation
+lang: en
+type: guide
+date: 2027-01-30
+tags: [deep-learning, calculus, numpy]
+draft: true
+series: ml-den-agent
+chapter: 5
+order: 36
+translationOf: backpropagation
+related:
+  - first-neural-network
+  - derivatives-and-gradients
+  - softmax-regression
+visuals:
+  - kind: image
+    id: both-ways
+    src: /images/posts/backpropagation/both-ways.svg
+    srcDark: /images/posts/backpropagation/both-ways-dark.svg
+    alt: 'Four circles a, h, z, L in a row. Blue arrows run left to right carrying the values 0.60, 0.54, −0.32, 1.75. Orange arrows run back carrying derivatives, multiplied at each step by −2.64, then −0.60, then 0.71. Branches down from a and z give dw₁ = 1.69 and dw₂ = −1.42.'
+    caption: 'Figure 1. Blue numbers are values from the forward pass. Orange numbers are the derivatives of L with respect to each circle, computed right to left.'
+  - kind: image
+    id: first-layer
+    src: /images/posts/backpropagation/first-layer.svg
+    srcDark: /images/posts/backpropagation/first-layer-dark.svg
+    alt: 'Sixteen 8 by 8 squares, each showing the weights of one hidden unit. A few have orange and blue streaks side by side that look like strokes, while many others look jumbled.'
+    caption: 'Figure 2. Weights of 16 of the 32 hidden units. Orange is where a unit wants to see ink, blue is where it does not.'
+---
+
+The network in the [previous post](/en/writing/first-neural-network/) learned by nudging each weight and measuring the loss again. With 2,410 weights, a single step already took a second. **Backpropagation** computes all of those derivatives in one round trip, and all of today's deep learning rests on it.
+
+## A network with two weights
+
+Take the smallest network possible: one input, one hidden unit, one output. The loss is the squared error.
+
+```python title="backprop.py"
+import numpy as np
+
+x, y = 1.5, 1.0
+w1, w2 = 0.4, -0.6
+
+a = w1 * x  # forward: compute and remember
+h = np.tanh(a)
+z = w2 * h
+L = (z - y) ** 2
+print(f"a = {a:.4f}, h = {h:.4f}, z = {z:.4f}, L = {L:.4f}")
+
+dz = 2 * (z - y)  # backward: multiply derivatives
+dw2 = dz * h
+dh = dz * w2
+da = dh * (1 - h**2)
+dw1 = da * x
+print(f"dz = {dz:.4f}, dh = {dh:.4f}, da = {da:.4f}")
+print(f"dw1 = {dw1:.4f}, dw2 = {dw2:.4f}")
+```
+
+```text
+a = 0.6000, h = 0.5370, z = -0.3222, L = 1.7483
+dz = -2.6445, dh = 1.5867, da = 1.1290
+dw1 = 1.6936, dw2 = -1.4202
+```
+
+The first half computes forward as usual and keeps the values in between. The second half starts at the end. $L$ changes with $z$ at a rate of $2(z - y)$. And $z$ changes with $h$ at a rate of $w_2$, so $L$ changes with $h$ at the product of the two. Each step further back multiplies by one more number. This is the [chain rule](/en/writing/derivatives-and-gradients/), applied from right to left.
+
+<Visual id="both-ways" />
+
+Two things make this fast. The $-2.64$ at $z$ is used for `dw2` and for everything before it, and it's computed only once. And the numbers to multiply by, such as $h$ and $x$, are already there from the forward pass.
+
+The signs can be read too. `dw1` is positive, so lowering $w_1$ lowers the loss. `dw2` is negative, so $w_2$ should go up.
+
+## A whole layer at once
+
+For digit images, each circle becomes a matrix: 1,400 images by the number of units. I write it for any number of layers, with ReLU in the hidden ones.
+
+```python
+from sklearn.datasets import load_digits
+
+digits = load_digits()
+rng = np.random.default_rng(seed=0)
+order = rng.permutation(1797)
+X, y = digits.data[order] / 16, digits.target[order]
+X_train, y_train = X[:1400], y[:1400]
+X_test, y_test = X[1400:], y[1400:]
+
+def init(sizes, rng):
+    return [
+        (
+            rng.normal(
+                0, np.sqrt(2 / n_in), size=(n_in, n_out)),
+            np.zeros(n_out))
+        for n_in, n_out in zip(sizes, sizes[1:])]
+
+def forward(layers, X):
+    H = [X]  # keep the input of each layer
+    for i, (W, b) in enumerate(layers):
+        Z = H[-1] @ W + b
+        H.append(
+            np.maximum(Z, 0) if i < len(layers) - 1 else Z)
+    return H
+```
+
+The `forward` function keeps the input of each layer in the list `H`. The backward pass uses that list again.
+
+```python
+def softmax(Z):
+    e = np.exp(Z - Z.max(axis=1, keepdims=True))
+    return e / e.sum(axis=1, keepdims=True)
+
+def loss(layers, X, y):
+    P = softmax(forward(layers, X)[-1])
+    return -np.mean(np.log(P[np.arange(len(y)), y]))
+
+def backward(layers, X, y):
+    H = forward(layers, X)
+    D = softmax(H[-1])
+    D[np.arange(len(y)), y] -= 1
+    D /= len(y)  # error at the ten scores
+    grad = []
+    for i in reversed(range(len(layers))):
+        W, b = layers[i]
+        grad.append((H[i].T @ D, D.sum(axis=0)))
+        # error of the layer before
+        D = (D @ W.T) * (H[i] > 0)
+    return grad[::-1]
+```
+
+`D` is the derivative being passed back, one row per image. At the final scores it is the probability minus the label, exactly as in the [softmax post](/en/writing/softmax-regression/). After that, every layer needs only two formulas:
+
+$$
+\nabla_W L = H^\top D, \qquad D_{\text{prev}} = (D\, W^\top) \odot [H > 0] .
+$$
+
+The first is the gradient used to update the weights. The second passes the error to the layer before, multiplied by the derivative of ReLU, which is 1 for units that are on and 0 for units that are off. A unit that was off gets no blame for that prediction.
+
+The formulas look reasonable, but it's still worth checking them against the nudging method.
+
+```python
+layers = init([64, 32, 10], rng)
+grad = backward(layers, X_train, y_train)
+h = 1e-5
+for i, pos in [(0, (20, 3)), (0, (43, 30)), (1, (5, 8))]:
+    W = layers[i][0]
+    old = W[pos]
+    W[pos] = old + h
+    up = loss(layers, X_train, y_train)
+    W[pos] = old - h
+    down = loss(layers, X_train, y_train)
+    W[pos] = old
+    print(f"layer {i + 1}: {grad[i][0][pos]:.8f} "
+          f"{(up - down) / (2 * h):.8f}")
+```
+
+```text
+layer 1: 0.01134839 0.01134839
+layer 1: 0.00225588 0.00225588
+layer 2: -0.00574819 -0.00574819
+```
+
+They match in the first layer and in the last. Now the timing:
+
+```python
+import time
+
+def timed(f, repeat=200):
+    t = time.perf_counter()
+    for _ in range(repeat):
+        f()
+    return 1000 * (time.perf_counter() - t) / repeat
+
+fwd = timed(lambda: loss(layers, X_train, y_train))
+back = timed(lambda: backward(layers, X_train, y_train))
+print(f"forward only: {fwd:.2f} ms, both ways: "
+      f"{back:.2f} ms")
+print("numerically, 2,410 parameters: "
+      f"{2 * 2410 * fwd / 1000:.1f} s")
+```
+
+```text
+forward only: 0.35 ms, both ways: 1.08 ms
+numerically, 2,410 parameters: 1.7 s
+```
+
+Going forward and back costs about three forward passes, no matter how many weights there are. Here it is roughly 1,600 times faster than the numerical way, and the gap grows with the size of the network.
+
+## Real training
+
+```python
+def accuracy(layers, X, y):
+    return np.mean(
+        forward(layers, X)[-1].argmax(axis=1) == y)
+
+for step in range(2001):
+    if step in (0, 10, 100, 500, 2000):
+        print(f"step {step:4d}: "
+              f"loss {loss(layers, X_train, y_train):.4f}, "
+              "test accuracy "
+              f"{accuracy(layers, X_test, y_test):.1%}")
+    grad = backward(layers, X_train, y_train)
+    layers = [(W - 0.5 * gW, b - 0.5 * gb)
+           for (W, b), (gW, gb) in zip(layers, grad)]
+```
+
+```text
+step    0: loss 2.4030, test accuracy 7.6%
+step   10: loss 1.3266, test accuracy 75.8%
+step  100: loss 0.1626, test accuracy 97.5%
+step  500: loss 0.0428, test accuracy 98.0%
+step 2000: loss 0.0078, test accuracy 98.0%
+```
+
+The network reaches 98.0%, exactly the same as softmax regression on the same 397 images. Its training loss is much lower, 0.008 against 0.090. The hidden layer helps it remember the training set more closely, but 8 by 8 digits were easy to begin with and there isn't much left to improve. Shift the images one pixel to the right and it also falls to 47.1%, not much better than softmax.
+
+<Visual id="first-layer" />
+
+Unlike the ten squares of softmax, no unit here corresponds to a digit. One looks for a slanted stroke, another for a gap in the middle, and many I can't read at all. It's the next layer that assembles them into digits.
+
+## Letting the machine go backward
+
+Rewriting the backward pass by hand for every new architecture invites mistakes. But the work is purely mechanical. Each operation only has to remember which numbers it was computed from and the derivative with respect to each.
+
+```python title="autograd.py"
+class Num:
+    def __init__(self, v, parents=()):
+        self.v, self.parents, self.grad = v, parents, 0.0
+
+    def __add__(self, o):
+        return Num(self.v + o.v, [(self, 1.0), (o, 1.0)])
+
+    def __mul__(self, o):
+        return Num(self.v * o.v, [(self, o.v), (o, self.v)])
+
+    def tanh(self):
+        t = np.tanh(self.v)
+        return Num(t, [(self, 1 - t**2)])
+
+    def back(self):
+        order, seen = [], set()
+        def visit(n):
+            if n not in seen:
+                seen.add(n)
+                for c, _ in n.parents:
+                    visit(c)
+                order.append(n)
+        visit(self)
+        self.grad = 1.0
+        for n in reversed(order):
+            for c, slope in n.parents:
+                c.grad += n.grad * slope
+```
+
+Adding, multiplying, or taking `tanh` creates a new `Num` that records its parents. The `back` method puts the numbers in order and walks from the last to the first, adding derivatives into each parent. They have to be added, because one number may be used in several places.
+
+```python
+x, minus_y = Num(1.5), Num(-1.0)
+w1, w2 = Num(0.4), Num(-0.6)
+e = (w1 * x).tanh() * w2 + minus_y
+L = e * e
+L.back()
+print(f"L = {L.v:.4f}, dw1 = {w1.grad:.4f}, "
+      f"dw2 = {w2.grad:.4f}")
+```
+
+```text
+L = 1.7483, dw1 = 1.6936, dw2 = -1.4202
+```
+
+It gives the same two numbers as the hand calculation at the top, and this time I only wrote the forward part.
+
+## Limits
+
+The speed is paid for in memory. Every value in between has to be kept until the backward pass, so training a network takes much more memory than using it to predict.
+
+Something else is worth noticing. Going backward means multiplying many numbers in a row. Through two layers that's fine. Through twenty, the product can become so small that the first layers learn nothing. The series comes back to this a few posts from now.
+
+The `Num` class above handles one number at a time, so it's very slow. PyTorch applies the same idea to whole matrices, and the [next post](/en/writing/pytorch-training-loop/) switches to it.

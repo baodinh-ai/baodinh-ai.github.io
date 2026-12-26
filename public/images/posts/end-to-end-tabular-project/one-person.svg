@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 256" width="600" height="256" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>What each column contributed for one person</title>
+<text x="150" y="28" font-size="16" fill="#1b2622" text-anchor="end">pdays</text>
+<rect x="176" y="12" width="354" height="22" fill="#cc4f1c"/>
+<text x="537" y="28" font-size="16" fill="#35423c">+1.55</text>
+<text x="150" y="62" font-size="16" fill="#1b2622" text-anchor="end">job</text>
+<rect x="176" y="46" width="211.8" height="22" fill="#cc4f1c"/>
+<text x="394.8" y="62" font-size="16" fill="#35423c">+0.93</text>
+<text x="150" y="96" font-size="16" fill="#1b2622" text-anchor="end">previous</text>
+<rect x="176" y="80" width="108.5" height="22" fill="#cc4f1c"/>
+<text x="291.5" y="96" font-size="16" fill="#35423c">+0.48</text>
+<text x="150" y="130" font-size="16" fill="#1b2622" text-anchor="end">contact</text>
+<rect x="176" y="114" width="66.5" height="22" fill="#cc4f1c"/>
+<text x="249.5" y="130" font-size="16" fill="#35423c">+0.29</text>
+<text x="150" y="164" font-size="16" fill="#1b2622" text-anchor="end">poutcome</text>
+<rect x="176" y="148" width="66" height="22" fill="#cc4f1c"/>
+<text x="249" y="164" font-size="16" fill="#35423c">+0.29</text>
+<text x="150" y="198" font-size="16" fill="#1b2622" text-anchor="end">marital</text>
+<rect x="176" y="182" width="37.3" height="22" fill="#cc4f1c"/>
+<text x="220.3" y="198" font-size="16" fill="#35423c">+0.16</text>
+<text x="150" y="232" font-size="16" fill="#1b2622" text-anchor="end">other columns</text>
+<rect x="176" y="216" width="89.8" height="22" fill="#cc4f1c"/>
+<text x="272.8" y="232" font-size="16" fill="#35423c">+0.39</text>
+<line x1="176" y1="6" x2="176" y2="248" stroke="#73827a" stroke-width="1" stroke-linecap="round"/>
+</svg>

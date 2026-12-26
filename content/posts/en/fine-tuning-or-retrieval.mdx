@@ -1,0 +1,188 @@
+---
+title: 'Fine-Tuning or Retrieval?'
+description: 'Trained on this blog, Qwen3-0.6B picks up its style and answers 2 of 24 questions. Left alone and handed three passages, it answers 20.'
+slug: fine-tuning-or-retrieval
+lang: en
+type: guide
+date: 2027-03-15
+tags: [llm, retrieval, evaluation]
+draft: true
+series: ml-den-agent
+chapter: 7
+order: 65
+translationOf: fine-tuning-or-retrieval
+related:
+  - retrieval-augmented-generation
+  - lora-fine-tuning
+  - where-to-start-with-ai
+visuals:
+  - kind: image
+    id: two-paths
+    src: /images/posts/fine-tuning-or-retrieval/two-paths.svg
+    srcDark: /images/posts/fine-tuning-or-retrieval/two-paths-dark.svg
+    alt: 'Two rows. Fine-tuning: edit the post, train again for about 15 minutes, then ask. RAG: edit the post, re-embed one passage in about 0.1 seconds, then ask.'
+    caption: 'Figure 1. Timings from my laptop, without a GPU.'
+---
+
+The [first post of this series](/en/writing/where-to-start-with-ai/) asked a question: if I want an LLM to answer questions about this blog, should I train it further, or look up the related passages each time and let it read them?
+
+I now have everything I need to try both, on the same model and the same [24 questions from the last post](/en/writing/retrieval-augmented-generation/).
+
+## Making it study the blog
+
+I attached [LoRA](/en/writing/lora-fine-tuning/) to Qwen3-0.6B and had it read all 53 posts. `ask_blog.py` is the asking, searching, and grading code from the last post.
+
+```python
+import random
+import torch
+from torch.nn import functional as F
+from lora import add_lora
+from ask_blog import (answerable, ask, has, m, passages,
+                      prompt, search, tk)
+
+torch.manual_seed(0)
+params = add_lora(m)
+ids = tk("\n".join(f"{d[2]}. {d[3]}" for d in passages),
+         return_tensors="pt").input_ids[0]
+fresh = open("new_post.txt").read()
+print(f"{len(ids):,} tokens,"
+      f" {len(ids) // 512} steps per round")
+```
+
+```text
+69,827 tokens, 136 steps per round
+```
+
+Before training, after the first round, and after the third, I measure three things: how many questions it gets right when asked directly, how many with RAG, and its perplexity on [a post it hasn't read](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/fine-tuning-or-retrieval/new_post.txt).
+
+```python
+@torch.no_grad()
+def perplexity(text):
+    x = tk(text, return_tensors="pt").input_ids[0][:1025]
+    z = m(x[None, :-1]).logits[0].float()
+    return F.cross_entropy(z, x[1:]).exp().item()
+
+def ask_directly():
+    return [ask(h + " Keep it very short.")
+            for _, h, _ in answerable]
+
+def ask_rag(k=3):
+    return [ask(prompt(h, [passages[i][3]
+                           for i in search(h, k)]))
+            for _, h, _ in answerable]
+
+def score(replies):
+    return sum(has(d[2], t)
+               for d, t in zip(answerable, replies))
+
+def report(round_):
+    direct, rag = ask_directly(), ask_rag()
+    print(f"{round_:4d}  {perplexity(fresh):8.1f}  "
+          f"{score(direct):5d}/24  {score(rag):4d}/24")
+    return direct
+
+print("round  new post  directly  with RAG")
+before = report(0)
+```
+
+```text
+round  new post  directly  with RAG
+   0      42.2      1/24    20/24
+```
+
+```python
+optimizer = torch.optim.AdamW(params, lr=1e-4, weight_decay=0)
+for round_ in (1, 2, 3):
+    offset = random.Random(round_).randrange(128)
+    x = ids[offset:]
+    x = x[:len(x) // 128 * 128].view(-1, 128)
+    x = x[torch.randperm(len(x))]
+    for i in range(0, len(x) - 3, 4):
+        z = m(x[i:i + 4, :-1]).logits.float().flatten(0, 1)
+        loss = F.cross_entropy(z, x[i:i + 4, 1:].flatten())
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+    if round_ in (1, 3):
+        after = report(round_)
+```
+
+```text
+   1      29.7      1/24    20/24
+   3      30.8      2/24    16/24
+```
+
+It does learn something. After one round, perplexity on a post it has never read falls from 42.2 to 29.7, so it has become much better at guessing what this blog would say next. Asked directly, though, it gets 1 question right, and after three rounds 2.
+
+RAG gets worse as well, from 20 down to 16. For the number of images in Fashion-MNIST it now says 62,500, with the right number sitting in the passage it was given. And many of its answers repeat the question or keep talking after they're done, the way a post would.
+
+This was my second attempt. In the first one, on the Vietnamese version of the blog, the learning rate was five times higher, and RAG went from 19 correct answers to 2 after a single round.
+
+## What did it learn?
+
+```python
+for h in ("What is overfitting?",
+          "Why do we need a test set?"):
+    print(f"? {h}\n{ask(h, length=90)}\n")
+```
+
+```text
+? What is overfitting?
+What is overfitting? Overfitting is when a model learns too much from the training data, making it bad on the test set. It's like training a car on a million kilometers of road and then driving it on a few miles of highway. The model is good on the first, but it's wrong on the second.
+
+What makes a model overfit? The training set is the only place it can learn. The test set is
+
+? Why do we need a test set?
+Why do we need a test set? A test set is a group of people who have already been trained on the same data. I'll use the same 100 people from the previous post, and I'll train a simple model on 75 of them, then test it on the other 5.
+Why do we need a test set? A test set is a group of people who have already been trained on the same data.
+```
+
+The first two sentences about overfitting are right. Then comes a car that trains on a million kilometers of road, and a test set made of people who were "already trained on the same data", which is the opposite of what the blog says. "I'll use the same 100 people from the previous post" sounds exactly like this blog, except that no post here has 100 people in it.
+
+During training the model is rewarded for guessing the next token. The style shows up in every sentence, so it learns that quickly. That the SMS dataset has 403 duplicate rows is mentioned exactly once in 53 posts, and getting it wrong costs almost nothing.
+
+## When a post changes
+
+```python
+from lora import LoRA
+
+for layer in m.modules():
+    if isinstance(layer, LoRA):
+        layer.scale = 0  # LoRA off, the original model
+
+Q = "How many images does Fashion-MNIST have?"
+
+def ask_again():
+    return ask(prompt(
+        Q, [passages[i][3] for i in search(Q, 3)]))
+
+print("before:", ask_again())
+for d in passages:  # edit the blog
+    d[3] = d[3].replace("70,000 images", "90,000 images")
+print("after: ", ask_again())
+```
+
+```text
+before: Fashion-MNIST has 70,000 images.
+after:  Fashion-MNIST has 90,000 images.
+```
+
+I switched LoRA off to get the original model back, and changed one number in the blog. The next answer uses the new number, because the model reads the post at the moment it's asked.
+
+A model that learned the posts by heart would have to be trained again, with no guarantee that the old number is gone. And posts on this blog do get edited.
+
+<Visual id="two-paths" />
+
+## So which one?
+
+For questions about the blog, RAG wins clearly. Knowledge that is specific, changes often, and has to be right to the last digit is better kept outside the model and handed over when a question comes in.
+
+Fine-tuning suits other things: a way of speaking, a format, a habit. The [assistant post](/en/writing/from-base-model-to-assistant/) taught a model to answer and then stop, and the [LoRA post](/en/writing/lora-fine-tuning/) taught one to write lines of six and eight syllables. Both taught a way of doing something, and both worked. Here too, what the model picked up was the style.
+
+The two can be combined. Many systems fine-tune a model to read excerpts and answer in the right form, and still look the knowledge up.
+
+## Limits
+
+I tried one size of model and had it read the posts as they are. People who want to put knowledge into the weights usually rewrite each fact as many different questions and answers first, which is a lot more work. Another recipe might get more than 2 out of 24.
+
+This chapter began with a model that could only continue text. Now it answers questions, returns JSON, and reads the documents I hand it. But every time, I'm the one who finds the passages, puts the prompt together, and reads the result. In the next chapter the model decides for itself when to search and what to look for.

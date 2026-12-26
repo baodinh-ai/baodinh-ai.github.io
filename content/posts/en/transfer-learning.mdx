@@ -1,0 +1,287 @@
+---
+title: 'Transfer Learning on Satellite Images'
+description: 'ResNet-18 learned from everyday photos, yet with 5 images per class it labels 71% of satellite images correctly. With 100 per class and fine-tuning it gets 94.1%, against 84.7% from scratch.'
+slug: transfer-learning
+lang: en
+type: guide
+date: 2027-02-13
+tags: [deep-learning, computer-vision, remote-sensing]
+draft: true
+series: ml-den-agent
+chapter: 5
+order: 45
+translationOf: transfer-learning
+related:
+  - convolutional-neural-networks
+  - residual-connections
+  - dropout-and-weight-decay
+visuals:
+  - kind: image
+    id: ten-classes
+    src: /images/posts/transfer-learning/ten-classes.svg
+    srcDark: /images/posts/transfer-learning/ten-classes-dark.svg
+    alt: 'Ten groups of small satellite images, four in each: annual crop, forest, low vegetation, highway, industrial, pasture, permanent crop, residential, river, and sea or lake.'
+    caption: 'Figure 1. The ten classes in EuroSAT, with four images each.'
+  - kind: image
+    id: map
+    src: /images/posts/transfer-learning/map.svg
+    srcDark: /images/posts/transfer-learning/map-dark.svg
+    alt: 'A grid of 360 small satellite images. Dark forests gather on one side, sea forms its own patch, housing and industrial areas sit next to each other, and rivers and roads are mixed together.'
+    caption: 'Figure 2. Test images arranged by their 512 ResNet numbers, squeezed into two dimensions with t-SNE and spread evenly over a grid. Images close together look similar to the network.'
+  - kind: image
+    id: four-ways
+    src: /images/posts/transfer-learning/four-ways.svg
+    srcDark: /images/posts/transfer-learning/four-ways-dark.svg
+    alt: 'Horizontal bars: color only 63.4%, CNN from scratch 84.7%, frozen ResNet 90.9%, fine-tuned ResNet 94.1%.'
+    caption: 'Figure 4. Four approaches with the same 1,000 images to learn from and 1,000 to score on.'
+  - kind: image
+    id: river-or-road
+    src: /images/posts/transfer-learning/river-or-road.svg
+    srcDark: /images/posts/transfer-learning/river-or-road-dark.svg
+    alt: 'Six satellite images. Three narrow rivers running across fields were called highways, and three curving roads were called rivers.'
+    caption: 'Figure 5. At 10 meters per pixel, a river and a road are both one long streak.'
+---
+
+Training a large network from scratch takes a lot of images. **Transfer learning** goes around that. You take a network someone else trained on a million images and teach only its last part your own problem. I try it on satellite images, which that network has never seen.
+
+## The data
+
+[EuroSAT](https://github.com/phelber/EuroSAT) has 27,000 images cut from the Sentinel-2 satellite, each 64 by 64 pixels, with every pixel covering 10 meters on the ground. The zip file is on [Zenodo](https://zenodo.org/records/7711810). To mimic a shortage of labels, I take only 200 images per class, half to learn from and half to score on.
+
+```python title="satellite.py"
+import io
+import zipfile
+
+import numpy as np
+import torch
+from PIL import Image
+
+archive = zipfile.ZipFile("EuroSAT_RGB.zip")
+names = sorted(
+    t for t in archive.namelist() if t.endswith(".jpg"))
+classes = sorted({t.split("/")[-2] for t in names})
+print(len(names), classes)
+
+rng = np.random.default_rng(seed=0)
+def pick(l, k=200):  # 200 images per class
+    own = [t for t in names if t.split("/")[-2] == l]
+    return [
+        np.asarray(Image.open(io.BytesIO(archive.read(t))))
+        for t in rng.permutation(own)[:k]]
+
+# class, image, 64, 64, 3
+images = np.array([pick(l) for l in classes])
+train, test = images[:, :100], images[:, 100:]
+print(train.shape, test.shape)
+```
+
+```text
+27000 ['AnnualCrop', 'Forest', 'HerbaceousVegetation', 'Highway', 'Industrial', 'Pasture', 'PermanentCrop', 'Residential', 'River', 'SeaLake']
+(10, 100, 64, 64, 3) (10, 100, 64, 64, 3)
+```
+
+<Visual id="ten-classes" />
+
+## Taking off the last layer
+
+ResNet-18 is an 18-layer convolutional network with [shortcuts](/en/writing/residual-connections/), trained to tell apart the 1,000 classes of ImageNet: dogs, cars, chairs, coffee mugs. None of them is "pasture seen from above." But the last layer is only a matrix multiplication. Remove it, and the rest takes an image and returns 512 numbers describing it.
+
+```python
+from torchvision.models import ResNet18_Weights, resnet18
+
+w = ResNet18_Weights.DEFAULT
+body = resnet18(weights=w)
+count = sum(p.numel() for p in body.parameters())
+print(f"{count:,} parameters, last layer {body.fc}")
+
+body.fc = torch.nn.Identity()  # drop the last layer
+body.eval()
+
+@torch.no_grad()
+def features(A):
+    A = torch.tensor(A.reshape(-1, 64, 64, 3)).permute(
+        0, 3, 1, 2)
+    return np.concatenate([body(w.transforms()(a)).numpy()
+                           for a in A.split(50)])
+
+F_train, F_test = features(train), features(test)
+print(F_train.shape, F_test.shape)
+```
+
+```text
+11,689,512 parameters, last layer Linear(in_features=512, out_features=1000, bias=True)
+(1000, 512) (1000, 512)
+```
+
+`w.transforms()` enlarges the image to 224 by 224 and normalizes the colors exactly the way the network was trained. Skipping this step is a common mistake.
+
+I haven't trained anything yet. But arrange the images by those 512 numbers and they already gather into groups.
+
+<Visual id="map" />
+
+A network that learned from dogs and chairs knows how to look at texture, edges, color, and repeating patterns. All of that works for fields and rooftops too.
+
+## Logistic regression is enough
+
+Putting a logistic regression on top of the 512 numbers gives a classifier. For comparison, I do the same with six simple numbers, the mean and standard deviation of the three color channels.
+
+```python
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+y_test = np.repeat(np.arange(10), 100)
+def color(A):                               # color only
+    A = A.reshape(-1, 64 * 64, 3) / 255
+    return np.concatenate([A.mean(1), A.std(1)], axis=1)
+
+def score(A_train, A_test, k):  # k images per class
+    use = np.arange(1000) % 100 < k
+    m = make_pipeline(StandardScaler(),
+                      LogisticRegression(max_iter=2000))
+    m.fit(A_train[use], np.repeat(np.arange(10), k))
+    return m.score(A_test, y_test)
+
+for k in [5, 10, 20, 50, 100]:
+    print(f"{k:3d} images per class: "
+          f"features {score(F_train, F_test, k):.1%}, "
+          f"color {score(color(train), color(test), k):.1%}")
+```
+
+```text
+  5 images per class: features 71.0%, color 45.6%
+ 10 images per class: features 79.0%, color 51.9%
+ 20 images per class: features 84.6%, color 57.9%
+ 50 images per class: features 87.8%, color 60.5%
+100 images per class: features 90.9%, color 63.4%
+```
+
+```chart
+type: line
+title: The fewer images, the more a pretrained network is worth
+x: Images per class
+y: Correct (%)
+yMin: 40
+yMax: 100
+data: |
+  images; ResNet features; Color only
+  5; 71.0; 45.6
+  10; 79.0; 51.9
+  20; 84.6; 57.9
+  50; 87.8; 60.5
+  100; 90.9; 63.4
+caption: 'Figure 3. Five images per class, 50 in total, are enough for 71%.'
+```
+
+Labeling five images per class takes a few minutes, and that already gives 71%. Going from 50 to 100 adds only 3 more points.
+
+## From scratch, and fine-tuning
+
+What if I train a CNN from scratch on the same 1,000 images? Satellite images have no up or down, so I can [augment the data](/en/writing/dropout-and-weight-decay/) with any rotation or flip.
+
+```python
+from torch import nn
+
+mean = torch.tensor(w.transforms().mean)[:, None, None]
+std = torch.tensor(w.transforms().std)[:, None, None]
+def normalize(A):
+    A = torch.tensor(A.reshape(-1, 64, 64, 3)).permute(
+        0, 3, 1, 2)
+    return (A.float() / 255 - mean) / std
+
+X, X_test = normalize(train), normalize(test)
+y = torch.arange(10).repeat_interleave(100)
+y_test = y.clone()
+
+def augment(a):  # rotate and flip
+    a = a.rot90(torch.randint(4, ()).item(), (2, 3))
+    return a.flip(3) if torch.rand(()) < 0.5 else a
+
+def fit(m, epochs, lr):
+    optimizer = torch.optim.AdamW(m.parameters(), lr=lr)
+    schedule = torch.optim.lr_scheduler.OneCycleLR(
+        optimizer, lr, total_steps=20 * epochs)
+    for _ in range(epochs):
+        m.train()
+        for i in torch.randperm(1000).split(50):
+            loss = nn.functional.cross_entropy(
+                m(augment(X[i])), y[i])
+            optimizer.zero_grad()
+            loss.backward()
+            optimizer.step()
+            schedule.step()
+    m.eval()
+    with torch.no_grad():
+        pred = torch.cat(
+            [m(a).argmax(1) for a in X_test.split(100)])
+    return pred
+
+def block(n_in, n_out):
+    return [
+        nn.Conv2d(n_in, n_out, 3, padding=1),
+        nn.BatchNorm2d(n_out), nn.ReLU(), nn.MaxPool2d(2)]
+
+torch.manual_seed(0)
+small = nn.Sequential(
+    *block(3, 32), *block(32, 64), *block(64, 128),
+    nn.AdaptiveAvgPool2d(1), nn.Flatten(), nn.Linear(128, 10))
+d = fit(small, 40, 3e-3)
+print("CNN from scratch: "
+      f"{(d == y_test).float().mean():.1%}")
+```
+
+```text
+CNN from scratch: 84.7%
+```
+
+Forty epochs, 84.7%. That's not bad, but it's still behind a pretrained network with none of its weights touched.
+
+The last approach is **fine-tuning**. I replace the last layer with a new one that has 10 outputs, then keep training the whole network from the weights it already has.
+
+```python
+torch.manual_seed(0)
+body = resnet18(weights=w)
+body.fc = nn.Linear(512, 10)              # new last layer
+d = fit(body, 8, 1e-3)
+print(f"fine-tune: {(d == y_test).float().mean():.1%}")
+```
+
+```text
+fine-tune: 94.1%
+```
+
+<Visual id="four-ways" />
+
+Eight epochs take it to 94.1%. This time I feed in the 64 by 64 images directly, since the network can adjust to the new size on its own. The learning rate should be small when fine-tuning. Early steps that are too large erase what the network learned before.
+
+## What does it get wrong?
+
+```python
+table = torch.zeros(10, 10, dtype=int)
+for actual, pred in zip(y_test, d):
+    table[actual, pred] += 1
+table.fill_diagonal_(0)
+for k in table.flatten().argsort(descending=True)[:4]:
+    a, b = divmod(k.item(), 10)
+    print(f"{classes[a]} -> {classes[b]}: "
+          f"{table[a, b]} images")
+```
+
+```text
+River -> Highway: 10 images
+PermanentCrop -> HerbaceousVegetation: 9 images
+Highway -> PermanentCrop: 4 images
+Highway -> River: 3 images
+```
+
+<Visual id="river-or-road" />
+
+The most common mistake is calling a river a highway. Looking at the images up close, I can't really blame it.
+
+## Limits
+
+The images here were picked at random from one dataset, so training and test images may come from the same region of Europe. Point this model at the Mekong Delta and the number would certainly be lower, and it would have to be measured again on images from there.
+
+ResNet also only takes red, green, and blue, while Sentinel-2 records 13 spectral bands. The near-infrared band is very useful for looking at plants, and using it would mean changing the network's first layer.
+
+This chapter went from two units folding a plane to a network that can read satellite images. Images are numbers to begin with. Text isn't, so the next chapter starts with [cutting a sentence into pieces](/en/writing/tokenization-and-bpe/).

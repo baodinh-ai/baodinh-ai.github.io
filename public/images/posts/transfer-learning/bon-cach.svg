@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 192" width="600" height="192" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Độ chính xác của bốn cách trên cùng 1.000 ảnh để học</title>
+<text x="168" y="31" font-size="17" fill="#1b2622" text-anchor="end">chỉ nhìn màu</text>
+<rect x="180" y="10" width="221.9" height="30" rx="4" fill="#434e47"/>
+<text x="411.9" y="31" font-size="17" fill="#1b2622" font-weight="600">63,4%</text>
+<text x="168" y="77" font-size="17" fill="#1b2622" text-anchor="end">CNN học từ đầu</text>
+<rect x="180" y="56" width="296.4" height="30" rx="4" fill="#1f6ac4"/>
+<text x="486.4" y="77" font-size="17" fill="#1b2622" font-weight="600">84,7%</text>
+<text x="168" y="123" font-size="17" fill="#1b2622" text-anchor="end">ResNet giữ nguyên</text>
+<rect x="180" y="102" width="318.2" height="30" rx="4" fill="#0b8a63"/>
+<text x="508.2" y="123" font-size="17" fill="#1b2622" font-weight="600">90,9%</text>
+<text x="168" y="169" font-size="17" fill="#1b2622" text-anchor="end">ResNet fine-tune</text>
+<rect x="180" y="148" width="329.3" height="30" rx="4" fill="#cc4f1c"/>
+<text x="519.3" y="169" font-size="17" fill="#1b2622" font-weight="600">94,1%</text>
+</svg>

@@ -1,0 +1,234 @@
+---
+title: 'Momentum and Adam from Scratch'
+description: 'Momentum and Adam in NumPy, 50 steps each in a narrow ravine, then five learning rates from 0.0001 to 1 on clothing images.'
+slug: momentum-and-adam
+lang: en
+type: guide
+date: 2027-02-02
+tags: [deep-learning, optimization, numpy]
+draft: true
+series: ml-den-agent
+chapter: 5
+order: 38
+translationOf: momentum-and-adam
+related:
+  - pytorch-training-loop
+  - implementing-gradient-descent-from-scratch
+  - stochastic-and-mini-batch-gradient-descent
+visuals:
+  - kind: image
+    id: three-paths
+    src: /images/posts/momentum-and-adam/three-paths.svg
+    srcDark: /images/posts/momentum-and-adam/three-paths-dark.svg
+    alt: 'Three panels of the same loss, a long narrow ravine, starting at the upper left with the target in the middle. SGD bounces between the walls, then crawls and does not arrive. Momentum swings in waves, overshoots a little, and comes back. Adam follows a smooth curve, also overshooting before it returns.'
+    caption: 'Figure 1. Each dot is one step and the × is the bottom of the loss. All three take 50 steps.'
+  - kind: image
+    id: lr-sweep
+    src: /images/posts/momentum-and-adam/lr-sweep.svg
+    srcDark: /images/posts/momentum-and-adam/lr-sweep-dark.svg
+    alt: 'Accuracy by learning rate from 0.0001 to 1. SGD peaks at 72% at 0.1. Momentum peaks near 83% at 0.1. Adam is above 70% already at 0.0001, peaks near 84% at 0.01, then drops to 60% at 0.1.'
+    caption: 'Figure 2. Each point is one training run of two epochs on 20,000 images.'
+---
+
+Gradient descent has exactly one number to choose, the learning rate, and it applies to every weight equally. This post looks at where that single number isn't enough, and at two fixes that almost everyone who trains neural networks uses.
+
+## The ravine
+
+I take a simple loss with two weights that is 40 times steeper along $w_2$ than along $w_1$. Drawn out, it looks like a long, narrow ravine.
+
+```python title="adam.py"
+import numpy as np
+
+def grad(w):  # loss = 0.5·(w₁² + 40·w₂²)
+    return np.array([1.0, 40.0]) * w
+
+def sgd(w, lr, steps):
+    path = [w]
+    for _ in range(steps):
+        w = w - lr * grad(w)
+        path.append(w)
+    return np.array(path)
+
+start = np.array([-9.0, 1.5])
+for lr in [0.02, 0.045, 0.051]:
+    d = sgd(start, lr, 50)
+    print(f"lr {lr:<5}: after 50 steps w = {d[-1].round(3)}")
+```
+
+```text
+lr 0.02 : after 50 steps w = [-3.278  0.   ]
+lr 0.045: after 50 steps w = [-0.9  0. ]
+lr 0.051: after 50 steps w = [-0.657 10.66 ]
+```
+
+The steep direction sets the largest usable learning rate. Along $w_2$, each step multiplies the weight by $1 - 40\,\text{lr}$, so anything above 0.05 flies off. But with a rate that small, the gentle direction $w_1$ barely moves, and after 50 steps it's still far from the target.
+
+The loss of a real neural network has many ravines like this one, because its weights affect the output to very different degrees.
+
+## Momentum: remembering the direction
+
+Instead of following the gradient of the current step alone, **momentum** keeps a velocity $v$ and adds each new gradient to it:
+
+$$
+v \leftarrow \beta v + g, \qquad w \leftarrow w - \text{lr} \cdot v .
+$$
+
+```python
+def momentum(w, lr, steps, beta=0.9):
+    v, path = np.zeros(2), [w]
+    for _ in range(steps):
+        v = beta * v + grad(w)        # accumulated velocity
+        w = w - lr * v
+        path.append(w)
+    return np.array(path)
+
+print(momentum(start, 0.02, 50)[-1].round(3))
+```
+
+```text
+[-0.665 -0.072]
+```
+
+Along $w_1$ the gradient always points the same way, so the velocity builds up, to at most about $1/(1-\beta) = 10$ times. Along $w_2$ the gradient keeps changing sign, so the steps partly cancel out. With the same rate of 0.02, SGD is still 3.3 away after 50 steps and momentum is 0.7 away.
+
+## Adam: a step size for each weight
+
+**Adam** keeps one more thing, the average of the squared gradient. It says whether the gradient of this weight is usually large or small. Dividing the step by the square root of that number gives every weight a step of about the same size.
+
+```python
+def adam(w, lr, steps, b1=0.9, b2=0.999, eps=1e-8):
+    m, s, path = np.zeros(2), np.zeros(2), [w]
+    for t in range(1, steps + 1):
+        g = grad(w)
+        m = b1 * m + (1 - b1) * g         # average direction
+        s = b2 * s + (1 - b2) * g**2      # average size
+        m_, s_ = m / (1 - b1**t), s / (1 - b2**t)
+        w = w - lr * m_ / (np.sqrt(s_) + eps)
+        path.append(w)
+    return np.array(path)
+
+d = adam(start, 0.5, 50)
+print(d[1] - d[0])
+print(d[-1].round(3))
+```
+
+```text
+[ 0.5 -0.5]
+[0.031 0.014]
+```
+
+The first step is 0.5 in both directions, exactly the learning rate, even though the gradients there are −9 and 60. With Adam, the learning rate is more or less the length of each step.
+
+The two lines that divide by $1 - b^t$ correct the beginning. Since `m` and `s` start at 0, they are far too low for the first few steps. The division makes up exactly what's missing, and the divisor approaches 1 as training goes on.
+
+<Visual id="three-paths" />
+
+Checked against PyTorch, both match:
+
+```python
+import torch
+
+for name, mine, cls, k in [
+        ("momentum", momentum(start, 0.02, 50),
+         torch.optim.SGD, dict(lr=0.02, momentum=0.9)),
+        ("Adam", adam(start, 0.5, 50),
+         torch.optim.Adam, dict(lr=0.5))]:
+    w = torch.tensor(start, requires_grad=True)
+    optimizer = cls([w], **k)
+    for _ in range(50):
+        optimizer.zero_grad()
+        (0.5 * (w[0] ** 2 + 40 * w[1] ** 2)).backward()
+        optimizer.step()
+    print(name, np.allclose(w.detach().numpy(), mine[-1]))
+```
+
+```text
+momentum True
+Adam True
+```
+
+## On clothing images
+
+Two weights are easy to look at, but I want to know whether this happens in a real network. It's the same 101,770-parameter network from the [previous post](/en/writing/pytorch-training-loop/), trained quickly on 20,000 images.
+
+```python
+from torch import nn
+from torchvision.datasets import FashionMNIST
+
+train = FashionMNIST("data", train=True, download=True)
+test = FashionMNIST("data", train=False)
+X, y = (
+    train.data[:20000].float() / 255, train.targets[:20000])
+X_test, y_test = test.data.float() / 255, test.targets
+
+def run(cls, epochs=2, final=1.0, **k):
+    torch.manual_seed(0)
+    m = nn.Sequential(nn.Flatten(), nn.Linear(784, 128),
+                      nn.ReLU(), nn.Linear(128, 10))
+    optimizer = cls(m.parameters(), **k)
+    schedule = torch.optim.lr_scheduler.LinearLR(
+        optimizer, 1.0, final, total_iters=157 * epochs)
+    for _ in range(epochs):
+        for i in torch.randperm(len(y)).split(128):
+            loss = nn.functional.cross_entropy(m(X[i]), y[i])
+            optimizer.zero_grad()
+            loss.backward()
+            optimizer.step()
+            schedule.step()  # change lr on schedule
+    with torch.no_grad():
+        correct = m(X_test).argmax(1) == y_test
+    return correct.float().mean().item()
+```
+
+```python
+SGD, Adam = torch.optim.SGD, torch.optim.Adam
+RESULTS = {}
+for lr in [0.0001, 0.001, 0.01, 0.1, 1]:
+    a = run(SGD, lr=lr)
+    b = run(SGD, lr=lr, momentum=0.9)
+    c = run(Adam, lr=lr)
+    RESULTS[lr] = (a, b, c)
+    print(f"lr {lr:<6}: SGD {a:.1%}, momentum {b:.1%}, "
+          f"Adam {c:.1%}")
+```
+
+```text
+lr 0.0001: SGD 6.9%, momentum 36.4%, Adam 71.9%
+lr 0.001 : SGD 36.7%, momentum 65.0%, Adam 81.8%
+lr 0.01  : SGD 64.4%, momentum 80.0%, Adam 83.6%
+lr 0.1   : SGD 72.0%, momentum 82.8%, Adam 59.7%
+lr 1     : SGD 44.6%, momentum 10.0%, Adam 10.0%
+```
+
+<Visual id="lr-sweep" />
+
+With a well-chosen rate, momentum and Adam are nearly even, and both are about ten points ahead of plain SGD after two epochs. They differ where the choice is worse. At 0.001, Adam's default in PyTorch, Adam already has 81.8% while SGD has 36.7%. That's why Adam is often the first thing to try on a new network: it tolerates clumsier choices on the small side. On the large side it doesn't, and it breaks even sooner than SGD.
+
+## Lowering the learning rate over time
+
+Close to the bottom, long steps tend to jump back and forth around the target. The usual approach is to lower the rate toward 0 during training.
+
+```python
+setups = {"SGD": (SGD, dict(lr=0.1)),
+        "momentum": (SGD, dict(lr=0.03, momentum=0.9)),
+        "Adam": (Adam, dict(lr=0.003))}
+for name, (cls, k) in setups.items():
+    a = run(cls, 8, **k)
+    b = run(cls, 8, final=0.0, **k)
+    print(f"{name:8s}: constant lr {a:.1%}, "
+          f"decaying {b:.1%}")
+```
+
+```text
+SGD     : constant lr 78.5%, decaying 82.7%
+momentum: constant lr 85.4%, decaying 85.0%
+Adam    : constant lr 85.2%, decaying 86.2%
+```
+
+SGD gains the most, more than 4 points. For momentum and Adam the difference is within about one point, and I wouldn't conclude anything from that. In longer runs with bigger networks, lowering the rate usually matters more than it does here.
+
+## Limits
+
+I measured after a few epochs, which means I measured who is fast at the start. There are problems, especially with images, where SGD with momentum trained for long enough ends up better on the test set than Adam. If there's time, try both, and always try a few learning rates before comparing.
+
+No optimizer can rescue a gradient that is zero. The [next post](/en/writing/vanishing-gradients-and-initialization/) stacks ten layers on top of each other and runs into exactly that.

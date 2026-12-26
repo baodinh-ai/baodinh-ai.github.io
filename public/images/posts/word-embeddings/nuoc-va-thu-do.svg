@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 372" width="600" height="372" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Mũi tên từ nước tới thủ đô đều chỉ về cùng một phía</title>
+<defs><marker id="aaxis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#73827a"/></marker></defs>
+<line x1="150.7" y1="284.6" x2="426.5" y2="251.8" stroke="#73827a" stroke-width="1.8" stroke-linecap="round" marker-end="url(#aaxis)"/>
+<circle cx="142.7" cy="284.6" r="6" fill="#1f6ac4" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="435.5" cy="251.8" r="6" fill="#cc4f1c" stroke="#dad8ca" stroke-width="1.5"/>
+<text x="130.7" y="289.6" font-size="16" fill="#1b2622" text-anchor="end">pháp</text>
+<text x="447.5" y="256.8" font-size="16" fill="#1b2622">paris</text>
+<line x1="178.5" y1="334" x2="434" y2="299.8" stroke="#73827a" stroke-width="1.8" stroke-linecap="round" marker-end="url(#aaxis)"/>
+<circle cx="170.5" cy="334" r="6" fill="#1f6ac4" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="443" cy="299.8" r="6" fill="#cc4f1c" stroke="#dad8ca" stroke-width="1.5"/>
+<text x="158.5" y="339" font-size="16" fill="#1b2622" text-anchor="end">đức</text>
+<text x="455" y="304.8" font-size="16" fill="#1b2622">berlin</text>
+<line x1="189.1" y1="101.3" x2="445.5" y2="120.9" stroke="#73827a" stroke-width="1.8" stroke-linecap="round" marker-end="url(#aaxis)"/>
+<circle cx="181.1" cy="101.3" r="6" fill="#1f6ac4" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="454.5" cy="120.9" r="6" fill="#cc4f1c" stroke="#dad8ca" stroke-width="1.5"/>
+<text x="169.1" y="106.3" font-size="16" fill="#1b2622" text-anchor="end">nhật bản</text>
+<text x="466.5" y="125.9" font-size="16" fill="#1b2622">tokyo</text>
+<line x1="176.6" y1="260.6" x2="386.6" y2="275.8" stroke="#73827a" stroke-width="1.8" stroke-linecap="round" marker-end="url(#aaxis)"/>
+<circle cx="168.6" cy="260.6" r="6" fill="#1f6ac4" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="395.6" cy="275.8" r="6" fill="#cc4f1c" stroke="#dad8ca" stroke-width="1.5"/>
+<text x="156.6" y="265.6" font-size="16" fill="#1b2622" text-anchor="end">nga</text>
+<text x="407.6" y="280.8" font-size="16" fill="#1b2622">moskva</text>
+<line x1="206.6" y1="77.3" x2="461" y2="77.6" stroke="#73827a" stroke-width="1.8" stroke-linecap="round" marker-end="url(#aaxis)"/>
+<circle cx="198.6" cy="77.3" r="6" fill="#1f6ac4" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="470" cy="77.6" r="6" fill="#cc4f1c" stroke="#dad8ca" stroke-width="1.5"/>
+<text x="186.6" y="82.3" font-size="16" fill="#1b2622" text-anchor="end">hàn quốc</text>
+<text x="482" y="82.6" font-size="16" fill="#1b2622">seoul</text>
+<line x1="208.3" y1="24" x2="417.6" y2="44.9" stroke="#73827a" stroke-width="1.8" stroke-linecap="round" marker-end="url(#aaxis)"/>
+<circle cx="200.3" cy="24" r="6" fill="#1f6ac4" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="426.6" cy="44.9" r="6" fill="#cc4f1c" stroke="#dad8ca" stroke-width="1.5"/>
+<text x="188.3" y="29" font-size="16" fill="#1b2622" text-anchor="end">thái lan</text>
+<text x="438.6" y="49.9" font-size="16" fill="#1b2622">bangkok</text>
+<line x1="157.5" y1="53.3" x2="440" y2="144.9" stroke="#73827a" stroke-width="1.8" stroke-linecap="round" marker-end="url(#aaxis)"/>
+<circle cx="149.5" cy="53.3" r="6" fill="#1f6ac4" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="449" cy="144.9" r="6" fill="#cc4f1c" stroke="#dad8ca" stroke-width="1.5"/>
+<text x="137.5" y="58.3" font-size="16" fill="#1b2622" text-anchor="end">trung quốc</text>
+<text x="461" y="149.9" font-size="16" fill="#1b2622">bắc kinh</text>
+<line x1="128" y1="308.6" x2="425.8" y2="227.8" stroke="#73827a" stroke-width="1.8" stroke-linecap="round" marker-end="url(#aaxis)"/>
+<circle cx="120" cy="308.6" r="6" fill="#1f6ac4" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="434.8" cy="227.8" r="6" fill="#cc4f1c" stroke="#dad8ca" stroke-width="1.5"/>
+<text x="108" y="313.6" font-size="16" fill="#1b2622" text-anchor="end">ý</text>
+<text x="446.8" y="232.8" font-size="16" fill="#1b2622">rome</text>
+</svg>

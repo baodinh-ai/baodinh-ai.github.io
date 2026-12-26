@@ -1,0 +1,272 @@
+---
+title: 'Prompting, Measured'
+description: 'Advice about wording moved the score by amounts that chance could explain. Shuffling the choices took it from 37% to 55%. On word problems, answering at once got 0 of 32 and working in steps got 23.'
+slug: prompting
+lang: en
+type: guide
+date: 2027-03-10
+tags: [llm, nlp, evaluation]
+draft: true
+series: ml-den-agent
+chapter: 7
+order: 62
+translationOf: prompting
+related:
+  - choosing-the-next-token
+  - from-base-model-to-assistant
+  - probability-distributions
+visuals:
+  - kind: image
+    id: confidence-intervals
+    src: /images/posts/prompting/confidence-intervals.svg
+    srcDark: /images/posts/prompting/confidence-intervals-dark.svg
+    alt: 'Accuracy of five ways of asking on 150 questions, each dot with a bar about 16 points wide for the 95% confidence interval. The first four overlap, from 34% to 43%, all above the 25% you get by guessing. Combining four orders reaches 55%, and its bar starts above all the other dots.'
+    caption: 'Figure 1. The bars are 95% confidence intervals. When two bars overlap a lot, there isn''t enough to say which way is better.'
+---
+
+There's plenty of advice about writing prompts: have the model play an expert, add a few examples, word the instructions just so. Most of it comes with a screenshot of one question that got answered.
+
+I wanted to count. In this post I take a set of questions with known answers, keep the model fixed, and change only the prompt.
+
+## 150 reading questions
+
+[Belebele](https://huggingface.co/datasets/facebook/belebele) is a set of short passages with four-choice questions, translated into over a hundred languages. I took [150 questions in English](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/prompting/reading.jsonl) and used Qwen3-0.6B, the version already trained as an assistant.
+
+```python
+import json
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+NAME = "Qwen/Qwen3-0.6B"
+tk = AutoTokenizer.from_pretrained(NAME, padding_side="left")
+m = AutoModelForCausalLM.from_pretrained(
+    NAME, dtype=torch.bfloat16).eval()
+questions = [json.loads(d) for d in open("reading.jsonl")]
+print(f"{len(questions)} questions")
+d = questions[111]
+print(d["passage"][:120] + "…")
+print(d["question"], d["options"],
+      "answer", "ABCD"[d["answer"]])
+```
+
+```text
+150 questions
+In summer, especially, you'll need to watch out for mosquitoes if you decide to hike through the rainforest. Even if you…
+When should you be especially mindful of mosquitoes? ['During summer months', 'On hikes', 'In the rainforest', 'While driving'] answer A
+```
+
+The answer is a single letter, so there's no need to let the model write. I look at the probability of the tokens A, B, C, and D in the next position and take the highest.
+
+```python
+LETTERS = [tk.encode(c)[0] for c in "ABCD"]
+
+def layout(d, turn=0):  # turn: shift the options by this many
+    rows = d["options"][-turn:] + d["options"][:-turn]
+    rows = [f"{c}. {t}" for c, t in zip("ABCD", rows)]
+    return (f"{d['passage']}\n\n{d['question']}\n"
+            + "\n".join(rows))
+
+@torch.no_grad()
+def pick(chat):  # probabilities of A, B, C, D
+    x = tk.apply_chat_template(
+        chat, add_generation_prompt=True, return_dict=True,
+        enable_thinking=False, return_tensors="pt")
+    z = m(**x, logits_to_keep=1).logits[0, -1]
+    return z[LETTERS].float().softmax(-1)
+
+SHORT = "Answer with a single letter: A, B, C, or D."
+
+def plain(d, turn=0):
+    return [{"role": "user",
+             "content": f"{layout(d, turn)}\n\n{SHORT}"}]
+
+def accuracy(rows, truth):  # rows: the model's picks
+    same = [a == b for a, b in zip(rows, truth)]
+    return sum(same) / len(same)
+
+TRUTH = [d["answer"] for d in questions]
+base = [int(pick(plain(d)).argmax()) for d in questions]
+print(f"plain question: {accuracy(base, TRUTH):.0%}")
+print("picks A, B, C, D:", [base.count(i) for i in range(4)])
+print("true answers:    ", [TRUTH.count(i) for i in range(4)])
+```
+
+```text
+plain question: 37%
+picks A, B, C, D: [128, 19, 1, 2]
+true answers:     [39, 47, 37, 27]
+```
+
+37%, 12 points better than guessing. The lines below say more. It picked A 128 times, and A was right only 39 times. For many questions it's choosing a position instead of an answer.
+
+## Three pieces of advice
+
+```python
+def reworded(d):
+    other = "Reply with just one letter: A, B, C, or D."
+    return [{"role": "user",
+             "content": f"{layout(d)}\n\n{other}"}]
+
+def role(d):
+    return [{"role": "system",
+             "content": "You are an expert in reading "
+                        "with 20 years of experience."}
+            ] + plain(d)
+
+SAMPLES = questions[:2]  # the first two as examples
+
+def with_examples(d):
+    chat = []
+    for v in SAMPLES:
+        chat += plain(v) + [
+            {"role": "assistant",
+             "content": "ABCD"[v["answer"]]}]
+    return chat + plain(d)
+
+res = {"plain question": base[2:]}
+for name, ask in [("reworded", reworded),
+                  ("play an expert", role),
+                  ("two examples", with_examples)]:
+    res[name] = [int(pick(ask(d)).argmax())
+                 for d in questions[2:]]
+for name, rows in res.items():
+    changed = sum(a != b for a, b in zip(rows, base[2:]))
+    print(f"{name:20s} {accuracy(rows, TRUTH[2:]):.0%}, "
+          f"{changed} answers changed", flush=True)
+```
+
+```text
+plain question       37%, 0 answers changed
+reworded             34%, 17 answers changed
+play an expert       40%, 14 answers changed
+two examples         43%, 112 answers changed
+```
+
+Telling it to play an expert changed 14 answers, and rewording the instruction changed 17. The scores moved by about three points each way. Two examples changed 112 answers out of 148, and the score only went from 37% to 43%. It answers most questions differently, and is right about as often.
+
+## How big a difference counts?
+
+150 questions are a small sample. Another 150 would give another number even if the prompt stayed the same. Each question is one draw that comes out right or wrong, a [Bernoulli distribution](/en/writing/probability-distributions/), so the size of that wobble can be computed.
+
+```python
+def interval(p, n):  # 95% confidence interval
+    r = 1.96 * (p * (1 - p) / n) ** 0.5
+    return f"{p - r:.0%} to {p + r:.0%}"
+
+print(interval(accuracy(base, TRUTH), len(questions)))
+```
+
+```text
+30% to 45%
+```
+
+The interval for the plain question is 15 points wide, and everything I tried so far fits inside it. I can't say that any of the three pieces of advice helped. With 20 questions I might have seen 35% become 45%, and written a whole post telling people to add examples.
+
+## Shuffling the choices
+
+The first section left something open: the model likes the letter A. So I ask each question four times. Every time the four choices move down one place, and I add up the probabilities for each choice wherever it happens to be. If the model only cares about position, that preference gets spread evenly over all four choices.
+
+```python
+P = torch.zeros(len(questions), 4)
+scores = []
+for x in range(4):
+    p = torch.stack([pick(plain(d, x)) for d in questions])
+    p = p.roll(-x, dims=1)  # back to the original order
+    scores.append(accuracy(p.argmax(1).tolist(), TRUTH))
+    P += p / 4
+print("four orders:", [f"{a:.0%}" for a in scores])
+print("all four combined:",
+      f"{accuracy(P.argmax(1).tolist(), TRUTH):.0%}")
+```
+
+```text
+four orders: ['37%', '33%', '38%', '39%']
+all four combined: 55%
+```
+
+Each order on its own gives 33% to 39%. Added together they give 55%, and this time the number is far outside the interval. The preference for a position cancels out, and what's left is what the model got from the passage. The price is asking every question four times.
+
+<Visual id="confidence-intervals" />
+
+## Room to think
+
+In a reading question the answer is sitting in the passage. I also tried something that takes a few steps of arithmetic.
+
+```python
+import random
+import re
+
+def puzzle(r):
+    a, b, c, d = (r.randint(50, 90), r.randint(5, 25),
+                  r.randint(3, 5), r.randint(4, 10))
+    return r.choice([
+        (f"A shop has {a} apples, sells {b}, then receives "
+         f"{c} more boxes with {d} apples each. How many "
+         f"apples does it have now?", a - b + c * d),
+        (f"Lan has ${a}, buys {c} notebooks at ${d} "
+         f"each, then is given ${b} more. "
+         f"How many dollars does Lan have now?",
+         a - c * d + b),
+        (f"A class has {c} groups of {d} students. Today "
+         f"{c - 1} are absent, and {b} students from another "
+         f"class join. How many students are in the room?",
+         c * d - (c - 1) + b)])
+
+r = random.Random(0)
+puzzles = [puzzle(r) for _ in range(32)]
+print(puzzles[0])
+```
+
+```text
+('A class has 3 groups of 6 students. Today 2 are absent, and 18 students from another class join. How many students are in the room?', 34)
+```
+
+```python
+@torch.no_grad()
+def solve(note, length, start="", think=False):
+    text = [tk.apply_chat_template(
+        [{"role": "user", "content": f"{h} {note}"}],
+        tokenize=False, add_generation_prompt=True,
+        enable_thinking=think) + start for h, _ in puzzles]
+    x = tk(text, padding=True, return_tensors="pt")
+    y = m.generate(**x, max_new_tokens=length,
+                   do_sample=False,
+                   pad_token_id=tk.pad_token_id)
+    y = y[:, x["input_ids"].shape[1]:]
+    text = tk.batch_decode(y, skip_special_tokens=True)
+    numbers = [re.findall(r"\d+", v.split("</think>")[-1])
+               for v in text]
+    which = 0 if start else -1  # the first number or the last
+    right = sum(bool(s) and int(s[which]) == d
+                for s, (_, d) in zip(numbers, puzzles))
+    tokens = (y != tk.pad_token_id).sum() / len(puzzles)
+    return right, tokens, text
+
+for name, how in [
+        ("answer at once", dict(note="", length=12,
+                                start="Answer:")),
+        ("step by step", dict(
+            note="Work step by step and put the final "
+                 "number on the last line.", length=300)),
+        ("thinking mode", dict(note="", length=1000,
+                               think=True))]:
+    right, tokens, text = solve(**how)
+    print(f"{name:16s} {right}/{len(puzzles)}, "
+          f"{tokens:.0f} tokens per puzzle", flush=True)
+```
+
+```text
+answer at once   0/32, 12 tokens per puzzle
+step by step     23/32, 129 tokens per puzzle
+thinking mode    25/32, 768 tokens per puzzle
+```
+
+Answering at once gets none of them right. Writing out the steps gets 23, and thinking mode gets 25 while using six times as many tokens.
+
+Each token gets a single pass through the network. A problem with three operations has to be finished before the first digit comes out, and one pass doesn't have room for that. When the steps are written down, the partial results stay on the page, and the next pass only has to read them and do one small operation.
+
+## Limits
+
+This is a very small model. Larger ones follow instructions much better, so every number here could change. What carries over is the method: the same set of questions, one change at a time, and a look at the confidence interval before believing the result.
+
+The answers here are a letter or a number, so they're easy to grade. It gets harder when another program has to read the answer. The [next post](/en/writing/structured-output/) does that.

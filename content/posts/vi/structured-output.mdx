@@ -1,0 +1,243 @@
+---
+title: 'Bắt mô hình trả về JSON đúng khuôn'
+description: 'Hỏi Qwen3-0.6B về 20 tin rao nhà. Hai ví dụ trong prompt nâng số giá đúng từ 1 lên 8. Ép khuôn thì JSON không bao giờ hỏng, nhưng con số bên trong vẫn có thể sai.'
+englishTitle: 'Making a Model Return Valid JSON'
+englishDescription: 'Asked for JSON about 20 house listings, Qwen3-0.6B got the shape right once. Two examples or a constrained decoder both make it 20 out of 20, and some of the numbers inside are still wrong.'
+slug: structured-output
+lang: vi
+type: note
+date: 2027-03-12
+tags:
+  - llm
+  - python
+  - evaluation
+draft: true
+series: ml-den-agent
+chapter: 7
+order: 63
+related:
+  - choosing-the-next-token
+  - prompting
+  - retrieval-augmented-generation
+visuals:
+  - kind: image
+    id: loai-token
+    src: /images/posts/structured-output/loai-token.svg
+    srcDark: /images/posts/structured-output/loai-token-dark.svg
+    alt: 'Hai cột token xếp theo xác suất, khi chưa có ví dụ trong prompt. Ở token đầu tiên, dấu ba nháy ngược được 79% nhưng sai khuôn, dấu ngoặc nhọn kèm xuống dòng 16% cũng sai, nên token được chọn là ngoặc nhọn kèm ngoặc kép với 4%. Sau khóa dien_tich, dấu cách được 99% và hợp khuôn nên được chọn ngay.'
+    caption: 'Hình 1. Đi từ trên xuống, gặp token đầu tiên hợp khuôn thì lấy. Dấu · là dấu cách.'
+---
+
+Khi người đọc câu trả lời là một chương trình, "Căn nhà này rộng 75 m², giá 4,2 tỷ nhé" không dùng được. Chương trình cần `{"dien_tich": 75, "gia_ty": 4.2}`, và thiếu một dấu ngoặc là hỏng.
+
+Bài này nhờ Qwen3-0.6B đọc [20 tin rao nhà](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/structured-output/tin_rao.jsonl) mình tự viết và trả về JSON với ba khóa.
+
+```python
+import json
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+TEN = "Qwen/Qwen3-0.6B"
+tk = AutoTokenizer.from_pretrained(TEN)
+m = AutoModelForCausalLM.from_pretrained(
+    TEN, dtype=torch.bfloat16).eval()
+tin = [json.loads(d) for d in open("tin_rao.jsonl")]
+print(tin[2])
+```
+
+```text
+{'tin': 'Nhà hẻm xe hơi 5x16m, 4 phòng ngủ, chủ kẹt tiền bán 7 tỷ rưỡi.', 'dien_tich': 80, 'phong_ngu': 4, 'gia_ty': 7.5}
+```
+
+## Dặn bằng lời
+
+```python
+DAN = """Đọc tin rao và trả về đúng một dòng JSON với ba khóa:
+dien_tich (số, m²), phong_ngu (số), gia_ty (số, tỷ đồng).
+Không giải thích."""
+
+def dau_vao(van, dan=DAN, vi_du=()):
+    tin_nhan = []
+    for hoi, dap in [*vi_du, (van, None)]:
+        tin_nhan.append({"role": "user",
+                         "content": f"{dan}\n\nTin: {hoi}"})
+        if dap:
+            tin_nhan.append({"role": "assistant",
+                             "content": dap})
+    return tk.apply_chat_template(
+        tin_nhan, add_generation_prompt=True,
+        enable_thinking=False, return_dict=True,
+        return_tensors="pt")["input_ids"]
+
+@torch.no_grad()
+def tu_do(van, **cach):
+    x = dau_vao(van, **cach)
+    y = m.generate(x, max_new_tokens=60, do_sample=False)
+    return tk.decode(y[0, x.shape[1]:],
+                     skip_special_tokens=True)
+
+ra = [tu_do(d["tin"]) for d in tin]
+print(ra[2])
+```
+
+````text
+```json
+{
+  "dien_tich": 16,
+  "phong_ngu": 4,
+  "gia_ty": 7000000
+}
+```
+````
+
+Đọc thì hiểu, nhưng `json.loads` không nhận vì có dấu ``` bọc ngoài. Mình viết hàm chấm: đúng khuôn là đọc được và có đủ ba khóa với giá trị là số hoặc null, rồi đếm từng khóa xem mấy tin đúng.
+
+```python
+KHOA = ["dien_tich", "phong_ngu", "gia_ty"]
+
+def doc(van):                  # None nếu không đúng khuôn
+    try:
+        d = json.loads(van)
+    except json.JSONDecodeError:
+        return None
+    if type(d) is not dict or list(d) != KHOA:
+        return None
+    so = (int, float, type(None))
+    dung = all(type(v) in so for v in d.values())
+    return d if dung else None
+
+def bo_rao(van):               # bỏ ```json và ```
+    return van.replace("```json", "").replace("```", "")
+
+def bao(ten, ds):
+    ds = [doc(v) for v in ds]
+    dung = [sum(d is not None and d[k] == t[k]
+                for d, t in zip(ds, tin)) for k in KHOA]
+    khuon = sum(d is not None for d in ds)
+    print(f"{ten:20s} {khuon:5d}"
+          + "".join(f"{n:7d}" for n in dung))
+
+print("                     khuôn     m²  phòng    giá")
+bao("dặn bằng lời", ra)
+bao("  bỏ dấu ```", map(bo_rao, ra))
+```
+
+````text
+                     khuôn     m²  phòng    giá
+dặn bằng lời             0      0      0      0
+  bỏ dấu ```            20     17     15      1
+````
+
+Cả 20 câu trả lời đều bị bọc trong dấu ```, chắc vì trên mạng JSON hay nằm trong khối code. Bỏ dấu đó đi thì khuôn đúng hết, diện tích và số phòng cũng khá. Giá thì sai gần hết: "7 tỷ rưỡi" thành 7000000.
+
+Có tin không ghi giá hay số phòng, mà mình chưa dặn phải làm gì. Mình thêm một câu.
+
+```python
+NULL = DAN + " Không có thông tin thì ghi null."
+co_null = [tu_do(d["tin"], dan=NULL) for d in tin]
+bao("dặn thêm về null", map(bo_rao, co_null))
+```
+
+```text
+dặn thêm về null        20     10      7      1
+```
+
+Thêm đúng một câu mà diện tích đúng rớt từ 17 xuống 10, số phòng từ 15 xuống 7. Được phép ghi null, nó ghi null cả ở những tin có đủ thông tin.
+
+## Cho xem hai ví dụ
+
+```python
+VI_DU = [
+    ("Bán nhà 50 m², 2 phòng ngủ, giá 3,6 tỷ.",
+     '{"dien_tich": 50, "phong_ngu": 2, "gia_ty": 3.6}'),
+    ("Đất 120 m² mặt tiền, giá thỏa thuận.",
+     '{"dien_tich": 120, "phong_ngu": null, "gia_ty": null}')]
+co_vd = [tu_do(d["tin"], vi_du=VI_DU) for d in tin]
+bao("thêm hai ví dụ", co_vd)
+```
+
+```text
+thêm hai ví dụ          20     17     18      8
+```
+
+Hai ví dụ làm được điều mà câu dặn không làm được. Dấu ``` biến mất, và giá đúng từ 1 lên 8 tin.
+
+## Chỉ cho chọn token hợp khuôn
+
+Mô hình viết từng token một, và [chọn token nào là việc của mình](/vi/writing/choosing-the-next-token/). Vậy ở mỗi bước chỉ cần bỏ qua những token làm hỏng khuôn.
+
+Khuôn được viết thành một biểu thức chính quy. Thư viện `regex` có chế độ `partial`, cho biết một đoạn viết dở có còn cơ hội trở thành chuỗi đúng khuôn hay không.
+
+```python
+import regex
+
+SO = r"(\d{1,4}(\.\d{1,3})?|null)"
+KHUON = regex.compile(
+    r'\{"dien_tich": ' + SO + r', "phong_ngu": (\d|null)'
+    r', "gia_ty": ' + SO + r"\}")
+
+@torch.no_grad()
+def ep(van, **cach):
+    x, kho, ra = dau_vao(van, **cach), None, ""
+    while not KHUON.fullmatch(ra):
+        r = m(x, past_key_values=kho)
+        kho = r.past_key_values
+        for i in r.logits[0, -1].argsort(descending=True):
+            chu = tk.decode(int(i))    # thử từ cao xuống thấp
+            moi = ra + chu
+            if chu and KHUON.fullmatch(moi, partial=True):
+                break
+        ra, x = moi, i.view(1, 1)
+    return ra
+
+bi_ep = [ep(d["tin"]) for d in tin]
+print(bi_ep[2])
+bao("ép khuôn", bi_ep)
+ca_hai = [ep(d["tin"], vi_du=VI_DU) for d in tin]
+bao("ép khuôn, có ví dụ", ca_hai)
+```
+
+```text
+{"dien_tich": 16, "phong_ngu": 4, "gia_ty": 7000}
+ép khuôn                20     16     15      1
+ép khuôn, có ví dụ      20     17     18      8
+```
+
+Biểu thức này không cho dấu ``` xuất hiện, không cho thiếu ngoặc, không cho viết chữ vào chỗ của số. JSON lúc nào cũng đọc được, không cần dọn.
+
+Những con số bên trong thì không khá lên. Không có ví dụ, giá vẫn chỉ đúng 1 tin.
+
+<Visual id="loai-token" />
+
+## Đúng khuôn, chưa chắc đúng số
+
+```python
+for i in (2, 10, 11):
+    that = {k: tin[i][k] for k in KHOA}
+    print(tin[i]["tin"], "\n  máy: ", ca_hai[i],
+          "\n  đúng:", json.dumps(that))
+```
+
+```text
+Nhà hẻm xe hơi 5x16m, 4 phòng ngủ, chủ kẹt tiền bán 7 tỷ rưỡi. 
+  máy:  {"dien_tich": 5, "phong_ngu": 4, "gia_ty": 7.5} 
+  đúng: {"dien_tich": 80, "phong_ngu": 4, "gia_ty": 7.5}
+Nhà phố 3 tầng, 90 m2, 4PN, giá 60 triệu một mét vuông. 
+  máy:  {"dien_tich": 90, "phong_ngu": 4, "gia_ty": 60} 
+  đúng: {"dien_tich": 90, "phong_ngu": 4, "gia_ty": 5.4}
+Penthouse 210 m², 4 phòng ngủ, hồ bơi riêng, 18 tỷ 500. 
+  máy:  {"dien_tich": 210, "phong_ngu": 4, "gia_ty": 1850} 
+  đúng: {"dien_tich": 210, "phong_ngu": 4, "gia_ty": 18.5}
+```
+
+Tin đầu cần nhân 5 với 16, tin thứ hai cần nhân 60 triệu với 90. Cả hai đều vượt sức nó khi phải trả lời ngay.
+
+Tin thứ ba đáng ngại hơn. Để tự do thì nó viết 18500, tức là 18.500 triệu, đúng số mà sai đơn vị. Khuôn của mình chỉ cho bốn chữ số nên 18500 bị cắt thành 1850. Một lỗi dễ thấy biến thành một con số trông hợp lý.
+
+Nhiều tin khác cũng đúng các chữ số nhưng tính theo triệu. Nếu làm thật, mình sẽ hỏi giá theo triệu rồi chia cho 1.000 bằng code, để mô hình chỉ phải chép.
+
+## Giới hạn
+
+Thử từng token như ở đây đủ nhanh cho một khuôn nhỏ. Các thư viện như Outlines hay phần grammar của llama.cpp tính sẵn token nào hợp lệ ở mỗi trạng thái nên gần như không tốn thêm thời gian. Nhiều dịch vụ cũng nhận thẳng một JSON Schema.
+
+Khuôn bảo đảm chương trình đọc được câu trả lời, không bảo đảm câu trả lời đúng. Muốn đúng thì mô hình phải có chỗ để dựa vào. [Bài sau](/vi/writing/retrieval-augmented-generation/) đưa cho nó các bài blog này để đọc.

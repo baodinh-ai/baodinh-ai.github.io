@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 322" width="600" height="322" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>BatchNorm normalizes columns, LayerNorm normalizes rows</title>
+<text x="109.5" y="26" font-size="18" fill="#e6ece4" text-anchor="middle" font-weight="600">before</text>
+<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAUAAAAICAMAAAAGL8UJAAAAbFBMVEXZWSa4UyizUimgTiqdTiqaTSuHSiyFSSyBSC2ASC1+SC19SC15Ry1xRS5sRC5iQy9hQi9UQDBJPjFIPjE5h+U4hN44hN02d8E1crY0baszaJ8yYI0wVncvU3EtSFcsRVAsQ00sQEYrP0MsODOECKXTAAAAOElEQVR42mNgFVESFGPgF5ETUmDgkZIXEGXgVVRikGBgYxfmlGRgZlJmkWHgkOVjkGZgFOHmEgcAR/ECwVDOqlUAAAAASUVORK5CYII=" x="32" y="40" width="155" height="248" preserveAspectRatio="none" style="image-rendering:pixelated"/>
+<line x1="32" y1="40" x2="187" y2="40" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="32" y1="71" x2="187" y2="71" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="32" y1="102" x2="187" y2="102" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="32" y1="133" x2="187" y2="133" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="32" y1="164" x2="187" y2="164" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="32" y1="195" x2="187" y2="195" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="32" y1="226" x2="187" y2="226" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="32" y1="257" x2="187" y2="257" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="32" y1="288" x2="187" y2="288" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="32" y1="40" x2="32" y2="288" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="63" y1="40" x2="63" y2="288" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="94" y1="40" x2="94" y2="288" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="125" y1="40" x2="125" y2="288" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="156" y1="40" x2="156" y2="288" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="187" y1="40" x2="187" y2="288" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<text x="109.5" y="312" font-size="16" fill="#c1ccc3" text-anchor="middle">units</text>
+<text x="306.5" y="26" font-size="18" fill="#e6ece4" text-anchor="middle" font-weight="600">BatchNorm</text>
+<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAUAAAAICAMAAAAGL8UJAAAAdVBMVEWXTSuUTCuPSyuGSSyCSSyASC14Ry1vRS5kQy9eQi9QPzBJPjExX4sxXIQwWHswV3owV3gwVnZIPjFGPTE9PDI6OzIvVXQvU28vUm4vUWsvUGkuTGEtSVktSFctR1UsQUcsQEYrPkArPT8rPT4rOzoqOjcqODM5ZYHSAAAAOElEQVR42mPg4pURF2DgkRDkY2CQVZOU5meQ4pZhkWdQZRdWVmHgZFUS4WBQEGVjFmJgFGNSlAMASUUDAsA6/c0AAAAASUVORK5CYII=" x="229" y="40" width="155" height="248" preserveAspectRatio="none" style="image-rendering:pixelated"/>
+<line x1="229" y1="40" x2="384" y2="40" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="229" y1="71" x2="384" y2="71" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="229" y1="102" x2="384" y2="102" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="229" y1="133" x2="384" y2="133" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="229" y1="164" x2="384" y2="164" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="229" y1="195" x2="384" y2="195" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="229" y1="226" x2="384" y2="226" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="229" y1="257" x2="384" y2="257" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="229" y1="288" x2="384" y2="288" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="229" y1="40" x2="229" y2="288" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="260" y1="40" x2="260" y2="288" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="291" y1="40" x2="291" y2="288" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="322" y1="40" x2="322" y2="288" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="353" y1="40" x2="353" y2="288" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="384" y1="40" x2="384" y2="288" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<rect x="291" y="37" width="31" height="254" rx="4" fill="none" stroke="#e6ece4" stroke-width="3"/>
+<text x="306.5" y="312" font-size="16" fill="#c1ccc3" text-anchor="middle">units</text>
+<text x="503.5" y="26" font-size="18" fill="#e6ece4" text-anchor="middle" font-weight="600">LayerNorm</text>
+<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAUAAAAICAMAAAAGL8UJAAAAb1BMVEWGSSx/SC1wRS5uRS5lQy9iQy9hQi80aqU0aqQyY5QyYpMyYpJfQi8xXogxXYcwWX4vUm0uTGEuS18uS10tSFdUQDBTQDBSQDBRPzBQPzBOPzBJPjFHPTE/PDE7OzI2OjIxOTMsQUgsQUYqOjguOTODQy6DAAAAOElEQVR42mNg5pQVFWHg4VAQl2dgElRh42WQVlRi4GMQk1CWYmcQZRWS4GaQEZBj5Gdg4ZKUEAYARbAC4CAuP7wAAAAASUVORK5CYII=" x="426" y="40" width="155" height="248" preserveAspectRatio="none" style="image-rendering:pixelated"/>
+<line x1="426" y1="40" x2="581" y2="40" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="426" y1="71" x2="581" y2="71" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="426" y1="102" x2="581" y2="102" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="426" y1="133" x2="581" y2="133" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="426" y1="164" x2="581" y2="164" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="426" y1="195" x2="581" y2="195" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="426" y1="226" x2="581" y2="226" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="426" y1="257" x2="581" y2="257" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="426" y1="288" x2="581" y2="288" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="426" y1="40" x2="426" y2="288" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="457" y1="40" x2="457" y2="288" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="488" y1="40" x2="488" y2="288" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="519" y1="40" x2="519" y2="288" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="550" y1="40" x2="550" y2="288" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="581" y1="40" x2="581" y2="288" stroke="#1a2723" stroke-width="1.6" stroke-linecap="round"/>
+<rect x="423" y="133" width="161" height="31" rx="4" fill="none" stroke="#e6ece4" stroke-width="3"/>
+<text x="503.5" y="312" font-size="16" fill="#c1ccc3" text-anchor="middle">units</text>
+<text x="20" y="164" font-size="16" fill="#c1ccc3" text-anchor="middle" transform="rotate(-90 20 164)">images in the batch</text>
+</svg>

@@ -1,0 +1,291 @@
+---
+title: 'Explaining Model Predictions with SHAP'
+description: 'A model gives one person a probability of 84%. Where does it come from? Shapley values by hand on three columns, matching the shap library, then Adult, and a case where the explanation misleads.'
+slug: shap
+lang: en
+type: guide
+date: 2027-01-20
+tags: [ml, interpretability, ensemble]
+draft: true
+series: ml-den-agent
+chapter: 3
+order: 30
+translationOf: shap
+related:
+  - xgboost
+  - random-forests
+  - logistic-regression
+visuals:
+  - kind: image
+    id: one-person
+    src: /images/posts/shap/one-person.svg
+    srcDark: /images/posts/shap/one-person-dark.svg
+    alt: 'A waterfall chart starting from a base value of −1.20. 16 years of school adds 1.27, being married adds 0.92, a professional occupation adds 0.54, age 50 adds 0.43, no capital gains takes away 0.18, no capital losses takes away 0.09, and the six other columns add 0.01. The result is 1.69.'
+    caption: 'Figure 1. From the base value to the prediction for one person. Orange pushes up, blue pulls down.'
+  - kind: image
+    id: mean-size
+    src: /images/posts/shap/mean-size.svg
+    srcDark: /images/posts/shap/mean-size-dark.svg
+    alt: 'A horizontal bar chart of mean SHAP size: marital-status 1.23, age 0.75, capital-gain 0.57, education-num 0.48, occupation 0.39, hours-per-week 0.35, relationship 0.17, capital-loss 0.17.'
+    caption: 'Figure 2. Computed on the 10,000 test people.'
+---
+
+The model in the [XGBoost post](/en/writing/xgboost/) has 222 trees, is 87.2% correct, and can't be read by anyone. The [random forest post](/en/writing/random-forests/) ranked which columns matter overall. This time the question is more specific: for this one person, how far did each column push the prediction up or down?
+
+## Three columns, one block
+
+Let's start small, with a model of California house values that has only three columns: income, people per household, and house age.
+
+```python title="shap_by_hand.py"
+import numpy as np
+import xgboost as xgb
+from sklearn.datasets import fetch_california_housing
+from sklearn.model_selection import train_test_split
+
+X, y = fetch_california_housing(return_X_y=True, as_frame=True)
+columns = ["MedInc", "AveOccup", "HouseAge"]
+X_train, X_test, y_train, y_test = train_test_split(
+    X[columns], y, test_size=0.2, random_state=0)
+m = xgb.XGBRegressor(
+    n_estimators=200, max_depth=4, learning_rate=0.1, n_jobs=4)
+m.fit(X_train, y_train)
+
+# 100 blocks to compare with
+background = X_train.sample(100, random_state=0).to_numpy()
+block = X_test.iloc[0].to_numpy()  # the block to explain
+print(dict(zip(columns, block.round(2).tolist())))
+print(f"model predicts {m.predict([block])[0]:.3f}, "
+      f"mean of 100 blocks {m.predict(background).mean():.3f}")
+```
+
+```text
+{'MedInc': 4.15, 'AveOccup': 4.18, 'HouseAge': 22.0}
+model predicts 1.724, mean of 100 blocks 2.026
+```
+
+The model predicts 1.724 for this block, below the mean of 2.026 for 100 blocks I drew as a background. The gap of −0.302 has to be divided among the three columns.
+
+## Dividing the credit
+
+I reveal the columns to the model one at a time. A column that isn't known yet borrows its values from the 100 background blocks, and the predictions are averaged.
+
+```python
+from itertools import combinations
+
+def v(S):                       # reveal only the columns in S
+    A = background.copy()
+    A[:, list(S)] = block[list(S)]
+    return m.predict(A).mean()
+
+for size in range(4):
+    for S in combinations(range(3), size):
+        print(
+            f"{' + '.join(columns[j] for j in S) or 'nothing known':30s}"
+            f" {v(S):.3f}")
+```
+
+```text
+nothing known                  2.026
+MedInc                         2.219
+AveOccup                       1.698
+HouseAge                       2.043
+MedInc + AveOccup              1.736
+MedInc + HouseAge              2.301
+AveOccup + HouseAge            1.674
+MedInc + AveOccup + HouseAge   1.724
+```
+
+If income is revealed first, the prediction goes from 2.026 to 2.219, so income gets +0.193. If the household size is already known, revealing income only moves it from 1.698 to 1.736, or +0.038. The same column earns different credit depending on the order.
+
+In 1953 Lloyd Shapley solved the problem of dividing a payout within a group by averaging over every order. Three columns have 6 orders.
+
+```python
+from itertools import permutations
+
+contrib = np.zeros(3)
+for order in permutations(range(3)):
+    known = []
+    for j in order:
+        contrib[j] += v(known + [j]) - v(known)
+        known.append(j)
+contrib /= 6
+for j in range(3):
+    print(f"{columns[j]:8s} {contrib[j]:+.3f}")
+print(f"total {v([]):.3f} {contrib.sum():+.3f} = "
+      f"{v([]) + contrib.sum():.3f}")
+```
+
+```text
+MedInc   +0.130
+AveOccup -0.444
+HouseAge +0.011
+total 2.026 -0.302 = 1.724
+```
+
+This block's income pushes the value up by 0.130. Its crowded households, 4.18 people each, pull it down by 0.444. Adding all three to the base gives exactly what the model predicted. This property of adding up with nothing left over is why people choose Shapley's way of dividing.
+
+```python
+import shap
+
+explainer = shap.TreeExplainer(
+    m, data=background, feature_perturbation="interventional")
+print(explainer.shap_values(block.reshape(1, -1))[0].round(3))
+```
+
+```text
+[ 0.13  -0.444  0.011]
+```
+
+The `shap` library gives the same three numbers.
+
+## From six orders to hundreds of trees
+
+12 columns have more than 479 million orders. Luckily, for trees there is an algorithm called **TreeSHAP** that gets the exact answer by walking down the branches, without trying every order. XGBoost has it built in as `pred_contribs=True`.
+
+```python title="shap_adult.py"
+from sklearn.datasets import fetch_openml
+
+adult = fetch_openml("adult", version=2, as_frame=True)
+A = adult.data.drop(columns=["fnlwgt", "education"])
+label = (adult.target == ">50K").astype(int).to_numpy()
+A_fit, A_test, n_fit, n_test = train_test_split(
+    A, label, test_size=10_000, random_state=0, stratify=label)
+A_train, A_val, n_train, n_val = train_test_split(
+    A_fit, n_fit, test_size=10_000, random_state=0, stratify=n_fit)
+
+def fit(drop=()):
+    cols = [c for c in A.columns if c not in drop]
+    m = xgb.XGBClassifier(
+        n_estimators=2000, learning_rate=0.1, n_jobs=4,
+        enable_categorical=True, early_stopping_rounds=50)
+    m.fit(
+        A_train[cols], n_train, eval_set=[(A_val[cols], n_val)],
+        verbose=False)
+    table = xgb.DMatrix(A_test[cols], enable_categorical=True)
+    S = m.get_booster().predict(
+        table, pred_contribs=True,
+        iteration_range=(0, m.best_iteration + 1))
+    return m, cols, S
+
+m, cols, S = fit()
+logit = m.predict(A_test, output_margin=True)
+print(S.shape, "matches the logit:",
+      np.allclose(S.sum(axis=1), logit, atol=1e-4))
+```
+
+```text
+(10000, 13) matches the logit: True
+```
+
+Each row has 13 numbers: 12 columns and a base value. For classification, the contributions add up to the logit, which isn't a probability yet. By default TreeSHAP also treats unknown columns a little differently from what I did above. It relies on how many training rows went down each branch, with no background set.
+
+Here is the first person in the test set:
+
+```python
+i = 0
+print(f"base value {S[i, -1]:.2f}")
+ranked = np.argsort(-np.abs(S[i, :-1]))
+for j in ranked[:6]:
+    print(f"{cols[j]:15s} = {str(A_test.iloc[i, j]):20s} "
+          f"{S[i, j]:+.2f}")
+print(f"{len(ranked) - 6} other columns "
+      f"{S[i, ranked[6:]].sum():+.2f}")
+print(f"total {logit[i]:.2f}, "
+      f"probability {1 / (1 + np.exp(-logit[i])):.0%}")
+```
+
+```text
+base value -1.20
+education-num   = 16                   +1.27
+marital-status  = Married-civ-spouse   +0.92
+occupation      = Prof-specialty       +0.54
+age             = 50                   +0.43
+capital-gain    = 0                    -0.18
+capital-loss    = 0                    -0.09
+6 other columns +0.01
+total 1.69, probability 84%
+```
+
+<Visual id="one-person" />
+
+This person is 50, has 16 years of school, is married, and works in a professional occupation, and the model says 84%. Education contributes the most, +1.27 on the logit scale. In the terms of the [logistic regression post](/en/writing/logistic-regression/), it multiplies the odds by about 3.6.
+
+## All 10,000 people together
+
+Averaging the size of the SHAP values over the test set gives an overall ranking.
+
+<Visual id="mean-size" />
+
+SHAP also shows the shape of an effect, which a ranking can't. This is the age column:
+
+```chart
+type: line
+title: Mean SHAP value of age
+x: Age
+y: SHAP (logit)
+data: |
+  age; SHAP
+  18; -3.675
+  22; -2.135
+  27; -0.740
+  32; -0.171
+  37; 0.128
+  42; 0.274
+  47; 0.475
+  52; 0.471
+  57; 0.403
+  62; 0.259
+  67; 0.169
+  74.5; 0.139
+caption: 'Figure 3. Under 20 the pull is strongly downward. It peaks between about 45 and 55 and then eases off. A straight line could not draw this.'
+```
+
+Looking at columns this way also catches odd things in the data. Here is investment gains:
+
+```python
+gains = A_test["capital-gain"].to_numpy()
+s_gains = S[:, cols.index("capital-gain")]
+for low, high in [(0, 0), (1, 3000), (3001, 5119), (5120, 99999)]:
+    k = (gains >= low) & (gains <= high)
+    print(f"{low:4d} to {high:5d}: {k.sum():4d} people, "
+          f"mean SHAP {s_gains[k].mean():+.2f}, "
+          f"actually {n_test[k].mean():.0%} over 50K")
+```
+
+```text
+   0 to     0: 9154 people, mean SHAP -0.20, actually 20% over 50K
+   1 to  3000:  150 people, mean SHAP -2.27, actually 0% over 50K
+3001 to  5119:  206 people, mean SHAP -1.34, actually 28% over 50K
+5120 to 99999:  490 people, mean SHAP +6.07, actually 95% over 50K
+```
+
+A small gain under $3,000 pulls the prediction down much harder than no gain at all. That sounds backwards, but the model didn't make it up: of the 150 people like this, none earns over 50K. The cause may be in how people filed or how the dataset was put together. I don't know for sure. Before putting the model to use, this is where I'd ask someone who knows the data.
+
+## The explanation changes, the model hardly does
+
+In Figure 2, `marital-status` comes first and `relationship` (the person's role in the family) is near the bottom. The two columns say almost the same thing. I drop `marital-status` and train again.
+
+```python
+m_2, cols_2, S_2 = fit(drop=["marital-status"])
+for name, model, cc, s in [
+    ("all columns         ", m, cols, S),
+    ("minus marital-status", m_2, cols_2, S_2)]:
+    j = cc.index("relationship")
+    print(f"{name}: log loss {model.best_score:.4f}, "
+          f"SHAP of relationship {np.abs(s[:, j]).mean():.2f}")
+```
+
+```text
+all columns         : log loss 0.2768, SHAP of relationship 0.17
+minus marital-status: log loss 0.2789, SHAP of relationship 1.16
+```
+
+The log loss moves by only 0.002. Meanwhile `relationship` jumps from 0.17 to 1.16, from a column nobody would notice to one of the strongest. When two columns carry the same information, which one the trees use first is close to arbitrary, and SHAP only reports that choice. It doesn't say the other column is useless.
+
+## Limits
+
+The most important thing to remember is that SHAP explains the model, and the world is another matter. "Married adds 0.92" means this model relies on that column, because in the 1994 data married people tended to have higher incomes. It doesn't mean that getting married raises your pay.
+
+The result also depends on the baseline. Compared with 100 other blocks, the three numbers at the start of this post would change. An explanation should always say what it is comparing with.
+
+Chapter 3 ends here. It went from one question about years of school to a few hundred trees, and back to asking why for each person. So far, every dataset has come with the answers to learn from. The next chapter takes the answers away and begins by gathering similar points into groups.

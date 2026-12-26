@@ -1,0 +1,310 @@
+---
+title: 'LightGBM và CatBoost: cây nhanh hơn trên dữ liệu lớn'
+description: 'Thử 254 chỗ cắt thay vì 999.999 mà gain chỉ kém 0,2%. Tự viết histogram, xem cây mọc theo lá, một cột mã số vô nghĩa đạt AUC 0,860, rồi so ba thư viện trên cùng dữ liệu.'
+englishTitle: 'LightGBM and CatBoost: Faster Trees on Large Data'
+englishDescription: 'Trying 254 cuts instead of 999,999 loses only 0.2% of the gain. Histograms by hand, trees that grow leaf by leaf, a meaningless code column with an AUC of 0.860, and three libraries compared.'
+slug: lightgbm-and-catboost
+lang: vi
+type: guide
+date: 2027-01-19
+tags:
+  - ml
+  - ensemble
+  - algorithms
+draft: true
+series: ml-den-agent
+chapter: 3
+order: 29
+related:
+  - xgboost
+  - gradient-boosting
+visuals:
+  - kind: image
+    id: ba-dang-cay
+    src: /images/posts/lightgbm-and-catboost/ba-dang-cay.svg
+    srcDark: /images/posts/lightgbm-and-catboost/ba-dang-cay-dark.svg
+    alt: 'Ba cây cạnh nhau. Cây của XGBoost đầy đủ ba tầng với tám lá. Cây của LightGBM mọc lệch, có nhánh dừng ngay ở tầng đầu và có nhánh sâu năm tầng. Cây của CatBoost có ba tầng, mọi câu hỏi trong một tầng cùng màu, tức là cùng một câu hỏi.'
+    caption: 'Hình 1. Kiểu mọc cây mặc định của ba thư viện. Ở CatBoost, các nút cùng màu là cùng một câu hỏi.'
+---
+
+[XGBoost tính tay](/vi/writing/xgboost/) trên sáu người thì chỉ có năm chỗ cắt để thử. Với một triệu hàng, mỗi cột có gần một triệu chỗ, và phải thử lại ở từng nhánh của từng cây. **LightGBM** và **CatBoost** đều xoay quanh câu hỏi: bỏ bớt được bao nhiêu việc mà kết quả vẫn gần như cũ?
+
+## Một triệu chỗ cắt
+
+Mình tạo một cột có một triệu giá trị, gradient đổi hẳn khi $x$ vượt 0,7, rồi tìm chỗ cắt theo công thức gain của bài trước.
+
+```python title="histogram.py"
+import time
+
+import numpy as np
+
+rng = np.random.default_rng(seed=0)
+n = 1_000_000
+x = rng.normal(size=n)
+g = rng.normal(size=n) - (x > 0.7)  # chỗ cắt đúng là 0,7
+h = np.ones(n)
+
+def gain(G, H, lam=1.0):  # gain của mọi chỗ cắt cùng lúc
+    GL, HL = np.cumsum(G)[:-1], np.cumsum(H)[:-1]
+    GR, HR = G.sum() - GL, H.sum() - HL
+    return 0.5 * (GL**2 / (HL + lam) + GR**2 / (HR + lam)
+                  - G.sum() ** 2 / (H.sum() + lam))
+
+t = time.perf_counter()
+thu_tu = np.argsort(x)
+diem = gain(g[thu_tu], h)
+i = diem.argmax()
+print(f"thử {n - 1} chỗ: cắt ở {x[thu_tu][i]:.3f}, "
+      f"gain {diem[i]:.0f}, "
+      f"{1000 * (time.perf_counter() - t):.0f} ms")
+```
+
+```text
+thử 999999 chỗ: cắt ở 0.700, gain 91952, 156 ms
+```
+
+Nó tìm đúng chỗ, mất gần 0,2 giây trên máy mình, phần lớn là để sắp xếp. Nghe thì ít, nhưng đây mới là một cột ở một nhánh.
+
+## Gom vào 255 thùng
+
+Hai căn nhà 70,1 và 70,2 m² thì có cắt ở giữa hay không cũng chẳng khác gì. Nên trước khi train, mình chia mỗi cột thành 255 khoảng, mỗi khoảng chứa số hàng gần bằng nhau, và thay từng giá trị bằng số thứ tự của khoảng. Tới lúc tìm chỗ cắt thì chỉ cần cộng $g$ và $h$ theo từng thùng.
+
+```python
+moc = np.quantile(x, np.linspace(0, 1, 256)[1:-1])
+# số thùng của mỗi hàng, 0 đến 254
+thung = np.searchsorted(moc, x)
+
+t = time.perf_counter()
+G, H = np.bincount(thung, weights=g), np.bincount(thung)
+diem = gain(G, H)
+i = diem.argmax()
+print(f"thử {len(G) - 1} chỗ: cắt ở {moc[i]:.3f}, "
+      f"gain {diem[i]:.0f}, "
+      f"{1000 * (time.perf_counter() - t):.0f} ms")
+```
+
+```text
+thử 254 chỗ: cắt ở 0.699, gain 91789, 3 ms
+```
+
+Chỉ thử 254 chỗ mà chỗ cắt lệch 0,001, gain kém 0,2%, và nhanh hơn khoảng 50 lần. Việc chia thùng cũng tốn thời gian, nhưng chỉ làm một lần cho cả quá trình train.
+
+Có histogram rồi thì được thêm một món nữa. Histogram của nhánh cha trừ đi nhánh trái là ra nhánh phải:
+
+```python
+trai = x < 0.7
+G_trai = np.bincount(thung[trai], weights=g[trai], minlength=255)
+G_phai = np.bincount(
+    thung[~trai], weights=g[~trai], minlength=255)
+print(np.allclose(G - G_trai, G_phai))
+```
+
+```text
+True
+```
+
+Vậy mỗi lần tách, chỉ cần quét nhánh ít hàng hơn, nhánh kia lấy bằng phép trừ.
+
+XGBoost giờ cũng dùng histogram theo mặc định, vì thế khoảng cách giữa hai thư viện không còn như hồi LightGBM mới ra. Muốn thấy lợi ích thì so với kiểu thử hết mọi chỗ, trên 200.000 hàng và 20 cột:
+
+```python
+import lightgbm as lgb
+import xgboost as xgb
+
+X_lon = rng.normal(size=(300_000, 20)).astype(np.float32)
+y_lon = (np.sin(2 * X_lon[:, 0]) + np.abs(X_lon[:, 1])
+         + rng.normal(size=300_000))
+hoc, cham = slice(0, 200_000), slice(200_000, None)
+
+chung = dict(n_estimators=50, learning_rate=0.1, n_jobs=4)
+cac_mo_hinh = {
+    "XGBoost, thử mọi chỗ": xgb.XGBRegressor(
+        tree_method="exact", **chung),
+    "XGBoost, histogram  ": xgb.XGBRegressor(
+        tree_method="hist", **chung),
+    "LightGBM            ": lgb.LGBMRegressor(
+        verbose=-1, **chung)}
+for ten, m in cac_mo_hinh.items():
+    t = time.perf_counter()
+    m.fit(X_lon[hoc], y_lon[hoc])
+    giay = time.perf_counter() - t
+    loi = np.mean((y_lon[cham] - m.predict(X_lon[cham])) ** 2)
+    print(f"{ten}: {giay:4.1f} giây, MSE {loi:.3f}")
+```
+
+```text
+XGBoost, thử mọi chỗ:  8.7 giây, MSE 0.999
+XGBoost, histogram  :  0.6 giây, MSE 1.001
+LightGBM            :  0.6 giây, MSE 1.001
+```
+
+Từ 8,7 giây xuống dưới 1 giây, MSE chỉ đổi ở chữ số thứ ba.
+
+## Bớt cả số hàng
+
+LightGBM còn một mẹo tên là **GOSS**. Những hàng có gradient lớn là những hàng đang bị đoán sai nhiều, cần giữ hết. Những hàng gradient nhỏ thì bốc một phần, rồi nhân hệ số lên để bù.
+
+```python
+# 20% có gradient lớn nhất
+to = np.abs(g) >= np.quantile(np.abs(g), 0.8)
+nho = ~to & (rng.random(n) < 0.1 / 0.8)  # thêm 10% bốc ngẫu nhiên
+he_so = np.where(to, 1.0, 8.0)  # 10% này đại diện cho 80%
+giu = to | nho
+G_mau = np.bincount(
+    thung[giu], weights=(he_so * g)[giu], minlength=255)
+H_mau = np.bincount(thung[giu], weights=he_so[giu], minlength=255)
+diem = gain(G_mau, H_mau)
+print(f"dùng {giu.mean():.0%} số hàng: "
+      f"cắt ở {moc[diem.argmax()]:.3f}, gain {diem.max():.0f}")
+```
+
+```text
+dùng 30% số hàng: cắt ở 0.699, gain 91666
+```
+
+30% số hàng cho cùng chỗ cắt, gain gần như không đổi. GOSS không bật sẵn, muốn dùng thì đặt `data_sample_strategy="goss"`.
+
+## Mọc theo lá
+
+Khác biệt dễ gặp nhất giữa hai thư viện là hình dáng cây. XGBoost mặc định mở hết tầng này rồi mới xuống tầng sau. LightGBM lúc nào cũng chọn lá có gain cao nhất để tách tiếp, bất kể nó nằm ở đâu.
+
+<Visual id="ba-dang-cay" />
+
+Với cùng số lá, mọc theo lá giảm loss trên train nhiều hơn, vì không phí lá cho những chỗ chẳng còn gì để học. Đổi lại, cây có thể rất sâu. Mình đo trên bộ Adult, chia ba tập như các bài trước.
+
+```python title="ba_thu_vien.py"
+from catboost import CatBoostClassifier
+from sklearn.datasets import fetch_openml
+from sklearn.metrics import log_loss, roc_auc_score
+from sklearn.model_selection import train_test_split
+
+adult = fetch_openml("adult", version=2, as_frame=True)
+X = adult.data.drop(columns=["fnlwgt", "education"])
+y = (adult.target == ">50K").astype(int).to_numpy()
+X_hoc, X_test, y_hoc, y_test = train_test_split(
+    X, y, test_size=10_000, random_state=0, stratify=y)
+X_train, X_val, y_train, y_val = train_test_split(
+    X_hoc, y_hoc, test_size=10_000, random_state=0, stratify=y_hoc)
+```
+
+```python
+for ten, thong_so in [
+    ("theo lá  ", {"num_leaves": 31}),
+    ("theo tầng", {"num_leaves": 32, "max_depth": 5})]:
+    m = lgb.LGBMClassifier(
+        n_estimators=1000, verbose=-1, n_jobs=4, **thong_so)
+    m.fit(X_train, y_train, eval_X=X_val, eval_y=y_val,
+          callbacks=[lgb.early_stopping(50, verbose=False)])
+    nut = m.booster_.trees_to_dataframe()
+    sau = nut.groupby("tree_index")["node_depth"].max() - 1
+    print(f"{ten}: {m.best_iteration_} cây, "
+          f"sâu {sau.min()} đến {sau.max()}, "
+          "validation "
+          f"{log_loss(y_val, m.predict_proba(X_val)[:, 1]):.4f}")
+```
+
+```text
+theo lá  : 105 cây, sâu 8 đến 19, validation 0.2784
+theo tầng: 160 cây, sâu 5 đến 5, validation 0.2768
+```
+
+Cùng khoảng 31 lá, có cây sâu tới 19 tầng, và ở đây validation còn kém kiểu theo tầng một chút. Với LightGBM, thông số chính là `num_leaves`, đừng chỉ nhìn `max_depth`. Khi dữ liệu ít thì giảm `num_leaves` hoặc tăng `min_child_samples`.
+
+## Cột chữ và một cái bẫy
+
+Bộ Adult có cột nghề nghiệp, quốc gia, những cột không có thứ tự lớn nhỏ. Một cách mã hóa hay gặp là thay mỗi loại bằng tỉ lệ nhãn 1 của loại đó. Nghe hợp lý, nhưng thử với một cột mã số hoàn toàn vô nghĩa xem sao: mỗi người nhận ngẫu nhiên một trong 10.000 mã.
+
+```python
+ma = rng.integers(0, 10_000, size=len(y_train))  # mã số vô nghĩa
+ma_test = rng.integers(0, 10_000, size=len(y_test))
+tb = y_train.mean()
+tong = np.bincount(ma, weights=y_train, minlength=10_000)
+dem = np.bincount(ma, minlength=10_000)
+trung_binh = (tong + tb) / (dem + 1)
+print("mã hóa bằng trung bình:",
+      f"AUC train {roc_auc_score(y_train, trung_binh[ma]):.3f},",
+      f"test {roc_auc_score(y_test, trung_binh[ma_test]):.3f}")
+
+tong, dem = np.zeros(10_000), np.zeros(10_000)
+co_thu_tu = np.empty(len(ma))
+for i in rng.permutation(len(ma)):  # chỉ nhìn các hàng đi trước
+    co_thu_tu[i] = (tong[ma[i]] + tb) / (dem[ma[i]] + 1)
+    tong[ma[i]] += y_train[i]
+    dem[ma[i]] += 1
+print("mã hóa theo thứ tự: "
+      f"AUC train {roc_auc_score(y_train, co_thu_tu):.3f}")
+```
+
+```text
+mã hóa bằng trung bình: AUC train 0.860, test 0.492
+mã hóa theo thứ tự: AUC train 0.502
+```
+
+Trên train, cột vô nghĩa này đạt AUC 0,860. Lý do là mỗi mã chỉ có vài người, nên "tỉ lệ nhãn 1 của mã" gần như chính là nhãn của người đó, viết theo cách khác. Nhãn đã rò vào đầu vào. Mô hình nào cũng sẽ mê cột này, và sang test thì nó chỉ còn 0,510, tức là đoán mò.
+
+CatBoost sửa bằng một ý đơn giản. Xáo các hàng theo một thứ tự ngẫu nhiên, và khi mã hóa một hàng thì chỉ được dùng nhãn của những hàng đứng trước nó. Nhãn của chính nó không bao giờ được dùng. Dòng cuối cho thấy cột vô nghĩa trở về đúng bản chất: AUC 0,497.
+
+CatBoost còn dùng cây đối xứng, mọi nhánh trong một tầng hỏi cùng một câu. Từng cây thì yếu hơn, nhưng khó học thuộc hơn và dự đoán rất nhanh.
+
+## Ba thư viện, cùng một bài
+
+Cùng cách chia Adult như bài trước, tốc độ học 0,1, dừng sớm sau 50 cây, còn lại để mặc định.
+
+```python
+def bao_cao(ten, m, X_val, X_test, giay):
+    p = m.predict_proba(X_test)[:, 1]
+    print(f"{ten}: {giay:4.1f} giây, "
+          f"log loss {log_loss(y_test, p):.4f}, "
+          f"AUC {roc_auc_score(y_test, p):.4f}")
+
+t = time.perf_counter()
+m = xgb.XGBClassifier(
+    n_estimators=2000, learning_rate=0.1, n_jobs=4,
+    enable_categorical=True, early_stopping_rounds=50)
+m.fit(X_train, y_train, eval_set=[(X_val, y_val)], verbose=False)
+bao_cao("XGBoost ", m, X_val, X_test, time.perf_counter() - t)
+
+t = time.perf_counter()
+m = lgb.LGBMClassifier(
+    n_estimators=2000, learning_rate=0.1, n_jobs=4, verbose=-1)
+m.fit(X_train, y_train, eval_X=X_val, eval_y=y_val,
+      callbacks=[lgb.early_stopping(50, verbose=False)])
+bao_cao("LightGBM", m, X_val, X_test, time.perf_counter() - t)
+```
+
+```text
+XGBoost :  0.5 giây, log loss 0.2765, AUC 0.9281
+LightGBM:  0.2 giây, log loss 0.2774, AUC 0.9281
+```
+
+```python
+chu = list(X.select_dtypes("category").columns)
+def dien(X):  # CatBoost không nhận ô trống ở cột chữ
+    return X.assign(
+        **{c: X[c].astype(object).fillna("trống") for c in chu})
+
+t = time.perf_counter()
+m = CatBoostClassifier(
+    iterations=2000, learning_rate=0.1, cat_features=chu,
+    early_stopping_rounds=50, thread_count=4, verbose=0,
+    allow_writing_files=False)
+m.fit(dien(X_train), y_train, eval_set=(dien(X_val), y_val))
+bao_cao(
+    "CatBoost", m, X_val, dien(X_test), time.perf_counter() - t)
+```
+
+```text
+CatBoost:  6.0 giây, log loss 0.2748, AUC 0.9292
+```
+
+CatBoost có log loss thấp nhất nhưng chậm hơn mười lần. LightGBM nhanh nhất. Khoảng cách giữa ba thư viện là 0,0026 log loss, trong khi từ logistic regression lên bất kỳ cái nào trong số này thì AUC đi từ 0,906 lên 0,928. Chọn thư viện nào cũng được, bước nhảy lớn là đã chọn boosting.
+
+Dữ liệu lớn thì bắt đầu với LightGBM là hợp lý, còn CatBoost đáng thử khi có nhiều cột chữ với nhiều loại khác nhau. Nhìn chung, thời gian để nghĩ thêm một cột có ích đáng giá hơn thời gian đổi thư viện.
+
+## Giới hạn
+
+Thời gian ở trên đo trên một máy, bốn luồng, dữ liệu chưa tới 30.000 hàng. Với hàng chục triệu hàng, hoặc có GPU, thứ tự có thể khác. Các mặc định cũng khác nhau, nên đây chưa phải một cuộc đua công bằng.
+
+Chia thùng thì mất chi tiết. Nếu ranh giới quan trọng nằm lọt trong một thùng, ví dụ một mức thuế áp dụng từ đúng một con số, phải tăng `max_bin` hoặc tự thêm cột cho mốc đó.
+
+Giờ mình có một mô hình tốt gồm vài trăm cây, và không ai đọc nổi. Bài cuối chương hỏi nó một câu cụ thể: với người này, vì sao lại đoán như vậy?

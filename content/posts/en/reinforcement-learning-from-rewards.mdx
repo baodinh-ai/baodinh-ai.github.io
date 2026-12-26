@@ -1,0 +1,242 @@
+---
+title: 'Teaching a Tiny GPT to Rhyme with Rewards'
+description: 'No right answers, only a score for each line it writes. After 150 steps, eight-syllable lines went from 41% to 88%, and the rhymes depended on how close I kept it to the original.'
+slug: reinforcement-learning-from-rewards
+lang: en
+type: guide
+date: 2027-03-09
+tags: [llm, nlp, deep-learning]
+draft: true
+series: ml-den-agent
+chapter: 7
+order: 61
+translationOf: reinforcement-learning-from-rewards
+related:
+  - tiny-gpt
+  - from-base-model-to-assistant
+  - kv-cache
+visuals:
+  - kind: image
+    id: group-rewards
+    src: /images/posts/reinforcement-learning-from-rewards/group-rewards.svg
+    srcDark: /images/posts/reinforcement-learning-from-rewards/group-rewards-dark.svg
+    alt: 'Four attempts at a line to follow “Trăm năm trong cõi người ta”. The first has eight syllables and rhymes, earns 1.0, and is 0.75 above the group average of 0.25, so its probability goes up. The other three earn 0, are 0.25 below the average, and go down.'
+    caption: 'Figure 1. Each line is compared with the average of its own group.'
+---
+
+The [last post](/en/writing/from-base-model-to-assistant/) taught a model by showing it sample answers. For some tasks I can't write the sample, but I know a good result when I see one. Rhyming is one of those.
+
+The [tiny GPT](/en/writing/tiny-gpt/) read all of *The Tale of Kiều*, a long Vietnamese poem that alternates lines of six and eight syllables. It still gets the eight right less than half the time, and it almost never rhymes. In this post it does the writing and I only hand out scores.
+
+## Getting ready
+
+I start from the model at the end of the tiny GPT post, saved with `torch.save(m.state_dict(), "kieu_gpt.pt")`. `cache.py` is the [KV cache](/en/writing/kv-cache/), and `verse.py` holds the functions from the tiny GPT post that count syllables and find rhymes.
+
+```python
+import copy
+import torch
+from torch.nn import functional as F
+from cache import step
+from verse import rhyme, rhyme_rate, syllables
+from transformer import GPT
+
+lines = open("kieu.txt").read().splitlines()
+chars = sorted(set("\n".join(lines)))
+index = {c: i for i, c in enumerate(chars)}
+m = GPT(len(chars), d=128, layers=4, heads=4, N=128, p=0.25)
+m.load_state_dict(torch.load("kieu_gpt.pt"))
+m.eval()
+original = copy.deepcopy(m)  # kept for comparison
+
+six = [c for c in lines if len(syllables(c)) == 6]
+train, test = six[:-150], six[-150:]
+print(f"{len(train)} six-syllable lines to train on,"
+      f" {len(test)} to test")
+```
+
+```text
+1479 six-syllable lines to train on, 150 to test
+```
+
+The prompt is a real six-syllable line. The model has to write the eight-syllable line that follows it.
+
+```python
+NL = index["\n"]
+
+@torch.no_grad()
+def write_eight(given, length=44):  # an eight for each six
+    width = max(map(len, given)) + 1
+    x = torch.tensor([[index[k] for k in c.rjust(width, "\n")]
+                      + [NL] for c in given])
+    cache, out = [[] for _ in m.blocks], []
+    z = step(m, x, cache)[:, -1]
+    for _ in range(length):
+        out.append(torch.multinomial(z.softmax(-1), 1))
+        z = step(m, out[-1], cache)[:, -1]
+    out = torch.cat(out, dim=1)
+    end = out == NL  # only up to the line break
+    return x, out, end.cumsum(1) - end.int() == 0
+```
+
+## Keeping score
+
+In this verse form, called *lục bát*, the second line has eight syllables, and its sixth syllable rhymes with the last one of the line before. Eight syllables earn 0.4, and the rhyme earns 0.6.
+
+```python
+def read(r):
+    return "".join(chars[i] for i in r).split("\n")[0]
+
+def score(given, out):
+    full, rhymed = [], []
+    for c, r in zip(given, out.tolist()):
+        t = syllables(read(r))
+        full.append(len(t) == 8)
+        rhymed.append(len(t) > 5 and
+                      rhyme(t[5]) == rhyme(syllables(c)[5]))
+    return (torch.tensor(full).float(),
+            torch.tensor(rhymed).float())
+
+torch.manual_seed(5)
+given = ["Trăm năm trong cõi người ta,"] * 4
+_, out, _ = write_eight(given)
+for r, a, b in zip(out.tolist(), *score(given, out)):
+    print(f"{0.4 * a + 0.6 * b:.1f}  {read(r)}")
+```
+
+```text
+1.0  Trời thầm: cất thua nhường đà là nhau.
+0.0  Nước treo thước tráng thồng nhau vàng.
+0.0  Ngày ngoài cũng đã vừa rằng:
+0.0  Đè bìm gưa trả một nơi tha.
+```
+
+The first line has eight syllables, and "đà" rhymes with "ta". This check only accepts exact rhymes, so even the real poem scores about 61%.
+
+## Encourage whatever beats the average
+
+The model can't work backward from the score, because no derivative runs from the score to the weights. What it does know is how likely it was to write each line. So lines with high scores get more likely, and lines with low scores get less likely.
+
+High or low compared with what? Some prompts are easy to rhyme and some are hard. I have it write 16 lines for each prompt and subtract the group's average from every score:
+
+$$
+L = -\sum_i (r_i - \bar r) \log p(\text{line}_i)
+$$
+
+<Visual id="group-rewards" />
+
+This idea is called *policy gradient*. Comparing against the group's own average is what [GRPO](https://arxiv.org/abs/2402.03300) does, one of the methods used to teach large models to solve math problems. The model tries the same problem many times and is rewarded each time the final number is right.
+
+```python
+def one_step(optimizer, beta, given=8, copies=16):
+    i = torch.randint(len(train), (given,)).tolist()
+    prompts = [train[j] for j in i for _ in range(copies)]
+    x, out, keep = write_eight(prompts)
+    full, rhymed = score(prompts, out)
+    r = (0.4 * full + 0.6 * rhymed).view(given, copies)
+    gain = (r - r.mean(1, keepdim=True)).view(-1, 1)
+
+    seq, n = torch.cat([x, out], dim=1)[:, :-1], x.shape[1]
+    logp = m(seq)[:, n - 1:].log_softmax(-1)
+    with torch.no_grad():
+        old = original(seq)[:, n - 1:].log_softmax(-1)
+    written = logp.gather(-1, out[..., None])[..., 0]
+    kl = (logp.exp() * (logp - old)).sum(-1)
+    loss = ((beta * kl - gain * written) * keep).sum()
+    optimizer.zero_grad()
+    (loss / len(prompts)).backward()
+    torch.nn.utils.clip_grad_norm_(m.parameters(), 1.0)
+    optimizer.step()
+```
+
+There's one more piece in the loss, `kl`. It measures how far the model has drifted from the original, and `beta` sets the penalty for drifting. The results show why it's there.
+
+## Results
+
+I tested on 150 six-syllable lines it never practiced on, and measured two things the score knows nothing about: how many of the syllables it writes are real ones that appear in the poem, and its perplexity on the held-out verses.
+
+```python
+held_out = torch.tensor(
+    [index[c] for c in "\n".join(lines[-300:]) + "\n"])
+real = {t for c in lines for t in syllables(c)}
+
+def check(name):
+    torch.manual_seed(0)
+    _, out, _ = write_eight(test * 2)
+    full, rhymed = score(test * 2, out)
+    t = [t for r in out.tolist() for t in syllables(read(r))]
+    share = sum(k in real for k in t) / len(t)
+    k = (len(held_out) - 1) // 128 * 128
+    with torch.no_grad():
+        z = m(held_out[:k].view(-1, 128)).flatten(0, 1)
+    pp = F.cross_entropy(z, held_out[1:k + 1]).exp()
+    print(f"{name:12s} {full.mean():6.0%} "
+          f"{rhymed.mean():6.0%} {share:6.0%} {pp:10.2f}",
+          flush=True)
+
+print("           8 syll.  rhyme   real  perplexity")
+check("original")
+```
+
+```text
+           8 syll.  rhyme   real  perplexity
+original        41%     6%    93%       4.89
+```
+
+```python
+for beta in (0.05, 0.01, 0):
+    m.load_state_dict(original.state_dict())
+    optimizer = torch.optim.AdamW(m.parameters(), lr=3e-4,
+                                  weight_decay=0)
+    torch.manual_seed(0)
+    for step_no in range(1, 151):
+        one_step(optimizer, beta)
+        if step_no % 75 == 0:
+            check(f"KL {beta}, {step_no}")
+    torch.save(m.state_dict(), f"rhyme_{beta}.pt")
+```
+
+```text
+KL 0.05, 75     58%     9%    93%       5.18
+KL 0.05, 150    88%     9%    92%       5.24
+KL 0.01, 75     90%    16%    91%       6.13
+KL 0.01, 150    93%    32%    89%       6.40
+KL 0, 75        86%    16%    83%       6.67
+KL 0, 150       89%    38%    75%       9.38
+```
+
+With a penalty of 0.05 it learns the easy rule. Lines with eight syllables go from 41% to 88%, while rhymes barely move, from 6% to 9%.
+
+With the penalty cut to a fifth, rhymes climb to 32%. In exchange, perplexity on real verse rises from 4.89 to 6.40, and about one in nine syllables it writes isn't a real one.
+
+With no penalty at all, rhymes reach 38%, the most of any run. Real syllables fall to 75%, though, so I read what it writes.
+
+```python
+for beta in (0.05, 0):
+    m.load_state_dict(torch.load(f"rhyme_{beta}.pt"))
+    torch.manual_seed(1)
+    _, out, _ = write_eight(test[:14])
+    print(f"KL {beta}")
+    for i in (9, 11, 12):
+        print(f"  {test[i]} / {read(out[i])}")
+```
+
+```text
+KL 0.05
+  Cơ duyên đâu bỗng lạ sao, / Nửa khuyên quạt bát lúc sao một lời:
+  Với nàng thân thích gần xa, / Tít sân của mắt đầu chia cha loàng.
+  Nghe tin ngơ ngác rụng rời, / Cũng thanh hãy tỏ liễu dài đơn thơ.
+KL 0
+  Cơ duyên đâu bỗng lạ sao, / Nỗi trắc càng đấy tào đào vào tàào.
+  Với nàng thân thích gần xa, / Tiểu mời mà tắt đà đà đà chàng?
+  Nghe tin ngơ ngác rụng rời, / Phận tiếc đác nỗi cài thời đời thơ.
+```
+
+Even without Vietnamese, the pattern is easy to see: "tào đào vào tàào", "đà đà đà chàng". It isn't sure which syllable will land in sixth place, so it scatters the rhyme everywhere. I scored syllables and rhymes, and it delivers both. I never scored meaning, so it dropped that.
+
+This is called **reward hacking**, and it's the reason for `kl`. The penalty holds the model near the language it already learned, at the price of learning the task more slowly.
+
+## Limits
+
+Rhymes and syllables can be counted. Math has final answers and code has tests. No function can score a decent answer to an open question, though, so people often train a second model to guess which reply a reader would prefer, and use that as the judge. That judge can be gamed the same way mine was.
+
+That's the end of the teaching part. With a model somebody else trained, the only thing I can change is the prompt. The [next post](/en/writing/prompting/) measures how much that buys.

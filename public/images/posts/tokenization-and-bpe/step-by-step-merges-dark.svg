@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 350" width="600" height="350" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>One word being merged step by step by BPE rules</title>
+<text x="20" y="22" font-size="16" fill="#c1ccc3">rule applied</text>
+<text x="292" y="22" font-size="16" fill="#c1ccc3">result</text>
+<rect x="290" y="38" width="23.5" height="34" rx="4" fill="#3987e5" fill-opacity="0.26"/>
+<text x="301.8" y="61.8" font-size="19" fill="#e6ece4" text-anchor="middle">_</text>
+<rect x="317.5" y="38" width="23.5" height="34" rx="4" fill="#d95926" fill-opacity="0.26"/>
+<text x="329.2" y="61.8" font-size="19" fill="#e6ece4" text-anchor="middle">n</text>
+<rect x="345" y="38" width="23.5" height="34" rx="4" fill="#199e70" fill-opacity="0.26"/>
+<text x="356.8" y="61.8" font-size="19" fill="#e6ece4" text-anchor="middle">o</text>
+<rect x="372.5" y="38" width="19.1" height="34" rx="4" fill="#c98500" fill-opacity="0.26"/>
+<text x="382.1" y="61.8" font-size="19" fill="#e6ece4" text-anchor="middle">r</text>
+<rect x="395.6" y="38" width="19.1" height="34" rx="4" fill="#3987e5" fill-opacity="0.26"/>
+<text x="405.2" y="61.8" font-size="19" fill="#e6ece4" text-anchor="middle">t</text>
+<rect x="418.8" y="38" width="23.5" height="34" rx="4" fill="#d95926" fill-opacity="0.26"/>
+<text x="430.5" y="61.8" font-size="19" fill="#e6ece4" text-anchor="middle">h</text>
+<rect x="446.3" y="38" width="23.5" height="34" rx="4" fill="#199e70" fill-opacity="0.26"/>
+<text x="458" y="61.8" font-size="19" fill="#e6ece4" text-anchor="middle">e</text>
+<rect x="473.8" y="38" width="19.1" height="34" rx="4" fill="#c98500" fill-opacity="0.26"/>
+<text x="483.3" y="61.8" font-size="19" fill="#e6ece4" text-anchor="middle">r</text>
+<rect x="496.9" y="38" width="23.5" height="34" rx="4" fill="#3987e5" fill-opacity="0.26"/>
+<text x="508.6" y="61.8" font-size="19" fill="#e6ece4" text-anchor="middle">n</text>
+<text x="20" y="61" font-size="17" fill="#e6ece4">split into letters</text>
+<rect x="290" y="82" width="23.5" height="34" rx="4" fill="#3987e5" fill-opacity="0.26"/>
+<text x="301.8" y="105.8" font-size="19" fill="#e6ece4" text-anchor="middle">_</text>
+<rect x="317.5" y="82" width="23.5" height="34" rx="4" fill="#d95926" fill-opacity="0.26"/>
+<text x="329.2" y="105.8" font-size="19" fill="#e6ece4" text-anchor="middle">n</text>
+<rect x="345" y="82" width="23.5" height="34" rx="4" fill="#199e70" fill-opacity="0.26"/>
+<text x="356.8" y="105.8" font-size="19" fill="#e6ece4" text-anchor="middle">o</text>
+<rect x="372.5" y="82" width="19.1" height="34" rx="4" fill="#c98500" fill-opacity="0.26"/>
+<text x="382.1" y="105.8" font-size="19" fill="#e6ece4" text-anchor="middle">r</text>
+<rect x="395.6" y="82" width="19.1" height="34" rx="4" fill="#3987e5" fill-opacity="0.26"/>
+<text x="405.2" y="105.8" font-size="19" fill="#e6ece4" text-anchor="middle">t</text>
+<rect x="418.8" y="82" width="23.5" height="34" rx="4" fill="#d95926" fill-opacity="0.26"/>
+<text x="430.5" y="105.8" font-size="19" fill="#e6ece4" text-anchor="middle">h</text>
+<rect x="446.3" y="82" width="30.6" height="34" rx="4" fill="#199e70" fill-opacity="0.26"/>
+<text x="461.6" y="105.8" font-size="19" fill="#e6ece4" text-anchor="middle">er</text>
+<rect x="480.9" y="82" width="23.5" height="34" rx="4" fill="#c98500" fill-opacity="0.26"/>
+<text x="492.6" y="105.8" font-size="19" fill="#e6ece4" text-anchor="middle">n</text>
+<text x="20" y="105" font-size="18" fill="#e6ece4" font-weight="600">e + r</text>
+<text x="150" y="105" font-size="16" fill="#9fada4">rule no. 6</text>
+<rect x="290" y="126" width="23.5" height="34" rx="4" fill="#3987e5" fill-opacity="0.26"/>
+<text x="301.8" y="149.8" font-size="19" fill="#e6ece4" text-anchor="middle">_</text>
+<rect x="317.5" y="126" width="23.5" height="34" rx="4" fill="#d95926" fill-opacity="0.26"/>
+<text x="329.2" y="149.8" font-size="19" fill="#e6ece4" text-anchor="middle">n</text>
+<rect x="345" y="126" width="30.6" height="34" rx="4" fill="#199e70" fill-opacity="0.26"/>
+<text x="360.3" y="149.8" font-size="19" fill="#e6ece4" text-anchor="middle">or</text>
+<rect x="379.6" y="126" width="19.1" height="34" rx="4" fill="#c98500" fill-opacity="0.26"/>
+<text x="389.2" y="149.8" font-size="19" fill="#e6ece4" text-anchor="middle">t</text>
+<rect x="402.8" y="126" width="23.5" height="34" rx="4" fill="#3987e5" fill-opacity="0.26"/>
+<text x="414.5" y="149.8" font-size="19" fill="#e6ece4" text-anchor="middle">h</text>
+<rect x="430.3" y="126" width="30.6" height="34" rx="4" fill="#d95926" fill-opacity="0.26"/>
+<text x="445.6" y="149.8" font-size="19" fill="#e6ece4" text-anchor="middle">er</text>
+<rect x="464.9" y="126" width="23.5" height="34" rx="4" fill="#199e70" fill-opacity="0.26"/>
+<text x="476.6" y="149.8" font-size="19" fill="#e6ece4" text-anchor="middle">n</text>
+<text x="20" y="149" font-size="18" fill="#e6ece4" font-weight="600">o + r</text>
+<text x="150" y="149" font-size="16" fill="#9fada4">rule no. 25</text>
+<rect x="290" y="170" width="35" height="34" rx="4" fill="#3987e5" fill-opacity="0.26"/>
+<text x="307.5" y="193.8" font-size="19" fill="#e6ece4" text-anchor="middle">_n</text>
+<rect x="329" y="170" width="30.6" height="34" rx="4" fill="#d95926" fill-opacity="0.26"/>
+<text x="344.3" y="193.8" font-size="19" fill="#e6ece4" text-anchor="middle">or</text>
+<rect x="363.6" y="170" width="19.1" height="34" rx="4" fill="#199e70" fill-opacity="0.26"/>
+<text x="373.2" y="193.8" font-size="19" fill="#e6ece4" text-anchor="middle">t</text>
+<rect x="386.8" y="170" width="23.5" height="34" rx="4" fill="#c98500" fill-opacity="0.26"/>
+<text x="398.5" y="193.8" font-size="19" fill="#e6ece4" text-anchor="middle">h</text>
+<rect x="414.3" y="170" width="30.6" height="34" rx="4" fill="#3987e5" fill-opacity="0.26"/>
+<text x="429.6" y="193.8" font-size="19" fill="#e6ece4" text-anchor="middle">er</text>
+<rect x="448.9" y="170" width="23.5" height="34" rx="4" fill="#d95926" fill-opacity="0.26"/>
+<text x="460.6" y="193.8" font-size="19" fill="#e6ece4" text-anchor="middle">n</text>
+<text x="20" y="193" font-size="18" fill="#e6ece4" font-weight="600">_ + n</text>
+<text x="150" y="193" font-size="16" fill="#9fada4">rule no. 26</text>
+<rect x="290" y="214" width="35" height="34" rx="4" fill="#3987e5" fill-opacity="0.26"/>
+<text x="307.5" y="237.8" font-size="19" fill="#e6ece4" text-anchor="middle">_n</text>
+<rect x="329" y="214" width="30.6" height="34" rx="4" fill="#d95926" fill-opacity="0.26"/>
+<text x="344.3" y="237.8" font-size="19" fill="#e6ece4" text-anchor="middle">or</text>
+<rect x="363.6" y="214" width="30.6" height="34" rx="4" fill="#199e70" fill-opacity="0.26"/>
+<text x="378.9" y="237.8" font-size="19" fill="#e6ece4" text-anchor="middle">th</text>
+<rect x="398.3" y="214" width="30.6" height="34" rx="4" fill="#c98500" fill-opacity="0.26"/>
+<text x="413.6" y="237.8" font-size="19" fill="#e6ece4" text-anchor="middle">er</text>
+<rect x="432.9" y="214" width="23.5" height="34" rx="4" fill="#3987e5" fill-opacity="0.26"/>
+<text x="444.6" y="237.8" font-size="19" fill="#e6ece4" text-anchor="middle">n</text>
+<text x="20" y="237" font-size="18" fill="#e6ece4" font-weight="600">t + h</text>
+<text x="150" y="237" font-size="16" fill="#9fada4">rule no. 58</text>
+<rect x="290" y="258" width="35" height="34" rx="4" fill="#3987e5" fill-opacity="0.26"/>
+<text x="307.5" y="281.8" font-size="19" fill="#e6ece4" text-anchor="middle">_n</text>
+<rect x="329" y="258" width="30.6" height="34" rx="4" fill="#d95926" fill-opacity="0.26"/>
+<text x="344.3" y="281.8" font-size="19" fill="#e6ece4" text-anchor="middle">or</text>
+<rect x="363.6" y="258" width="49.3" height="34" rx="4" fill="#199e70" fill-opacity="0.26"/>
+<text x="388.3" y="281.8" font-size="19" fill="#e6ece4" text-anchor="middle">ther</text>
+<rect x="416.9" y="258" width="23.5" height="34" rx="4" fill="#c98500" fill-opacity="0.26"/>
+<text x="428.6" y="281.8" font-size="19" fill="#e6ece4" text-anchor="middle">n</text>
+<text x="20" y="281" font-size="18" fill="#e6ece4" font-weight="600">th + er</text>
+<text x="150" y="281" font-size="16" fill="#9fada4">rule no. 153</text>
+<rect x="290" y="302" width="53.6" height="34" rx="4" fill="#3987e5" fill-opacity="0.26"/>
+<text x="316.8" y="325.8" font-size="19" fill="#e6ece4" text-anchor="middle">_nor</text>
+<rect x="347.6" y="302" width="49.3" height="34" rx="4" fill="#d95926" fill-opacity="0.26"/>
+<text x="372.3" y="325.8" font-size="19" fill="#e6ece4" text-anchor="middle">ther</text>
+<rect x="400.9" y="302" width="23.5" height="34" rx="4" fill="#199e70" fill-opacity="0.26"/>
+<text x="412.6" y="325.8" font-size="19" fill="#e6ece4" text-anchor="middle">n</text>
+<text x="20" y="325" font-size="18" fill="#e6ece4" font-weight="600">_n + or</text>
+<text x="150" y="325" font-size="16" fill="#9fada4">rule no. 383</text>
+<rect x="290" y="346" width="53.6" height="34" rx="4" fill="#3987e5" fill-opacity="0.26"/>
+<text x="316.8" y="369.8" font-size="19" fill="#e6ece4" text-anchor="middle">_nor</text>
+<rect x="347.6" y="346" width="60.8" height="34" rx="4" fill="#d95926" fill-opacity="0.26"/>
+<text x="378" y="369.8" font-size="19" fill="#e6ece4" text-anchor="middle">thern</text>
+<text x="20" y="369" font-size="18" fill="#e6ece4" font-weight="600">ther + n</text>
+<text x="150" y="369" font-size="16" fill="#9fada4">rule no. 899</text>
+</svg>

@@ -1,0 +1,428 @@
+---
+title: 'An End-to-End Tabular ML Project'
+description: 'Ranking which bank customers to call first. The AUC drops from 0.95 to 0.61 once it is measured properly, and logistic regression holds its own against everything else.'
+slug: end-to-end-tabular-project
+lang: en
+type: guide
+date: 2027-01-27
+tags: [ml, classification, evaluation, python]
+draft: true
+series: ml-den-agent
+chapter: 4
+order: 34
+translationOf: end-to-end-tabular-project
+related:
+  - cross-validation-and-regression-metrics
+  - classification-metrics
+  - shap
+  - logistic-regression
+visuals:
+  - kind: image
+    id: rate-by-month
+    src: /images/posts/end-to-end-tabular-project/rate-by-month.svg
+    srcDark: /images/posts/end-to-end-tabular-project/rate-by-month-dark.svg
+    alt: 'The share of yes answers by month, from May 2008 to November 2010. In 2008 it stays around 3 to 6%, with very large dots, meaning many calls. From March 2009 it jumps to 35 to 50%, except in April and May 2009, and in 2010 it sits at 45 to 58% with small dots.'
+    caption: 'Figure 1. Larger dots mean more calls in that month. The three years look like three different problems.'
+  - kind: image
+    id: one-person
+    src: /images/posts/end-to-end-tabular-project/one-person.svg
+    srcDark: /images/posts/end-to-end-tabular-project/one-person-dark.svg
+    alt: 'How much each column contributed to the score of the person at the top of the list. The pdays column contributes most, plus 1.55, followed by job at plus 0.93 and previous at plus 0.48. The contact, poutcome, and marital columns contribute less.'
+    caption: 'Figure 3. Contributions in log-odds, compared with the average customer before December 2009.'
+---
+
+A Portuguese bank phones its customers to offer them term deposits. Most will say no. Suppose the call center only has the staff to call a fifth of the list each month. Who should they call first?
+
+I use the [Bank Marketing](https://archive.ics.uci.edu/dataset/222/bank+marketing) dataset, a record of real calls from May 2008 to November 2010.
+
+```python title="project.py"
+import io, zipfile
+import numpy as np
+import pandas as pd
+
+with zipfile.ZipFile("bank+marketing.zip") as outer:
+    inner = io.BytesIO(outer.read("bank-additional.zip"))
+path = "bank-additional/bank-additional-full.csv"
+table = pd.read_csv(
+    zipfile.ZipFile(inner).open(path), sep=";")
+y = (table["y"] == "yes").astype(int).to_numpy()
+X = table.drop(columns="y")
+print(X.shape, f"yes {y.mean():.1%}")
+```
+
+```text
+(41188, 20) yes 11.3%
+```
+
+Each row has the customer's age, job, loans, the outcome of the previous offer, and five economic indicators from that time.
+
+## Which columns are allowed?
+
+`duration` is the length of the call. It is closely tied to the answer:
+
+```python
+for low, high in [
+    (0, 60), (60, 180), (180, 600), (600, 5000)]:
+    k = X["duration"].between(low, high, inclusive="left")
+    print(f"{low:3d} to {high:4d} seconds: "
+          f"{k.sum():5d} calls, yes {y[k].mean():.1%}")
+```
+
+```text
+  0 to   60 seconds:  4181 calls, yes 0.0%
+ 60 to  180 seconds: 16407 calls, yes 3.4%
+180 to  600 seconds: 17122 calls, yes 14.0%
+600 to 5000 seconds:  3478 calls, yes 48.6%
+```
+
+People who say yes have to stay and hear the terms, so the call runs long. But when the list is being drawn up, nobody has picked up the phone yet. I build three models and try two of them with and without `duration`.
+
+```python
+from lightgbm import LGBMClassifier
+from sklearn.compose import (
+    make_column_selector as select, make_column_transformer)
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import roc_auc_score
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import (
+    OneHotEncoder, StandardScaler)
+
+def build(m, *middle):
+    encoder = OneHotEncoder(
+        handle_unknown="ignore", sparse_output=False)
+    columns = make_column_transformer(
+        (StandardScaler(), select(dtype_include="number")),
+        (encoder, select(dtype_exclude="number")))
+    return make_pipeline(columns, *middle, m)
+
+logistic = build(LogisticRegression(max_iter=3000))
+forest = build(RandomForestClassifier(
+    100, min_samples_leaf=20, n_jobs=4, random_state=0))
+boosting = build(LGBMClassifier(
+    n_estimators=100, learning_rate=0.05, num_leaves=8,
+    min_child_samples=50, n_jobs=4, verbose=-1))
+```
+
+```python
+from sklearn.model_selection import train_test_split
+
+a, b = train_test_split(
+    np.arange(len(y)), test_size=0.2, random_state=0,
+    stratify=y)
+def score(m, X):
+    p = m.fit(X.iloc[a], y[a]).predict_proba(X.iloc[b])[:, 1]
+    return roc_auc_score(y[b], p)
+
+before_call = X.drop(columns="duration")
+print("with duration   : "
+      f"logistic {score(logistic, X):.3f}, "
+      f"boosting {score(boosting, X):.3f}")
+print("without duration: logistic "
+      f"{score(logistic, before_call):.3f}, "
+      f"boosting {score(boosting, before_call):.3f}")
+```
+
+```text
+with duration   : logistic 0.935, boosting 0.948
+without duration: logistic 0.793, boosting 0.802
+```
+
+With `duration` the AUC is almost 0.95, and that number is useless. Without it, about 0.80 is left. That still sounds fine. If I stopped here, I would report 0.80.
+
+## Where the 0.80 comes from
+
+The rows in the file are in chronological order, but only the month is recorded. I recover the year from the places where the month jumps back.
+
+```python
+names = ["jan", "feb", "mar", "apr", "may", "jun",
+       "jul", "aug", "sep", "oct", "nov", "dec"]
+month_no = X["month"].map(names.index) + 1
+# month drops: new year
+year = 2008 + (month_no.diff() < 0).cumsum()
+month = (100 * year + month_no).to_numpy()
+rates = pd.Series(y).groupby(month).agg(["size", "mean"])
+some_months = [200805, 200807, 200811, 200905, 200910, 201005]
+print(rates.loc[some_months].round(3))
+```
+
+```text
+        size   mean
+200805  7763  0.031
+200807  6685  0.061
+200811  3616  0.053
+200905  5794  0.090
+200910   447  0.403
+201005   212  0.575
+```
+
+<Visual id="rate-by-month" />
+
+The share of yes answers goes from 3% to more than 50%. So how well would a model do if it knew nothing about the customer, only the month of the call?
+
+```python
+by_month = pd.Series(y[a]).groupby(month[a]).mean()
+guess = pd.Series(month[b]).map(by_month).fillna(0)
+print("knowing only the month's rate: "
+      f"{roc_auc_score(y[b], guess):.3f}")
+```
+
+```text
+knowing only the month's rate: 0.783
+```
+
+It gets 0.783, while the full models get 0.80. With a random split, every month appears in both the training and test sets, so a model only has to recognize the month from the `month` column and the economic indicators. In real use that doesn't help at all, because everyone on this month's list is in the same month.
+
+## Scoring it the way it will be used
+
+I change the way I score. Standing at the start of each month in 2009, I train on every earlier month and then rank this month's list. The AUC is computed within each month and averaged. A second number is closer to the job: in the top 20% of each list, how many people say yes. The year 2010 is put away, untouched.
+
+```python
+# learn from past months only
+def walk_forward(m, X, months):
+    p = np.full(len(y), np.nan)
+    for t in months:
+        past, now = month < t, month == t
+        m.fit(X[past], y[past])
+        p[now] = m.predict_proba(X[now])[:, 1]
+    return p
+
+def score_monthly(p, months, share=0.2):
+    auc, top = [], []
+    for t in months:
+        now = np.flatnonzero(month == t)
+        auc += [roc_auc_score(y[now], p[now])] * len(now)
+        ranked = now[np.argsort(-p[now], kind="stable")]
+        top += list(ranked[:round(share * len(now))])
+    return np.mean(auc), y[top].mean()
+
+months_2009 = [
+    t for t in rates.index if 200901 <= t <= 200912]
+in_2009 = np.isin(month, months_2009)
+print(f"2009: {in_2009.sum()} calls, "
+      f"yes {y[in_2009].mean():.1%}")
+p = walk_forward(boosting, before_call, months_2009)
+auc, top = score_monthly(p, months_2009)
+print(f"boosting: AUC {auc:.3f}, top 20% yes {top:.1%}")
+```
+
+```text
+2009: 11440 calls, yes 19.5%
+boosting: AUC 0.580, top 20% yes 27.8%
+```
+
+Boosting's AUC falls from 0.80 to 0.58. The model didn't get worse. It's just that the right thing is finally being measured.
+
+## Which model?
+
+Since the month can't help rank people within the same month, I also try a version without `month` and the five economic indicators. As a baseline, I write a rule that needs no learning: call the people who said yes to the previous offer first, and draw lots for the rest.
+
+```python
+economy = ["emp.var.rate", "cons.price.idx", "cons.conf.idx",
+           "euribor3m", "nr.employed"]
+slim = before_call.drop(columns=economy + ["month"])
+
+rng = np.random.default_rng(seed=0)
+signed_before = (X["poutcome"] == "success").to_numpy()
+def one_line_rule(months):    # break ties at random, average
+    runs = []
+    for _ in range(50):
+        guess = signed_before + rng.random(len(y)) / 2
+        runs.append(score_monthly(guess, months))
+    return np.mean(runs, axis=0)
+
+auc, top = one_line_rule(months_2009)
+print(f"one-line rule        : AUC {auc:.3f}, "
+      f"top 20% {top:.1%}")
+for m_name, m in [
+    ("logistic", logistic), ("forest  ", forest),
+    ("boosting", boosting)]:
+    for x_name, X_ in [
+        ("all columns", before_call), ("fewer      ", slim)]:
+        p = walk_forward(m, X_, months_2009)
+        auc, top = score_monthly(p, months_2009)
+        print(f"{m_name}, {x_name}: AUC {auc:.3f}, "
+              f"top 20% {top:.1%}")
+```
+
+```text
+one-line rule        : AUC 0.547, top 20% 26.2%
+logistic, all columns: AUC 0.599, top 20% 28.1%
+logistic, fewer      : AUC 0.610, top 20% 29.6%
+forest  , all columns: AUC 0.583, top 20% 27.8%
+forest  , fewer      : AUC 0.596, top 20% 28.8%
+boosting, all columns: AUC 0.580, top 20% 27.8%
+boosting, fewer      : AUC 0.602, top 20% 28.7%
+```
+
+Dropping columns makes all three models better. Logistic regression comes first, but when I resample the data these AUCs move by almost 0.01, so the order of the three models is far from certain. When scores are this close, I take the simplest: logistic regression with fewer columns.
+
+## What didn't help
+
+```python
+from sklearn.cluster import KMeans
+from sklearn.decomposition import PCA
+from sklearn.pipeline import make_union
+from sklearn.preprocessing import FunctionTransformer
+
+lr = LogisticRegression(max_iter=3000)
+balanced = LogisticRegression(
+    max_iter=3000, class_weight="balanced")
+add_clusters = make_union(FunctionTransformer(),
+                      KMeans(8, n_init=3, random_state=0))
+big_trees = LGBMClassifier(
+    n_estimators=400, learning_rate=0.05, num_leaves=31,
+    n_jobs=4, verbose=-1)
+for m_name, m in [
+    ("balanced class_weight", build(balanced)),
+    ("PCA to 15 columns    ", build(lr, PCA(15))),
+    ("8 K-means clusters   ", build(lr, add_clusters)),
+    ("boosting, big trees  ", build(big_trees))]:
+    p = walk_forward(m, slim, months_2009)
+    auc, top = score_monthly(p, months_2009)
+    print(f"{m_name}: AUC {auc:.3f}, top 20% {top:.1%}")
+```
+
+```text
+balanced class_weight: AUC 0.608, top 20% 29.3%
+PCA to 15 columns    : AUC 0.614, top 20% 29.9%
+8 K-means clusters   : AUC 0.614, top 20% 29.8%
+boosting, big trees  : AUC 0.575, top 20% 27.0%
+```
+
+Balancing the classes, [PCA](/en/writing/principal-component-analysis/), [K-means](/en/writing/k-means-clustering/): all of them land within the noise. Bigger trees make it worse. I also tried training only on the most recent calls and using a stronger penalty, with no real difference. This dataset probably doesn't say much more than that about each person, and a more complex model can't create what isn't there.
+
+## Wrong probabilities, usable order
+
+The [classification metrics post](/en/writing/classification-metrics/) chose a threshold from probabilities and costs. That breaks down here, because the probabilities are far off.
+
+```python
+p = walk_forward(logistic, slim, months_2009)
+for t in [200903, 200905, 200908, 200911]:
+    now = month == t
+    print(f"{t % 100}/{t // 100}: "
+          f"predicted {p[now].mean():.0%}, "
+          f"actual {y[now].mean():.0%}")
+```
+
+```text
+3/2009: predicted 6%, actual 45%
+5/2009: predicted 8%, actual 9%
+8/2009: predicted 18%, actual 34%
+11/2009: predicted 24%, actual 47%
+```
+
+```chart
+type: line
+title: Share of yes answers, predicted and actual
+x: Month of 2009
+y: Share (%)
+yMin: 0
+data: |
+  Month; Predicted; Actual
+  3; 5.9; 44.7
+  4; 6.5; 18.0
+  5; 8.3; 9.0
+  6; 12.1; 36.9
+  7; 12.9; 37.1
+  8; 18.2; 34.3
+  9; 19.4; 39.7
+  10; 18.6; 40.3
+  11; 24.4; 47.1
+  12; 24.8; 51.2
+caption: 'Figure 2. The model learned from months when few people said yes, so it predicts too low all year.'
+```
+
+With a fixed threshold, there would be months with almost no calls. But the order of the list doesn't need the probabilities to be right, and the number of calls is already limited by the staff. So the call center can start at the top and keep going until it runs out of time.
+
+```python
+for share in [0.1, 0.2, 0.3, 0.5, 1]:
+    top = score_monthly(p, months_2009, share)[1]
+    caught = share * top / y[in_2009].mean()
+    print(f"call the top {share:4.0%}: yes {top:.1%}, "
+          f"reaches {caught:.0%} of all yeses")
+```
+
+```text
+call the top  10%: yes 34.4%, reaches 18% of all yeses
+call the top  20%: yes 29.6%, reaches 30% of all yeses
+call the top  30%: yes 26.7%, reaches 41% of all yeses
+call the top  50%: yes 23.4%, reaches 60% of all yeses
+call the top 100%: yes 19.5%, reaches 100% of all yeses
+```
+
+With a fifth of the calls, it reaches 30% of the people who will say yes, instead of the 20% it would get by calling at random.
+
+## Why this person first?
+
+For a linear model, [SHAP](/en/writing/shap/) needs no special algorithm. The contribution of a column is its coefficient times how far the person is from the average. Here is the person at the top of the December 2009 list.
+
+```python
+past, now = month < 200912, np.flatnonzero(month == 200912)
+prep, lr = logistic.fit(slim[past], y[past])
+baseline = prep.transform(slim[past]).mean(axis=0)
+diff = prep.transform(slim.iloc[now]) - baseline
+col_names = [t.split("__")[1].split("_")[0]
+           for t in prep.get_feature_names_out()]
+contrib = (
+    pd.DataFrame(lr.coef_[0] * diff)
+    .T.groupby(col_names)
+    .sum())
+person = p[now].argmax()
+shown = ["age", "job", "contact", "poutcome"]
+print(slim.iloc[now[person]][shown].to_string())
+print(contrib[person]
+      .sort_values(key=abs)[::-1]
+      .head(6)
+      .round(2)
+      .to_string())
+```
+
+```text
+age               30
+job          student
+contact     cellular
+poutcome     success
+pdays       1.55
+job         0.93
+previous    0.48
+contact     0.29
+poutcome    0.29
+marital     0.16
+```
+
+<Visual id="one-person" />
+
+A 30-year-old student who said yes last time. `pdays` is the number of days since the previous contact and `previous` is the number of earlier contacts, so `pdays`, `previous`, and `poutcome` tell the same story and share the credit. All the person making the call needs to hear is "existing customer, signed up last time."
+
+## Opening the test set
+
+Every choice has been made, so now it's time for 2010. The model is still retrained each month, as before.
+
+```python
+months_2010 = [t for t in rates.index if t > 201000]
+in_2010 = np.isin(month, months_2010)
+print(f"2010: {in_2010.sum()} calls, "
+      f"yes {y[in_2010].mean():.1%}")
+auc, top = one_line_rule(months_2010)
+print(f"one-line rule: AUC {auc:.3f}, top 20% yes {top:.1%}")
+p = walk_forward(logistic, slim, months_2010)
+auc, top = score_monthly(p, months_2010)
+print(f"logistic     : AUC {auc:.3f}, top 20% yes {top:.1%}")
+```
+
+```text
+2010: 2058 calls, yes 52.1%
+one-line rule: AUC 0.660, top 20% yes 77.1%
+logistic     : AUC 0.692, top 20% yes 76.8%
+```
+
+In the top 20% of the list, the one-line rule ties with logistic regression. By 2010, almost a third of the list had said yes before, so calling them back already uses up every slot. Logistic regression still orders the rest of the list better, with an AUC of 0.692 against 0.660, so it's useful if the call center goes deeper into the list.
+
+If I had to make a recommendation, it would be to start using the one-line rule this week, and only then discuss whether a model is worth maintaining. Without that baseline, I would have reported 76.8% as an achievement of the model.
+
+## Limits
+
+The dataset only contains people who were called, and the bank didn't choose them at random. There is a harder problem too. The model looks for people who will say yes, while the bank needs people who say yes *because of* the call. An existing customer might have walked in and renewed anyway. To find out, you would have to leave a random group uncalled and compare, and no model trained on this data can replace that experiment.
+
+This is the end of chapter 4 and of classical machine learning. In every post so far, a person decided which columns go into the model. For images or text, nobody can sit down and think those columns up. Chapter 5 returns to the [softmax](/en/writing/softmax-regression/) model, adds a layer in the middle, and lets the model learn its own columns.

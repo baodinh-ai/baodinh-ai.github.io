@@ -1,0 +1,207 @@
+---
+title: 'A Convolutional Neural Network, Layer by Layer'
+description: 'Two convolutional layers with pooling reach 89.3% on clothing images, 2.5 points above a plain network of similar size. A look at what each layer sees, and at how far an image can shift.'
+slug: convolutional-neural-networks
+lang: en
+type: guide
+date: 2027-02-10
+tags: [deep-learning, computer-vision, classification]
+draft: true
+series: ml-den-agent
+chapter: 5
+order: 43
+translationOf: convolutional-neural-networks
+related:
+  - convolution
+  - pytorch-training-loop
+  - residual-connections
+visuals:
+  - kind: image
+    id: inside
+    src: /images/posts/convolutional-neural-networks/inside.svg
+    srcDark: /images/posts/convolutional-neural-networks/inside-dark.svg
+    alt: 'A 28 by 28 image of an ankle boot, 16 response maps from the first layer, and 32 maps of 7 by 7 from the second. The first-layer maps still look like the boot, some keeping only the outline and some only the body. The second-layer maps have just a few dark cells. A 10 by 10 square on the image is connected to one cell in the second layer.'
+    caption: 'Figure 1. An ankle boot passing through two convolutional layers. The small orange cell in layer 2 is computed from the 10 by 10 orange area of the original image.'
+---
+
+The [previous post](/en/writing/convolution/) had a small filter sliding over an image and a network that learned its own filters. This one assembles them into a proper convolutional neural network (CNN) for the 28 by 28 clothing images.
+
+```python title="cnn.py"
+import torch
+from torch import nn
+from torchvision.datasets import FashionMNIST
+
+train_set = FashionMNIST("data", train=True, download=True)
+test_set = FashionMNIST("data", train=False)
+X, y = (
+    train_set.data[:, None].float() / 255, train_set.targets)
+X_test, y_test = (
+    test_set.data[:, None].float() / 255, test_set.targets)
+print(X.shape)
+```
+
+```text
+torch.Size([60000, 1, 28, 28])
+```
+
+The images now have an extra dimension for channels: 1 for grayscale, 3 for color.
+
+## One layer at a time
+
+```python
+torch.manual_seed(0)
+cnn = nn.Sequential(
+    nn.Conv2d(1, 16, 3, padding=1), nn.ReLU(),
+    nn.MaxPool2d(2), nn.Conv2d(16, 32, 3, padding=1),
+    nn.ReLU(), nn.MaxPool2d(2), nn.Flatten(),
+    nn.Linear(32 * 7 * 7, 64), nn.ReLU(), nn.Linear(64, 10))
+H = X[:1]
+for layer in cnn:
+    H = layer(H)
+    count = sum(p.numel() for p in layer.parameters())
+    print(f"{type(layer).__name__:9s} "
+          f"{str(tuple(H.shape)):16s} {count:7,d}")
+```
+
+```text
+Conv2d    (1, 16, 28, 28)      160
+ReLU      (1, 16, 28, 28)        0
+MaxPool2d (1, 16, 14, 14)        0
+Conv2d    (1, 32, 14, 14)    4,640
+ReLU      (1, 32, 14, 14)        0
+MaxPool2d (1, 32, 7, 7)          0
+Flatten   (1, 1568)              0
+Linear    (1, 64)          100,416
+ReLU      (1, 64)                0
+Linear    (1, 10)              650
+```
+
+The middle column is the size after each layer. The first `Conv2d` has 16 filters, so it produces 16 images, usually called maps. `MaxPool2d(2)` splits each map into 2 by 2 cells and keeps only the largest number in each, which halves the height and width. This is called **pooling**.
+
+The second convolutional layer has 32 filters. Each is a 16 by 3 by 3 block, because it looks at all 16 maps from the layer before at once. That makes 32 × (16 × 9 + 1) = 4,640 parameters.
+
+<Visual id="inside" />
+
+The maps in the first layer still look like the boot. Some keep only the upper outline, some only the sole. In the second layer each map is down to 49 cells and much harder to read.
+
+Pooling has a less obvious effect. One cell in the last maps sees a 10 by 10 area of the original image, even though every filter is only 3 by 3. The more layers you stack, the wider each cell sees, from edges to corners to a whole part of a shoe.
+
+## Against a plain network
+
+```python
+def accuracy(m, X):
+    with torch.no_grad():
+        return (
+            (m(X).argmax(1) == y_test).float().mean().item())
+
+def fit(m, epochs=5):
+    optimizer = torch.optim.Adam(m.parameters(), lr=1e-3)
+    for epoch in range(epochs):
+        for i in torch.randperm(len(y)).split(128):
+            loss = nn.functional.cross_entropy(m(X[i]), y[i])
+            optimizer.zero_grad()
+            loss.backward()
+            optimizer.step()
+        print(f"epoch {epoch + 1}: "
+              f"{accuracy(m, X_test):.1%}")
+
+fit(cnn)
+```
+
+```text
+epoch 1: 84.5%
+epoch 2: 87.7%
+epoch 3: 88.1%
+epoch 4: 89.0%
+epoch 5: 89.3%
+```
+
+```python
+torch.manual_seed(0)
+mlp = nn.Sequential(nn.Flatten(), nn.Linear(784, 128),
+                    nn.ReLU(), nn.Linear(128, 10))
+fit(mlp)
+print(f"{sum(p.numel() for p in mlp.parameters()):,} "
+      "parameters")
+```
+
+```text
+epoch 1: 83.2%
+epoch 2: 84.7%
+epoch 3: 85.8%
+epoch 4: 86.7%
+epoch 5: 86.8%
+101,770 parameters
+```
+
+The plain network has 101,770 parameters and the CNN has 105,866, close enough to call equal. The CNN is 2.5 points better, and nearly all of its parameters sit in the `Linear` layer at the end. The two convolutional layers together have only 4,800.
+
+Where is it better?
+
+```python
+with torch.no_grad():
+    a = cnn(X_test).argmax(1) == y_test
+    b = mlp(X_test).argmax(1) == y_test
+for c in range(10):
+    k = y_test == c
+    print(f"{train_set.classes[c]:11s}: "
+          f"CNN {a[k].float().mean():.1%}, "
+          f"MLP {b[k].float().mean():.1%}")
+```
+
+```text
+T-shirt/top: CNN 89.8%, MLP 81.9%
+Trouser    : CNN 97.5%, MLP 95.6%
+Pullover   : CNN 83.0%, MLP 80.4%
+Dress      : CNN 85.6%, MLP 88.1%
+Coat       : CNN 83.8%, MLP 80.4%
+Sandal     : CNN 97.7%, MLP 93.0%
+Shirt      : CNN 66.3%, MLP 60.9%
+Sneaker    : CNN 94.8%, MLP 93.7%
+Bag        : CNN 98.4%, MLP 97.2%
+Ankle boot : CNN 96.6%, MLP 96.3%
+```
+
+It is ahead on nine of the ten categories, most of all on T-shirts and shirts. Dresses get slightly worse. Shirts are still the hardest, with only two thirds correct, because at this size they really do look like T-shirts and coats.
+
+## What about shifted images?
+
+```python
+for k in [0, 1, 2, 4]:
+    A = nn.functional.pad(X_test, (k, 0))[..., :28]
+    print(f"shifted {k} px: CNN {accuracy(cnn, A):.1%}, "
+          f"MLP {accuracy(mlp, A):.1%}")
+```
+
+```text
+shifted 0 px: CNN 89.3%, MLP 86.8%
+shifted 1 px: CNN 86.5%, MLP 77.2%
+shifted 2 px: CNN 76.2%, MLP 52.0%
+shifted 4 px: CNN 26.9%, MLP 22.7%
+```
+
+```chart
+type: line
+title: Accuracy on shifted images
+x: Pixels shifted to the right
+y: Correct (%)
+yMin: 0
+yMax: 100
+data: |
+  pixels; CNN; Plain network
+  0; 89.3; 86.8
+  1; 86.5; 77.2
+  2; 76.2; 52.0
+  4; 26.9; 22.7
+caption: 'Figure 2. The CNN tolerates a pixel or two. At four pixels, both break down.'
+```
+
+Shifted by two pixels, the CNN still gets 76.2% and the plain network 52.0%. At four pixels, though, the CNN is also down to 26.9%. The convolutional part still finds the same strokes in their new place. The problem comes after that, when I flatten 32 maps of 7 by 7 into a row of 1,568 numbers and feed them to a `Linear` layer, which ties its weights to positions again. Pooling twice only hides small movements.
+
+The digit network in the previous post didn't have this problem, because it took the maximum over the whole map. Many modern CNNs average over the whole map, which is the same idea.
+
+## Limits
+
+With a few more layers, BatchNorm, and longer training, this dataset goes above 90%. I stop here because each epoch already takes around ten seconds on a CPU.
+
+More layers let each cell see further, so everyone wants deeper networks. At a few dozen layers a new obstacle shows up, and the way past it is just [a plus sign](/en/writing/residual-connections/).

@@ -1,0 +1,299 @@
+---
+title: 'Đoán chữ tiếp theo: mô hình ngôn ngữ trên Truyện Kiều'
+description: 'Đếm chữ rồi train một mạng nhỏ để đoán ký tự tiếp theo của Truyện Kiều. Nhìn lại xa hơn thì đếm hỏng dần, còn mạng thì không, và nhiệt độ quyết định nó viết an toàn hay viết bừa.'
+englishTitle: 'Neural Language Models: Guessing the Next Character'
+englishDescription: 'Counting characters, then a small network, to guess the next letter of a classic Vietnamese poem. Counting breaks down with longer contexts, the network doesn’t, and temperature sets the risk.'
+slug: neural-language-models
+lang: vi
+type: guide
+date: 2027-02-17
+tags:
+  - nlp
+  - llm
+  - probability
+draft: true
+series: ml-den-agent
+chapter: 6
+order: 48
+related:
+  - tokenization-and-bpe
+  - entropy-cross-entropy-and-kl-divergence
+  - recurrent-neural-networks
+visuals:
+  - kind: image
+    id: chu-tiep-theo
+    src: /images/posts/neural-language-models/chu-tiep-theo.svg
+    srcDark: /images/posts/neural-language-models/chu-tiep-theo-dark.svg
+    alt: 'Bảng nhiệt, mỗi hàng là chữ hiện tại, mỗi cột là chữ tiếp theo. Sau q luôn là u. Sau g hay là dấu cách, sau t hay là dấu cách, h hoặc r.'
+    caption: 'Hình 1. Sau mỗi chữ là chữ gì, tính bằng phần trăm. Ô ␣ là dấu cách.'
+  - kind: image
+    id: nhiet-do
+    src: /images/posts/neural-language-models/nhiet-do.svg
+    srcDark: /images/posts/neural-language-models/nhiet-do-dark.svg
+    alt: 'Ba biểu đồ cột cho xác suất của chín chữ có thể đứng sau “Chữ t”. Nhiệt độ thấp dồn gần hết xác suất vào chữ đầu. Nhiệt độ cao trải xác suất đều hơn ra các chữ còn lại.'
+    caption: 'Hình 3. Mạng đoán chữ đứng sau “Chữ t” ở câu Kiều thứ hai, với ba nhiệt độ.'
+---
+
+ChatGPT trả lời câu hỏi bằng cách đoán token tiếp theo, viết nó ra, rồi lại đoán tiếp. Bài này làm đúng việc đó ở cỡ nhỏ nhất có thể: đọc Truyện Kiều và đoán từng chữ.
+
+## Dữ liệu
+
+Truyện Kiều có hơn 3.250 câu lục bát, lấy từ [một bản chép trên GitHub](https://github.com/duyet/truyenkieu-word2vec). Mình bỏ số dòng và lưu lại thành [kieu.txt](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/neural-language-models/kieu.txt). Mỗi token ở đây là một ký tự, kể cả dấu cách và dấu xuống dòng. 300 câu cuối để dành chấm.
+
+```python title="ngon_ngu.py"
+from collections import Counter, defaultdict
+
+import numpy as np
+
+cau = open("kieu.txt").read().splitlines()
+hoc = "\n".join(cau[:-300]) + "\n"  # 300 câu cuối để chấm
+thi = "\n".join(cau[-300:]) + "\n"
+chu = sorted(set(hoc + thi))
+print(f"{len(cau):,} câu, {len(hoc):,} ký tự để học,",
+      f"{len(chu)} ký tự khác nhau")
+```
+
+```text
+3,258 câu, 94,851 ký tự để học, 127 ký tự khác nhau
+```
+
+## Đếm
+
+Cách đơn giản nhất: với mỗi chữ, đếm xem chữ nào hay đứng ngay sau nó.
+
+```python
+def hoc_ngram(n):
+    dem = defaultdict(Counter)
+    for i in range(n, len(hoc)):
+        dem[hoc[i - n:i]][hoc[i]] += 1
+    return dem
+
+hai = hoc_ngram(1)
+print(hai["q"].most_common(3))
+print(hai["g"].most_common(5))
+```
+
+```text
+[('u', 236)]
+[(' ', 2605), ('i', 321), (',', 289), ('ư', 238), ('h', 237)]
+```
+
+Sau "q" luôn là "u". Sau "g" thì hay là dấu cách, vì "ng" thường kết thúc một tiếng.
+
+<Visual id="chu-tiep-theo" />
+
+Bảng này đã là một **mô hình ngôn ngữ**: đưa vào phần đã viết, nhận về xác suất của chữ tiếp theo. Muốn nó viết thì bốc một chữ theo xác suất đó, nối vào, rồi lặp lại. Mình cho nó nhìn lại 1, 3 rồi 6 ký tự.
+
+```python
+rng = np.random.default_rng(seed=0)
+
+MO = "Trăm năm trong cõi người ta,\n"
+
+def viet(dem, n, dai=110):
+    s = MO
+    for _ in range(dai):
+        ky, k = zip(*dem[s[-n:]].items())
+        s += rng.choice(ky, p=np.array(k) / sum(k))
+    return s[len(MO):]
+
+for n in [1, 3, 6]:
+    print(f"--- nhìn {n} ký tự trước:")
+    print(viet(hoc_ngram(n), n))
+```
+
+```text
+--- nhìn 1 ký tự trước:
+Mộtrào đãiếti đoàng ng.
+Ma?"Ti.
+Tiều vơnhồng vàngay Trườiếtri nhoa ru,
+Dừ lạcứnhi lân đên rá hẫu, vu tìm lạy đ
+--- nhìn 3 ký tự trước:
+Một một đâu lên quanh rằng: Bà đành quê,
+Xuân.
+Mụ cành thâm kêu anh?
+Ba tới loài tự nàng,
+Một làng mai bấy năm
+--- nhìn 6 ký tự trước:
+Tu là chị, em là Thúy dò la,
+Nhìn nàng được vẻ thiên nhiên.
+Cười cười ngoài cười,
+Kỳ Tâm họ Thúc Sinh:
+Cậy chà
+```
+
+Nhìn một ký tự thì ra chữ không đọc nổi. Nhìn ba ký tự thì hầu hết các tiếng đều có thật. Nhìn sáu ký tự thì trôi chảy hẳn, và lý do hơi gian: nó gần như chép lại nguyên văn.
+
+## Chấm điểm bằng perplexity
+
+Để biết mô hình nào tốt hơn, mình xem nó cho chữ đúng xác suất bao nhiêu trên 300 câu chưa đọc, rồi gộp lại thành **perplexity**, bằng $e$ mũ [cross-entropy](/vi/writing/cross-entropy-loss/):
+
+$$
+\text{perplexity} = \exp\Big(-\frac{1}{n}\sum_{i} \log p(\text{chữ}_i)\Big).
+$$
+
+Đọc nó như sau: perplexity 8,9 nghĩa là mô hình phân vân như đang chọn đều giữa khoảng 9 chữ. Đoán trúng chắc chắn mọi lần thì được 1.
+
+```python
+def perplexity(xac_suat):
+    return np.exp(-np.mean(np.log(xac_suat)))
+
+def cham(n, a=0.1):
+    dem, p = hoc_ngram(n), []
+    van = hoc[-n:] + thi if n else thi
+    la = 0
+    for i in range(n, len(van)):
+        c = dem[van[i - n:i]]
+        la += not c                       # chưa gặp bao giờ
+        p.append(
+            (c[van[i]] + a) / (c.total() + a * len(chu)))
+    return perplexity(p), la / len(p)
+
+for n in range(8):
+    ppl, la = cham(n)
+    print(f"nhìn {n} ký tự: perplexity {ppl:5.1f}, "
+          f"ngữ cảnh chưa gặp {la:.0%}")
+```
+
+```text
+nhìn 0 ký tự: perplexity  36.1, ngữ cảnh chưa gặp 0%
+nhìn 1 ký tự: perplexity   8.9, ngữ cảnh chưa gặp 0%
+nhìn 2 ký tự: perplexity   6.6, ngữ cảnh chưa gặp 0%
+nhìn 3 ký tự: perplexity   7.8, ngữ cảnh chưa gặp 2%
+nhìn 4 ký tự: perplexity  13.1, ngữ cảnh chưa gặp 8%
+nhìn 5 ký tự: perplexity  25.0, ngữ cảnh chưa gặp 24%
+nhìn 6 ký tự: perplexity  44.2, ngữ cảnh chưa gặp 43%
+nhìn 7 ký tự: perplexity  65.3, ngữ cảnh chưa gặp 61%
+```
+
+```chart
+type: line
+title: Nhìn lại xa hơn không phải lúc nào cũng tốt
+x: Số ký tự nhìn lại
+y: Perplexity
+yMin: 0
+yMax: 70
+data: |
+  ký tự; Perplexity
+  0; 36.1
+  1; 8.9
+  2; 6.6
+  3; 7.8
+  4; 13.1
+  5; 25.0
+  6; 44.2
+  7; 65.3
+caption: 'Hình 2. Tốt nhất là nhìn lại hai ký tự. Xa hơn thì phần lớn ngữ cảnh chưa từng gặp.'
+```
+
+Hai ký tự là tốt nhất, sau đó tệ dần. Nhìn sáu ký tự thì 43% số lần nó rơi vào một ngữ cảnh chưa từng thấy, và cách đếm không có gì để nói về thứ chưa thấy. Nó không biết rằng "thương nh" và "thường nh" gần giống nhau. Với nó, đó là hai chuỗi khác hẳn.
+
+## Để mạng đoán
+
+Mạng nơ-ron tránh được chuyện này, vì nó đổi mỗi ký tự thành một vector. Hai ngữ cảnh giống nhau có vector gần nhau, nên những gì học từ cái này dùng được cho cái kia. Mình cho mạng nhìn 12 ký tự trước.
+
+```python
+import torch
+from torch import nn
+
+so = {c: i for i, c in enumerate(chu)}
+N = 12  # nhìn 12 ký tự trước
+def tao(van):
+    a = torch.tensor([so[c] for c in van])
+    return a.unfold(0, N + 1, 1)  # cửa sổ N + 1 ký tự
+
+W_hoc, W_thi = tao(hoc), tao(hoc[-N:] + thi)
+torch.manual_seed(0)
+mang = nn.Sequential(
+    nn.Embedding(len(chu), 24), nn.Flatten(),
+    nn.Dropout(0.2),
+    nn.Linear(24 * N, 256), nn.ReLU(), nn.Dropout(0.4),
+    nn.Linear(256, len(chu)))
+print(sum(p.numel() for p in mang.parameters()), "tham số")
+```
+
+```text
+109671 tham số
+```
+
+`nn.Embedding` là một bảng có mỗi ký tự một hàng 24 số, giống [word embedding](/vi/writing/word-embeddings/), chỉ khác là bảng này được học cùng lúc với cả mạng.
+
+```python
+toi_uu = torch.optim.AdamW(mang.parameters(), lr=3e-3,
+                           weight_decay=0.1)
+buoc = 12 * len(W_hoc.split(256))
+lich = torch.optim.lr_scheduler.LinearLR(
+    toi_uu, 1, 0.05, buoc)
+
+def doan(W):  # W: các cửa sổ N + 1
+    return nn.functional.cross_entropy(
+        mang(W[:, :-1]), W[:, -1])
+
+for vong in range(1, 13):
+    mang.train()
+    for i in torch.randperm(len(W_hoc)).split(256):
+        loss = doan(W_hoc[i])
+        toi_uu.zero_grad()
+        loss.backward()
+        toi_uu.step()
+        lich.step()
+    mang.eval()
+    if vong in (1, 4, 12):
+        with torch.no_grad():
+            print(f"vòng {vong:2d}: "
+                  f"perplexity {doan(W_thi).exp():.2f}")
+```
+
+```text
+vòng  1: perplexity 7.67
+vòng  4: perplexity 6.17
+vòng 12: perplexity 5.63
+```
+
+Từ 6,6 xuống 5,63, dù nhìn lại 12 ký tự và gần như chưa ngữ cảnh nào từng xuất hiện nguyên vẹn. Kiểu mạng này có từ một bài báo của Bengio và cộng sự năm 2003.
+
+## Nhiệt độ
+
+Lúc viết, mình chia điểm số cho một số $T$ trước khi lấy softmax, giống [nhiệt độ ở bài softmax](/vi/writing/softmax-regression/).
+
+```python
+@torch.no_grad()
+def viet_mang(T, dai=110):
+    s = MO
+    for _ in range(dai):
+        z = mang(torch.tensor([[so[c] for c in s[-N:]]]))[0]
+        s += chu[torch.multinomial((z / T).softmax(0), 1)]
+    return s[len(MO):]
+
+torch.manual_seed(1)
+for T in [0.3, 0.8, 1.5]:
+    print(f"--- nhiệt độ {T}:")
+    print(viet_mang(T))
+```
+
+```text
+--- nhiệt độ 0.3:
+Chút thân cho gió trông người thuyên một thương nghĩ một thương thay tra cho thì mà hiết thấy thân ngày thương
+--- nhiệt độ 0.8:
+Coa nhơ rà chỉn mặt hèn hần,
+Nghĩ điều sẵn ra.
+Kiếp càn hoa xưa.
+Nửa thề một thấy vền hoàn,
+Ráo ngà sao thâm!
+
+--- nhiệt độ 1.5:
+cái trần dọm bê chưa,
+Xứt trêng rục chặt ta câu đệm gã Vầm tiễ chắt Sô,
+Nàn kỉ đàu xuông
+A Đã kái đi nhàm,
+Một
+```
+
+<Visual id="nhiet-do" />
+
+Nhiệt độ thấp thì nó chỉ dám chọn những chữ chắc nhất, và quẩn quanh với "thương", "thân", "thấy". Nhiệt độ cao thì nó viết ra những tiếng không có thật. Quanh 0,8 là vừa. Tham số `temperature` khi gọi API của các mô hình lớn chính là số này.
+
+## Giới hạn
+
+Mạng này chưa làm được thơ. Có câu dài câu ngắn, và chẳng có vần. Nó chỉ nhìn được 12 ký tự, khoảng ba tiếng, trong khi để gieo vần đúng thì phải nhớ tới tiếng cuối của câu trước. Muốn nhìn xa gấp mười lần thì lớp đầu cũng phải to gấp mười lần.
+
+[Bài sau](/vi/writing/recurrent-neural-networks/) thử một cách khác: đọc từng chữ một và mang theo một trí nhớ.

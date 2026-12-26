@@ -1,0 +1,217 @@
+---
+title: 'BatchNorm và LayerNorm: chuẩn hóa ngay trong mạng'
+description: 'Chuẩn hóa lại các giá trị sau mỗi lớp thì mạng mười lớp học được cả khi khởi tạo tệ hay learning rate gấp 20 lần. Đổi lại, quên một lệnh eval() có thể làm nó rớt từ 82,9% xuống 21,5%.'
+englishTitle: 'BatchNorm and LayerNorm'
+englishDescription: 'Normalize after every layer and a ten-layer network survives bad starting weights and a learning rate 20 times larger. Forget one eval() call and it can drop from 82.9% to 21.5%.'
+slug: batch-and-layer-normalization
+lang: vi
+type: note
+date: 2027-02-05
+tags:
+  - deep-learning
+  - statistics
+draft: true
+series: ml-den-agent
+chapter: 5
+order: 40
+related:
+  - vanishing-gradients-and-initialization
+  - descriptive-statistics
+  - momentum-and-adam
+visuals:
+  - kind: image
+    id: qua-muoi-lop
+    src: /images/posts/batch-and-layer-normalization/qua-muoi-lop.svg
+    srcDark: /images/posts/batch-and-layer-normalization/qua-muoi-lop-dark.svg
+    alt: 'Hai khung vẽ độ trải của giá trị qua mười lớp. Không chuẩn hóa: với trọng số ban đầu 0,5 đường đi lên tới gần một triệu, với 0,02 nó rơi xuống gần 10⁻⁸, chỉ 0,14 là đi ngang. Có BatchNorm: cả ba đường trùng nhau ở mức 1.'
+    caption: 'Hình 1. Độ trải của giá trị ngay trước ReLU, với ba độ lớn trọng số ban đầu. Ở bên phải, ba đường nằm chồng lên nhau.'
+  - kind: image
+    id: cot-hay-hang
+    src: /images/posts/batch-and-layer-normalization/cot-hay-hang.svg
+    srcDark: /images/posts/batch-and-layer-normalization/cot-hay-hang-dark.svg
+    alt: 'Ba bảng 8 hàng 5 cột, mỗi hàng là một ảnh, mỗi cột là một nơ-ron. Bảng đầu có vài cột toàn cam hoặc toàn xanh. BatchNorm được khoanh một cột, LayerNorm được khoanh một hàng.'
+    caption: 'Hình 2. BatchNorm tính trung bình theo cột, qua các ảnh. LayerNorm tính theo hàng, trong từng ảnh.'
+---
+
+Khởi tạo tốt giúp tín hiệu qua mười lớp mà không tắt cũng không phình, nhưng chỉ ở [lúc bắt đầu](/vi/writing/vanishing-gradients-and-initialization/). **Batch normalization** làm việc đó ở mọi bước: sau mỗi lớp tuyến tính, đưa từng nơ-ron về trung bình 0 và độ lệch chuẩn 1, tính trên lô ảnh đang xử lý.
+
+```python title="chuan_hoa.py"
+import torch
+from torch import nn
+from torchvision.datasets import FashionMNIST
+
+hoc = FashionMNIST("data", train=True, download=True)
+thi = FashionMNIST("data", train=False)
+X = (
+    hoc.data[:20000].flatten(1).float() / 255 - 0.286) / 0.353
+X_test = (thi.data.flatten(1).float() / 255 - 0.286) / 0.353
+y, y_test = hoc.targets[:20000], thi.targets
+```
+
+```python
+class BatchNorm(nn.Module):
+    def __init__(self, k):
+        super().__init__()
+        self.gamma = nn.Parameter(torch.ones(k))
+        self.beta = nn.Parameter(torch.zeros(k))
+        self.register_buffer("tb", torch.zeros(k))
+        self.register_buffer("ps", torch.ones(k))
+
+    def forward(self, Z):
+        if self.training:
+            tb, ps = Z.mean(0), Z.var(0, correction=0)
+            with torch.no_grad():  # nhớ lại để dùng khi test
+                self.tb += 0.1 * (tb - self.tb)
+                self.ps += 0.1 * (Z.var(0) - self.ps)
+        else:
+            tb, ps = self.tb, self.ps
+        Z = (Z - tb) / torch.sqrt(ps + 1e-5)
+        return self.gamma * Z + self.beta
+```
+
+Có thêm hai tham số học được là `gamma` và `beta`. Nếu mạng thấy cần một độ lớn khác thì nó tự chỉnh lại qua hai số này. Phần `else` là cho lúc dùng thật, mình nói ở dưới.
+
+Kết quả khớp với `nn.BatchNorm1d` của PyTorch, cả lúc train lẫn lúc đánh giá:
+
+```python
+torch.manual_seed(0)
+Z = 5 + 3 * torch.randn(64, 4)
+cua_minh, cua_torch = BatchNorm(4), nn.BatchNorm1d(4)
+print(torch.allclose(cua_minh(Z), cua_torch(Z), atol=1e-5))
+cua_minh.eval()
+cua_torch.eval()
+print(torch.allclose(cua_minh(Z), cua_torch(Z), atol=1e-5))
+```
+
+```text
+True
+True
+```
+
+## Khởi tạo tệ cũng học được
+
+Mình lấy lại mạng mười lớp ReLU ở bài trước, thử ba độ lớn trọng số ban đầu.
+
+```python
+def dung(chuan, std, sau=10):
+    torch.manual_seed(0)
+    lop = []
+    for i in range(sau):
+        l = nn.Linear(784 if i == 0 else 100, 100)
+        nn.init.normal_(l.weight, std=std)
+        nn.init.zeros_(l.bias)
+        lop += (
+            [l]
+            + ([chuan(100)] if chuan else [])
+            + [nn.ReLU()])
+    return nn.Sequential(*lop, nn.Linear(100, 10))
+
+def huan_luyen(m, lr=0.05, so_vong=3, lo=128):
+    torch.manual_seed(0)
+    toi_uu = torch.optim.SGD(
+        m.parameters(), lr=lr, momentum=0.9)
+    m.train()
+    for _ in range(so_vong):
+        for i in torch.randperm(len(y)).split(lo):
+            loss = nn.functional.cross_entropy(m(X[i]), y[i])
+            toi_uu.zero_grad()
+            loss.backward()
+            toi_uu.step()
+    m.eval()
+    with torch.no_grad():
+        dung = m(X_test).argmax(1) == y_test
+    return dung.float().mean().item()
+
+for std in [0.02, 0.1414, 0.5]:
+    a = huan_luyen(dung(None, std))
+    b = huan_luyen(dung(BatchNorm, std))
+    print(f"std {std:<6}: không có {a:.1%}, "
+          f"BatchNorm {b:.1%}")
+```
+
+```text
+std 0.02  : không có 10.0%, BatchNorm 81.7%
+std 0.1414: không có 78.9%, BatchNorm 82.9%
+std 0.5   : không có 10.0%, BatchNorm 80.8%
+```
+
+<Visual id="qua-muoi-lop" />
+
+Không chuẩn hóa thì chỉ số ở giữa học được. Có BatchNorm thì cả ba đều trên 80%, vì lớp nào có phình ra hay co lại cũng được kéo về như cũ. Learning rate cũng dễ chọn hơn:
+
+```python
+for lr in [0.01, 0.05, 0.2, 1.0]:
+    a = huan_luyen(dung(None, 0.1414), lr)
+    b = huan_luyen(dung(BatchNorm, 0.1414), lr)
+    print(f"lr {lr:<4}: không có {a:.1%}, BatchNorm {b:.1%}")
+```
+
+```text
+lr 0.01: không có 79.8%, BatchNorm 82.2%
+lr 0.05: không có 78.9%, BatchNorm 82.9%
+lr 0.2 : không có 10.0%, BatchNorm 83.6%
+lr 1.0 : không có 10.0%, BatchNorm 78.2%
+```
+
+Với lr 0,2, mạng thường đã hỏng hẳn, còn mạng có BatchNorm đạt 83,6%, cao nhất bảng. Một learning rate lớn hơn cũng có nghĩa là train nhanh hơn.
+
+## Đừng quên eval()
+
+Lúc train, kết quả của một ảnh phụ thuộc vào những ảnh khác trong lô, vì chúng cùng góp vào trung bình. Lúc dùng thật thì không thể như vậy được, có khi chỉ có một ảnh. Nên BatchNorm giữ sẵn một trung bình cộng dồn, và `m.eval()` báo cho nó chuyển sang dùng số đó.
+
+```python
+m = dung(BatchNorm, 0.1414)
+print(f"m.eval(): {huan_luyen(m):.1%}")
+m.train()
+with torch.no_grad():
+    for lo in [2, 8, 128]:
+        d = [
+            m(X_test[i : i + lo]).argmax(1)
+            == y_test[i : i + lo]
+            for i in range(0, 1024, lo)]
+        print(f"quên eval, mỗi lần {lo:3d} ảnh: "
+              f"{torch.cat(d).float().mean():.1%}")
+```
+
+```text
+m.eval(): 82.9%
+quên eval, mỗi lần   2 ảnh: 21.5%
+quên eval, mỗi lần   8 ảnh: 62.1%
+quên eval, mỗi lần 128 ảnh: 82.8%
+```
+
+Quên `eval()` thì không có lỗi nào hiện ra. Chấm với lô 128 ảnh vẫn thấy ổn, tới lúc đưa vào dùng, mỗi lần hai ảnh, thì chỉ còn 21,5%.
+
+## LayerNorm
+
+**Layer normalization** đổi chiều tính: lấy trung bình qua các nơ-ron của cùng một ảnh, thay vì qua các ảnh của cùng một nơ-ron.
+
+<Visual id="cot-hay-hang" />
+
+```python
+def layernorm(Z):
+    tb = Z.mean(-1, keepdim=True)
+    ps = Z.var(-1, keepdim=True, correction=0)
+    return (Z - tb) / torch.sqrt(ps + 1e-5)
+
+print(
+    torch.allclose(
+        layernorm(Z), nn.LayerNorm(4)(Z), atol=1e-5))
+print(torch.allclose(layernorm(Z)[:1], layernorm(Z[:1])))
+ln = dung(nn.LayerNorm, 0.1414)
+print(f"mạng dùng LayerNorm: {huan_luyen(ln):.1%}")
+```
+
+```text
+True
+True
+mạng dùng LayerNorm: 82.0%
+```
+
+Dòng `True` thứ hai là khác biệt quan trọng. Một ảnh đi một mình hay đi cùng 63 ảnh khác đều cho cùng kết quả, nên LayerNorm chạy giống nhau lúc train và lúc dùng, với lô bao nhiêu cũng được. Trong ví dụ này nó kém BatchNorm một chút, nhưng với văn bản, khi mỗi câu dài một kiểu, nó tiện hơn nhiều. Transformer ở chương sau dùng LayerNorm.
+
+## Giới hạn
+
+Lý do BatchNorm giúp được nhiều đến vậy vẫn còn được bàn. Bài báo gốc giải thích rằng nó giữ cho đầu vào của mỗi lớp ổn định, còn các nghiên cứu sau cho thấy có lẽ phần lớn là do nó làm loss trơn hơn. Trong thực hành thì chỗ cần cẩn thận là lô quá nhỏ, vì trung bình của vài ảnh rất nhiễu.
+
+Mạng giờ đã train được dễ hơn nhiều. Nhưng train tốt trên 20.000 ảnh không có nghĩa là đoán tốt trên ảnh mới, nhất là khi chỉ có một nghìn ảnh. Đó là chuyện của [bài sau](/vi/writing/dropout-and-weight-decay/).

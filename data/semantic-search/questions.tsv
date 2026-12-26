@@ -1,0 +1,20 @@
+overfitting-train-validation-test	Why does my model do great on the data it studied and fail on new data?
+implementing-gradient-descent-from-scratch,stochastic-and-mini-batch-gradient-descent	How big a step should I take when going downhill?
+k-means-clustering,gaussian-mixture-models	How do I split customers into groups when nobody has labeled them?
+classification-metrics,probability-and-bayes-rule	How can a test be right 99% of the time and still be useless?
+random-forests,bagging	Why ask many trees and take a vote?
+tokenization-and-bpe	How does a computer cut a sentence into small pieces?
+vanishing-gradients-and-initialization,residual-connections,batch-and-layer-normalization	Why do the first layers learn nothing when I stack too many?
+transfer-learning	How can I train with only a few pictures of each kind?
+principal-component-analysis	How do I draw data with 30 columns on a sheet of paper?
+shap	I want to know why the machine turned down this one person
+dropout-and-weight-decay	Why switch off some neurons during training?
+attention,transformer,bert-and-contextual-embeddings	How does a word know which other words to pay heed to?
+tiny-gpt,neural-language-models	Teach a computer to write poems
+recurrent-neural-networks	By the end of the sentence the machine has forgotten the start
+probability-and-bayes-rule	I tested positive, so how likely am I to be sick?
+naive-bayes	Count the words in an email to tell if it is junk
+machine-learning-with-linear-regression,linear-regression-with-many-features,implementing-gradient-descent-from-scratch	Guess the price of a house from its size
+regularization-ridge-lasso-elastic-net	Automatically drop the columns that do not help
+bert-and-contextual-embeddings,attention	How does a machine tell apart two meanings of the same word?
+cross-validation-and-regression-metrics	Split the data into parts that take turns being the exam

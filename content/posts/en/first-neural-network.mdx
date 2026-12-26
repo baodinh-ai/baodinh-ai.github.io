@@ -1,0 +1,228 @@
+---
+title: 'A Neural Network with One Hidden Layer'
+description: 'Two units fold the plane to solve XOR, then a 33-parameter network learns the curve between two moons: 96.5% correct, where logistic regression stops at 86.9%.'
+slug: first-neural-network
+lang: en
+type: guide
+date: 2027-01-29
+tags: [deep-learning, classification, numpy]
+draft: true
+series: ml-den-agent
+chapter: 5
+order: 35
+translationOf: first-neural-network
+related:
+  - softmax-regression
+  - logistic-regression
+  - derivatives-and-gradients
+visuals:
+  - kind: image
+    id: folding-the-plane
+    src: /images/posts/first-neural-network/folding-the-plane.svg
+    srcDark: /images/posts/first-neural-network/folding-the-plane-dark.svg
+    alt: 'On the left, the four XOR points at the corners of a square, with the two orange points and the two blue points on opposite diagonals, and two dashed lines where each unit switches on. On the right, in the two new columns, the orange points coincide and one straight line separates them from the blue ones.'
+    caption: 'Figure 1. The dashed lines are where each unit switches on. In the new coordinates, one straight line is enough.'
+  - kind: image
+    id: step-by-step
+    src: /images/posts/first-neural-network/step-by-step.svg
+    srcDark: /images/posts/first-neural-network/step-by-step-dark.svg
+    alt: 'Four panels at steps 0, 100, 500, and 1,500 of training. At first the background has nothing to do with the points. At step 100 the boundary is almost straight. From step 500 on, it bends in an S shape between the two moons.'
+    caption: 'Figure 2. The background shows what the network believes at each spot. Stronger color means more certain.'
+  - kind: image
+    id: eight-units
+    src: /images/posts/first-neural-network/eight-units.svg
+    srcDark: /images/posts/first-neural-network/eight-units-dark.svg
+    alt: 'Eight small panels, one per hidden unit. Each splits the plane into an orange half and a blue half with a straight line, every line at a different angle. Their weights in the last layer go from 6.6 down to 1.1.'
+    caption: 'Figure 3. The eight hidden units after training, sorted by the size of their weight in the last layer.'
+---
+
+Softmax regression reads digits fairly well, but each class still gets a single linear score. With two classes, its boundary is always a straight line. This post starts with four points that no straight line can separate.
+
+## Four points and two new columns
+
+The XOR problem: the answer is 1 when the two numbers differ. Drawn on paper, the points that share an answer sit on opposite corners, so any straight line gets at least one of them wrong.
+
+I add two columns computed from the original ones. The `relu` function keeps positive numbers and turns negative ones into 0.
+
+```python title="network.py"
+import numpy as np
+
+X = np.array([[0, 0], [0, 1], [1, 0], [1, 1]])
+y = np.array([0, 1, 1, 0])  # 1 if the two numbers differ
+
+def relu(z):
+    return np.maximum(z, 0)
+
+H = np.column_stack([relu(X[:, 0] + X[:, 1]),
+                     relu(X[:, 0] + X[:, 1] - 1)])
+print(H)
+print(H @ [1, -2])
+```
+
+```text
+[[0 0]
+ [1 0]
+ [1 0]
+ [2 1]]
+[0 1 1 0]
+```
+
+The first column is the sum of the two numbers. The second is nonzero only when both are 1. The first column minus twice the second gives exactly the four answers.
+
+<Visual id="folding-the-plane" />
+
+The two orange points started in opposite corners and now land in the same place. The plane has been folded, and after the fold the problem is linear.
+
+Each new column is called a **hidden unit**, and the group of them is a **hidden layer**. What comes after is the same logistic regression as before, only now it looks at the new columns. For XOR I came up with the two columns myself. The nice part is that a network can find them on its own.
+
+## Two moons
+
+The data is two interleaved moons, with 400 points to learn from and 2,000 to score on.
+
+```python
+from sklearn.datasets import make_moons
+from sklearn.linear_model import LogisticRegression
+
+X, y = make_moons(400, noise=0.2, random_state=0)
+X_test, y_test = make_moons(2000, noise=0.2, random_state=1)
+linear = LogisticRegression().fit(X, y)
+print(f"logistic: {linear.score(X_test, y_test):.1%}")
+```
+
+```text
+logistic: 86.9%
+```
+
+Logistic regression gets 86.9%, and it can't do much better with only one straight line. I write a network with $k$ hidden units:
+
+$$
+h = \tanh(x W_1 + b_1), \qquad z = h \cdot w_2 + b_2 .
+$$
+
+Here I use $\tanh$ instead of ReLU. It's also a curved function, it squeezes every number into the range from −1 to 1, and it makes smoother pictures.
+
+```python
+def network(t, X, k=8):
+    W1, b1 = t[:2 * k].reshape(2, k), t[2 * k:3 * k]
+    w2, b2 = t[3 * k:4 * k], t[4 * k]
+    H = np.tanh(X @ W1 + b1)  # hidden layer: k new columns
+    return H @ w2 + b2        # a score, as in logistic
+
+def loss(t, X, y, k=8):
+    z = network(t, X, k)
+    return np.mean(np.logaddexp(0, z) - y * z)
+```
+
+With $k = 8$ there are 33 parameters, all packed into the vector `t`. The loss is the same [cross-entropy](/en/writing/cross-entropy-loss/) as before, computed directly from the score $z$.
+
+Gradient descent needs the derivative of the loss with respect to all 33 numbers. I haven't taken a derivative through two layers yet, but the [derivatives post](/en/writing/derivatives-and-gradients/) has a method that takes no thinking: nudge each parameter up and down a little and see how much the loss changes.
+
+```python
+def numerical_grad(f, t, h=1e-5):
+    g = np.zeros_like(t)
+    for i in range(len(t)):
+        e = np.zeros_like(t)
+        e[i] = h
+        g[i] = (f(t + e) - f(t - e)) / (2 * h)
+    return g
+
+rng = np.random.default_rng(seed=0)
+t = rng.normal(size=33)
+saved = {}
+for step in range(1501):
+    if step in (0, 100, 500, 1500):
+        accuracy = np.mean(
+            (network(t, X_test) > 0) == y_test)
+        print(f"step {step:4d}: loss {loss(t, X, y):.3f}, "
+              f"test accuracy {accuracy:.1%}")
+        saved[step] = t.copy()
+    t = t - 1.0 * numerical_grad(lambda t: loss(t, X, y), t)
+```
+
+```text
+step    0: loss 1.410, test accuracy 26.4%
+step  100: loss 0.276, test accuracy 87.7%
+step  500: loss 0.096, test accuracy 96.8%
+step 1500: loss 0.083, test accuracy 96.5%
+```
+
+<Visual id="step-by-step" />
+
+By step 100 the network is only as good as a linear model, at 87.7%. Then the boundary gradually bends around the moons and reaches about 96.5%. The two clouds overlap in a few places, so getting everything right isn't realistic.
+
+Taken apart into single units, the network turns out to be much simpler.
+
+<Visual id="eight-units" />
+
+Each unit can only split the plane in two with a straight line. The last layer adds the eight sheets together, each with its own weight, and the sum of eight soft lines is the curve in Figure 2.
+
+## Taking the curve out
+
+Without $\tanh$, the network still has two layers of weights but can't do anything new.
+
+```python
+W1, W2 = rng.normal(size=(2, 8)), rng.normal(size=(8, 1))
+two_layers = (X @ W1) @ W2
+one_layer = X @ (W1 @ W2)
+print(np.allclose(two_layers, one_layer))
+```
+
+```text
+True
+```
+
+Multiplying by $W_1$ and then by $W_2$ is the same as multiplying by the single matrix $W_1 W_2$, as in the [matrix post](/en/writing/matrices-and-matrix-multiplication/). A stack of a hundred linear layers is still one linear layer. The curved function in between, called the **activation function**, is what makes a hidden layer worth having.
+
+## How many units are enough?
+
+```python
+for k in [1, 2, 4, 8]:
+    scores = []
+    for seed in range(3):
+        s = np.random.default_rng(seed).normal(
+            size=4 * k + 1)
+        for _ in range(800):
+            s = s - 1.0 * numerical_grad(
+                lambda s: loss(s, X, y, k), s)
+        scores.append(
+            np.mean((network(s, X_test, k) > 0) == y_test))
+    print(f"{k:2d} hidden units, {4 * k + 1:3d} parameters: "
+          f"accuracy {np.median(scores):.1%}")
+```
+
+```text
+ 1 hidden units,   5 parameters: accuracy 86.8%
+ 2 hidden units,   9 parameters: accuracy 87.0%
+ 4 hidden units,  17 parameters: accuracy 96.7%
+ 8 hidden units,  33 parameters: accuracy 96.8%
+```
+
+One or two units can't bend enough. Four are enough, and eight don't do any better. There is a theorem saying that a wide enough hidden layer can approximate any continuous function on a bounded region. It doesn't say how wide "wide enough" is, and it doesn't promise that gradient descent will find those weights.
+
+## Limits
+
+Unlike logistic regression, a neural network has a loss with many valleys. Different starting points can end up in different ones, which is why the table above shows the median of three runs.
+
+Speed is the bigger problem. Nudging parameters means computing the loss twice per parameter at every step. I timed it on a small network for 8 by 8 digit images, with 32 hidden units:
+
+```python
+import time
+
+from sklearn.datasets import load_digits
+
+images = load_digits().data[:1400] / 16
+W1, W2 = rng.normal(size=(64, 32)), rng.normal(size=(32, 10))
+start = time.perf_counter()
+for _ in range(200):
+    np.tanh(images @ W1) @ W2
+once = (time.perf_counter() - start) / 200
+count = 64 * 32 + 32 + 32 * 10 + 10
+print(f"{count} parameters: "
+      f"one gradient takes {2 * count * once:.1f} s")
+```
+
+```text
+2410 parameters: one gradient takes 1.0 s
+```
+
+Two thousand steps would take more than half an hour, on a problem softmax regression finishes in a few seconds. The [next post](/en/writing/backpropagation/) computes all 2,410 derivatives at once, in about the time it takes to compute the loss three times.

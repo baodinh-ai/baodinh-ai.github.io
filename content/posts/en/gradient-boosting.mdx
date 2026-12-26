@@ -1,0 +1,280 @@
+---
+title: 'Gradient Boosting from Scratch'
+description: 'Each tree learns the residuals left by the ones before it. On 20 houses, four stumps cut the MSE from 1.530 to 0.120. Gradient boosting by hand, matching scikit-learn, and why it is gradient descent.'
+slug: gradient-boosting
+lang: en
+type: guide
+date: 2027-01-16
+tags: [ml, ensemble, optimization]
+draft: true
+series: ml-den-agent
+chapter: 3
+order: 27
+translationOf: gradient-boosting
+related:
+  - adaboost
+  - implementing-gradient-descent-from-scratch
+  - random-forests
+visuals:
+  - kind: image
+    id: tree-by-tree
+    src: /images/posts/gradient-boosting/tree-by-tree.svg
+    srcDark: /images/posts/gradient-boosting/tree-by-tree-dark.svg
+    alt: 'Three plots of price by area for 20 houses. After 1 tree the prediction has a single step and the residuals are long, with an MSE of 0.483. After 3 trees there are three steps and an MSE of 0.194. After 20 trees the staircase follows the dots closely, with an MSE of 0.030.'
+    caption: 'Figure 1. The blue segments join each house to its current prediction. The next tree only learns those segments.'
+---
+
+[AdaBoost](/en/writing/adaboost/) makes the next tree look at mistakes by raising their weights. There is a more direct way: subtract the current prediction from the true price and ask the next tree to predict that difference. **Gradient boosting** is no more than this, and a second look at the difference makes it work with almost any loss function.
+
+## Fixing the error one tree at a time
+
+Back to the 20 houses, with `area` in m² and `price` in billions of dong. The first prediction is the mean price for every house. In each round I compute the residuals, grow a tree that asks a single question to predict them, and add its output to the prediction.
+
+```python title="gradient_boosting.py"
+import numpy as np
+from sklearn.tree import DecisionTreeRegressor
+
+rng = np.random.default_rng(seed=42)
+area = rng.uniform(30, 120, size=20)
+price = 0.05 * area + 0.4 + rng.normal(0, 0.35, size=20)
+x = area.reshape(-1, 1)
+
+F = np.full(20, price.mean())
+print(f"mean only: MSE {np.mean((price - F) ** 2):.3f}")
+for i in range(1, 5):
+    residual = price - F
+    tree = DecisionTreeRegressor(max_depth=1).fit(x, residual)
+    F = F + tree.predict(x)
+    print(f"add tree {i}, cut at {tree.tree_.threshold[0]:5.1f} "
+          f"m²: MSE {np.mean((price - F) ** 2):.3f}")
+```
+
+```text
+mean only: MSE 1.530
+add tree 1, cut at  83.4 m²: MSE 0.483
+add tree 2, cut at  46.0 m²: MSE 0.246
+add tree 3, cut at  83.4 m²: MSE 0.194
+add tree 4, cut at 105.9 m²: MSE 0.120
+```
+
+Tree 1 separates large houses from small ones. Tree 2 corrects the very small ones, which were predicted too high. Four questions bring the MSE from 1.530 to 0.120.
+
+<Visual id="tree-by-tree" />
+
+Each tree is very weak by itself. None of them has to be right, only to make the remaining error a little smaller.
+
+## The residual is a gradient
+
+Let the loss for one house be $\frac12 (y - F)^2$, where $F$ is the current prediction. Its derivative with respect to $F$ is
+
+$$
+\frac{\partial}{\partial F}\, \tfrac12 (y - F)^2 = -(y - F) .
+$$
+
+The residual $y - F$ is the negative gradient. Adding it to $F$ means stepping against the gradient, as in [gradient descent](/en/writing/implementing-gradient-descent-from-scratch/). What differs is the thing being updated. Before, I adjusted a few weights. Now I adjust the prediction for each house directly.
+
+If I added the full residual, every prediction would be right after one step, and I'd still have no idea what to say about a new house. That's what the tree is for. It looks for a rule based on area that approximates the residuals, and a rule can be applied to houses it hasn't seen.
+
+```mermaid caption="One round of gradient boosting."
+flowchart LR
+    A["Prediction F"] --> B["Residual<br/>y − F"]
+    B --> C["Small tree<br/>fits the residual"]
+    C -->|"times η, then add"| A
+```
+
+Gradient descent comes with a learning rate $\eta$. Each tree only contributes a fraction, such as 0.1, which leaves work for the trees that follow.
+
+## A version for 4,000 blocks
+
+```python
+from sklearn.datasets import fetch_california_housing
+
+X, y = fetch_california_housing(return_X_y=True)
+order = np.random.default_rng(seed=0).permutation(len(y))
+train, val, test = order[:4000], order[4000:8000], order[8000:]
+
+def mse(y, F):
+    return np.mean((y - F) ** 2)
+
+class GradientBoosting:
+    def __init__(self, n_trees=100, eta=0.1, max_depth=3):
+        self.n_trees, self.eta, self.max_depth = (
+            n_trees, eta, max_depth)
+
+    def fit(self, X, y):
+        self.base, self.trees = y.mean(), []
+        F = np.full(len(y), self.base)
+        for _ in range(self.n_trees):
+            tree = DecisionTreeRegressor(
+                max_depth=self.max_depth, random_state=0)
+            tree.fit(X, y - F)  # learn what is still wrong
+            F += self.eta * tree.predict(X)  # take a small step
+            self.trees.append(tree)
+        return self
+
+    def staged(self, X):  # predictions after each tree
+        steps = [tree.predict(X) for tree in self.trees]
+        return self.base + self.eta * np.cumsum(steps, axis=0)
+
+m = GradientBoosting().fit(X[train], y[train])
+print(f"train {mse(y[train], m.staged(X[train])[-1]):.3f}, "
+      f"validation {mse(y[val], m.staged(X[val])[-1]):.3f}")
+```
+
+```text
+train 0.214, validation 0.335
+```
+
+The whole algorithm is inside the loop. I keep every tree, because predicting a new block means adding all of them up.
+
+```python
+from sklearn.ensemble import GradientBoostingRegressor
+
+sk = GradientBoostingRegressor(
+    n_estimators=100, learning_rate=0.1, max_depth=3,
+    random_state=0)
+sk.fit(X[train], y[train])
+print("scikit-learn, validation "
+      f"{mse(y[val], sk.predict(X[val])):.3f}")
+```
+
+```text
+scikit-learn, validation 0.335
+```
+
+scikit-learn also gets 0.335.
+
+## Large steps or small ones?
+
+```python
+curves = {}
+for eta in [1.0, 0.3, 0.1, 0.03]:
+    m = GradientBoosting(n_trees=300, eta=eta).fit(
+        X[train], y[train])
+    curves[eta] = np.array(
+        [mse(y[val], F) for F in m.staged(X[val])])
+    print(f"eta = {eta:<4}: lowest {curves[eta].min():.3f} at "
+          f"tree {curves[eta].argmin() + 1:3d}, "
+          f"last tree {curves[eta][-1]:.3f}")
+```
+
+```text
+eta = 1.0 : lowest 0.391 at tree  32, last tree 0.472
+eta = 0.3 : lowest 0.303 at tree 281, last tree 0.303
+eta = 0.1 : lowest 0.299 at tree 300, last tree 0.299
+eta = 0.03: lowest 0.345 at tree 299, last tree 0.345
+```
+
+```chart
+type: line
+title: Validation error as trees are added
+x: Number of trees
+y: MSE
+data: |
+  trees; η = 1; η = 0.3; η = 0.1; η = 0.03
+  1; 0.6742; 0.9725; 1.2058; 1.3030
+  2; 0.5866; 0.7784; 1.0899; 1.2617
+  3; 0.5259; 0.6790; 0.9975; 1.2220
+  5; 0.4570; 0.5557; 0.8556; 1.1506
+  10; 0.4306; 0.4331; 0.6586; 1.0050
+  15; 0.4244; 0.3789; 0.5627; 0.8961
+  20; 0.4204; 0.3602; 0.5082; 0.8140
+  30; 0.3983; 0.3443; 0.4302; 0.6996
+  40; 0.4136; 0.3336; 0.3957; 0.6267
+  60; 0.4256; 0.3305; 0.3630; 0.5357
+  80; 0.4290; 0.3225; 0.3468; 0.4769
+  100; 0.4337; 0.3142; 0.3353; 0.4350
+  130; 0.4399; 0.3111; 0.3258; 0.4005
+  160; 0.4446; 0.3087; 0.3196; 0.3783
+  200; 0.4516; 0.3054; 0.3123; 0.3623
+  250; 0.4609; 0.3041; 0.3051; 0.3503
+  300; 0.4724; 0.3034; 0.2988; 0.3454
+caption: 'Figure 2. Small steps move slowly but end up lower. With a step of 1.0, the error turns upward after tree 32.'
+```
+
+With $\eta = 1$, each tree corrects everything it sees, noise included, and the error starts rising early. With $\eta = 0.03$, 300 trees aren't enough to arrive. The two settings go together: a smaller $\eta$ needs more trees.
+
+Unlike in a random forest, adding trees here can overfit. The usual approach is a small $\eta$, around 0.05 to 0.1, while watching the validation error and stopping once it no longer falls.
+
+## Against a random forest
+
+With the same 4,000 blocks for training, scored on the other 12,640:
+
+```python
+from sklearn.ensemble import RandomForestRegressor
+
+forest = RandomForestRegressor(
+    300, max_features=3, random_state=0, n_jobs=4)
+forest.fit(X[train], y[train])
+print("random forest             : "
+      f"test {mse(y[test], forest.predict(X[test])):.3f}")
+for depth in [1, 3, 5]:
+    m = GradientBoosting(n_trees=300, max_depth=depth).fit(
+        X[train], y[train])
+    print(f"boosting, trees of depth {depth}: "
+          f"test {mse(y[test], m.staged(X[test])[-1]):.3f}")
+```
+
+```text
+random forest             : test 0.293
+boosting, trees of depth 1: test 0.384
+boosting, trees of depth 3: test 0.270
+boosting, trees of depth 5: test 0.257
+```
+
+Stumps of depth 1 are far behind. Each one can only look at a single column, so any number of them still adds up to a sum of one-variable functions. House values depend on latitude *and* longitude together, and combining columns takes deeper trees. From depth 3 on, boosting beats the random forest.
+
+The two methods fix different kinds of error. A random forest takes deep trees with low bias and averages them to lower the variance. Boosting starts from shallow trees with high bias and lowers the bias bit by bit.
+
+## Swapping the loss
+
+For classification, I only need another loss. With [log loss](/en/writing/cross-entropy-loss/), the negative gradient with respect to the score is $y - p$, which is still a residual. The tree learns $y - p$, and $F$ is a logit.
+
+One thing has to change. The mean of $y - p$ in a leaf says which way to go, but not how far on the logit scale. Dividing by the second derivative $p(1-p)$ gives a sensible step size. The value $w$ of each leaf is
+
+$$
+w = \frac{\sum_i (y_i - p_i)}{\sum_i p_i (1 - p_i)} .
+$$
+
+```python
+from sklearn.datasets import make_moons
+
+def sigmoid(z):
+    return 1 / (1 + np.exp(-z))
+
+def boosting_log_loss(X, y, X_new, n_trees, eta=0.1):
+    F, F_new = np.zeros(len(y)), np.zeros(len(X_new))
+    for _ in range(n_trees):
+        p = sigmoid(F)
+        tree = DecisionTreeRegressor(
+            max_depth=1, random_state=0).fit(X, y - p)
+        leaf, leaf_new = tree.apply(X), tree.apply(X_new)
+        for k in np.unique(leaf):
+            at = leaf == k
+            step = np.sum((y - p)[at]) / np.sum((p * (1 - p))[at])
+            F[at] += eta * step
+            F_new[leaf_new == k] += eta * step
+    return F_new
+
+X_m, y_m = make_moons(300, noise=0.2, random_state=0)
+X_t, y_t = make_moons(5000, noise=0.2, random_state=1)
+flipped = np.random.default_rng(seed=0).random(300) < 0.1
+for name, labels in [
+    ("clean labels", y_m),
+    ("32 flipped  ", np.where(flipped, 1 - y_m, y_m))]:
+    F = boosting_log_loss(X_m, labels, X_t, n_trees=200)
+    print(f"{name}: test {np.mean((F > 0) == y_t):.1%}")
+```
+
+```text
+clean labels: test 95.9%
+32 flipped  : test 93.4%
+```
+
+These are the two moons from the previous post, with the same 32 labels flipped. AdaBoost with 200 stumps fell to 91.3%, and this gets 93.4%. The two models also differ in learning rate, but the direction is what I'd expect: log loss doesn't let a few wrong labels drag everything toward them.
+
+## Limits
+
+Gradient boosting has more knobs than a random forest: the number of trees, the learning rate, and the depth, all of which affect each other. It also has to grow its trees in sequence. My version is slow as well, because at every branch scikit-learn tries each cut on sorted data.
+
+The leaf formula above has a detail worth noticing. It uses the second derivative, yet the tree still picks its questions by the variance of the residuals, as if it knew nothing about log loss. The next post fixes that. XGBoost uses second derivatives for choosing the questions too, and adds a Ridge penalty to every leaf.

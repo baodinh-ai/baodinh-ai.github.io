@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 296" width="600" height="296" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Bốn câu viết thử, điểm thưởng và phần hơn kém so với trung bình</title>
+<defs><marker id="akey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 10 5 0 10z" fill="#d95926"/></marker><marker id="ablue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 10 5 0 10z" fill="#3987e5"/></marker></defs>
+<text x="20" y="30" font-size="17" fill="#e6ece4" font-weight="600">Trăm năm trong cõi người ta,</text>
+<text x="382" y="30" font-size="15" fill="#c1ccc3" text-anchor="middle">điểm</text>
+<text x="500" y="30" font-size="15" fill="#c1ccc3" text-anchor="middle">so với 0,25</text>
+<path d="M20 46L580 46" fill="none" stroke="#82967b" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="20" y="80" font-size="16" fill="#e6ece4">Trời thầm: cất thua nhường đà là nhau.</text>
+<text x="382" y="80" font-size="16" fill="#e6ece4" text-anchor="middle">1,0</text>
+<text x="500" y="80" font-size="17" fill="#d95926" text-anchor="middle" font-weight="600">+0,75</text>
+<path d="M556 85L556 61" fill="none" stroke="#d95926" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#akey)"/>
+<text x="20" y="124" font-size="16" fill="#e6ece4">Nước treo thước tráng thồng nhau vàng.</text>
+<text x="382" y="124" font-size="16" fill="#e6ece4" text-anchor="middle">0,0</text>
+<text x="500" y="124" font-size="17" fill="#3987e5" text-anchor="middle" font-weight="600">−0,25</text>
+<path d="M556 106L556 130" fill="none" stroke="#3987e5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ablue)"/>
+<text x="20" y="168" font-size="16" fill="#e6ece4">Ngày ngoài cũng đã vừa rằng:</text>
+<text x="382" y="168" font-size="16" fill="#e6ece4" text-anchor="middle">0,0</text>
+<text x="500" y="168" font-size="17" fill="#3987e5" text-anchor="middle" font-weight="600">−0,25</text>
+<path d="M556 150L556 174" fill="none" stroke="#3987e5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ablue)"/>
+<text x="20" y="212" font-size="16" fill="#e6ece4">Đè bìm gưa trả một nơi tha.</text>
+<text x="382" y="212" font-size="16" fill="#e6ece4" text-anchor="middle">0,0</text>
+<text x="500" y="212" font-size="17" fill="#3987e5" text-anchor="middle" font-weight="600">−0,25</text>
+<path d="M556 194L556 218" fill="none" stroke="#3987e5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ablue)"/>
+<text x="20" y="272" font-size="15" fill="#c1ccc3">mũi tên: xác suất của câu đó được đẩy lên hay kéo xuống</text>
+</svg>

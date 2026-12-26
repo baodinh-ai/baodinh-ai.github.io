@@ -1,0 +1,222 @@
+---
+title: 'Word Embeddings from Co-occurrence Counts'
+description: 'Count which words appear near each other in 12.7 million words of Wikipedia, compress with SVD, and get vectors where paris − france + japan lands on tokyo.'
+slug: word-embeddings
+lang: en
+type: guide
+date: 2027-02-16
+tags: [nlp, linear-algebra, unsupervised]
+draft: true
+series: ml-den-agent
+chapter: 6
+order: 47
+translationOf: word-embeddings
+related:
+  - tokenization-and-bpe
+  - principal-component-analysis
+  - vectors-and-dot-products
+visuals:
+  - kind: image
+    id: map
+    src: /images/posts/word-embeddings/map.svg
+    srcDark: /images/posts/word-embeddings/map-dark.svg
+    alt: 'About fifty words on a plane. Animals form one cluster, colors another, and cities, food and drink, professions, and numbers each have their own.'
+    caption: 'Figure 1. The 200-dimensional vectors squeezed onto a plane with t-SNE. The colors are groups I added, the machine never saw them.'
+  - kind: image
+    id: countries-and-capitals
+    src: /images/posts/word-embeddings/countries-and-capitals.svg
+    srcDark: /images/posts/word-embeddings/countries-and-capitals-dark.svg
+    alt: 'Arrows connect country names on the left to their capitals on the right, such as france to paris and japan to tokyo. The arrows are nearly parallel and all point right.'
+    caption: 'Figure 2. Going from a country to its capital is a move in the same direction. The horizontal axis is the average of those directions.'
+---
+
+The [previous post](/en/writing/tokenization-and-bpe/) ended with one number per token. But 512 and 513 being neighbors doesn't mean the two words have anything to do with each other. I need a way to turn words into vectors so that "cat" ends up near "dog" and far from "Paris."
+
+The idea goes back to a line by the linguist J. R. Firth from 1957: you shall know a word by the company it keeps. No dictionary needed. If "cat" and "dog" both tend to appear near "wild," "tail," and "breed," they are probably similar.
+
+## Counting
+
+I use the first 75 MB of [text8](http://mattmahoney.net/dc/textdata.html), a cleaned-up copy of English Wikipedia.
+
+```python title="embedding.py"
+import re
+from collections import Counter
+
+import numpy as np
+
+text = open("en.txt").read().lower()
+words = re.findall(r"[^\W\d_]+", text)
+print(f"{len(words):,} words")
+```
+
+```text
+12,733,178 words
+```
+
+Some words only mean something together. "new" and "york" on their own say very little about the city, so I join pairs that occur together far more often than chance would explain.
+
+```python
+def join_phrases(words, threshold):
+    one, two = Counter(words), Counter(zip(words, words[1:]))
+    n = len(words)
+    phrases = {(a, b) for (a, b), k in two.items() if k > 100
+           and (k - 50) * n > threshold * one[a] * one[b]}
+    out = []
+    for t in words:
+        if out and (out[-1], t) in phrases:
+            out[-1] += "_" + t
+        else:
+            out.append(t)
+    return out
+
+words = join_phrases(words, threshold=200)
+counts = Counter(words)
+print([t for t, _ in counts.most_common(600) if "_" in t][:12])
+```
+
+```text
+['united_states', 'th_century', 'external_links', 'new_york', 'does_not', 'did_not', 'rather_than', 'world_war', 'e_g', 'at_least']
+```
+
+It's crude, but it does the job. It also joins a few pairs that aren't really phrases, such as "did not."
+
+Now the counting. For each word, look at the four words before it and the four after it.
+
+```python
+from scipy.sparse import coo_matrix
+
+V = 12_000  # keep the frequent words
+names = np.array([t for t, _ in counts.most_common(V)])
+index = {t: i for i, t in enumerate(names)}
+a = np.array([index[t] for t in words if t in index])
+
+C = sum(
+    coo_matrix(
+        (np.ones(len(a) - d), (a[:-d], a[d:])), shape=(V, V)
+    ).tocsr()
+    for d in range(1, 5))
+C = (C + C.T).tocoo()  # 4 words on each side
+print(f"{C.sum():,.0f} co-occurrences")
+```
+
+```text
+91,572,884 co-occurrences
+```
+
+The result is a 12,000 by 12,000 table where each cell says how often two words appear near each other. The raw counts are dominated by words like "the" and "of," because everything appears near them. A better question is how many times more often two words meet than they would by chance. The log of that ratio is called **PMI**. I keep only the positive values.
+
+$$
+\text{PMI}(a, b) = \log \frac{P(a, b)}{P(a)\,P(b)} .
+$$
+
+```python
+rows = np.asarray(C.sum(axis=1)).ravel()
+cols = rows ** 0.75  # favor rare words less
+pmi = np.log(
+    C.data * cols.sum() / (rows[C.row] * cols[C.col]))
+positive = pmi > 0
+P = coo_matrix(
+    (pmi[positive], (C.row[positive], C.col[positive])),
+    shape=(V, V)).tocsr()
+
+look = ["cat", "dog", "paris", "tokyo"]
+context = [
+    "wild", "tail", "breed", "city", "airport", "museum"]
+B = P[[index[t] for t in look]][
+    :, [index[t] for t in context]].toarray()
+print(" " * 5, *context)
+for t, d in zip(look, B):
+    print(f"{t:6s}",
+          *[f"{x:{len(c)}.1f}" for x, c in zip(d, context)])
+```
+
+```text
+      wild tail breed city airport museum
+cat     3.1  2.8   3.5  0.0     0.0    0.0
+dog     3.1  1.9   4.8  0.0     0.0    0.0
+paris   0.0  0.0   0.0  0.7     1.7    1.1
+tokyo   0.0  0.0   2.4  1.2     1.8    1.9
+```
+
+The rows for "cat" and "dog" look alike. So do the rows for "paris" and "tokyo," and they look nothing like the first two. The 2.4 for "tokyo" and "breed" is a bit odd, but no single cell matters much. Each row is already a vector that describes its word.
+
+## From 12,000 columns to 200
+
+A 12,000-dimensional vector that is mostly zeros is clumsy. SVD, a close relative of [PCA](/en/writing/principal-component-analysis/), shrinks the table to 200 columns while keeping what the rows have most in common.
+
+```python
+from sklearn.utils.extmath import randomized_svd
+
+U, s, _ = randomized_svd(P, n_components=200, random_state=0)
+E = U * np.sqrt(s)
+E /= np.linalg.norm(E, axis=1, keepdims=True)
+print(E.shape)
+```
+
+```text
+(12000, 200)
+```
+
+These are **word embeddings**: each word is a vector of 200 numbers. I find the nearest words with [cosine similarity](/en/writing/vectors-and-dot-products/):
+
+```python
+def nearest(v, k=5, skip=()):
+    score = E @ v / np.linalg.norm(v)
+    best = [
+        i for i in np.argsort(-score) if names[i] not in skip
+    ][:k]
+    return ", ".join(
+        f"{names[i]} {score[i]:.2f}" for i in best)
+
+for t in ["cat", "red", "march", "bread", "doctor", "bank"]:
+    print(f"{t}: {nearest(E[index[t]], skip=[t])}")
+```
+
+```text
+cat: dog 0.66, cats 0.62, dogs 0.59, deer 0.56, breed 0.55
+red: blue 0.87, white 0.85, yellow 0.85, black 0.84, green 0.77
+march: november 0.92, april 0.92, july 0.92, february 0.91, january 0.91
+bread: wine 0.72, sweet 0.71, eaten 0.70, ingredients 0.69, soup 0.68
+doctor: episode 0.60, daleks 0.58, television_series 0.54, dalek 0.53, tv_series 0.53
+bank: banks 0.75, monetary 0.70, fund 0.68, federal_reserve 0.66, financial 0.62
+```
+
+"red" sits next to the other colors, and "march" next to the other months. Nobody told the model what a color or a month is. "doctor" is a surprise: its neighbors come from Doctor Who, which evidently gets more attention in this part of Wikipedia than medicine does.
+
+<Visual id="map" />
+
+## Arithmetic with words
+
+```python
+for a, b, c in [("france", "paris", "japan"),
+                ("walk", "walked", "play"),
+                ("big", "bigger", "small"),
+                ("man", "king", "woman")]:
+    v = E[index[b]] - E[index[a]] + E[index[c]]
+    print(f"{b} - {a} + {c}:", nearest(v, k=3, skip=[a, b, c]))
+```
+
+```text
+paris - france + japan: tokyo 0.60, shanghai 0.55, china 0.51
+walked - walk + play: played 0.54, playing 0.53, plays 0.50
+bigger - big + small: larger 0.64, smaller 0.61, large 0.55
+king - man + woman: throne 0.61, daughter 0.60, iv 0.59
+```
+
+Take Paris, subtract the "France" part, add the "Japan" part, and the nearest word is Tokyo. The same trick turns "walk" and "walked" plus "play" into "played." The direction from a country to its capital is nearly the same for every country:
+
+<Visual id="countries-and-capitals" />
+
+The last line isn't as pretty. King − man + woman is the most famous example of all, and it's supposed to give "queen." Here it gives "throne" and "daughter," which are royal and female but not the answer. With more text it usually works.
+
+## What about word2vec?
+
+The name that comes up most often is **word2vec** (2013). Instead of counting first, it trains a very small network to guess the words around a given word, then uses the network's weights as vectors. The two approaches sound different, but in 2014 Levy and Goldberg showed that word2vec is implicitly factorizing a PMI table much like the one above. I chose counting because every step is visible.
+
+## Limits
+
+The vectors reflect exactly what was read, including its habits and its biases. Doctor Who is a harmless example. There are less harmless ones about gender and jobs.
+
+Then there is "bank." All of its neighbors are about money. The bank of a river has disappeared, averaged away by the more common meaning. A word gets a single vector no matter which sentence it's in, and that's what attention will fix.
+
+Before that, the model needs a task that makes it use the whole sentence: [guessing what comes next](/en/writing/neural-language-models/).

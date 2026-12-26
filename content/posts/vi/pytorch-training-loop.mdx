@@ -1,0 +1,254 @@
+---
+title: 'Từ NumPy sang PyTorch: một vòng lặp huấn luyện'
+description: 'Viết lại mạng nơ-ron bằng PyTorch và train trên 60.000 ảnh quần áo: đúng 86,2%, so với 83,3% của softmax regression. Kèm một lỗi quên đúng một dòng khiến mạng rớt xuống 16%.'
+englishTitle: 'From NumPy to PyTorch: The Training Loop'
+englishDescription: 'The same neural network in PyTorch, trained on 60,000 clothing images: 86.2% correct against 83.3% for softmax regression. Plus one forgotten line that drops it to 16%.'
+slug: pytorch-training-loop
+lang: vi
+type: guide
+date: 2027-02-01
+tags:
+  - deep-learning
+  - python
+  - classification
+draft: true
+series: ml-den-agent
+chapter: 5
+order: 37
+related:
+  - backpropagation
+  - softmax-regression
+  - stochastic-and-mini-batch-gradient-descent
+visuals:
+  - kind: image
+    id: quan-ao
+    src: /images/posts/pytorch-training-loop/quan-ao.svg
+    srcDark: /images/posts/pytorch-training-loop/quan-ao-dark.svg
+    alt: 'Mười loại quần áo trong Fashion-MNIST, mỗi loại hai ảnh xám 28 × 28: áo thun, quần dài, áo len, váy, áo khoác, dép, áo sơ mi, giày thể thao, túi và bốt cổ thấp.'
+    caption: 'Hình 1. Mười nhãn của Fashion-MNIST, mỗi nhãn hai ảnh trong tập train.'
+  - kind: image
+    id: nham
+    src: /images/posts/pytorch-training-loop/nham.svg
+    srcDark: /images/posts/pytorch-training-loop/nham-dark.svg
+    alt: 'Sáu ảnh bị đoán sai, tất cả đều là áo: áo thun thành sơ mi, áo khoác thành áo len, sơ mi thành áo len, sơ mi thành áo khoác, sơ mi thành áo thun, áo len thành áo khoác.'
+    caption: 'Hình 4. Nhãn thật màu xanh, mạng đoán màu cam. Ở cỡ 28 × 28, nhiều cái mình cũng không phân biệt được.'
+---
+
+[Bài trước](/vi/writing/backpropagation/) kết thúc bằng một lớp Python nhỏ biết tự tính đạo hàm. PyTorch là phiên bản nghiêm túc của ý tưởng đó: làm việc trên cả ma trận, chạy nhanh, và có sẵn hầu hết những thứ cần để train mạng nơ-ron.
+
+## Cùng một phép tính, ít việc hơn
+
+Mình lấy lại đúng mạng hai trọng số ở bài trước.
+
+```python title="torch_mlp.py"
+import torch
+
+x, y = torch.tensor(1.5), torch.tensor(1.0)
+w1 = torch.tensor(0.4, requires_grad=True)
+w2 = torch.tensor(-0.6, requires_grad=True)
+
+L = (w2 * torch.tanh(w1 * x) - y) ** 2
+L.backward()
+print(f"L = {L:.4f}, dw1 = {w1.grad:.4f}, "
+      f"dw2 = {w2.grad:.4f}")
+```
+
+```text
+L = 1.7483, dw1 = 1.6936, dw2 = -1.4202
+```
+
+`requires_grad=True` báo cho PyTorch biết cần đạo hàm theo số nào. Mỗi phép tính sau đó đều được ghi lại, và `backward()` đi ngược qua chúng. Kết quả giống hệt 1,6936 và −1,4202 đã tính bằng tay.
+
+## Dữ liệu khó hơn một chút
+
+Chữ số 8 × 8 quá dễ để thấy lớp ẩn có ích gì. Từ đây tới gần cuối chương, mình dùng [Fashion-MNIST](https://github.com/zalandoresearch/fashion-mnist): 70.000 ảnh quần áo cỡ 28 × 28, mười loại.
+
+```python
+from torchvision.datasets import FashionMNIST
+
+hoc = FashionMNIST("data", train=True, download=True)
+thi = FashionMNIST("data", train=False)
+X, y = hoc.data.float() / 255, hoc.targets
+X_test, y_test = thi.data.float() / 255, thi.targets
+print(X.shape, X_test.shape)
+print(hoc.classes)
+```
+
+```text
+torch.Size([60000, 28, 28]) torch.Size([10000, 28, 28])
+['T-shirt/top', 'Trouser', 'Pullover', 'Dress', 'Coat', 'Sandal', 'Shirt', 'Sneaker', 'Bag', 'Ankle boot']
+```
+
+<Visual id="quan-ao" />
+
+Một mạng trong PyTorch là danh sách các lớp nối nhau.
+
+```python
+from torch import nn
+
+torch.manual_seed(0)
+mang = nn.Sequential(
+    nn.Flatten(),                     # 28 × 28 thành 784
+    nn.Linear(784, 128),
+    nn.ReLU(),
+    nn.Linear(128, 10))
+print(sum(p.numel() for p in mang.parameters()), "tham số")
+print(mang(X[:3]).shape)
+```
+
+```text
+101770 tham số
+torch.Size([3, 10])
+```
+
+`nn.Linear(784, 128)` chính là $XW + b$, đã có sẵn trọng số ngẫu nhiên. Mạng nhận ba ảnh và trả về ba hàng mười điểm số.
+
+## Vòng lặp
+
+```python
+from torch.utils.data import DataLoader, TensorDataset
+
+def do_dung(m, X, y):
+    with torch.no_grad():
+        return (
+            (m(X).argmax(dim=1) == y).float().mean().item())
+
+def huan_luyen(m, so_vong, lr=0.1, xoa=True):
+    lo = DataLoader(TensorDataset(X, y), batch_size=128,
+                    shuffle=True)
+    toi_uu = torch.optim.SGD(m.parameters(), lr=lr)
+    tinh_loss = nn.CrossEntropyLoss()     # nhận điểm số thô
+    for vong in range(so_vong):
+        tong = 0
+        for X_lo, y_lo in lo:
+            loss = tinh_loss(m(X_lo), y_lo)
+            if xoa:
+                toi_uu.zero_grad()        # xóa gradient cũ
+            loss.backward()               # tính gradient mới
+            toi_uu.step()                 # sửa trọng số
+            tong += loss.item() * len(y_lo)
+        if vong + 1 in (1, 2, 5, 10):
+            print(f"vòng {vong + 1:2d}: "
+                  f"loss {tong / len(y):.3f}, "
+                  f"đúng {do_dung(m, X_test, y_test):.1%}")
+
+huan_luyen(mang, so_vong=10)
+```
+
+```text
+vòng  1: loss 0.731, đúng 81.7%
+vòng  2: loss 0.495, đúng 83.4%
+vòng  5: loss 0.390, đúng 84.7%
+vòng 10: loss 0.331, đúng 86.2%
+```
+
+Phần chính chỉ có bốn dòng, và gần như mọi mạng nơ-ron đều được train theo đúng bốn dòng này.
+
+```mermaid caption="Hình 2. Một vòng của huấn luyện, lặp lại cho từng lô 128 ảnh."
+flowchart LR
+    A["Tính loss"] --> B["Xóa gradient cũ"]
+    B --> C["backward()"]
+    C --> D["step()"]
+    D --> A
+```
+
+`DataLoader` xáo trộn dữ liệu rồi chia thành từng lô, như ở [bài mini-batch](/vi/writing/stochastic-and-mini-batch-gradient-descent/). `nn.CrossEntropyLoss` nhận thẳng điểm số, vì nó tự làm softmax và lấy log bên trong. Thêm một lớp softmax ở cuối mạng nữa là lỗi khá phổ biến: không có thông báo nào, chỉ là mạng học chậm đi. Lúc chấm điểm, `torch.no_grad()` bảo PyTorch khỏi ghi lại các phép tính, vì không cần đi ngược.
+
+Softmax regression cũng viết được trong một dòng, chỉ cần bỏ lớp ẩn.
+
+```python
+torch.manual_seed(0)
+softmax = nn.Sequential(nn.Flatten(), nn.Linear(784, 10))
+huan_luyen(softmax, so_vong=10)
+```
+
+```text
+vòng  1: loss 0.690, đúng 80.9%
+vòng  2: loss 0.521, đúng 82.4%
+vòng  5: loss 0.457, đúng 83.3%
+vòng 10: loss 0.428, đúng 83.3%
+```
+
+```chart
+type: line
+title: Độ chính xác trên tập test
+x: Vòng
+y: Đúng (%)
+yMin: 80
+yMax: 88
+data: |
+  vòng; Có lớp ẩn; Softmax
+  1; 81.7; 80.9
+  2; 83.4; 82.4
+  5; 84.7; 83.3
+  10; 86.2; 83.3
+caption: 'Hình 3. Softmax dừng lại từ vòng 5, còn mạng có lớp ẩn vẫn đang tiến.'
+```
+
+Lần này lớp ẩn có ích: 86,2% so với 83,3%.
+
+## Quên một dòng
+
+PyTorch cộng dồn gradient vào `.grad`, giống hàm `nguoc` ở bài trước. Vì vậy mỗi vòng phải xóa gradient cũ đi. Đây là chuyện xảy ra khi quên `zero_grad()`:
+
+```python
+torch.manual_seed(0)
+quen = nn.Sequential(nn.Flatten(), nn.Linear(784, 128),
+                     nn.ReLU(), nn.Linear(128, 10))
+huan_luyen(quen, so_vong=2, xoa=False)
+```
+
+```text
+vòng  1: loss 2.376, đúng 25.0%
+vòng  2: loss 3.663, đúng 16.0%
+```
+
+Không có lỗi nào hiện ra. Loss tăng thay vì giảm, và mạng đoán gần như bừa. Mỗi bước nó đi theo tổng của mọi gradient từ đầu tới giờ, trong khi phần lớn số đó đã cũ. Khi loss bỗng tăng vọt, đây là một trong những chỗ nên nhìn đầu tiên, bên cạnh learning rate.
+
+## Mạng sai ở đâu
+
+```python
+with torch.no_grad():
+    doan = mang(X_test).argmax(dim=1)
+bang = torch.zeros(10, 10, dtype=int)
+for that, d in zip(y_test, doan):
+    bang[that, d] += 1
+sai = bang - torch.diag(bang.diag())
+for v in sai.flatten().argsort(descending=True)[:4]:
+    that, d = divmod(v.item(), 10)
+    print(f"{hoc.classes[that]:11s} -> "
+          f"{hoc.classes[d]:11s}: {sai[that, d]} ảnh")
+```
+
+```text
+T-shirt/top -> Shirt      : 160 ảnh
+Pullover    -> Coat       : 147 ảnh
+Pullover    -> Shirt      : 146 ảnh
+Shirt       -> T-shirt/top: 100 ảnh
+```
+
+<Visual id="nham" />
+
+Các lỗi nhiều nhất đều là áo bị nhầm thành áo khác. Giày, quần và túi thì hiếm khi bị nhầm với áo.
+
+## Lưu lại để dùng sau
+
+```python
+torch.save(mang.state_dict(), "mang.pt")
+ban_sao = nn.Sequential(nn.Flatten(), nn.Linear(784, 128),
+                        nn.ReLU(), nn.Linear(128, 10))
+ban_sao.load_state_dict(torch.load("mang.pt"))
+print(torch.equal(ban_sao(X_test), mang(X_test)))
+```
+
+```text
+True
+```
+
+Thứ được lưu chỉ là các trọng số. Muốn dùng lại thì phải dựng một mạng có cùng cấu trúc rồi nạp trọng số vào.
+
+## Giới hạn
+
+Mạng này trải ảnh thành 784 con số nên không biết hai điểm ảnh nào nằm cạnh nhau. Xáo trộn mọi điểm ảnh theo cùng một cách rồi train lại từ đầu, nó sẽ học được y như vậy. Phần sau của chương sẽ sửa chuyện đó bằng mạng tích chập.
+
+Learning rate 0,1 ở đây cũng là mình chọn sẵn. Nhỏ hơn mười lần thì mạng học rất chậm, lớn hơn mười lần thì hỏng. [Bài sau](/vi/writing/momentum-and-adam/) xem momentum và Adam làm cho việc chọn này dễ thở hơn tới đâu.

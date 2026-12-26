@@ -1,0 +1,411 @@
+---
+title: 'Cây quyết định: chia dữ liệu bằng entropy và Gini'
+description: 'Học hơn 12 năm thì 47,9% thu nhập trên 50K, còn lại chỉ 16,0%. Câu hỏi đó đáng giá bao nhiêu? Tự viết cây quyết định khớp scikit-learn, rồi xem nó học thuộc lòng ra sao.'
+englishTitle: 'Decision Trees: Splitting Data with Entropy and Gini'
+englishDescription: 'With more than 12 years of school 47.9% earn over 50K, otherwise 16.0%. How much is that question worth? A decision tree by hand that matches scikit-learn, and how it starts memorizing.'
+slug: decision-trees
+lang: vi
+type: guide
+date: 2027-01-10
+tags:
+  - ml
+  - classification
+  - algorithms
+draft: true
+series: ml-den-agent
+chapter: 3
+order: 23
+related:
+  - entropy-cross-entropy-and-kl-divergence
+  - classification-metrics
+  - overfitting-train-validation-test
+visuals:
+  - kind: image
+    id: chia-o
+    src: /images/posts/decision-trees/chia-o.svg
+    srcDark: /images/posts/decision-trees/chia-o-dark.svg
+    alt: 'Ba ô vuông với trục ngang là tuổi, trục dọc là số năm học. Độ sâu 1 cắt ngang ở 12,5 năm học. Độ sâu 2 cắt thêm theo tuổi ở mỗi nửa. Độ sâu 4 có nhiều hình chữ nhật nhỏ, đậm nhất ở góc trên bên phải, tức là người lớn tuổi và học nhiều.'
+    caption: 'Hình 3. Cây chỉ dùng tuổi và số năm học. Mỗi câu hỏi là một nhát cắt thẳng, màu càng đậm thì tỉ lệ trên 50K trong ô đó càng cao.'
+---
+
+Nếu phải đoán thu nhập của một người lạ, mình sẽ hỏi vài câu: bao nhiêu tuổi, học đến đâu, có khoản lãi đầu tư nào không. **Cây quyết định** cũng làm như vậy. Phần thú vị là nó tự tìm ra nên hỏi câu nào trước.
+
+## Một câu hỏi đáng giá bao nhiêu?
+
+Mình dùng lại bộ Adult ở [bài thước đo phân loại](/vi/writing/classification-metrics/), lần này chỉ lấy năm cột số để dễ theo dõi.
+
+```python title="cay.py"
+import numpy as np
+from sklearn.datasets import fetch_openml
+from sklearn.model_selection import train_test_split
+
+adult = fetch_openml("adult", version=2, as_frame=True)
+cot = [
+    "age", "education-num", "capital-gain", "capital-loss",
+    "hours-per-week"]
+X = adult.data[cot].to_numpy(dtype=float)
+y = (adult.target == ">50K").astype(int).to_numpy()
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=10_000, random_state=0, stratify=y)
+print(X_train.shape, f"{y_train.mean():.1%} trên 50K")
+```
+
+```text
+(38842, 5) 23.9% trên 50K
+```
+
+Một câu hỏi tốt chia đám đông thành hai nhóm "thuần" hơn, tức là mỗi nhóm nghiêng hẳn về một phía. Có hai cách đo độ lẫn lộn của một nhóm có tỉ lệ $p$ người trên 50K:
+
+$$
+\text{Gini} = 2p(1-p), \qquad \text{entropy} = -p\log_2 p - (1-p)\log_2(1-p) .
+$$
+
+Gini là xác suất hai người bốc ngẫu nhiên (có hoàn lại) khác nhóm nhau. Entropy là số bit trung bình cần để báo kết quả, như trong [bài entropy](/vi/writing/entropy-cross-entropy-and-kl-divergence/). Cả hai bằng 0 khi mọi người giống nhau và lớn nhất khi chia đôi.
+
+```chart
+type: line
+title: Độ lẫn lộn theo tỉ lệ
+x: Tỉ lệ người trên 50K
+y: Độ lẫn lộn
+yMin: 0
+data: |
+  p; Gini; Entropy
+  0.00; 0.0000; 0.0000
+  0.05; 0.0950; 0.2864
+  0.10; 0.1800; 0.4690
+  0.15; 0.2550; 0.6098
+  0.20; 0.3200; 0.7219
+  0.25; 0.3750; 0.8113
+  0.30; 0.4200; 0.8813
+  0.35; 0.4550; 0.9341
+  0.40; 0.4800; 0.9710
+  0.45; 0.4950; 0.9928
+  0.50; 0.5000; 1.0000
+  0.55; 0.4950; 0.9928
+  0.60; 0.4800; 0.9710
+  0.65; 0.4550; 0.9341
+  0.70; 0.4200; 0.8813
+  0.75; 0.3750; 0.8113
+  0.80; 0.3200; 0.7219
+  0.85; 0.2550; 0.6098
+  0.90; 0.1800; 0.4690
+  0.95; 0.0950; 0.2864
+  1.00; 0.0000; 0.0000
+caption: 'Hình 1. Hai đường khác độ cao nhưng cùng dáng, nên thường chọn những câu hỏi giống nhau.'
+```
+
+Để chấm một câu hỏi, mình lấy độ lẫn lộn trước khi hỏi trừ đi trung bình của hai nhóm sau khi hỏi, có trọng số theo số người. Thử với "học hơn 12 năm không?":
+
+```python
+def gini(p):
+    return 2 * p * (1 - p)
+
+def entropy(p):
+    q = np.clip(p, 1e-12, 1 - 1e-12)
+    return -q * np.log2(q) - (1 - q) * np.log2(1 - q)
+
+hoc = X_train[:, 1]
+trai, phai = y_train[hoc <= 12], y_train[hoc > 12]
+print(f"học tối đa 12 năm: {len(trai)} người, "
+      f"{trai.mean():.1%} trên 50K")
+print(f"học hơn 12 năm   : {len(phai)} người, "
+      f"{phai.mean():.1%} trên 50K")
+for do_lan in [gini, entropy]:
+    truoc = do_lan(y_train.mean())
+    sau = (len(trai) * do_lan(trai.mean())
+           + len(phai) * do_lan(phai.mean())) / len(y_train)
+    print(f"{do_lan.__name__:7s}: {truoc:.4f} → {sau:.4f}, "
+          f"giảm {truoc - sau:.4f}")
+```
+
+```text
+học tối đa 12 năm: 29228 người, 16.0% trên 50K
+học hơn 12 năm   : 9614 người, 47.9% trên 50K
+gini   : 0.3640 → 0.3261, giảm 0.0379
+entropy: 0.7938 → 0.7250, giảm 0.0688
+```
+
+Nhóm học nhiều có 47,9% trên 50K, nhóm kia 16,0%. Câu này làm Gini giảm 0,0379.
+
+## Thử mọi câu hỏi
+
+Mỗi cột có rất nhiều chỗ cắt. Tính lại từ đầu cho từng chỗ thì chậm, nhưng nếu xếp dữ liệu theo cột đó, mỗi bước chỉ có một người chuyển từ nhóm phải sang nhóm trái. Một lần cộng dồn là có đủ số liệu cho mọi chỗ cắt.
+
+```python
+def cat_tot_nhat(x, y, do_lan=gini):
+    thu_tu = np.argsort(x, kind="stable")
+    x, y = x[thu_tu], y[thu_tu]
+    n, so_trai = len(y), np.arange(1, len(y))
+    co_trai = np.cumsum(y)[:-1]  # số người >50K bên trái
+    p_trai = co_trai / so_trai
+    p_phai = (y.sum() - co_trai) / (n - so_trai)
+    sau = (
+        so_trai * do_lan(p_trai) + (n - so_trai) * do_lan(p_phai)
+    ) / n
+    # hai giá trị bằng nhau, không cắt được
+    sau[x[1:] == x[:-1]] = np.inf
+    i = np.argmin(sau)
+    return do_lan(y.mean()) - sau[i], (x[i] + x[i + 1]) / 2
+
+for j, ten in enumerate(cot):
+    giam_g, nguong_g = cat_tot_nhat(X_train[:, j], y_train)
+    giam_e, nguong_e = cat_tot_nhat(
+        X_train[:, j], y_train, entropy)
+    print(f"{ten:14s} Gini: cắt ở {nguong_g:6.1f}, "
+          f"giảm {giam_g:.4f} | entropy: {nguong_e:6.1f}, "
+          f"{giam_e:.4f}")
+```
+
+```text
+age            Gini: cắt ở   30.5, giảm 0.0299 | entropy:   27.5, 0.0740
+education-num  Gini: cắt ở   12.5, giảm 0.0379 | entropy:   12.5, 0.0688
+capital-gain   Gini: cắt ở 5119.0, giảm 0.0496 | entropy: 7055.5, 0.0855
+capital-loss   Gini: cắt ở 1820.5, giảm 0.0138 | entropy: 1820.5, 0.0224
+hours-per-week Gini: cắt ở   42.5, giảm 0.0214 | entropy:   41.5, 0.0399
+```
+
+Theo Gini, câu đáng hỏi nhất là lãi đầu tư (`capital-gain`) có trên 5.119 đô không. Entropy cũng chọn cột đó, với chỗ cắt hơi khác. Ở các cột còn lại, hai thước đo cho chỗ cắt giống hoặc gần giống nhau.
+
+```chart
+type: line
+title: Cắt cột số năm học ở đâu?
+x: Chỗ cắt
+y: Gini giảm được
+yMin: 0
+data: |
+  năm; Gini giảm
+  1.5; 0.0002
+  2.5; 0.0006
+  3.5; 0.0014
+  4.5; 0.0027
+  5.5; 0.0038
+  6.5; 0.0058
+  7.5; 0.0091
+  8.5; 0.0102
+  9.5; 0.0202
+  10.5; 0.0337
+  11.5; 0.0356
+  12.5; 0.0379
+  13.5; 0.0251
+  14.5; 0.0151
+  15.5; 0.0058
+caption: 'Hình 2. Tốt nhất là cắt giữa 12 và 13 năm học.'
+```
+
+## Hỏi tiếp trong từng nhóm
+
+Có câu đầu tiên rồi thì làm lại đúng việc đó với từng nhóm con. Hàm tự gọi chính nó cho tới khi đủ độ sâu, hoặc nhóm đã hoàn toàn thuần.
+
+```python
+def trong_cay(X, y, do_sau):
+    nut = {"p": y.mean(), "n": len(y)}
+    if do_sau == 0 or nut["p"] in (0, 1):
+        return nut
+    cac_cat = [
+        cat_tot_nhat(X[:, j], y) for j in range(X.shape[1])]
+    j = int(np.argmax([giam for giam, _ in cac_cat]))
+    giam, nguong = cac_cat[j]
+    if giam > 1e-12:
+        trai = X[:, j] <= nguong
+        nut.update(cot=j, nguong=nguong,
+                   trai=trong_cay(X[trai], y[trai], do_sau - 1),
+                   phai=trong_cay(X[~trai], y[~trai], do_sau - 1))
+    return nut
+
+def doan(nut, x):
+    while "cot" in nut:
+        re_trai = x[nut["cot"]] <= nut["nguong"]
+        nut = nut["trai"] if re_trai else nut["phai"]
+    return nut["p"]
+
+def in_cay(nut, thut=""):
+    if "cot" not in nut:
+        print(f"{thut}{nut['n']} người, {nut['p']:.0%} trên 50K")
+        return
+    print(f"{thut}{cot[nut['cot']]} ≤ {nut['nguong']:g}?")
+    in_cay(nut["trai"], thut + "   ")
+    in_cay(nut["phai"], thut + "   ")
+
+in_cay(trong_cay(X_train, y_train, do_sau=2))
+```
+
+```text
+capital-gain ≤ 5119?
+   education-num ≤ 12.5?
+      28416 người, 14% trên 50K
+      8584 người, 42% trên 50K
+   capital-gain ≤ 7055.5?
+      216 người, 63% trên 50K
+      1626 người, 99% trên 50K
+```
+
+Cây độ sâu 2 đọc được bằng mắt. Gần như ai có lãi đầu tư trên 7.055 đô cũng thu nhập trên 50K. Những người còn lại thì cây hỏi tới chuyện học hành. Muốn đoán, cứ trả lời từng câu cho tới khi đến cuối nhánh, gọi là **lá**, rồi lấy tỉ lệ ở lá đó làm xác suất.
+
+```python
+from sklearn.tree import DecisionTreeClassifier
+
+cay = trong_cay(X_train, y_train, do_sau=5)
+p = np.array([doan(cay, x) for x in X_test])
+sk = DecisionTreeClassifier(max_depth=5, random_state=0).fit(
+    X_train, y_train)
+print(f"tự viết: {np.mean((p > 0.5) == y_test):.1%}, "
+      f"scikit-learn: {sk.score(X_test, y_test):.1%}")
+print("cùng xác suất:",
+      np.allclose(p, sk.predict_proba(X_test)[:, 1]))
+```
+
+```text
+tự viết: 83.2%, scikit-learn: 83.2%
+cùng xác suất: True
+```
+
+Cây tự viết ở độ sâu 5 cho đúng những xác suất của scikit-learn trên cả 10.000 người.
+
+<Visual id="chia-o" />
+
+Mỗi câu hỏi chỉ đụng tới một cột nên nhát cắt nào cũng song song với một trục. Vì chỉ quan tâm thứ tự, cây không cần chuẩn hóa dữ liệu: đổi đô la sang nghìn đô la, hay lấy log, thì cây vẫn chia đúng những người đó về đúng những nhóm đó.
+
+## Cây càng sâu càng dễ học thuộc
+
+Không giới hạn độ sâu thì cây hỏi tới khi không còn gì để hỏi.
+
+```python
+for do_sau in [1, 5, 10, 20, None]:
+    m = DecisionTreeClassifier(max_depth=do_sau, random_state=0)
+    m.fit(X_train, y_train)
+    print(f"độ sâu {str(do_sau or m.get_depth()):2s}: "
+          f"{m.get_n_leaves():4d} lá, "
+          f"train {m.score(X_train, y_train):.1%}, "
+          f"test {m.score(X_test, y_test):.1%}")
+```
+
+```text
+độ sâu 1 :    2 lá, train 80.3%, test 80.5%
+độ sâu 5 :   27 lá, train 83.3%, test 83.2%
+độ sâu 10:  288 lá, train 84.4%, test 83.6%
+độ sâu 20: 2719 lá, train 87.1%, test 82.9%
+độ sâu 39: 4170 lá, train 88.3%, test 82.5%
+```
+
+Từ 27 lá lên 4.170 lá, độ chính xác trên train tăng 5 điểm phần trăm, còn trên test lại giảm. Nhiều lá lúc này chỉ chứa một vài người, và tỉ lệ trong lá là chuyện may rủi của mấy người đó.
+
+```chart
+type: line
+title: Tỉ lệ đoán sai theo độ sâu
+x: Độ sâu tối đa
+y: Đoán sai (%)
+data: |
+  độ sâu; Train; Test
+  1; 19.71; 19.49
+  2; 19.71; 19.49
+  3; 19.41; 19.31
+  4; 18.15; 18.03
+  5; 16.71; 16.78
+  6; 16.59; 16.69
+  7; 16.35; 16.66
+  8; 16.00; 16.42
+  9; 15.79; 16.39
+  10; 15.61; 16.41
+  12; 15.18; 16.46
+  14; 14.65; 16.51
+  16; 14.06; 16.88
+  18; 13.45; 16.66
+  20; 12.90; 17.10
+  23; 12.28; 17.29
+  26; 11.87; 17.38
+caption: 'Hình 4. Hình dáng quen thuộc từ bài overfitting. Lỗi trên test thấp nhất quanh độ sâu 9, 10 rồi đi lên.'
+```
+
+Có hai cách hay dùng để kìm lại. Một là đặt luật dừng, ví dụ mỗi lá phải có ít nhất 50 người. Hai là để cây mọc hết cỡ rồi **tỉa**: nhánh nào giảm độ lẫn lộn ít hơn một mức `ccp_alpha` thì bỏ.
+
+```python
+for thong_so in [{"min_samples_leaf": 50}, {"ccp_alpha": 1e-4}]:
+    m = DecisionTreeClassifier(random_state=0, **thong_so).fit(
+        X_train, y_train)
+    print(thong_so, m.get_n_leaves(), "lá,",
+          f"test {m.score(X_test, y_test):.1%}")
+```
+
+```text
+{'min_samples_leaf': 50} 411 lá, test 83.3%
+{'ccp_alpha': 0.0001} 93 lá, test 83.7%
+```
+
+Cây tỉa còn 93 lá và nhỉnh hơn mọi độ sâu ở trên. `ccp_alpha` ở đây mình chọn sẵn cho gọn, còn làm thật thì chọn bằng [cross-validation](/vi/writing/cross-validation-and-regression-metrics/).
+
+## Cây cho giá nhà
+
+Để đoán một con số, thay tỉ lệ ở lá bằng trung bình, và thay Gini bằng phương sai. Mọi thứ khác giữ nguyên. Đây là 20 căn nhà quen thuộc với cây độ sâu 2:
+
+```python
+from sklearn.tree import DecisionTreeRegressor
+
+rng = np.random.default_rng(seed=42)
+dien_tich = rng.uniform(30, 120, size=20)
+gia = 0.05 * dien_tich + 0.4 + rng.normal(0, 0.35, size=20)
+m = DecisionTreeRegressor(max_depth=2).fit(
+    dien_tich[:, None], gia)
+for dt in [40, 70, 95, 110, 300]:
+    print(f"{dt:3d} m²: đoán {m.predict([[dt]])[0]:.2f} tỷ, "
+          f"công thức {0.05 * dt + 0.4:.2f}")
+```
+
+```text
+ 40 m²: đoán 2.23 tỷ, công thức 2.40
+ 70 m²: đoán 3.97 tỷ, công thức 3.90
+ 95 m²: đoán 5.20 tỷ, công thức 5.15
+110 m²: đoán 6.10 tỷ, công thức 5.90
+300 m²: đoán 6.10 tỷ, công thức 15.40
+```
+
+```chart
+type: line
+title: Cây độ sâu 2 trên 20 căn nhà
+x: Diện tích (m²)
+y: Giá (tỷ)
+data: |
+  m²; Cây đoán; Công thức
+  30; 2.229; 1.900
+  45.9; 2.229; 2.695
+  46.1; 3.969; 2.705
+  60; 3.969; 3.400
+  75; 3.969; 4.150
+  83.3; 3.969; 4.565
+  83.5; 5.203; 4.575
+  95; 5.203; 5.150
+  105.8; 5.203; 5.690
+  106; 6.096; 5.700
+  115; 6.096; 6.150
+  130; 6.096; 6.900
+  150; 6.096; 7.900
+caption: 'Hình 5. Cây hồi quy là một hàm bậc thang. Ra ngoài vùng đã thấy, nó giữ nguyên bậc cuối cùng.'
+```
+
+Căn 300 m² được đoán 6,1 tỷ, y như căn 110 m². Cây chỉ nhắc lại trung bình của những căn đã thấy, nên không ngoại suy được.
+
+## Giới hạn
+
+Cách chọn từng câu một là tham lam: cây lấy câu tốt nhất ngay lúc này và không quay lại sửa. Có những cặp câu hỏi chỉ hữu ích khi đi cùng nhau mà nó sẽ bỏ qua.
+
+Điều đáng ngại hơn là cây rất dễ thay đổi theo dữ liệu. Mình rút năm nhóm, mỗi nhóm 1.000 người, dựng năm cây độ sâu 5 rồi hỏi về cùng một người.
+
+```python
+rng = np.random.default_rng(seed=0)
+# 35 tuổi, học 13 năm, 45 giờ/tuần
+mot_nguoi = np.array([35, 13, 0, 0, 45])
+for _ in range(5):
+    mau = rng.choice(len(y_train), 1000, replace=False)
+    cay = trong_cay(X_train[mau], y_train[mau], do_sau=5)
+    print(f"câu hỏi đầu: {cot[cay['cot']]} ≤ {cay['nguong']:g}, "
+          f"đoán cho người này: {doan(cay, mot_nguoi):.0%}")
+```
+
+```text
+câu hỏi đầu: capital-gain ≤ 7073.5, đoán cho người này: 26%
+câu hỏi đầu: capital-gain ≤ 7073.5, đoán cho người này: 77%
+câu hỏi đầu: capital-gain ≤ 4597.5, đoán cho người này: 57%
+câu hỏi đầu: capital-gain ≤ 5095.5, đoán cho người này: 50%
+câu hỏi đầu: capital-gain ≤ 7073.5, đoán cho người này: 80%
+```
+
+Câu hỏi đầu tiên gần như giống nhau, vậy mà xác suất cho người này chạy từ 26% đến 80%. Đó là variance cao, ở dạng dễ thấy nhất. Nếu mỗi cây sai một kiểu, thử lấy trung bình của cả năm thì sao? Bài sau làm đúng việc đó, với 200 cây.

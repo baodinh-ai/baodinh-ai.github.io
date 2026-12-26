@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 200" width="600" height="200" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>A block with a shortcut</title>
+<defs><marker id="asec" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#35423c"/></marker></defs>
+<text x="24" y="125" font-size="23" fill="#1b2622" text-anchor="middle" font-style="italic">x</text>
+<line x1="40" y1="118" x2="104" y2="118" stroke="#35423c" stroke-width="1.8" stroke-linecap="round" marker-end="url(#asec)"/>
+<rect x="108" y="84" width="116" height="68" rx="6" fill="#c6d2c3"/>
+<text x="166" y="113.9" font-size="17" fill="#1b2622" text-anchor="middle">Linear</text>
+<text x="166" y="134.3" font-size="17" fill="#1b2622" text-anchor="middle">BatchNorm</text>
+<line x1="226" y1="118" x2="256" y2="118" stroke="#35423c" stroke-width="1.8" stroke-linecap="round" marker-end="url(#asec)"/>
+<rect x="260" y="96" width="66" height="44" rx="6" fill="#cfcdbf"/>
+<text x="293" y="124.1" font-size="17" fill="#1b2622" text-anchor="middle">ReLU</text>
+<line x1="328" y1="118" x2="358" y2="118" stroke="#35423c" stroke-width="1.8" stroke-linecap="round" marker-end="url(#asec)"/>
+<rect x="362" y="84" width="116" height="68" rx="6" fill="#c6d2c3"/>
+<text x="420" y="113.9" font-size="17" fill="#1b2622" text-anchor="middle">Linear</text>
+<text x="420" y="134.3" font-size="17" fill="#1b2622" text-anchor="middle">BatchNorm</text>
+<line x1="480" y1="118" x2="508" y2="118" stroke="#35423c" stroke-width="1.8" stroke-linecap="round" marker-end="url(#asec)"/>
+<circle cx="526" cy="118" r="16" fill="#dad8ca" stroke="#cc4f1c" stroke-width="3"/>
+<line x1="518" y1="118" x2="534" y2="118" stroke="#cc4f1c" stroke-width="3" stroke-linecap="round"/>
+<line x1="526" y1="110" x2="526" y2="126" stroke="#cc4f1c" stroke-width="3" stroke-linecap="round"/>
+<line x1="543" y1="118" x2="592" y2="118" stroke="#35423c" stroke-width="1.8" stroke-linecap="round" marker-end="url(#asec)"/>
+<path d="M66 118L66 34L526 34L526 98" fill="none" stroke="#cc4f1c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M526 101l-6 -11h12z" fill="#cc4f1c"/>
+<text x="296" y="24" font-size="17" fill="#1b2622" text-anchor="middle" font-weight="600">shortcut: copy x as it is</text>
+<text x="293" y="184" font-size="17" fill="#35423c" text-anchor="middle">F(x): what to add</text>
+</svg>

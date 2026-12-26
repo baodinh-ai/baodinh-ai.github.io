@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 346" width="600" height="346" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Loss trên ảnh mới theo số vòng với năm cách train</title>
+<line x1="56" y1="265.5" x2="440" y2="265.5" stroke="#b6b7a6" stroke-width="1" stroke-linecap="round"/>
+<text x="48" y="270.5" font-size="15" fill="#434e47" text-anchor="end">0,5</text>
+<line x1="56" y1="216.4" x2="440" y2="216.4" stroke="#b6b7a6" stroke-width="1" stroke-linecap="round"/>
+<text x="48" y="221.4" font-size="15" fill="#434e47" text-anchor="end">0,6</text>
+<line x1="56" y1="167.3" x2="440" y2="167.3" stroke="#b6b7a6" stroke-width="1" stroke-linecap="round"/>
+<text x="48" y="172.3" font-size="15" fill="#434e47" text-anchor="end">0,7</text>
+<line x1="56" y1="118.2" x2="440" y2="118.2" stroke="#b6b7a6" stroke-width="1" stroke-linecap="round"/>
+<text x="48" y="123.2" font-size="15" fill="#434e47" text-anchor="end">0,8</text>
+<line x1="56" y1="69.1" x2="440" y2="69.1" stroke="#b6b7a6" stroke-width="1" stroke-linecap="round"/>
+<text x="48" y="74.1" font-size="15" fill="#434e47" text-anchor="end">0,9</text>
+<line x1="56" y1="20" x2="440" y2="20" stroke="#b6b7a6" stroke-width="1" stroke-linecap="round"/>
+<text x="48" y="25" font-size="15" fill="#434e47" text-anchor="end">1,0</text>
+<path d="M56 20L65.8 125.2L75.7 132.8L85.5 165.2L95.4 196.8L105.2 207.2L115.1 205.6L124.9 211.9L134.8 219L144.6 212.2L154.5 203.4L164.3 206.4L174.2 206.8L184 204L193.8 201.7L203.7 203.3L213.5 207.4L223.4 193.2L233.2 185.7L243.1 185.8L252.9 180.3L262.8 174.8L272.6 159.8L282.5 163.1L292.3 158L302.2 154.2L312 153.6L321.8 126.2L331.7 107.2L341.5 129L351.4 145.7L361.2 124.6L371.1 125.4L380.9 118L390.8 81.8L400.6 103.1L410.5 96.9L420.3 101.2L430.2 41.9L440 109.3" fill="none" stroke="#1f6ac4" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M56 20L65.8 23.3L75.7 84.7L85.5 119.4L95.4 149.1L105.2 173.3L115.1 191.5L124.9 200.4L134.8 202.9L144.6 211.5L154.5 218.2L164.3 212.1L174.2 216L184 225L193.8 223.1L203.7 214.5L213.5 229.6L223.4 230.7L233.2 214.6L243.1 229.6L252.9 227.4L262.8 226.7L272.6 216.8L282.5 219.5L292.3 225L302.2 209L312 222.1L321.8 223.6L331.7 218.3L341.5 202.9L351.4 216.2L361.2 205.2L371.1 215.4L380.9 196.8L390.8 206.7L400.6 199L410.5 198.5L420.3 210L430.2 203.5L440 180" fill="none" stroke="#cc4f1c" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M56 20L65.8 111L75.7 127.9L85.5 156.7L95.4 173.3L105.2 193L115.1 185.5L124.9 180.3L134.8 215.6L144.6 200.6L154.5 208.7L164.3 215.7L174.2 215.2L184 211.1L193.8 222.6L203.7 222.8L213.5 225L223.4 226.6L233.2 208.2L243.1 230.1L252.9 216.5L262.8 219L272.6 225.2L282.5 209.2L292.3 228.5L302.2 225.3L312 226L321.8 202.5L331.7 219.2L341.5 209.7L351.4 221L361.2 208.1L371.1 209.6L380.9 229.3L390.8 226.8L400.6 232.5L410.5 213.8L420.3 198.3L430.2 218.8L440 225.2" fill="none" stroke="#0b8a63" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M56 20L65.8 64.8L75.7 126.6L85.5 128L95.4 161.8L105.2 172.3L115.1 174.9L124.9 193.4L134.8 192.5L144.6 207L154.5 203.4L164.3 203.9L174.2 212.2L184 209.5L193.8 215L203.7 215.7L213.5 217.3L223.4 212L233.2 203.6L243.1 211.7L252.9 223.1L262.8 193.7L272.6 214.9L282.5 229.3L292.3 214.9L302.2 212.6L312 224.4L321.8 217.8L331.7 218.8L341.5 218.6L351.4 216.8L361.2 213.1L371.1 209.7L380.9 217.7L390.8 212.7L400.6 222.7L410.5 190L420.3 208.1L430.2 210.7L440 196.1" fill="none" stroke="#9a6900" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M56 20L65.8 20L75.7 54.1L85.5 83.2L95.4 122.7L105.2 140.4L115.1 151.5L124.9 160.2L134.8 166L144.6 177L154.5 190L164.3 200.3L174.2 199.1L184 187.9L193.8 202.7L203.7 209.8L213.5 205.9L223.4 205L233.2 208.1L243.1 211.1L252.9 218.3L262.8 219.9L272.6 228.3L282.5 226.7L292.3 224.7L302.2 223.6L312 210.5L321.8 221.7L331.7 224.9L341.5 216.2L351.4 225.6L361.2 231.6L371.1 231.9L380.9 229.6L390.8 229L400.6 217.5L410.5 231.9L420.3 212.9L430.2 231.5L440 239.5" fill="none" stroke="#1b2622" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="440" cy="109.3" r="5" fill="#1f6ac4" stroke="#dad8ca" stroke-width="1.5"/>
+<text x="453" y="114.3" font-size="16" fill="#1b2622">không thêm gì</text>
+<circle cx="440" cy="180" r="5" fill="#cc4f1c" stroke="#dad8ca" stroke-width="1.5"/>
+<text x="453" y="185" font-size="16" fill="#1b2622">dropout</text>
+<circle cx="440" cy="196.1" r="5" fill="#9a6900" stroke="#dad8ca" stroke-width="1.5"/>
+<text x="453" y="206" font-size="16" fill="#1b2622">dịch ảnh</text>
+<circle cx="440" cy="225.2" r="5" fill="#0b8a63" stroke="#dad8ca" stroke-width="1.5"/>
+<text x="453" y="230.2" font-size="16" fill="#1b2622">weight decay</text>
+<circle cx="440" cy="239.5" r="5" fill="#1b2622" stroke="#dad8ca" stroke-width="1.5"/>
+<text x="453" y="251.2" font-size="16" fill="#1b2622">dropout + dịch</text>
+<text x="56" y="312" font-size="15" fill="#434e47" text-anchor="middle">1</text>
+<text x="144.6" y="312" font-size="15" fill="#434e47" text-anchor="middle">10</text>
+<text x="243.1" y="312" font-size="15" fill="#434e47" text-anchor="middle">20</text>
+<text x="341.5" y="312" font-size="15" fill="#434e47" text-anchor="middle">30</text>
+<text x="440" y="312" font-size="15" fill="#434e47" text-anchor="middle">40</text>
+<text x="248" y="336" font-size="16" fill="#35423c" text-anchor="middle">vòng</text>
+</svg>

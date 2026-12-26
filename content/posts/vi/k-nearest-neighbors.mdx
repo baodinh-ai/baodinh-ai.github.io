@@ -1,0 +1,195 @@
+---
+title: 'k-nearest neighbors: mô hình không cần huấn luyện'
+description: 'Đoán giá một khu ở California bằng trung bình 10 khu gần nhất, chỉ dùng vĩ độ và kinh độ: R² 0,806, hơn hồi quy tuyến tính với đủ 8 cột. Thêm hai cột rác thì còn 0,322.'
+englishTitle: 'k-Nearest Neighbors: A Model That Does Not Train'
+englishDescription: 'Pricing a California block by averaging its 10 nearest neighbors, from latitude and longitude alone: R² 0.806, better than linear regression on all 8 columns. Two junk columns bring it to 0.322.'
+slug: k-nearest-neighbors
+lang: vi
+type: note
+date: 2027-01-07
+tags:
+  - ml
+  - algorithms
+  - python
+draft: true
+series: ml-den-agent
+chapter: 2
+order: 21
+related:
+  - cross-validation-and-regression-metrics
+  - overfitting-train-validation-test
+visuals:
+  - kind: image
+    id: ban-do
+    src: /images/posts/k-nearest-neighbors/ban-do.svg
+    srcDark: /images/posts/k-nearest-neighbors/ban-do-dark.svg
+    alt: 'Ba bản đồ California tô theo giá nhà do kNN đoán. Với k = 1, bản đồ lấm tấm. Với k = 10, vùng giá cao gom lại quanh San Francisco và dải bờ biển từ Los Angeles đến San Diego. Với k = 1.000 chỉ còn vài mảng lớn.'
+    caption: 'Hình 1. Giá đoán ở từng ô trên bản đồ, chỉ từ vị trí. Càng đậm càng đắt.'
+---
+
+Muốn biết giá một căn nhà, cách tự nhiên nhất là hỏi giá mấy căn gần đó. **k-nearest neighbors** (kNN) làm đúng việc này: tìm $k$ điểm gần nhất trong dữ liệu cũ rồi lấy trung bình. Không có trọng số, không có hàm mất mát, cũng không có gradient.
+
+## Chỉ cần vĩ độ và kinh độ
+
+Dữ liệu vẫn là California Housing. Mình để 4.000 khu làm tập test và chỉ cho mô hình biết vị trí của mỗi khu.
+
+```python title="knn.py"
+import numpy as np
+from sklearn.datasets import fetch_california_housing
+
+X, y = fetch_california_housing(return_X_y=True, as_frame=True)
+thu_tu = np.random.default_rng(seed=0).permutation(len(y))
+test, train = thu_tu[:4000], thu_tu[4000:]
+vi_tri = X[["Latitude", "Longitude"]].to_numpy()
+gia = y.to_numpy()
+
+def knn(A_train, y_train, A_test, k):
+    doan = np.empty(len(A_test))
+    for i, x in enumerate(A_test):
+        # khoảng cách tới mọi khu
+        d2 = np.sum((A_train - x) ** 2, axis=1)
+        gan = np.argpartition(d2, k)[:k]          # k khu gần nhất
+        doan[i] = y_train[gan].mean()
+    return doan
+
+def r2(y, doan):
+    return (1 - np.sum((y - doan) ** 2)
+            / np.sum((y - y.mean()) ** 2))
+
+doan = knn(vi_tri[train], gia[train], vi_tri[test], k=10)
+print("kNN, chỉ biết vị trí     : "
+      f"R² = {r2(gia[test], doan):.3f}")
+```
+
+```text
+kNN, chỉ biết vị trí     : R² = 0.806
+```
+
+Toàn bộ mô hình nằm trong ba dòng của vòng lặp. "Huấn luyện" chỉ là giữ lại dữ liệu. Để so sánh, đây là hồi quy tuyến tính với đủ tám cột, có cả thu nhập và tuổi nhà:
+
+```python
+from sklearn.linear_model import LinearRegression
+
+lr = LinearRegression().fit(X.iloc[train], gia[train])
+print("hồi quy tuyến tính, 8 cột: "
+      f"R² = {lr.score(X.iloc[test], gia[test]):.3f}")
+```
+
+```text
+hồi quy tuyến tính, 8 cột: R² = 0.637
+```
+
+Hai cột vị trí với kNN hơn hẳn tám cột với đường thẳng. Giá nhà đắt lên ở San Francisco, giảm ở vùng thung lũng, rồi lại đắt ở Los Angeles. Một mô hình tuyến tính không uốn theo được, còn kNN thì chẳng cần giả định bản đồ giá có hình gì.
+
+## Chọn k
+
+```python
+from sklearn.neighbors import KNeighborsRegressor
+
+for k in [1, 3, 10, 30, 100, 1000]:
+    m = KNeighborsRegressor(n_neighbors=k).fit(
+        vi_tri[train], gia[train])
+    print(f"k = {k:4d}: train "
+          f"{m.score(vi_tri[train], gia[train]):.3f}, "
+          f"test {m.score(vi_tri[test], gia[test]):.3f}")
+```
+
+```text
+k =    1: train 0.910, test 0.704
+k =    3: train 0.886, test 0.795
+k =   10: train 0.830, test 0.804
+k =   30: train 0.764, test 0.765
+k =  100: train 0.669, test 0.690
+k = 1000: train 0.404, test 0.425
+```
+
+Với $k = 1$, mô hình chép giá của đúng một khu nên nhiễu của khu đó cũng bị chép theo. Trên tập train nó không đạt 1,0 vì có nhiều khu trùng tọa độ. Với $k = 1.000$ thì lấy trung bình của cả một vùng rộng và mất hết khác biệt giữa các thành phố.
+
+<Visual id="ban-do" />
+
+Đây lại là bias và variance ở [bài overfitting](/vi/writing/overfitting-train-validation-test/), chỉ khác là núm vặn quay ngược: $k$ càng nhỏ thì mô hình càng phức tạp. Chọn $k$ thì dùng tập validation hoặc cross-validation như thường lệ.
+
+## Đơn vị đo quyết định ai là hàng xóm
+
+Có tám cột thì sao không dùng hết?
+
+```python
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+goc = KNeighborsRegressor(n_neighbors=10)
+chuan = make_pipeline(
+    StandardScaler(), KNeighborsRegressor(n_neighbors=10))
+for ten, m in [
+    ("chưa chuẩn hóa", goc), ("đã chuẩn hóa  ", chuan)]:
+    m.fit(X.iloc[train], gia[train])
+    print(f"8 cột, {ten}: R² = "
+          f"{m.score(X.iloc[test], gia[test]):.3f}")
+print(X.std().round(1).to_dict())
+```
+
+```text
+8 cột, chưa chuẩn hóa: R² = 0.175
+8 cột, đã chuẩn hóa  : R² = 0.720
+{'MedInc': 1.9, 'HouseAge': 12.6, 'AveRooms': 2.5, 'AveBedrms': 0.5, 'Population': 1132.5, 'AveOccup': 10.4, 'Latitude': 2.1, 'Longitude': 2.0}
+```
+
+R² từ 0,806 rơi xuống 0,175. Thủ phạm là `Population`: độ lệch chuẩn của nó là 1.132, còn vĩ độ chỉ 2,1. Tính khoảng cách trên các cột thô thì "gần nhau" gần như có nghĩa là "có dân số gần bằng nhau". Chuẩn hóa xong được 0,720.
+
+Vẫn thua bản chỉ dùng vị trí. Sau khi chuẩn hóa, mọi cột có tiếng nói ngang nhau trong khoảng cách, kể cả những cột chẳng liên quan mấy đến giá. Hồi quy tuyến tính có thể tự cho một cột trọng số gần 0. kNN thì không có gì để điều chỉnh.
+
+## Vài cột rác là đủ hỏng
+
+Để thấy rõ, mình thêm những cột toàn số ngẫu nhiên vào cạnh vĩ độ và kinh độ.
+
+```python
+rng = np.random.default_rng(seed=0)
+V = StandardScaler().fit_transform(vi_tri)
+for so_cot in [0, 1, 2, 5, 10, 20]:
+    A = np.column_stack([V, rng.normal(size=(len(V), so_cot))])
+    m = KNeighborsRegressor(n_neighbors=10).fit(
+        A[train], gia[train])
+    print(f"thêm {so_cot:2d} cột số ngẫu nhiên: R² = "
+          f"{m.score(A[test], gia[test]):.3f}")
+```
+
+```text
+thêm  0 cột số ngẫu nhiên: R² = 0.802
+thêm  1 cột số ngẫu nhiên: R² = 0.552
+thêm  2 cột số ngẫu nhiên: R² = 0.322
+thêm  5 cột số ngẫu nhiên: R² = 0.148
+thêm 10 cột số ngẫu nhiên: R² = 0.033
+thêm 20 cột số ngẫu nhiên: R² = -0.043
+```
+
+Hai cột rác làm R² từ 0,802 còn 0,322. Hai mươi cột thì kém cả đoán trung bình.
+
+Ngay cả khi không có cột rác, nhiều chiều cũng tự gây khó. Mình rải 2.000 điểm ngẫu nhiên rồi so khoảng cách tới điểm gần nhất với khoảng cách tới điểm xa nhất.
+
+```python
+for d in [2, 10, 100, 1000]:
+    A = rng.uniform(size=(2000, d))
+    ti_so = []
+    for x in rng.uniform(size=(50, d)):
+        kc = np.linalg.norm(A - x, axis=1)
+        ti_so.append(kc.min() / kc.max())
+    print(f"{d:4d} cột: gần nhất / xa nhất = "
+          f"{np.mean(ti_so):.2f}")
+```
+
+```text
+   2 cột: gần nhất / xa nhất = 0.01
+  10 cột: gần nhất / xa nhất = 0.25
+ 100 cột: gần nhất / xa nhất = 0.68
+1000 cột: gần nhất / xa nhất = 0.89
+```
+
+Trong 2 chiều, hàng xóm gần nhất gần hơn điểm xa nhất cả trăm lần. Trong 1.000 chiều, tỉ lệ là 0,89: ai cũng cách xa gần như nhau, và chữ "gần nhất" mất dần ý nghĩa. Hiện tượng này được gọi là curse of dimensionality. Dữ liệu thật đỡ hơn số ngẫu nhiên, vì các cột thường liên quan đến nhau nên số chiều thực chất nhỏ hơn số cột.
+
+## Giới hạn
+
+kNN không tốn công train nhưng tốn công trả lời, vì mỗi lần đoán phải so với cả kho dữ liệu. scikit-learn dùng cấu trúc cây để bỏ bớt phép so, và cách này chỉ hiệu quả khi ít chiều. Nó cũng không ngoại suy được: giá đoán luôn nằm giữa những giá đã thấy.
+
+Dù vậy ý tưởng này còn dùng rất nhiều. Khi tìm tài liệu cho một mô hình ngôn ngữ, người ta biến mỗi đoạn văn thành một vector rồi tìm vài vector gần câu hỏi nhất, tức là kNN trên một kiểu tọa độ khác. Chương 7 sẽ quay lại chuyện đó.
+
+Bài phụ thứ hai cũng gần như không train, chỉ đếm từ, và nó lọc tin rác khá tốt.

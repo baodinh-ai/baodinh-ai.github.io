@@ -1,0 +1,320 @@
+---
+title: 'Cross-Entropy Loss, Derived Two Ways'
+description: 'Why is the classification loss a logarithm? The same formula derived from likelihood and from entropy, and then how it turns into inf and nan at a score of just 37.'
+slug: cross-entropy-loss
+lang: en
+type: guide
+date: 2027-01-02
+tags: [ml, classification, probability]
+draft: true
+series: ml-den-agent
+chapter: 2
+order: 18
+translationOf: cross-entropy-loss
+related:
+  - logistic-regression
+  - entropy-cross-entropy-and-kl-divergence
+  - maximum-likelihood-estimation
+---
+
+The [previous post](/en/writing/logistic-regression/) used log loss as if it came off a shelf. Here I derive it, twice. The first time starts from "choose the parameters that make the data most likely", the second from entropy. The end of the post is more practical: the formula is right and the machine still returns `nan`.
+
+## First way: five houses at once
+
+Take five houses, where label 1 means over budget. Some model has already given each house a probability of being over.
+
+```python title="cross_entropy.py"
+import numpy as np
+
+y = np.array([1, 0, 1, 1, 0])  # 1 means over budget
+# predicted probability of over budget
+p = np.array([0.9, 0.2, 0.6, 0.3, 0.05])
+
+p_label = np.where(y == 1, p, 1 - p)
+print("probability of the true label:", p_label)
+print("product:", np.prod(p_label).round(5))
+print("mean of −log:", -np.mean(np.log(p_label)).round(4))
+```
+
+```text
+probability of the true label: [0.9  0.8  0.6  0.3  0.95]
+product: 0.12312
+mean of −log: 0.4189
+```
+
+For a house with label 0, the probability the model gave to what actually happened is $1 - p$. The second house has $p = 0.2$, so the true label got 0.8. The fourth house is the worst: it really is over budget, and the model gave that only 0.3.
+
+If the houses are independent, the probability of seeing all five labels is the product, 0.123. A good model makes this product large. A product of many numbers below 1 shrinks very fast, though. Here are just 5,000 houses, each with a generous 0.8:
+
+```python
+print(0.8 ** 5000)
+print(-5000 * np.log(0.8))
+```
+
+```text
+0.0
+1115.7177565710485
+```
+
+The first line prints exactly 0 because the real value is too small for `float64`. With a log, the product becomes a sum and everything fits again. A minus sign makes smaller better, dividing by the number of houses removes the dependence on dataset size, and the result is a loss function.
+
+What's left is to write "take $p$ for label 1 and $1-p$ for label 0" as one formula. Since $y$ is either 0 or 1, one of the two terms below always vanishes:
+
+$$
+L = -\frac{1}{n}\sum_i \bigl[y_i \log p_i + (1 - y_i) \log (1 - p_i)\bigr] .
+$$
+
+```python
+def bce(y, p):
+    return -np.mean(y * np.log(p) + (1 - y) * np.log(1 - p))
+
+print(bce(y, p).round(4))
+```
+
+```text
+0.4189
+```
+
+## Second way: comparing two distributions
+
+The entropy post defined [cross-entropy](/en/writing/entropy-cross-entropy-and-kl-divergence/) as $H(p, q) = -\sum_k p_k \log q_k$, the average surprise when the data comes from $p$ and I believe $q$. Here $q$ is the model's prediction. But what is $p$ when each house has only one label?
+
+That label is a distribution too, with all of its probability in one place. A house over budget is $[0, 1]$ and a house within budget is $[1, 0]$. This is called one-hot encoding.
+
+```python
+def cross_entropy(p, q):
+    keep = p > 0
+    return -np.sum(p[keep] * np.log(q[keep]))
+
+labels = np.column_stack([1 - y, y])  # [within budget, over]
+preds = np.column_stack([1 - p, p])
+per_house = [cross_entropy(a, b) for a, b in zip(labels, preds)]
+print(labels[0], preds[0])
+print(np.round(per_house, 3), "mean", np.mean(per_house).round(4))
+```
+
+```text
+[0 1] [0.1 0.9]
+[0.105 0.223 0.511 1.204 0.051] mean 0.4189
+```
+
+Still 0.4189. Because $p$ contains a single 1, the sum over $k$ keeps one term, $-\log q$ of the true label, exactly as in the first derivation.
+
+```mermaid caption="Figure 1. Two routes to the same loss function."
+flowchart LR
+    A["Probability of<br/>the labels we saw"] --> B["Product"]
+    B -->|"negative log, mean"| E["Cross-entropy loss"]
+    C["One-hot label"] --> D["Cross-entropy<br/>with the prediction"]
+    D -->|"mean"| E
+```
+
+Each route is useful in its own way. Likelihood tells me that training looks for the parameters that explain the data best. Entropy tells me how to read the number: the loss of a house is the surprise of seeing its true label.
+
+```chart
+type: bar
+title: Loss of each house
+x: Probability given to the true label
+y: −log
+yMin: 0
+data: |
+  p; Loss
+  0.95; 0.051
+  0.9; 0.105
+  0.8; 0.223
+  0.6; 0.511
+  0.3; 1.204
+caption: 'Figure 2. The one wrong prediction (0.3) makes up more than half of the total loss.'
+```
+
+## The derivative: probability minus label
+
+The previous post relied on the derivative with respect to the score $z$ being $p - y$. Here are the steps. With $p = \sigma(z)$, the derivative of the sigmoid is $p(1-p)$. If $y = 1$, the loss is $-\log p$:
+
+$$
+\frac{d}{dz}(-\log p) = -\frac{1}{p} \cdot p(1-p) = p - 1 .
+$$
+
+If $y = 0$, the loss is $-\log(1-p)$ and the same steps give $p$. Together that is $p - y$. The division by $p$ from the log cancels the factor of $p$ that makes the sigmoid saturate. This is why log loss stays steep when the model is badly wrong and MSE doesn't.
+
+```python
+def sigmoid(z):
+    return 1 / (1 + np.exp(-z))
+
+z, h = np.linspace(-6, 6, 13), 1e-6
+for label in [0, 1]:
+    def loss(z):
+        s = sigmoid(z)
+        return -(label * np.log(s) + (1 - label) * np.log(1 - s))
+    numerical = (loss(z + h) - loss(z - h)) / (2 * h)
+    print(np.allclose(numerical, sigmoid(z) - label, atol=1e-6))
+```
+
+```text
+True
+True
+```
+
+Differentiating once more gives $p(1-p)$, which is always positive. So the loss is convex in $z$, and since $z$ is linear in the weights, it is convex in the weights as well.
+
+## How low can the loss go?
+
+Is a loss of 0.14 any good? It's harder to get a feel for than an MSE. I generate 100,000 houses from the known formula and compare three ways of predicting: always answering with the overall rate, logistic regression, and the true probability.
+
+```python
+from scipy.stats import norm
+from sklearn.linear_model import LogisticRegression
+
+rng = np.random.default_rng(seed=0)
+area = rng.uniform(30, 120, size=100_000)
+age = rng.integers(0, 31, size=100_000)
+base_price = 0.05 * area - 0.03 * age + 0.4
+z_true = (base_price - 4) / 0.35
+over = (rng.random(100_000) < norm.cdf(z_true)).astype(int)
+
+X = np.column_stack([area, age])
+model = LogisticRegression(alpha=0, max_iter=1000).fit(X, over)
+rate = over.mean()
+print(f"always predict {rate:.3f}: {bce(over, rate):.4f}")
+print("logistic regression : "
+      f"{bce(over, model.predict_proba(X)[:, 1]):.4f}")
+
+log_p, log_1_p = norm.logcdf(z_true), norm.logcdf(-z_true)
+print("true probability    : "
+      f"{-np.mean(np.where(over, log_p, log_1_p)):.4f}")
+```
+
+```text
+always predict 0.432: 0.6838
+logistic regression : 0.1425
+true probability    : 0.1420
+```
+
+Even someone who knows the true probability pays 0.142. That is the entropy of the label once area and age are known, the part of the outcome that is pure luck. The entropy post had the formula $H(p, q) = H(p) + D_{KL}(p \| q)$, and logistic regression is only 0.0005 above the floor. That gap is the KL part.
+
+The upper reference is easier to get. Always answering 43.2% gives a loss of 0.684. During training I compare against this number first. A loss that isn't below it means the input columns haven't helped yet.
+
+## When the machine returns nan
+
+The formula is right, but running it on a large score breaks it.
+
+```python
+for z in [5.0, 37.0]:
+    s = sigmoid(z)
+    print(f"z = {z:.0f}: 1 − p = {1 - s:.4f}, "
+          f"label 0 → {bce(0, s):.4f}, label 1 → {bce(1, s):.4f}")
+```
+
+```text
+z = 5: 1 − p = 0.0067, label 0 → 5.0067, label 1 → 0.0067
+z = 37: 1 − p = 0.0000, label 0 → inf, label 1 → nan
+```
+
+At $z = 37$, $1 - p$ is around $10^{-16}$. `float64` can't tell $p$ from 1, so $1 - p$ becomes exactly 0. With label 0 the loss is infinite. With label 1, where the model is doing very well, the result is `nan` because it has to compute $0 \times \log 0$. A single `nan` is enough to turn the mean over the whole dataset into `nan`.
+
+37 may sound far away, but neural networks usually run on 32-bit or 16-bit numbers:
+
+```python
+z = np.arange(1, 60)
+for dtype in [np.float16, np.float32, np.float64]:
+    s = sigmoid(z.astype(dtype))
+    print(f"{dtype.__name__}: p rounds to 1 from z = "
+          f"{z[s == 1][0]}")
+```
+
+```text
+float16: p rounds to 1 from z = 8
+float32: p rounds to 1 from z = 17
+float64: p rounds to 1 from z = 37
+```
+
+A common patch is to clip $p$ to $[10^{-7}, 1 - 10^{-7}]$. The `nan` goes away, but the loss is capped around 16 and its derivative is 0 from there on. It's better not to compute $p$ at all. Substituting $p = \sigma(z)$ and simplifying gives:
+
+$$
+L = \max(z, 0) - y z + \log\bigl(1 + e^{-|z|}\bigr) .
+$$
+
+In this expression $e^{-|z|}$ is at most 1, so nothing overflows and there is no log of 0.
+
+```python
+def bce_from_z(y, z):
+    return np.mean(
+        np.maximum(z, 0) - y * z + np.log1p(np.exp(-np.abs(z))))
+
+for z in [5.0, 37.0, 800.0]:
+    s = np.clip(sigmoid(z), 1e-7, 1 - 1e-7)
+    print(f"z = {z:3.0f}, label 0: "
+          f"from z {bce_from_z(0, z):.4f}, "
+          f"clipped {bce(0, s):.4f}")
+```
+
+```text
+z =   5, label 0: from z 5.0067, clipped 5.0067
+z =  37, label 0: from z 37.0000, clipped 16.1181
+z = 800, label 0: from z 800.0000, clipped 16.1181
+```
+
+```chart
+type: line
+title: Loss of a label-0 house as the score grows
+x: Score z
+y: Loss
+yMin: 0
+data: |
+  z; Computed from z; Clipped probability
+  0; 0.6931; 0.6931
+  1; 1.3133; 1.3133
+  2; 2.1269; 2.1269
+  3; 3.0486; 3.0486
+  4; 4.0181; 4.0181
+  5; 5.0067; 5.0067
+  6; 6.0025; 6.0025
+  7; 7.0009; 7.0009
+  8; 8.0003; 8.0003
+  9; 9.0001; 9.0001
+  10; 10.0000; 10.0000
+  11; 11.0000; 11.0000
+  12; 12.0000; 12.0000
+  13; 13.0000; 13.0000
+  14; 14.0000; 14.0000
+  15; 15.0000; 15.0000
+  16; 16.0000; 16.0000
+  17; 17.0000; 16.1181
+  18; 18.0000; 16.1181
+  19; 19.0000; 16.1181
+  20; 20.0000; 16.1181
+  21; 21.0000; 16.1181
+  22; 22.0000; 16.1181
+  23; 23.0000; 16.1181
+  24; 24.0000; 16.1181
+  25; 25.0000; 16.1181
+  26; 26.0000; 16.1181
+  27; 27.0000; 16.1181
+  28; 28.0000; 16.1181
+  29; 29.0000; 16.1181
+  30; 30.0000; 16.1181
+caption: 'Figure 3. After z = 16 the clipped version is flat, so the model gets no signal when it becomes more wrong.'
+```
+
+The score $z$ before the sigmoid is called a **logit**. This is why PyTorch has `BCEWithLogitsLoss` next to `BCELoss`. Its documentation also notes that the version taking logits is more numerically stable. An easy mistake is to pass probabilities to a function that expects logits. Nothing complains, the model just learns worse.
+
+## Limits
+
+Cross-entropy punishes confident mistakes very hard, so one mislabeled row is enough to cause trouble.
+
+```python
+p = np.full(1000, 0.99)
+print("1,000 correct, p = 0.99     : "
+      f"{bce(np.ones(1000), p):.4f}")
+p[0] = 1e-6
+print("one of them becomes 0.000001: "
+      f"{bce(np.ones(1000), p):.4f}")
+```
+
+```text
+1,000 correct, p = 0.99     : 0.0101
+one of them becomes 0.000001: 0.0239
+```
+
+999 houses are as correct as before, and a single one more than doubles the loss. If people assigned the labels and made some mistakes, the model will bend itself toward those wrong labels. When the loss looks unusually high, I sort the rows by loss and read the first few before touching the model.
+
+Nothing in the one-hot formula says there have to be two classes. The next post uses it with ten at once, to read handwritten digits.

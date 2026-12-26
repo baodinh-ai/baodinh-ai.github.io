@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 362" width="600" height="362" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Đóng góp của từng cột vào dự đoán cho một người</title>
+<line x1="285.9" y1="52" x2="285.9" y2="293" stroke="#b6b7a6" stroke-width="1" stroke-linecap="round"/>
+<text x="285.9" y="315" font-size="16" fill="#434e47" text-anchor="middle">−1</text>
+<line x1="377.8" y1="52" x2="377.8" y2="293" stroke="#b6b7a6" stroke-width="1" stroke-linecap="round"/>
+<text x="377.8" y="315" font-size="16" fill="#434e47" text-anchor="middle">0</text>
+<line x1="469.7" y1="52" x2="469.7" y2="293" stroke="#b6b7a6" stroke-width="1" stroke-linecap="round"/>
+<text x="469.7" y="315" font-size="16" fill="#434e47" text-anchor="middle">1</text>
+<line x1="561.6" y1="52" x2="561.6" y2="293" stroke="#b6b7a6" stroke-width="1" stroke-linecap="round"/>
+<text x="561.6" y="315" font-size="16" fill="#434e47" text-anchor="middle">2</text>
+<line x1="267.7" y1="48" x2="267.7" y2="68" stroke="#1b2622" stroke-width="2" stroke-linecap="round"/>
+<text x="267.7" y="40" font-size="17" fill="#1b2622" text-anchor="middle">điểm nền −1,20</text>
+<rect x="267.7" y="68" width="116.3" height="21" rx="3" fill="#cc4f1c"/>
+<text x="228" y="85" font-size="16" fill="#1b2622" text-anchor="end">education-num = 16</text>
+<text x="391" y="84" font-size="15" fill="#35423c">+1,27</text>
+<line x1="384" y1="68" x2="384" y2="101" stroke="#73827a" stroke-width="1.2" stroke-linecap="round"/>
+<rect x="384" y="101" width="84.3" height="21" rx="3" fill="#cc4f1c"/>
+<text x="228" y="118" font-size="16" fill="#1b2622" text-anchor="end">marital-status = Married</text>
+<text x="475.3" y="117" font-size="15" fill="#35423c">+0,92</text>
+<line x1="468.3" y1="101" x2="468.3" y2="134" stroke="#73827a" stroke-width="1.2" stroke-linecap="round"/>
+<rect x="468.3" y="134" width="49.7" height="21" rx="3" fill="#cc4f1c"/>
+<text x="228" y="151" font-size="16" fill="#1b2622" text-anchor="end">occupation = Prof-specialty</text>
+<text x="525" y="150" font-size="15" fill="#35423c">+0,54</text>
+<line x1="518" y1="134" x2="518" y2="167" stroke="#73827a" stroke-width="1.2" stroke-linecap="round"/>
+<rect x="518" y="167" width="39.1" height="21" rx="3" fill="#cc4f1c"/>
+<text x="228" y="184" font-size="16" fill="#1b2622" text-anchor="end">age = 50</text>
+<text x="511" y="183" font-size="15" fill="#35423c" text-anchor="end">+0,43</text>
+<line x1="557.1" y1="167" x2="557.1" y2="200" stroke="#73827a" stroke-width="1.2" stroke-linecap="round"/>
+<rect x="540.2" y="200" width="16.9" height="21" rx="3" fill="#1f6ac4"/>
+<text x="228" y="217" font-size="16" fill="#1b2622" text-anchor="end">capital-gain = 0</text>
+<text x="533.2" y="216" font-size="15" fill="#35423c" text-anchor="end">−0,18</text>
+<line x1="540.2" y1="200" x2="540.2" y2="233" stroke="#73827a" stroke-width="1.2" stroke-linecap="round"/>
+<rect x="531.7" y="233" width="8.5" height="21" rx="3" fill="#1f6ac4"/>
+<text x="228" y="250" font-size="16" fill="#1b2622" text-anchor="end">capital-loss = 0</text>
+<text x="524.7" y="249" font-size="15" fill="#35423c" text-anchor="end">−0,09</text>
+<line x1="531.7" y1="233" x2="531.7" y2="266" stroke="#73827a" stroke-width="1.2" stroke-linecap="round"/>
+<rect x="531.7" y="266" width="1.5" height="21" rx="3" fill="#cc4f1c"/>
+<text x="228" y="283" font-size="16" fill="#1b2622" text-anchor="end">6 cột còn lại</text>
+<text x="540.1" y="282" font-size="15" fill="#35423c">+0,01</text>
+<line x1="533.1" y1="266" x2="533.1" y2="293" stroke="#73827a" stroke-width="1.2" stroke-linecap="round"/>
+<text x="410" y="341" font-size="16" fill="#434e47" text-anchor="middle">logit của xác suất thu nhập trên 50K</text>
+</svg>

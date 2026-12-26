@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 330" width="600" height="330" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Accuracy of each prompt with its 95% confidence interval</title>
+<path d="M212 20L212 272" fill="none" stroke="#cfcdbf" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="212" y="294" font-size="14.5" fill="#35423c" text-anchor="middle">10%</text>
+<path d="M271.3 20L271.3 272" fill="none" stroke="#cfcdbf" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="271.3" y="294" font-size="14.5" fill="#35423c" text-anchor="middle">20%</text>
+<path d="M330.7 20L330.7 272" fill="none" stroke="#cfcdbf" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="330.7" y="294" font-size="14.5" fill="#35423c" text-anchor="middle">30%</text>
+<path d="M390 20L390 272" fill="none" stroke="#cfcdbf" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="390" y="294" font-size="14.5" fill="#35423c" text-anchor="middle">40%</text>
+<path d="M449.3 20L449.3 272" fill="none" stroke="#cfcdbf" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="449.3" y="294" font-size="14.5" fill="#35423c" text-anchor="middle">50%</text>
+<path d="M508.7 20L508.7 272" fill="none" stroke="#cfcdbf" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="508.7" y="294" font-size="14.5" fill="#35423c" text-anchor="middle">60%</text>
+<path d="M568 20L568 272" fill="none" stroke="#cfcdbf" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="568" y="294" font-size="14.5" fill="#35423c" text-anchor="middle">70%</text>
+<text x="196" y="49" font-size="15.5" fill="#1b2622" text-anchor="end">plain question</text>
+<path d="M326.4 44L418 44" fill="none" stroke="#1f6ac4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="372.2" cy="44" r="7" fill="#1f6ac4"/>
+<text x="372.2" y="31" font-size="14.5" fill="#1b2622" text-anchor="middle" font-weight="600">37%</text>
+<text x="196" y="97" font-size="15.5" fill="#1b2622" text-anchor="end">reworded</text>
+<path d="M309.4 92L399.4 92" fill="none" stroke="#1f6ac4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="354.4" cy="92" r="7" fill="#1f6ac4"/>
+<text x="354.4" y="79" font-size="14.5" fill="#1b2622" text-anchor="middle" font-weight="600">34%</text>
+<text x="196" y="145" font-size="15.5" fill="#1b2622" text-anchor="end">play an expert</text>
+<path d="M343.5 140L436.5 140" fill="none" stroke="#1f6ac4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="390" cy="140" r="7" fill="#1f6ac4"/>
+<text x="390" y="127" font-size="14.5" fill="#1b2622" text-anchor="middle" font-weight="600">40%</text>
+<text x="196" y="193" font-size="15.5" fill="#1b2622" text-anchor="end">two examples</text>
+<path d="M360.8 188L454.8 188" fill="none" stroke="#1f6ac4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="407.8" cy="188" r="7" fill="#1f6ac4"/>
+<text x="407.8" y="175" font-size="14.5" fill="#1b2622" text-anchor="middle" font-weight="600">43%</text>
+<text x="196" y="241" font-size="15.5" fill="#1b2622" text-anchor="end">four orders combined</text>
+<path d="M431.8 236L526.2 236" fill="none" stroke="#cc4f1c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="479" cy="236" r="7" fill="#cc4f1c"/>
+<text x="479" y="223" font-size="14.5" fill="#1b2622" text-anchor="middle" font-weight="600">55%</text>
+<text x="301" y="318" font-size="14.5" fill="#35423c" text-anchor="middle">guessing: 25%</text>
+<path d="M301 20L301 272" fill="none" stroke="#1b2622" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5"/>
+</svg>

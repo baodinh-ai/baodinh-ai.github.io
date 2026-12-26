@@ -1,0 +1,223 @@
+---
+title: 'Gaussian Mixture Models and the EM Algorithm'
+description: 'EM in NumPy on 272 eruptions of the Old Faithful geyser: which group does an in-between eruption belong to? Then three stretched clusters that K-means cuts the wrong way.'
+slug: gaussian-mixture-models
+lang: en
+type: note
+date: 2027-01-25
+tags: [ml, unsupervised, probability]
+draft: true
+series: ml-den-agent
+chapter: 4
+order: 33
+translationOf: gaussian-mixture-models
+related:
+  - k-means-clustering
+  - maximum-likelihood-estimation
+  - probability-and-bayes-rule
+visuals:
+  - kind: image
+    id: step-by-step
+    src: /images/posts/gaussian-mixture-models/step-by-step.svg
+    srcDark: /images/posts/gaussian-mixture-models/step-by-step-dark.svg
+    alt: 'Four panels of the Old Faithful data at steps 0, 2, 4, and 10. At first, two large ellipses overlap and many points have blended colors. By step 10, one small ellipse holds the short eruptions, the other holds the long ones, and the points split into two clear colors.'
+    caption: 'Figure 1. Each point is colored by its probability of belonging to each group. The two ellipses of a group are one and two standard deviations from its center.'
+  - kind: image
+    id: long-clusters
+    src: /images/posts/gaussian-mixture-models/long-clusters.svg
+    srcDark: /images/posts/gaussian-mixture-models/long-clusters-dark.svg
+    alt: 'Three long, tilted, parallel clusters. K-means cuts across them, so each group holds points from several clusters. The GMM places one tilted ellipse on each cluster.'
+    caption: 'Figure 2. K-means measures distance the same way in every direction. A GMM also learns the shape of each cluster.'
+---
+
+Old Faithful is a geyser in Yellowstone that erupts about once an hour. The classic dataset about it records 272 eruptions: how long each one lasted and how long the wait was until the next.
+
+```python title="gmm.py"
+import numpy as np
+import pandas as pd
+
+URL = ("https://raw.githubusercontent.com/mwaskom/"
+       "seaborn-data/master/geyser.csv")
+X = pd.read_csv(URL)[["duration", "waiting"]].to_numpy()
+print(X.shape)
+print(X[:3])
+```
+
+```text
+(272, 2)
+[[ 3.6   79.   ]
+ [ 1.8   54.   ]
+ [ 3.333 74.   ]]
+```
+
+Plotted, the points form two clouds: short eruptions come with short waits, long eruptions with long ones. K-means can separate them, but it gives a definite answer even for eruptions that fall in between. A **Gaussian mixture model** (GMM) answers with probabilities.
+
+## Each group is a normal distribution
+
+A GMM assumes the data was generated in two steps. First draw a group, where group $j$ has probability $\pi_j$. Then draw a point from that group's normal distribution, with center $\mu_j$ and covariance matrix $\Sigma_j$. The density of a point is a sum over the groups:
+
+$$
+p(x) = \sum_j \pi_j \, \mathcal N(x \mid \mu_j, \Sigma_j) .
+$$
+
+If I knew which group each point came from, estimation would be easy: compute the mean and covariance of each group. If I knew the distributions, [Bayes' rule](/en/writing/probability-and-bayes-rule/) would tell me which group each point belongs to. The trouble is that I know neither.
+
+## Guess, correct, guess again
+
+The **EM** algorithm pretends to know. The E step uses the current distributions to compute the probability that each point belongs to each group. The M step uses those probabilities as weights to recompute the distributions.
+
+```python
+def log_density(X, mu, S):  # log of a 2D normal density
+    diff = X - mu
+    dist = np.sum(diff @ np.linalg.inv(S) * diff, axis=1)
+    return -0.5 * (
+        dist + np.log(np.linalg.det(2 * np.pi * S)))
+
+def e_step(X, pi, mu, S):  # which group is this from?
+    L = np.column_stack([
+        np.log(pi[j]) + log_density(X, mu[j], S[j])
+        for j in range(len(pi))])
+    total = np.logaddexp.reduce(L, axis=1)
+    return np.exp(L - total[:, None]), total.sum()
+
+def m_step(X, R):                    # re-estimate each group
+    n = R.sum(axis=0)
+    mu = R.T @ X / n[:, None]
+    S = [
+        (R[:, j, None] * (X - mu[j])).T @ (X - mu[j]) / n[j]
+        for j in range(len(n))]
+    return n / len(X), mu, S
+```
+
+`logaddexp` adds probabilities on the log scale, so that very small ones aren't rounded to 0. I start both groups at an eruption length of 3 minutes, with different waits.
+
+```python
+def em(X, mu, show):
+    mu = np.array(mu, dtype=float)
+    pi = np.full(len(mu), 1 / len(mu))
+    S = [np.diag(X.var(axis=0))] * len(mu)
+    for step in range(60):
+        R, ll = e_step(X, pi, mu, S)
+        if step in show:
+            print(f"step {step:2d}: log-likelihood {ll:.1f}")
+        pi, mu, S = m_step(X, R)
+    return pi, mu, S
+
+pi, mu, S = em(
+    X, [[3, 60], [3, 80]], show=[0, 1, 2, 4, 10, 59])
+print("weights", pi.round(2))
+print(mu.round(2))
+```
+
+```text
+step  0: log-likelihood -1551.0
+step  1: log-likelihood -1270.9
+step  2: log-likelihood -1243.4
+step  4: log-likelihood -1180.9
+step 10: log-likelihood -1130.3
+step 59: log-likelihood -1130.3
+weights [0.36 0.64]
+[[ 2.04 54.48]
+ [ 4.29 79.97]]
+```
+
+<Visual id="step-by-step" />
+
+The log-likelihood never drops from one step to the next. This is still [maximum likelihood](/en/writing/maximum-likelihood-estimation/), climbed one step at a time because there is no formula that solves it directly. The final groups: 36% of eruptions are short, about 2 minutes followed by a 54-minute wait, and 64% are long, 4.3 minutes followed by 80. scikit-learn gets the same result.
+
+```python
+from sklearn.mixture import GaussianMixture
+
+gm = GaussianMixture(2, n_init=5, random_state=0).fit(X)
+print(gm.means_.round(2))
+print(f"log-likelihood {gm.score(X) * len(X):.1f}")
+```
+
+```text
+[[ 2.04 54.48]
+ [ 4.29 79.97]]
+log-likelihood -1130.3
+```
+
+## An in-between eruption
+
+```python
+new = np.array([[1.9, 52], [2.9, 63], [3.1, 68], [4.4, 80]])
+R = e_step(new, pi, mu, S)[0]
+for (minutes, wait), r in zip(new, R):
+    print(f"{minutes} min long, {wait:.0f} min wait: "
+          f"short {r[0]:.1%}, long {r[1]:.1%}")
+```
+
+```text
+1.9 min long, 52 min wait: short 100.0%, long 0.0%
+2.9 min long, 63 min wait: short 80.0%, long 20.0%
+3.1 min long, 68 min wait: short 1.2%, long 98.8%
+4.4 min long, 80 min wait: short 0.0%, long 100.0%
+```
+
+An eruption of 1.9 minutes is certainly in the short group. For 2.9 minutes followed by a 63-minute wait, the model says 80–20. An answer like that is more useful than a label. If the next step is expensive, the uncertain points can be set aside for a second look.
+
+K-means is a narrow case of a GMM. Give every group the same weight and the same circular shape, then shrink that circle, and the probabilities are pushed to 0 and 1. EM becomes the two steps from the [K-means post](/en/writing/k-means-clustering/).
+
+## Clusters don't have to be round
+
+Since each group has its own covariance matrix, it can be long, flat, or tilted. I try three long clusters lying side by side.
+
+```python
+from sklearn.cluster import KMeans
+
+rng = np.random.default_rng(seed=0)
+truth = np.repeat([0, 1, 2], 200)
+long = np.column_stack([
+    rng.normal(2.5 * truth, 0.5), rng.normal(0, 2, size=600)])
+# rotate 30 degrees
+c, s = np.cos(np.pi / 6), np.sin(np.pi / 6)
+tilted = long @ np.array([[c, s], [-s, c]])
+
+# name groups by majority
+def accuracy(pred):
+    table = pd.crosstab(pred, truth)
+    return table.max(axis=1).sum() / len(truth)
+
+km = KMeans(3, n_init=10, random_state=0).fit_predict(tilted)
+gm = GaussianMixture(3, n_init=10, random_state=0)
+print(f"K-means: {accuracy(km):.0%}")
+print(f"GMM    : {accuracy(gm.fit_predict(tilted)):.0%}")
+```
+
+```text
+K-means: 67%
+GMM    : 98%
+```
+
+<Visual id="long-clusters" />
+
+## How many groups?
+
+A GMM has a likelihood, which gives another way to choose. Extra groups always raise the likelihood, so the **BIC** charges for the number of parameters. Lower is better.
+
+```python
+for k in range(1, 6):
+    m = GaussianMixture(k, n_init=10, random_state=0).fit(X)
+    print(f"{k} groups: log-likelihood "
+          f"{m.score(X) * len(X):.0f}, BIC {m.bic(X):.0f}")
+```
+
+```text
+1 groups: log-likelihood -1290, BIC 2608
+2 groups: log-likelihood -1130, BIC 2322
+3 groups: log-likelihood -1120, BIC 2335
+4 groups: log-likelihood -1115, BIC 2360
+5 groups: log-likelihood -1104, BIC 2370
+```
+
+The BIC picks two groups, which matches what the eye sees.
+
+## Limits
+
+Like K-means, EM only climbs to the nearest peak, so it still needs several starting points. It also has a trap of its own. If a group shrinks around a single point, the density there grows without bound and the likelihood looks wonderful. scikit-learn avoids this by adding a tiny number to the diagonal of each covariance matrix.
+
+The number of parameters grows quickly too. With 64 pixels, the covariance matrix of a single group already has 2,080 numbers to estimate. In that case it's better to compress with [PCA](/en/writing/principal-component-analysis/) first.
+
+That's enough tools. The last post of the chapter uses nearly everything from the series so far on a real dataset, and most of what I try there won't help.

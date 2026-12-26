@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 306" width="600" height="306" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Forward for the values, backward for the derivatives</title>
+<defs><marker id="ac1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#3987e5"/></marker><marker id="ac2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#d95926"/></marker></defs>
+<line x1="104" y1="158" x2="186" y2="158" stroke="#3987e5" stroke-width="2.4" stroke-linecap="round" marker-end="url(#ac1)"/>
+<line x1="186" y1="183" x2="104" y2="183" stroke="#d95926" stroke-width="2.4" stroke-linecap="round" marker-end="url(#ac2)"/>
+<circle cx="70" cy="170" r="31" fill="#2b3d35" stroke="#82967b" stroke-width="1.6"/>
+<text x="70" y="177" font-size="22" fill="#e6ece4" text-anchor="middle" font-style="italic">a</text>
+<text x="70" y="127" font-size="15" fill="#9fada4" text-anchor="middle">w₁ · x</text>
+<text x="70" y="106" font-size="19" fill="#3987e5" text-anchor="middle" font-weight="600">0.60</text>
+<text x="70" y="228" font-size="19" fill="#d95926" text-anchor="middle" font-weight="600">1.13</text>
+<line x1="254" y1="158" x2="336" y2="158" stroke="#3987e5" stroke-width="2.4" stroke-linecap="round" marker-end="url(#ac1)"/>
+<line x1="336" y1="183" x2="254" y2="183" stroke="#d95926" stroke-width="2.4" stroke-linecap="round" marker-end="url(#ac2)"/>
+<circle cx="220" cy="170" r="31" fill="#2b3d35" stroke="#82967b" stroke-width="1.6"/>
+<text x="220" y="177" font-size="22" fill="#e6ece4" text-anchor="middle" font-style="italic">h</text>
+<text x="220" y="127" font-size="15" fill="#9fada4" text-anchor="middle">tanh(a)</text>
+<text x="220" y="106" font-size="19" fill="#3987e5" text-anchor="middle" font-weight="600">0.54</text>
+<text x="220" y="228" font-size="19" fill="#d95926" text-anchor="middle" font-weight="600">1.59</text>
+<line x1="404" y1="158" x2="486" y2="158" stroke="#3987e5" stroke-width="2.4" stroke-linecap="round" marker-end="url(#ac1)"/>
+<line x1="486" y1="183" x2="404" y2="183" stroke="#d95926" stroke-width="2.4" stroke-linecap="round" marker-end="url(#ac2)"/>
+<circle cx="370" cy="170" r="31" fill="#2b3d35" stroke="#82967b" stroke-width="1.6"/>
+<text x="370" y="177" font-size="22" fill="#e6ece4" text-anchor="middle" font-style="italic">z</text>
+<text x="370" y="127" font-size="15" fill="#9fada4" text-anchor="middle">w₂ · h</text>
+<text x="370" y="106" font-size="19" fill="#3987e5" text-anchor="middle" font-weight="600">−0.32</text>
+<text x="370" y="228" font-size="19" fill="#d95926" text-anchor="middle" font-weight="600">−2.64</text>
+<circle cx="520" cy="170" r="31" fill="#2b3d35" stroke="#82967b" stroke-width="1.6"/>
+<text x="520" y="177" font-size="22" fill="#e6ece4" text-anchor="middle" font-style="italic">L</text>
+<text x="520" y="127" font-size="15" fill="#9fada4" text-anchor="middle">(z − y)²</text>
+<text x="520" y="106" font-size="19" fill="#3987e5" text-anchor="middle" font-weight="600">1.75</text>
+<text x="520" y="228" font-size="19" fill="#d95926" text-anchor="middle" font-weight="600">1.00</text>
+<text x="145" y="206" font-size="15" fill="#d95926" text-anchor="middle">× 0.71</text>
+<text x="295" y="206" font-size="15" fill="#d95926" text-anchor="middle">× −0.60</text>
+<text x="445" y="206" font-size="15" fill="#d95926" text-anchor="middle">× −2.64</text>
+<rect x="26" y="4" width="88" height="36" rx="6" fill="#2a3833"/>
+<text x="70" y="27.8" font-size="16" fill="#e6ece4" text-anchor="middle">w₁ = 0.4</text>
+<line x1="70" y1="44" x2="70" y2="76" stroke="#3987e5" stroke-width="2" stroke-linecap="round" marker-end="url(#ac1)"/>
+<line x1="70" y1="238" x2="70" y2="270" stroke="#d95926" stroke-width="2.4" stroke-linecap="round" marker-end="url(#ac2)"/>
+<text x="80" y="260" font-size="15" fill="#d95926">× x = 1.5</text>
+<text x="70" y="294" font-size="19" fill="#d95926" text-anchor="middle" font-weight="600">dw₁ = 1.69</text>
+<rect x="326" y="4" width="88" height="36" rx="6" fill="#2a3833"/>
+<text x="370" y="27.8" font-size="16" fill="#e6ece4" text-anchor="middle">w₂ = −0.6</text>
+<line x1="370" y1="44" x2="370" y2="76" stroke="#3987e5" stroke-width="2" stroke-linecap="round" marker-end="url(#ac1)"/>
+<line x1="370" y1="238" x2="370" y2="270" stroke="#d95926" stroke-width="2.4" stroke-linecap="round" marker-end="url(#ac2)"/>
+<text x="380" y="260" font-size="15" fill="#d95926">× h = 0.54</text>
+<text x="370" y="294" font-size="19" fill="#d95926" text-anchor="middle" font-weight="600">dw₂ = −1.42</text>
+</svg>

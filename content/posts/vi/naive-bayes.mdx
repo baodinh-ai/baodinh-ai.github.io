@@ -1,0 +1,241 @@
+---
+title: 'Naive Bayes: lọc tin rác bằng cách đếm từ'
+description: 'Đếm từ trong hơn 4.000 tin nhắn, nhân xác suất theo Bayes, bắt được 116 trong 126 tin rác và báo nhầm 3 tin thường. Giả định sai rõ ràng mà vẫn chạy được, và cái giá phải trả.'
+englishTitle: 'Naive Bayes for Text Classification'
+englishDescription: 'Counting words in just over 4,000 text messages and applying Bayes catches 116 of 126 spam messages with 3 false alarms. An assumption that is plainly wrong still works, at a price.'
+slug: naive-bayes
+lang: vi
+type: note
+date: 2027-01-08
+tags:
+  - ml
+  - nlp
+  - probability
+draft: true
+series: ml-den-agent
+chapter: 2
+order: 22
+related:
+  - probability-and-bayes-rule
+  - classification-metrics
+visuals:
+  - kind: image
+    id: tung-tu
+    src: /images/posts/naive-bayes/tung-tu.svg
+    srcDark: /images/posts/naive-bayes/tung-tu-dark.svg
+    alt: 'Hai biểu đồ thanh ngang. Ở tin thứ nhất, mọi từ đều nghiêng về spam, mạnh nhất là claim, prize, ký hiệu bảng Anh, 1000 và entry. Ở tin thứ hai, chỉ có call nghiêng về spam, còn ok, me, when, you, get, home nghiêng về tin thường.'
+    caption: 'Hình 1. Hai tin ở đoạn code trên, tách theo từng từ. Cộng các thanh lại rồi cộng tỉ lệ ban đầu của hai lớp là ra kết quả.'
+---
+
+[Bài Bayes](/vi/writing/probability-and-bayes-rule/) cập nhật niềm tin sau một kết quả xét nghiệm. Một tin nhắn thì có cả chục "xét nghiệm" như vậy, mỗi từ là một. **Naive Bayes** nhân tất cả lại để quyết định tin đó có phải spam không.
+
+## 5.574 tin nhắn, 403 tin lặp
+
+Mình dùng SMS Spam Collection của UCI, gồm tin nhắn tiếng Anh thật đã được gắn nhãn `spam` hoặc `ham` (tin thường).
+
+```python title="naive_bayes.py"
+import re
+import zipfile
+from collections import Counter
+
+import numpy as np
+
+# tải từ archive.ics.uci.edu/dataset/228/sms+spam+collection
+with zipfile.ZipFile("sms+spam+collection.zip") as z:
+    dong = (
+        z.read("SMSSpamCollection").decode("utf-8").splitlines())
+print(len(dong), "tin,", len(set(dong)), "tin khác nhau")
+
+nhan, tin = zip(*(d.split("\t", 1) for d in dict.fromkeys(dong)))
+nhan = np.array(nhan)
+thu_tu = np.random.default_rng(seed=0).permutation(len(tin))
+test, train = thu_tu[:1000], thu_tu[1000:]
+
+def tach(t):
+    return re.findall(r"[a-z']+|\d+|[£$!?]", t.lower())
+
+print(f"{np.mean(nhan == 'spam'):.1%} là spam")
+print(tach("WINNER!! You have won £900"))
+```
+
+```text
+5574 tin, 5171 tin khác nhau
+12.6% là spam
+['winner', '!', '!', 'you', 'have', 'won', '£', '900']
+```
+
+Có 403 dòng trùng hệt dòng khác. Nếu để nguyên rồi chia ngẫu nhiên, nhiều tin trong tập test đã nằm sẵn trong tập train, và điểm số sẽ đẹp hơn thực tế. Mình bỏ bản trùng trước khi chia.
+
+Hàm `tach` cắt tin thành từ, cụm chữ số và vài dấu câu. Ở đây dấu `!` và `£` đáng giữ, vì tin rác rất thích chúng.
+
+## Đếm
+
+```python
+dem = {"ham": Counter(), "spam": Counter()}
+for i in train:
+    dem[nhan[i]].update(tach(tin[i]))
+tu_vung = set(dem["ham"]) | set(dem["spam"])
+tong = {lop: dem[lop].total() for lop in dem}
+
+print(len(tu_vung), "từ khác nhau")
+for tu in ["free", "£", "ok", "love"]:
+    s, h = (
+        dem[lop][tu] / tong[lop] * 1000 for lop in ["spam", "ham"])
+    print(f"{tu:4s}: trong 1.000 từ, spam có {s:4.1f}, "
+          f"tin thường có {h:4.1f}")
+```
+
+```text
+7688 từ khác nhau
+free: trong 1.000 từ, spam có 10.3, tin thường có  0.8
+£   : trong 1.000 từ, spam có 14.6, tin thường có  0.1
+ok  : trong 1.000 từ, spam có  0.3, tin thường có  3.9
+love: trong 1.000 từ, spam có  0.5, tin thường có  2.8
+```
+
+Phần huấn luyện chỉ có thế. Trong tin rác, ký hiệu bảng Anh xuất hiện 14,6 lần trên 1.000 từ, còn trong tin thường thì hầu như không có.
+
+## Nhân lại theo Bayes
+
+Với một tin gồm các từ $w_1, \dots, w_m$, mình cần so hai lớp theo
+
+$$
+P(\text{spam}) \prod_i P(w_i \mid \text{spam}) .
+$$
+
+Viết được thành tích là nhờ một giả định: khi đã biết tin là spam hay không, các từ độc lập với nhau. Ai cũng thấy là sai, vì đã có "claim" thì "prize" dễ theo sau hơn nhiều. Chữ "naive" trong tên là vì thế. Đổi lại, mình chỉ cần đếm từng từ, không cần đếm mọi tổ hợp từ.
+
+Có thêm hai chi tiết khi cài đặt. Tích của nhiều số nhỏ sẽ về 0, nên cộng log như ở [bài cross-entropy](/vi/writing/cross-entropy-loss/). Và mỗi từ được cộng thêm 1 vào số đếm, lý do ở phần sau.
+
+```python
+tien_nghiem = {lop: np.mean(nhan[train] == lop) for lop in dem}
+
+def diem(t, lop, alpha=1):
+    s = np.log(tien_nghiem[lop])
+    for tu in tach(t):
+        if tu in tu_vung:
+            s += np.log((dem[lop][tu] + alpha)
+                        / (tong[lop] + alpha * len(tu_vung)))
+    return s
+
+def doan(t, alpha=1):
+    return max(dem, key=lambda lop: diem(t, lop, alpha))
+
+for t in ["Free entry! Call now to claim your £1000 prize",
+          "Ok, call me when you get home"]:
+    print(f"spam {diem(t, 'spam'):.1f}, "
+          f"ham {diem(t, 'ham'):.1f} → {doan(t)}")
+```
+
+```text
+spam -59.2, ham -86.3 → spam
+spam -48.9, ham -37.6 → ham
+```
+
+Từ "call" có trong cả hai tin và tự nó nghiêng về spam. Ở tin thứ hai, những từ còn lại kéo kết quả về phía kia.
+
+<Visual id="tung-tu" />
+
+## Kết quả trên 1.000 tin
+
+```python
+that = nhan[test]
+du_doan = np.array([doan(tin[i]) for i in test])
+la_spam = that == "spam"
+print(f"đúng {np.mean(du_doan == that):.1%}")
+print("bắt được "
+      f"{np.sum(du_doan[la_spam] == 'spam')}/{la_spam.sum()} "
+      "tin spam")
+print("báo nhầm"
+      f" {np.sum(du_doan[~la_spam] == 'spam')}/{(~la_spam).sum()}"
+      " tin thường")
+```
+
+```text
+đúng 98.7%
+bắt được 116/126 tin spam
+báo nhầm 3/874 tin thường
+```
+
+Tỉ lệ đúng 98,7% phải so với 87,4% của cách đoán "tin thường" cho tất cả. Đáng chú ý hơn là hai dòng dưới: bắt được 116 trong 126 tin rác, và chỉ báo nhầm 3 trong 874 tin thường. Với bộ lọc tin nhắn, báo nhầm mới là chuyện đáng sợ, vì mất một tin quan trọng phiền hơn nhiều so với đọc thêm một tin rác.
+
+scikit-learn có sẵn `MultinomialNB`, cho đúng 1.000 kết quả y hệt:
+
+```python
+from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.naive_bayes import MultinomialNB
+
+dem_tu = CountVectorizer(tokenizer=tach, token_pattern=None)
+m = MultinomialNB(alpha=1)
+m.fit(dem_tu.fit_transform([tin[i] for i in train]), nhan[train])
+sk = m.predict(dem_tu.transform([tin[i] for i in test]))
+print(np.all(sk == du_doan))
+```
+
+```text
+True
+```
+
+## Vì sao phải cộng 1
+
+Nếu không cộng, một từ chưa từng xuất hiện trong tin rác có xác suất 0, và cả tích thành 0, dù mọi từ khác có rõ ràng đến đâu.
+
+```python
+with np.errstate(divide="ignore"):
+    s = np.array([diem(tin[i], "spam", alpha=0) for i in test])
+    h = np.array([diem(tin[i], "ham", alpha=0) for i in test])
+print(np.sum(np.isinf(s) & np.isinf(h)),
+      "tin có xác suất 0 ở cả hai lớp")
+```
+
+```text
+93 tin có xác suất 0 ở cả hai lớp
+```
+
+Có 93 tin rơi vào cảnh cả hai lớp đều bằng 0, không còn gì để so. Cộng 1 vào mọi số đếm, gọi là Laplace smoothing, nghĩa là "chưa thấy thì coi như hiếm, đừng coi như không thể".
+
+## Những từ nó dựa vào
+
+```python
+def nghieng(tu):
+    s, h = (
+        (dem[lop][tu] + 1) / (tong[lop] + len(tu_vung))
+        for lop in ["spam", "ham"])
+    return s / h
+
+xep = sorted(tu_vung, key=nghieng)
+print("nghiêng về spam:", ", ".join(xep[-8:][::-1]))
+print("nghiêng về ham :", ", ".join(xep[:8]))
+```
+
+```text
+nghiêng về spam: 150, claim, www, prize, won, tone, £, 1000
+nghiêng về ham : lt, gt, he, lor, i'll, oh, too, she
+```
+
+Phía spam dễ hiểu: tiền, giải thưởng, địa chỉ web. Phía tin thường thì có "lor", một từ đệm trong tiếng Anh ở Singapore, vì phần lớn tin thường trong bộ này do sinh viên ở đó đóng góp. Còn `lt` và `gt` là mảnh vụn của `&lt;` và `&gt;` còn sót khi dữ liệu được xử lý. Mô hình đang học cả cách bộ dữ liệu được thu thập.
+
+## Giới hạn
+
+Giả định độc lập có cái giá của nó. Mỗi từ được tính như một bằng chứng riêng, nên vài từ hay đi cùng nhau bị đếm thành nhiều lần chắc chắn.
+
+```python
+hieu = np.array(
+    [diem(tin[i], "spam") - diem(tin[i], "ham") for i in test])
+p = 1 / (1 + np.exp(-hieu))
+chac = (p > 0.99) | (p < 0.01)
+print(f"{chac.mean():.0%} số tin có xác suất trên 0,99 hoặc "
+      "dưới 0,01")
+print("trong đó đoán sai:", np.sum(chac & (du_doan != that)))
+```
+
+```text
+94% số tin có xác suất trên 0,99 hoặc dưới 0,01
+trong đó đoán sai: 6
+```
+
+Mô hình gần như lúc nào cũng tin chắc, và 6 lần trong số đó nó sai. Có tin rác viết như lời hỏi thăm bạn bè hay mẩu tin vui, không có từ nào đáng ngờ, và được cho xác suất spam gần bằng 0. Kết quả "có hay không" của Naive Bayes dùng được, còn xác suất của nó thì đừng tin, và nếu cần chọn ngưỡng theo chi phí như [bài trước nữa](/vi/writing/classification-metrics/) thì phải hiệu chỉnh lại trước.
+
+Nó cũng không biết thứ tự từ. "Không vui, buồn" và "không buồn, vui" với nó là một.
+
+Hết chương 2. Các mô hình tới giờ đều cộng, nhân hoặc lấy trung bình. Chương 3 bắt đầu bằng một mô hình chỉ biết hỏi: tuổi có trên 30 không, học trên 12 năm không, rồi cứ thế rẽ nhánh.

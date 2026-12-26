@@ -1,0 +1,406 @@
+---
+title: 'Decision Trees: Splitting Data with Entropy and Gini'
+description: 'With more than 12 years of school 47.9% earn over 50K, otherwise 16.0%. How much is that question worth? A decision tree by hand that matches scikit-learn, and how it starts memorizing.'
+slug: decision-trees
+lang: en
+type: guide
+date: 2027-01-10
+tags: [ml, classification, algorithms]
+draft: true
+series: ml-den-agent
+chapter: 3
+order: 23
+translationOf: decision-trees
+related:
+  - entropy-cross-entropy-and-kl-divergence
+  - classification-metrics
+  - overfitting-train-validation-test
+visuals:
+  - kind: image
+    id: boxes
+    src: /images/posts/decision-trees/boxes.svg
+    srcDark: /images/posts/decision-trees/boxes-dark.svg
+    alt: 'Three squares with age on the horizontal axis and years of school on the vertical axis. Depth 1 has one horizontal cut at 12.5 years of school. Depth 2 adds a cut by age in each half. Depth 4 has many small rectangles, darkest in the top right corner for older people with more schooling.'
+    caption: 'Figure 3. A tree that only uses age and years of school. Every question is one straight cut, and a darker box has a higher share of people over 50K.'
+---
+
+If I had to guess a stranger's income, I'd ask a few questions: how old they are, how long they went to school, whether they have any investment gains. A **decision tree** works the same way. The interesting part is that it finds out for itself which question to ask first.
+
+## What is one question worth?
+
+This is the Adult dataset from the [classification metrics post](/en/writing/classification-metrics/) again, limited to its five numeric columns so it's easier to follow.
+
+```python title="tree.py"
+import numpy as np
+from sklearn.datasets import fetch_openml
+from sklearn.model_selection import train_test_split
+
+adult = fetch_openml("adult", version=2, as_frame=True)
+columns = [
+    "age", "education-num", "capital-gain", "capital-loss",
+    "hours-per-week"]
+X = adult.data[columns].to_numpy(dtype=float)
+y = (adult.target == ">50K").astype(int).to_numpy()
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=10_000, random_state=0, stratify=y)
+print(X_train.shape, f"{y_train.mean():.1%} over 50K")
+```
+
+```text
+(38842, 5) 23.9% over 50K
+```
+
+A good question divides the crowd into two groups that are purer than before, meaning each one leans clearly to one side. There are two common ways to measure how mixed a group is when a share $p$ of it is over 50K:
+
+$$
+\text{Gini} = 2p(1-p), \qquad \text{entropy} = -p\log_2 p - (1-p)\log_2(1-p) .
+$$
+
+Gini is the probability that two people drawn at random (with replacement) are on different sides. Entropy is the average number of bits needed to report the outcome, as in the [entropy post](/en/writing/entropy-cross-entropy-and-kl-divergence/). Both are 0 when everyone is alike and highest at an even split.
+
+```chart
+type: line
+title: Impurity by share
+x: Share of people over 50K
+y: Impurity
+yMin: 0
+data: |
+  p; Gini; Entropy
+  0.00; 0.0000; 0.0000
+  0.05; 0.0950; 0.2864
+  0.10; 0.1800; 0.4690
+  0.15; 0.2550; 0.6098
+  0.20; 0.3200; 0.7219
+  0.25; 0.3750; 0.8113
+  0.30; 0.4200; 0.8813
+  0.35; 0.4550; 0.9341
+  0.40; 0.4800; 0.9710
+  0.45; 0.4950; 0.9928
+  0.50; 0.5000; 1.0000
+  0.55; 0.4950; 0.9928
+  0.60; 0.4800; 0.9710
+  0.65; 0.4550; 0.9341
+  0.70; 0.4200; 0.8813
+  0.75; 0.3750; 0.8113
+  0.80; 0.3200; 0.7219
+  0.85; 0.2550; 0.6098
+  0.90; 0.1800; 0.4690
+  0.95; 0.0950; 0.2864
+  1.00; 0.0000; 0.0000
+caption: 'Figure 1. The two curves differ in height but have the same shape, so they usually pick similar questions.'
+```
+
+To score a question, I take the impurity before asking and subtract the average of the two groups after asking, weighted by their sizes. Here it is for "more than 12 years of school?":
+
+```python
+def gini(p):
+    return 2 * p * (1 - p)
+
+def entropy(p):
+    q = np.clip(p, 1e-12, 1 - 1e-12)
+    return -q * np.log2(q) - (1 - q) * np.log2(1 - q)
+
+school = X_train[:, 1]
+left, right = y_train[school <= 12], y_train[school > 12]
+print(f"at most 12 years : {len(left)} people, "
+      f"{left.mean():.1%} over 50K")
+print(f"more than 12 years: {len(right)} people, "
+      f"{right.mean():.1%} over 50K")
+for impurity in [gini, entropy]:
+    before = impurity(y_train.mean())
+    after = (len(left) * impurity(left.mean())
+           + len(right) * impurity(right.mean())) / len(y_train)
+    print(f"{impurity.__name__:7s}: {before:.4f} → {after:.4f}, "
+          f"drop {before - after:.4f}")
+```
+
+```text
+at most 12 years : 29228 people, 16.0% over 50K
+more than 12 years: 9614 people, 47.9% over 50K
+gini   : 0.3640 → 0.3261, drop 0.0379
+entropy: 0.7938 → 0.7250, drop 0.0688
+```
+
+47.9% of the more-schooled group is over 50K, against 16.0% of the other. This question lowers Gini by 0.0379.
+
+## Trying every question
+
+Each column has many possible cuts. Recomputing everything for each one would be slow, but if the data is sorted by that column, each step moves just one person from the right group to the left. A single cumulative sum covers all the cuts.
+
+```python
+def best_split(x, y, impurity=gini):
+    order = np.argsort(x, kind="stable")
+    x, y = x[order], y[order]
+    n, n_left = len(y), np.arange(1, len(y))
+    pos_left = np.cumsum(y)[:-1]  # people >50K on the left
+    p_left = pos_left / n_left
+    p_right = (y.sum() - pos_left) / (n - n_left)
+    after = (
+        n_left * impurity(p_left)
+        + (n - n_left) * impurity(p_right)) / n
+    # equal values can't be separated
+    after[x[1:] == x[:-1]] = np.inf
+    i = np.argmin(after)
+    return impurity(y.mean()) - after[i], (x[i] + x[i + 1]) / 2
+
+for j, name in enumerate(columns):
+    drop_g, cut_g = best_split(X_train[:, j], y_train)
+    drop_e, cut_e = best_split(X_train[:, j], y_train, entropy)
+    print(f"{name:14s} Gini: cut at {cut_g:6.1f}, "
+          f"drop {drop_g:.4f} | entropy: {cut_e:6.1f}, "
+          f"{drop_e:.4f}")
+```
+
+```text
+age            Gini: cut at   30.5, drop 0.0299 | entropy:   27.5, 0.0740
+education-num  Gini: cut at   12.5, drop 0.0379 | entropy:   12.5, 0.0688
+capital-gain   Gini: cut at 5119.0, drop 0.0496 | entropy: 7055.5, 0.0855
+capital-loss   Gini: cut at 1820.5, drop 0.0138 | entropy: 1820.5, 0.0224
+hours-per-week Gini: cut at   42.5, drop 0.0214 | entropy:   41.5, 0.0399
+```
+
+By Gini, the most valuable question is whether investment gains (`capital-gain`) are above $5,119. Entropy picks the same column with a slightly different cut. On the other columns, the two measures choose identical or nearly identical cuts.
+
+```chart
+type: line
+title: Where to cut the years of school?
+x: Cut
+y: Drop in Gini
+yMin: 0
+data: |
+  years; Drop in Gini
+  1.5; 0.0002
+  2.5; 0.0006
+  3.5; 0.0014
+  4.5; 0.0027
+  5.5; 0.0038
+  6.5; 0.0058
+  7.5; 0.0091
+  8.5; 0.0102
+  9.5; 0.0202
+  10.5; 0.0337
+  11.5; 0.0356
+  12.5; 0.0379
+  13.5; 0.0251
+  14.5; 0.0151
+  15.5; 0.0058
+caption: 'Figure 2. The best cut is between 12 and 13 years.'
+```
+
+## Asking again inside each group
+
+With the first question settled, the same job repeats inside each group. The function calls itself until it reaches the depth limit or the group is completely pure.
+
+```python
+def grow(X, y, depth):
+    node = {"p": y.mean(), "n": len(y)}
+    if depth == 0 or node["p"] in (0, 1):
+        return node
+    splits = [best_split(X[:, j], y) for j in range(X.shape[1])]
+    j = int(np.argmax([drop for drop, _ in splits]))
+    drop, cut = splits[j]
+    if drop > 1e-12:
+        left = X[:, j] <= cut
+        node.update(col=j, cut=cut,
+                   left=grow(X[left], y[left], depth - 1),
+                   right=grow(X[~left], y[~left], depth - 1))
+    return node
+
+def predict(node, x):
+    while "col" in node:
+        go_left = x[node["col"]] <= node["cut"]
+        node = node["left"] if go_left else node["right"]
+    return node["p"]
+
+def show(node, indent=""):
+    if "col" not in node:
+        print(f"{indent}{node['n']} people, "
+              f"{node['p']:.0%} over 50K")
+        return
+    print(f"{indent}{columns[node['col']]} ≤ {node['cut']:g}?")
+    show(node["left"], indent + "   ")
+    show(node["right"], indent + "   ")
+
+show(grow(X_train, y_train, depth=2))
+```
+
+```text
+capital-gain ≤ 5119?
+   education-num ≤ 12.5?
+      28416 people, 14% over 50K
+      8584 people, 42% over 50K
+   capital-gain ≤ 7055.5?
+      216 people, 63% over 50K
+      1626 people, 99% over 50K
+```
+
+A tree of depth 2 can be read by eye. Almost everyone with investment gains above $7,055 is over 50K. For the rest, the tree asks about schooling. To predict, answer the questions until you reach the end of a branch, called a **leaf**, and use the share in that leaf as the probability.
+
+```python
+from sklearn.tree import DecisionTreeClassifier
+
+tree = grow(X_train, y_train, depth=5)
+p = np.array([predict(tree, x) for x in X_test])
+sk = DecisionTreeClassifier(max_depth=5, random_state=0).fit(
+    X_train, y_train)
+print(f"own code: {np.mean((p > 0.5) == y_test):.1%}, "
+      f"scikit-learn: {sk.score(X_test, y_test):.1%}")
+print("same probabilities:",
+      np.allclose(p, sk.predict_proba(X_test)[:, 1]))
+```
+
+```text
+own code: 83.2%, scikit-learn: 83.2%
+same probabilities: True
+```
+
+At depth 5, my tree gives exactly the same probabilities as scikit-learn for all 10,000 people.
+
+<Visual id="boxes" />
+
+Each question touches only one column, so every cut is parallel to an axis. Because only the order matters, a tree doesn't need scaled data. Switching from dollars to thousands of dollars, or taking a log, still sends the same people to the same groups.
+
+## Deeper trees start to memorize
+
+With no depth limit, the tree keeps asking until there is nothing left to ask.
+
+```python
+for depth in [1, 5, 10, 20, None]:
+    m = DecisionTreeClassifier(max_depth=depth, random_state=0)
+    m.fit(X_train, y_train)
+    print(f"depth {str(depth or m.get_depth()):2s}: "
+          f"{m.get_n_leaves():4d} leaves, "
+          f"train {m.score(X_train, y_train):.1%}, "
+          f"test {m.score(X_test, y_test):.1%}")
+```
+
+```text
+depth 1 :    2 leaves, train 80.3%, test 80.5%
+depth 5 :   27 leaves, train 83.3%, test 83.2%
+depth 10:  288 leaves, train 84.4%, test 83.6%
+depth 20: 2719 leaves, train 87.1%, test 82.9%
+depth 39: 4170 leaves, train 88.3%, test 82.5%
+```
+
+Going from 27 leaves to 4,170 raises training accuracy by 5 percentage points and lowers test accuracy. Many leaves now hold just a few people, and the share in such a leaf is down to luck.
+
+```chart
+type: line
+title: Error rate by depth
+x: Maximum depth
+y: Wrong (%)
+data: |
+  depth; Train; Test
+  1; 19.71; 19.49
+  2; 19.71; 19.49
+  3; 19.41; 19.31
+  4; 18.15; 18.03
+  5; 16.71; 16.78
+  6; 16.59; 16.69
+  7; 16.35; 16.66
+  8; 16.00; 16.42
+  9; 15.79; 16.39
+  10; 15.61; 16.41
+  12; 15.18; 16.46
+  14; 14.65; 16.51
+  16; 14.06; 16.88
+  18; 13.45; 16.66
+  20; 12.90; 17.10
+  23; 12.28; 17.29
+  26; 11.87; 17.38
+caption: 'Figure 4. The familiar shape from the overfitting post. The test error is lowest around depth 9 or 10, then climbs.'
+```
+
+There are two common ways to hold it back. One is a stopping rule, such as at least 50 people per leaf. The other is to let the tree grow fully and then **prune** it, removing any branch that reduces impurity by less than some `ccp_alpha`.
+
+```python
+for params in [{"min_samples_leaf": 50}, {"ccp_alpha": 1e-4}]:
+    m = DecisionTreeClassifier(random_state=0, **params).fit(
+        X_train, y_train)
+    print(params, m.get_n_leaves(), "leaves,",
+          f"test {m.score(X_test, y_test):.1%}")
+```
+
+```text
+{'min_samples_leaf': 50} 411 leaves, test 83.3%
+{'ccp_alpha': 0.0001} 93 leaves, test 83.7%
+```
+
+The pruned tree has 93 leaves and slightly beats every depth above. I picked this `ccp_alpha` in advance to keep things short. In real work it should come from [cross-validation](/en/writing/cross-validation-and-regression-metrics/).
+
+## A tree for house prices
+
+To predict a number, replace the share in each leaf with the mean and replace Gini with the variance. Everything else stays. Here are the familiar 20 houses with a tree of depth 2 (`area` is in m² and `price` in billions of dong):
+
+```python
+from sklearn.tree import DecisionTreeRegressor
+
+rng = np.random.default_rng(seed=42)
+area = rng.uniform(30, 120, size=20)
+price = 0.05 * area + 0.4 + rng.normal(0, 0.35, size=20)
+m = DecisionTreeRegressor(max_depth=2).fit(area[:, None], price)
+for a in [40, 70, 95, 110, 300]:
+    print(f"{a:3d} m²: predicted {m.predict([[a]])[0]:.2f} "
+          f"billion, formula {0.05 * a + 0.4:.2f}")
+```
+
+```text
+ 40 m²: predicted 2.23 billion, formula 2.40
+ 70 m²: predicted 3.97 billion, formula 3.90
+ 95 m²: predicted 5.20 billion, formula 5.15
+110 m²: predicted 6.10 billion, formula 5.90
+300 m²: predicted 6.10 billion, formula 15.40
+```
+
+```chart
+type: line
+title: A depth-2 tree on 20 houses
+x: Area (m²)
+y: Price (billion)
+data: |
+  m²; Tree; Formula
+  30; 2.229; 1.900
+  45.9; 2.229; 2.695
+  46.1; 3.969; 2.705
+  60; 3.969; 3.400
+  75; 3.969; 4.150
+  83.3; 3.969; 4.565
+  83.5; 5.203; 4.575
+  95; 5.203; 5.150
+  105.8; 5.203; 5.690
+  106; 6.096; 5.700
+  115; 6.096; 6.150
+  130; 6.096; 6.900
+  150; 6.096; 7.900
+caption: 'Figure 5. A regression tree is a staircase. Outside the range it has seen, it stays on the last step.'
+```
+
+The 300 m² house gets 6.1 billion, the same as the 110 m² one. A tree can only repeat averages of houses it has seen, so it can't extrapolate.
+
+## Limits
+
+Picking one question at a time is greedy: the tree takes the best question right now and never goes back to revise it. Some pairs of questions are only useful together, and it will miss them.
+
+A bigger worry is how easily a tree changes with the data. I drew five groups of 1,000 people, grew five trees of depth 5, and asked each of them about the same person.
+
+```python
+rng = np.random.default_rng(seed=0)
+# age 35, 13 years of school, 45 hours
+person = np.array([35, 13, 0, 0, 45])
+for _ in range(5):
+    sample = rng.choice(len(y_train), 1000, replace=False)
+    tree = grow(X_train[sample], y_train[sample], depth=5)
+    print(f"first question: {columns[tree['col']]} ≤ "
+          f"{tree['cut']:g}, prediction for this person: "
+          f"{predict(tree, person):.0%}")
+```
+
+```text
+first question: capital-gain ≤ 7073.5, prediction for this person: 26%
+first question: capital-gain ≤ 7073.5, prediction for this person: 77%
+first question: capital-gain ≤ 4597.5, prediction for this person: 57%
+first question: capital-gain ≤ 5095.5, prediction for this person: 50%
+first question: capital-gain ≤ 7073.5, prediction for this person: 80%
+```
+
+The first question is nearly the same every time, yet the probability for this person ranges from 26% to 80%. This is high variance in its most visible form. If every tree is wrong in its own way, what happens when I average all five? The next post does exactly that, with 200 trees.

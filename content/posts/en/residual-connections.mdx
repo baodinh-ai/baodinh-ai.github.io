@@ -1,0 +1,179 @@
+---
+title: 'Residual Connections: Training a 42-Layer Network'
+description: 'Adding layers makes even training accuracy worse, from 85.7% down to 23.0%. Adding each block’s input to its output, a single plus sign, gets a 42-layer network learning again.'
+slug: residual-connections
+lang: en
+type: note
+date: 2027-02-11
+tags: [deep-learning, optimization]
+draft: true
+series: ml-den-agent
+chapter: 5
+order: 44
+translationOf: residual-connections
+related:
+  - vanishing-gradients-and-initialization
+  - batch-and-layer-normalization
+  - convolutional-neural-networks
+visuals:
+  - kind: image
+    id: block
+    src: /images/posts/residual-connections/block.svg
+    srcDark: /images/posts/residual-connections/block-dark.svg
+    alt: 'Diagram of one block: x goes through Linear and BatchNorm, ReLU, then Linear and BatchNorm. An orange path goes around the top and copies x unchanged to a plus sign at the end.'
+    caption: 'Figure 1. A block with a shortcut. The two layers in the middle only have to learn what to add to x.'
+  - kind: image
+    id: gradient-by-block
+    src: /images/posts/residual-connections/gradient-by-block.svg
+    srcDark: /images/posts/residual-connections/gradient-by-block-dark.svg
+    alt: 'Gradient size in 20 blocks on a power-of-ten axis. Without shortcuts, it goes from 0.3 at the last block up to nearly 280 at the first. With shortcuts, it only goes from 0.7 to 7.5.'
+    caption: 'Figure 3. Gradient size in each block, measured before training.'
+---
+
+ReLU, He initialization, and BatchNorm got a ten-layer network to learn. What about twenty or forty layers? I try it on 20,000 clothing images and compare each network with a version that has **residual connections**, also called shortcuts.
+
+```python title="shortcuts.py"
+import torch
+from torch import nn
+from torchvision.datasets import FashionMNIST
+
+train_set = FashionMNIST("data", train=True, download=True)
+test_set = FashionMNIST("data", train=False)
+X = (
+    train_set.data[:20000].flatten(1).float() / 255 - 0.286
+) / 0.353
+X_test = (
+    test_set.data.flatten(1).float() / 255 - 0.286) / 0.353
+y, y_test = train_set.targets[:20000], test_set.targets
+```
+
+The network is made of blocks with two linear layers each. The only difference is in `x + out`.
+
+```python
+class Block(nn.Module):
+    def __init__(self, k, shortcut):
+        super().__init__()
+        self.F = nn.Sequential(
+            nn.Linear(k, k), nn.BatchNorm1d(k), nn.ReLU(),
+            nn.Linear(k, k), nn.BatchNorm1d(k))
+        self.shortcut = shortcut
+
+    def forward(self, x):
+        out = self.F(x)
+        return torch.relu(x + out if self.shortcut else out)
+
+def build(blocks, shortcut, k=64):
+    torch.manual_seed(0)
+    return nn.Sequential(
+        nn.Linear(784, k), nn.ReLU(),
+        *[Block(k, shortcut) for _ in range(blocks)],
+        nn.Linear(k, 10))
+```
+
+<Visual id="block" />
+
+```python
+def fit(m, epochs=3):
+    torch.manual_seed(0)
+    optimizer = torch.optim.SGD(
+        m.parameters(), lr=0.05, momentum=0.9)
+    for _ in range(epochs):
+        m.train()
+        for i in torch.randperm(len(y)).split(128):
+            loss = nn.functional.cross_entropy(m(X[i]), y[i])
+            optimizer.zero_grad()
+            loss.backward()
+            optimizer.step()
+    m.eval()
+    with torch.no_grad():
+        return [(m(A).argmax(1) == b).float().mean().item()
+                for A, b in [(X, y), (X_test, y_test)]]
+for count in [2, 10, 20]:
+    a = fit(build(count, shortcut=False))
+    b = fit(build(count, shortcut=True))
+    print(f"{2 * count + 2:2d} layers, no shortcut:   "
+          f"train {a[0]:.1%}, test {a[1]:.1%}")
+    print(f"{2 * count + 2:2d} layers, with shortcut: "
+          f"train {b[0]:.1%}, test {b[1]:.1%}")
+```
+
+```text
+ 6 layers, no shortcut:   train 85.7%, test 83.0%
+ 6 layers, with shortcut: train 85.1%, test 82.1%
+22 layers, no shortcut:   train 68.6%, test 68.4%
+22 layers, with shortcut: train 82.6%, test 80.2%
+42 layers, no shortcut:   train 23.0%, test 22.3%
+42 layers, with shortcut: train 67.3%, test 66.4%
+```
+
+```chart
+type: line
+title: Accuracy on the training set
+x: Layers
+y: Correct (%)
+yMin: 0
+yMax: 100
+data: |
+  layers; Without shortcuts; With shortcuts
+  6; 85.7; 85.1
+  22; 68.6; 82.6
+  42; 23.0; 67.3
+caption: 'Figure 2. The deeper network does worse even on data it has seen.'
+```
+
+Look at the training numbers. If the 42-layer network were only bad on the test set, overfitting would be a suspect, but it's bad on the very images it learned from. In theory, 42 layers can do anything 6 layers can, as long as the 36 extra ones copy their input to their output. It turns out that learning to copy with two matrices and a ReLU isn't easy.
+
+The shortcut does the copying for the network. A block only has to learn the part $F(x)$ that should be added. When there is nothing to add, $F$ just needs to be close to 0, which is much easier.
+
+## A direct path for the gradient
+
+```python
+for shortcut in [False, True]:
+    m = build(20, shortcut)
+    nn.functional.cross_entropy(
+        m(X[:512]), y[:512]).backward()
+    g = [m[i].F[0].weight.grad.norm().item()
+         for i in range(2, 22)]
+    print(f"shortcut {shortcut}: block 1 {g[0]:.1f}, "
+          f"block 10 {g[9]:.1f}, block 20 {g[19]:.1f}")
+```
+
+```text
+shortcut False: block 1 279.1, block 10 11.3, block 20 0.3
+shortcut True: block 1 7.5, block 10 1.1, block 20 0.7
+```
+
+<Visual id="gradient-by-block" />
+
+Going backward through a block with a shortcut, the derivative with respect to $x$ is $1 + F'(x)$. That 1 is a direct path from the loss to the first layer that doesn't pass through any weight matrix. Without it, the gradient here grows almost a thousandfold over 20 blocks. [Last time](/en/writing/vanishing-gradients-and-initialization/), with sigmoid, it shrank instead. The two problems are opposites with the same cause, multiplying over and over.
+
+## Removing a block
+
+If each block adds only a small part, taking one out shouldn't matter much. I train a network with 10 blocks, then remove single blocks without training again.
+
+```python
+m = build(10, shortcut=True)
+print(f"all 10 blocks: {fit(m)[1]:.1%}")
+with torch.no_grad():
+    for i in [2, 5, 8, 11]:
+        shorter = nn.Sequential(*m[:i], *m[i + 1:])
+        ok = shorter(X_test).argmax(1) == y_test
+        print(f"without block {i - 1:2d}: "
+              f"{ok.float().mean():.1%}")
+```
+
+```text
+all 10 blocks: 80.2%
+without block  1: 79.4%
+without block  4: 80.2%
+without block  7: 80.7%
+without block 10: 81.2%
+```
+
+The result barely changes and sometimes even goes up. In a plain network, taking out a layer in the middle would hand the later ones something they have never seen.
+
+## Limits
+
+Shortcuts make deep networks trainable. Whether deeper is better is a separate question. Here the 6-layer network is still the best. Small clothing images and 20,000 examples don't call for 42 layers, and three epochs are too few for a deep network. ResNet, which made this idea famous, was trained on more than a million images.
+
+This plus sign is in almost every large network today, including the Transformer in the next chapter. The [next post](/en/writing/transfer-learning/) uses a pretrained ResNet to recognize forests, rivers, and housing in satellite images.

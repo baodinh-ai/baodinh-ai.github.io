@@ -1,0 +1,233 @@
+---
+title: 'Making a Model Return Valid JSON'
+description: 'Asked for JSON about 20 house listings, Qwen3-0.6B got the shape right once. Two examples or a constrained decoder both make it 20 out of 20, and some of the numbers inside are still wrong.'
+slug: structured-output
+lang: en
+type: note
+date: 2027-03-12
+tags: [llm, python, evaluation]
+draft: true
+series: ml-den-agent
+chapter: 7
+order: 63
+translationOf: structured-output
+related:
+  - choosing-the-next-token
+  - prompting
+  - retrieval-augmented-generation
+visuals:
+  - kind: image
+    id: skipped-tokens
+    src: /images/posts/structured-output/skipped-tokens.svg
+    srcDark: /images/posts/structured-output/skipped-tokens-dark.svg
+    alt: 'Two columns of tokens sorted by probability, with no examples in the prompt. For the first token, a brace followed by a line break has 80% but doesn''t fit the shape, so the brace with a quotation mark is taken at 12%. After the area key, a space with an opening quote has 73% and doesn''t fit, so the plain space is taken at 27%.'
+    caption: 'Figure 1. Going from the top down, the first token that fits is taken. The dot · stands for a space.'
+---
+
+When a program reads the answer, "It's a 75 square meter house going for $420,000" is no use. The program needs `{"area": 75, "price_k": 420}`, and one missing brace breaks it.
+
+In this post I ask Qwen3-0.6B to read [20 house listings](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/structured-output/listings.jsonl) that I made up and return JSON with three keys.
+
+```python
+import json
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+NAME = "Qwen/Qwen3-0.6B"
+tk = AutoTokenizer.from_pretrained(NAME)
+m = AutoModelForCausalLM.from_pretrained(
+    NAME, dtype=torch.bfloat16).eval()
+ads = [json.loads(d) for d in open("listings.jsonl")]
+print(ads[2])
+```
+
+```text
+{'ad': 'Townhouse on a 5 x 16 m lot, 4 bedrooms, owner relocating, $750,000.', 'area': 80, 'bedrooms': 4, 'price_k': 750}
+```
+
+## Asking in words
+
+```python
+ASK = """Read the ad and return one line of JSON with 3 keys:
+area (m²), bedrooms, price_k (thousands of dollars).
+Don't explain."""
+
+def prompt(text, ask=ASK, shots=()):
+    chat = []
+    for q, a in [*shots, (text, None)]:
+        chat.append({"role": "user",
+                     "content": f"{ask}\n\nAd: {q}"})
+        if a:
+            chat.append({"role": "assistant",
+                         "content": a})
+    return tk.apply_chat_template(
+        chat, add_generation_prompt=True,
+        enable_thinking=False, return_dict=True,
+        return_tensors="pt")["input_ids"]
+
+@torch.no_grad()
+def free(text, **how):
+    x = prompt(text, **how)
+    y = m.generate(x, max_new_tokens=60, do_sample=False)
+    return tk.decode(y[0, x.shape[1]:],
+                     skip_special_tokens=True)
+
+out = [free(d["ad"]) for d in ads]
+print(out[2])
+```
+
+```text
+{
+  "area": "5 x 16",
+  "bedrooms": 4,
+  "price_k": 750000
+}
+```
+
+I can read that, but `json.loads` can't, because of the ``` around it. So I wrote a checker. The shape is right if it parses and has exactly three keys whose values are numbers or null. Then I count, key by key, how many ads came out right.
+
+```python
+KEYS = ["area", "bedrooms", "price_k"]
+
+def read(text):  # None if the shape is wrong
+    try:
+        d = json.loads(text)
+    except json.JSONDecodeError:
+        return None
+    if type(d) is not dict or list(d) != KEYS:
+        return None
+    ok = (int, float, type(None))
+    good = all(type(v) in ok for v in d.values())
+    return d if good else None
+
+def unfence(text):  # drop the ```json fence
+    return text.replace("```json", "").replace("```", "")
+
+def report(name, rows):
+    rows = [read(v) for v in rows]
+    good = [sum(d is not None and d[k] == t[k]
+                for d, t in zip(rows, ads)) for k in KEYS]
+    shape = sum(d is not None for d in rows)
+    print(f"{name:20s} {shape:5d}"
+          + "".join(f"{n:7d}" for n in good))
+
+print("                     shape   area   beds  price")
+report("asking in words", out)
+report("  without the ```", map(unfence, out))
+```
+
+````text
+                     shape   area   beds  price
+asking in words          1      1      1      1
+  without the ```        1      1      1      1
+````
+
+Only one of the 20 passes. This isn't about the fence. In most of the answers the model puts the area in quotes, so a program that expects a number gets a string.
+
+Some ads don't state a price or a number of bedrooms, and I hadn't said what to do then. So I added a sentence.
+
+```python
+NULL = ASK + " If something isn't stated, write null."
+with_null = [free(d["ad"], ask=NULL) for d in ads]
+report("mentioning null", map(unfence, with_null))
+```
+
+```text
+mentioning null          7      6      6      5
+```
+
+That sentence was about missing values, and it changed the shape of the ones that were there. Seven answers pass now, although I never mentioned the quotes. Prompts are full of side effects like this.
+
+## Showing two examples
+
+```python
+SHOTS = [
+    ("House, 50 m², 2 bedrooms, $360,000.",
+     '{"area": 50, "bedrooms": 2, "price_k": 360}'),
+    ("Corner lot, 120 m², price on request.",
+     '{"area": 120, "bedrooms": null, "price_k": null}')]
+with_shots = [free(d["ad"], shots=SHOTS) for d in ads]
+report("two examples", with_shots)
+```
+
+```text
+two examples            20     17     18     17
+```
+
+Two examples fix the shape completely. Nothing in my prompt says that numbers go without quotes. The model saw it twice and copied it.
+
+## Only allow tokens that fit
+
+The model writes one token at a time, and [choosing the token is up to me](/en/writing/choosing-the-next-token/). So at every step I can skip the ones that would break the shape.
+
+The shape is written as a regular expression. The `regex` library has a `partial` mode, which tells whether an unfinished string could still grow into one that matches.
+
+```python
+import regex
+
+NUM = r"(\d{1,4}(\.\d{1,3})?|null)"
+SHAPE = regex.compile(
+    r'\{"area": ' + NUM + r', "bedrooms": (\d|null)'
+    r', "price_k": ' + NUM + r"\}")
+
+@torch.no_grad()
+def force(text, **how):
+    x, cache, out = prompt(text, **how), None, ""
+    while not SHAPE.fullmatch(out):
+        r = m(x, past_key_values=cache)
+        cache = r.past_key_values
+        for i in r.logits[0, -1].argsort(descending=True):
+            piece = tk.decode(int(i))  # from the top down
+            new = out + piece
+            if piece and SHAPE.fullmatch(new, partial=True):
+                break
+        out, x = new, i.view(1, 1)
+    return out
+
+forced = [force(d["ad"]) for d in ads]
+print(forced[2])
+report("forced shape", forced)
+both = [force(d["ad"], shots=SHOTS) for d in ads]
+report("forced, 2 examples", both)
+```
+
+```text
+{"area": 80, "bedrooms": 4, "price_k": 7500}
+forced shape            20     19     18     15
+forced, 2 examples      20     17     18     17
+```
+
+There's no way to open a quote where a number belongs, so the JSON always parses. This time the content improves too. Without any examples, 15 prices are right, because the model knew most of them all along and only wrapped them badly.
+
+<Visual id="skipped-tokens" />
+
+## The right shape isn't the right number
+
+```python
+for i in (2, 10, 15):
+    true = {k: ads[i][k] for k in KEYS}
+    print(ads[i]["ad"], "\n  model:", both[i],
+          "\n  truth:", json.dumps(true))
+```
+
+```text
+Townhouse on a 5 x 16 m lot, 4 bedrooms, owner relocating, $750,000. 
+  model: {"area": 5, "bedrooms": 4, "price_k": 750} 
+  truth: {"area": 80, "bedrooms": 4, "price_k": 750}
+Three-story house, 90 m², 4BR, $6,000 per square meter. 
+  model: {"area": 90, "bedrooms": 4, "price_k": 6000} 
+  truth: {"area": 90, "bedrooms": 4, "price_k": 540}
+New build, 3BR, 3 baths, $407,500, 200 m from the school. 
+  model: {"area": 3, "bedrooms": 3, "price_k": 407} 
+  truth: {"area": null, "bedrooms": 3, "price_k": 407.5}
+```
+
+These come from the version with both fixes. The first needs 5 times 16, and the second needs 6,000 times 90. For the last one the ad gives no area at all, and the model wrote down the 3 from "3 baths".
+
+The shape can do harm as well. Look back at the townhouse in the previous section. The price came out as 7500. Left alone, the model writes 750000, which is the right price in the wrong unit. My pattern allows four digits, so the number was cut, and an obvious mistake turned into a plausible one.
+
+## Limits
+
+Trying tokens one by one is fast enough for a small shape. Libraries such as Outlines, or the grammars in llama.cpp, work out in advance which tokens are allowed in each state, so the check costs almost nothing. Many hosted services take a JSON Schema directly.
+
+The shape guarantees that a program can read the answer. It doesn't guarantee that the answer is right. For that the model needs something to go on. The [next post](/en/writing/retrieval-augmented-generation/) gives it the posts on this blog to read.

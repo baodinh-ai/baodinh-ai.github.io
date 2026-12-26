@@ -1,0 +1,186 @@
+---
+title: 'Hỏi blog này: RAG'
+description: 'Qwen3-0.6B không trả lời được câu nào về blog này. Đưa cho nó ba đoạn tìm được, nó đúng 19 trên 24 câu, và biết nói không có khi blog không viết về điều được hỏi. Đưa nhiều đoạn hơn thì lại kém đi.'
+englishTitle: 'Asking This Blog: Retrieval-Augmented Generation'
+englishDescription: 'With nothing to read, Qwen3-0.6B answers no question about this blog. Given three passages it gets 19 of 24, and it says so when the blog has no answer. More passages make it worse.'
+slug: retrieval-augmented-generation
+lang: vi
+type: guide
+date: 2027-03-13
+tags:
+  - llm
+  - retrieval
+  - nlp
+draft: true
+series: ml-den-agent
+chapter: 7
+order: 64
+related:
+  - semantic-search
+  - fine-tuning-or-retrieval
+  - structured-output
+visuals:
+  - kind: image
+    id: roi-o-dau
+    src: /images/posts/retrieval-augmented-generation/roi-o-dau.svg
+    srcDark: /images/posts/retrieval-augmented-generation/roi-o-dau-dark.svg
+    alt: 'Số câu đúng trên 24 câu: không đọc gì 0, tìm 1 đoạn 18, tìm 3 đoạn 19, tìm 5 đoạn 15, tìm 10 đoạn 14, đưa đúng đoạn 19. Thanh xám phía sau là số câu có đoạn chứa đáp án: 20 với 1 đoạn, 23 từ 3 đoạn trở lên.'
+    caption: 'Hình 1. Phần xám thò ra là những câu có đáp án ngay trước mặt mà vẫn trả lời sai.'
+---
+
+[Bài tìm kiếm theo nghĩa](/vi/writing/semantic-search/) tìm được đoạn văn trong blog này, còn đọc thì vẫn là việc của mình. Giờ đã có một mô hình biết trả lời câu hỏi. Ghép hai thứ lại: tìm vài đoạn liên quan, đưa cho mô hình đọc, rồi hỏi.
+
+Cách ghép đó tên là **RAG** (retrieval-augmented generation).
+
+## Một câu hỏi
+
+Phần tìm kiếm lấy nguyên từ bài trước, gộp hạng của embedding và của từ khóa. Mình cất nó vào `tim_kiem.py`.
+
+```python
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer
+from tim_kiem import doan, tim_gop
+
+TEN = "Qwen/Qwen3-0.6B"
+tk = AutoTokenizer.from_pretrained(TEN)
+m = AutoModelForCausalLM.from_pretrained(
+    TEN, dtype=torch.bfloat16).eval()
+
+DAN = ("Trả lời câu hỏi, chỉ dựa vào các đoạn trích từ blog. "
+       "Trả lời thật ngắn. Nếu các đoạn trích không có câu "
+       "trả lời, chỉ ghi: Không có.")
+
+def de_bai(hoi, trich):
+    trich = "\n".join(f"[{i}] {t}"
+                      for i, t in enumerate(trich, 1))
+    return f"{DAN}\n\n{trich}\n\nCâu hỏi: {hoi}"
+
+@torch.no_grad()
+def hoi_may(noi_dung, dai=60):
+    x = tk.apply_chat_template(
+        [{"role": "user", "content": noi_dung}],
+        add_generation_prompt=True, return_dict=True,
+        enable_thinking=False, return_tensors="pt")
+    y = m.generate(**x, max_new_tokens=dai, do_sample=False)
+    return tk.decode(y[0, x["input_ids"].shape[1]:],
+                     skip_special_tokens=True)
+```
+
+```python
+HOI = "Vệ tinh Sentinel-2 chụp bao nhiêu dải phổ?"
+print("không đọc gì:", hoi_may(HOI))
+ds = tim_gop(HOI, k=3)
+for i in ds:
+    print(f"  {doan[i][0]}: {doan[i][3][:50]}…")
+print("đọc 3 đoạn:", hoi_may(
+    de_bai(HOI, [doan[i][3] for i in ds])))
+```
+
+```text
+không đọc gì: Vệ tinh **Sentinel-2** chụp **bốn dải phổ** (từ tên gọi "Sentinel-2" có 4 dải phổ chính: **S2A, S2B, S2C, S2D**).
+  transfer-learning: ResNet cũng chỉ nhận ba kênh đỏ, lục, lam, trong k…
+  transfer-learning: EuroSAT có 27.000 ảnh cắt từ vệ tinh Sentinel-2, m…
+  transfer-learning: Bốn mươi vòng, 84,4%. Không tệ, nhưng vẫn thua mạn…
+đọc 3 đoạn: Vệ tinh Sentinel-2 chụp 13 dải phổ.
+```
+
+Không được đọc gì, nó bịa ra bốn dải phổ có tên hẳn hoi. Đưa ba đoạn, nó trả lời đúng là 13. Đáp án nằm ở đoạn thứ hai, và nó phải tự tìm ra trong đó.
+
+## 30 câu hỏi
+
+Mình soạn [30 câu hỏi về blog](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/retrieval-augmented-generation/hoi_dap.tsv). 24 câu có đáp án là một con số hay một cái tên nằm trong một bài cụ thể. 6 câu còn lại thì blog không có, như ninh xương nấu phở bao lâu.
+
+```python
+import re
+
+def gon(s):                    # 48.842 và 48842 là một
+    s = re.sub(r"(?<=\d)[.,](?=\d{3}(?!\d))", "", s.lower())
+    return s.replace(",", ".")
+
+def co(dap, van):              # đáp án có trong văn không
+    return any(re.search(r"(?<![\w.])" + re.escape(gon(a))
+                         + r"(?!\w)", gon(van))
+               for a in dap.split("/"))
+
+bo = [d.split("\t") for d in
+      open("hoi_dap.tsv").read().splitlines()]
+co_dap = [d for d in bo if d[0] != "-"]
+khong_dap = [d for d in bo if d[0] == "-"]
+print(len(co_dap), "câu trả lời được,",
+      len(khong_dap), "câu không")
+print("không đọc gì:", sum(
+    co(d, hoi_may(h + " Trả lời thật ngắn."))
+    for _, h, d in co_dap), "/ 24")
+```
+
+```text
+24 câu trả lời được, 6 câu không
+không đọc gì: 0 / 24
+```
+
+`co` chỉ tìm xem đáp án có nằm trong câu trả lời không, nên câu dài dòng mà có đúng con số vẫn được tính. Khi không được đọc gì thì không câu nào đúng.
+
+## Đưa mấy đoạn thì đủ?
+
+```python
+def tu_choi(t):
+    return t.strip().lower().startswith("không có")
+
+print(" k  tìm thấy  trả lời đúng  từ chối nhầm"
+      "  từ chối đúng")
+nhat_ky = {}
+for k in (1, 3, 5, 10):
+    thay, tl = 0, []
+    for _, h, d in bo:
+        trich = [doan[i][3] for i in tim_gop(h, k)]
+        thay += d != "-" and co(d, " ".join(trich))
+        tl.append(hoi_may(de_bai(h, trich)))
+    nhat_ky[k] = tl
+    dung = sum(co(d[2], t) for d, t in zip(co_dap, tl))
+    nham = sum(map(tu_choi, tl[:24]))
+    print(f"{k:2d}  {thay:5d}/24  {dung:8d}/24  {nham:9d}/24"
+          f"  {sum(map(tu_choi, tl[24:])):9d}/6", flush=True)
+```
+
+```text
+ k  tìm thấy  trả lời đúng  từ chối nhầm  từ chối đúng
+ 1     20/24        18/24          4/24          6/6
+ 3     23/24        19/24          3/24          6/6
+ 5     23/24        15/24          8/24          6/6
+10     23/24        14/24          9/24          6/6
+```
+
+Đưa ba đoạn là vừa. Một đoạn thì đôi khi lấy trật. Tới năm rồi mười đoạn, đáp án vẫn nằm trong đó ở 23 câu, vậy mà số câu đúng tụt xuống 15 rồi 14. Lấy câu về phần trăm token mà BERT che đi: đưa ba đoạn thì nó trả lời 15%, đưa năm đoạn thì nó bảo không có. Với một mô hình nhỏ, mỗi đoạn thừa là một chỗ để lạc.
+
+Cột cuối làm mình yên tâm nhất. Câu nào blog không có, nó đều nói không có, đủ cả 6 câu. Nhờ một câu dặn trong `DAN` và mấy đoạn chẳng liên quan, nó không bịa nữa. Mặt trái là nó cũng hay nói vậy khi đáp án đang ở ngay trước mắt.
+
+## Rơi ở đâu?
+
+Một câu trả lời sai có thể do hai chỗ: tìm không ra đoạn đúng, hoặc có đoạn đúng trước mặt mà đọc sai. Mình thử bỏ hẳn khâu tìm, tự tay đưa đúng đoạn có đáp án.
+
+```python
+dung = 0
+for s, h, d in co_dap:         # đưa đúng đoạn có đáp án
+    trich = next(v[3] for v in doan
+                 if v[0] == s and co(d, v[3]))
+    dung += co(d, hoi_may(de_bai(h, [trich])))
+print(f"đưa đúng đoạn: {dung}/24")
+```
+
+```text
+đưa đúng đoạn: 19/24
+```
+
+<Visual id="roi-o-dau" />
+
+Đưa đúng đoạn cũng chỉ được 19 câu, bằng với khi để máy tự tìm. Vậy khâu tìm đã đủ tốt, chỗ yếu là khâu đọc. Muốn khá hơn thì phải đổi một mô hình đọc giỏi hơn, còn chỉnh thêm phần tìm kiếm gần như không giúp gì.
+
+Tách ra đo như vậy mất đúng vài dòng code. Không làm thì rất dễ sa vào sửa phần tìm kiếm, chỗ vốn không hỏng.
+
+## Giới hạn
+
+24 câu là ít, lệch một hai câu không nói lên điều gì. Câu hỏi lại do mình tự soạn khi đã biết đáp án nằm đâu, nên dễ tìm hơn câu của người đọc thật.
+
+Mô hình cũng không ghi nó lấy câu trả lời từ đoạn nào. Khi dùng thật, mình sẽ hiện luôn các đoạn đã đưa để người đọc tự kiểm tra.
+
+RAG cho mô hình đọc blog mỗi lần được hỏi. Cũng có thể bắt nó học thuộc blog bằng LoRA. [Bài sau](/vi/writing/fine-tuning-or-retrieval/) làm cả hai trên cùng 24 câu này.

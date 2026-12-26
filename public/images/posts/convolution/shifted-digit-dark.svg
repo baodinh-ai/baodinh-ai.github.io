@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 196" width="600" height="196" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>The digit 3 and its shifted copy through the same filter</title>
+<defs><marker id="asec" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#c1ccc3"/></marker></defs>
+<text x="148" y="22" font-size="17" fill="#e6ece4" text-anchor="middle" font-weight="600">original</text>
+<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAIBAMAAAA2IaO4AAAAMFBMVEXm7OTa4dnO1s7DysO3v7irtK2gqKKUnZeIkox8h4BwfHVlcGpZZV9NWlQ2Qz4qODNWDVxPAAAAM0lEQVR42gEoANf/A/8jHsgA+gIP/wIBYwAAAP/3BP8B/wDRzwL9sADwAPsXA+8EBFoeED2uD0hRl7MpAAAAAElFTkSuQmCC" x="8" y="38" width="120" height="120" preserveAspectRatio="none" style="image-rendering:pixelated"/>
+<line x1="134" y1="98" x2="160" y2="98" stroke="#c1ccc3" stroke-width="1.8" stroke-linecap="round" marker-end="url(#asec)"/>
+<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAMAAADz0U65AAAAP1BMVEXZWSbQVyemTyqVTCuMSix+SC12Ri1vRS5rRC5qRC5fQi9cQS9TQDBSQDBQPzBJPjE+PDI9PDI7OzI0OjIqODNees5pAAAAMklEQVR42mMQAQI2HhERBhCDlRHKEGDghTBEuNlBDEFOLhEhqAgfM5TBxA9hsHAICwEAl1cELQwnYzUAAAAASUVORK5CYII=" x="168" y="38" width="120" height="120" preserveAspectRatio="none" style="image-rendering:pixelated"/>
+<rect x="243" y="68" width="15" height="15" rx="2" fill="none" stroke="#e6ece4" stroke-width="2.4"/>
+<text x="228" y="182" font-size="17" fill="#e6ece4" text-anchor="middle">max 5.17</text>
+<text x="452" y="22" font-size="17" fill="#e6ece4" text-anchor="middle" font-weight="600">shifted right</text>
+<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAIBAMAAAA2IaO4AAAAMFBMVEXm7OTa4dnO1s7DysO3v7irtK2gqKKUnZeIkox8h4BwfHVlcGpZZV9NWlQ2Qz4qODNWDVxPAAAAM0lEQVR42gEoANf/AP/6Jv8CAKb6AAIAFjAAAf8Acd8A///9CQIAywD/AgDnczYA//cY/0WHEMjQLm9SAAAAAElFTkSuQmCC" x="312" y="38" width="120" height="120" preserveAspectRatio="none" style="image-rendering:pixelated"/>
+<line x1="438" y1="98" x2="464" y2="98" stroke="#c1ccc3" stroke-width="1.8" stroke-linecap="round" marker-end="url(#asec)"/>
+<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAMAAADz0U65AAAAPFBMVEXZWSbQVyemTyqaTSuMSiyISix+SC12Ri1rRC5qRC5hQi9fQi9cQS9TQDBQPzBKPjE+PDI9PDI4OzIqODNNS+p5AAAAMElEQVR42mMQBgF2XmEGMIONEcoQYOCGMIR5WEEMQU5uYS6oCB8zlMHED2GwcAgBAJErA/uqyY0RAAAAAElFTkSuQmCC" x="472" y="38" width="120" height="120" preserveAspectRatio="none" style="image-rendering:pixelated"/>
+<rect x="562" y="68" width="15" height="15" rx="2" fill="none" stroke="#e6ece4" stroke-width="2.4"/>
+<text x="532" y="182" font-size="17" fill="#e6ece4" text-anchor="middle">max 5.17</text>
+</svg>

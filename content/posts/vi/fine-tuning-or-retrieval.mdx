@@ -1,0 +1,187 @@
+---
+title: 'Fine-tune hay RAG?'
+description: 'Cho Qwen3-0.6B học thuộc cả blog, nó nói giọng y như blog mà không trả lời được câu nào. Để nguyên nó rồi đưa cho ba đoạn văn, nó đúng 19 trên 24 câu.'
+englishTitle: 'Fine-Tuning or Retrieval?'
+englishDescription: 'After three rounds of training on this blog, Qwen3-0.6B sounds just like it and answers none of 24 questions. Left alone and handed three passages, it answers 19.'
+slug: fine-tuning-or-retrieval
+lang: vi
+type: guide
+date: 2027-03-15
+tags:
+  - llm
+  - retrieval
+  - evaluation
+draft: true
+series: ml-den-agent
+chapter: 7
+order: 65
+related:
+  - retrieval-augmented-generation
+  - lora-fine-tuning
+  - lo-trinh-series-ml-den-agent
+visuals:
+  - kind: image
+    id: hai-duong
+    src: /images/posts/fine-tuning-or-retrieval/hai-duong.svg
+    srcDark: /images/posts/fine-tuning-or-retrieval/hai-duong-dark.svg
+    alt: 'Hai hàng. Fine-tune: sửa bài, học lại cả blog mất khoảng 20 phút, rồi mới hỏi. RAG: sửa bài, tính lại một đoạn mất khoảng 0,1 giây, rồi hỏi.'
+    caption: 'Hình 1. Thời gian trên laptop của mình, không có GPU.'
+---
+
+[Bài mở đầu series](/vi/writing/lo-trinh-series-ml-den-agent/) có hỏi: muốn một LLM trả lời câu hỏi về blog này thì nên huấn luyện thêm cho nó, hay mỗi lần hỏi thì tìm đoạn liên quan rồi đưa cho nó đọc?
+
+Giờ mình có đủ đồ để thử cả hai trên cùng một mô hình và cùng [24 câu hỏi của bài trước](/vi/writing/retrieval-augmented-generation/).
+
+## Cho nó học thuộc blog
+
+Mình gắn [LoRA](/vi/writing/lora-fine-tuning/) vào Qwen3-0.6B và cho nó đọc cả 53 bài. `hoi_blog.py` là phần hỏi, tìm và chấm của bài trước.
+
+```python
+import random
+import torch
+from torch.nn import functional as F
+from lora import gan_lora
+from hoi_blog import (co, co_dap, de_bai, doan, hoi_may,
+                      m, tim_gop, tk)
+
+torch.manual_seed(0)
+tham_so = gan_lora(m)
+ids = tk("\n".join(f"{d[2]}. {d[3]}" for d in doan),
+         return_tensors="pt").input_ids[0]
+moi = open("bai_moi.txt").read()
+print(f"{len(ids):,} token, một vòng {len(ids) // 512} bước")
+```
+
+```text
+80,545 token, một vòng 157 bước
+```
+
+Mình đo ba thứ lúc chưa học, sau vòng đầu và sau vòng ba: hỏi thẳng được mấy câu, hỏi kèm RAG được mấy câu, và perplexity trên [một bài blog nó chưa đọc](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/fine-tuning-or-retrieval/bai_moi.txt).
+
+```python
+@torch.no_grad()
+def perplexity(van):
+    x = tk(van, return_tensors="pt").input_ids[0][:1025]
+    z = m(x[None, :-1]).logits[0].float()
+    return F.cross_entropy(z, x[1:]).exp().item()
+
+def hoi_thang():
+    return [hoi_may(h + " Trả lời thật ngắn.")
+            for _, h, _ in co_dap]
+
+def hoi_rag(k=3):
+    return [hoi_may(de_bai(h, [doan[i][3]
+                               for i in tim_gop(h, k)]))
+            for _, h, _ in co_dap]
+
+def diem(tl):
+    return sum(co(d[2], t) for d, t in zip(co_dap, tl))
+
+def bao(vong):
+    thang, rag = hoi_thang(), hoi_rag()
+    print(f"{vong:4d}  {perplexity(moi):8.1f}  "
+          f"{diem(thang):5d}/24  {diem(rag):4d}/24")
+    return thang
+
+print("vòng  bài mới   hỏi thẳng  có RAG")
+truoc = bao(0)
+```
+
+```text
+vòng  bài mới   hỏi thẳng  có RAG
+   0      57.3      0/24    19/24
+```
+
+```python
+toi_uu = torch.optim.AdamW(tham_so, lr=1e-4, weight_decay=0)
+for vong in (1, 2, 3):
+    lech = random.Random(vong).randrange(128)
+    x = ids[lech:]
+    x = x[:len(x) // 128 * 128].view(-1, 128)
+    x = x[torch.randperm(len(x))]
+    for i in range(0, len(x) - 3, 4):
+        z = m(x[i:i + 4, :-1]).logits.float().flatten(0, 1)
+        loss = F.cross_entropy(z, x[i:i + 4, 1:].flatten())
+        toi_uu.zero_grad()
+        loss.backward()
+        toi_uu.step()
+    if vong in (1, 3):
+        sau = bao(vong)
+```
+
+```text
+   1      35.4      1/24    16/24
+   3      38.4      0/24    13/24
+```
+
+Nó có học. Sau vòng đầu, perplexity trên bài chưa đọc giảm từ 57,3 xuống 35,4, tức là nó đoán chữ của blog giỏi hơn hẳn. Nhưng hỏi thẳng thì được 1 câu, tới vòng ba lại về 0.
+
+RAG còn kém đi, từ 19 xuống 13. Nhiều câu nó chép lại câu hỏi, trả lời xong lại kể tiếp như đang viết bài. Càng học viết giống blog, nó càng quên cách trả lời gọn mà nó từng được dạy.
+
+Đây đã là lần thử thứ hai. Lần đầu mình để learning rate cao gấp năm, và RAG rớt từ 19 xuống 2 câu ngay sau vòng đầu.
+
+## Nó học được gì?
+
+```python
+for h in ("Overfitting là gì?", "Vì sao cần tập test?"):
+    print(f"? {h}\n{hoi_may(h, dai=90)}\n")
+```
+
+```text
+? Overfitting là gì?
+Overfitting là tình trạng mô hình học quá nhiều đặc trưng, làm nó không thể đoán được gì mới. Mình thử một cách khác: lấy 10 căn nhà ở khu này, rồi cho nó đoán 10 căn nhà ở khu khác. Mình dùng 10 căn nhà ở khu này để train, rồi dùng 10 căn nhà ở khu khác để kiểm tra. Mình dùng 10 căn nhà ở
+
+? Vì sao cần tập test?
+Vì sao cần tập test? Bài này không chỉ nói về lý do. Mình thử một cách khác: mình lấy 10.000 điểm ngẫu nhiên, rồi dùng 10.000 điểm đó làm train, rồi dùng 10.000 điểm đó làm test. Mình dùng một mô hình đã học trước đó để kiểm tra.
+Vì sao cần tập test? Bài này
+```
+
+Đọc lên thì đúng là giọng blog này: "mình thử một cách khác", rồi mấy căn nhà, rồi chia train với test. Câu đầu của phần overfitting còn gần đúng. Sau đó thì nó cứ thử đi thử lại trên 10 căn nhà.
+
+Lúc học, mô hình được thưởng khi đoán trúng token tiếp theo. Giọng văn lặp lại ở câu nào cũng có, nên nó học được ngay. Còn chuyện bộ tin nhắn SMS có 403 dòng trùng thì cả 53 bài chỉ nhắc đúng một lần, đoán sai cũng chẳng mất bao nhiêu.
+
+## Khi bài viết thay đổi
+
+```python
+from lora import LoRA
+
+for lop in m.modules():
+    if isinstance(lop, LoRA):
+        lop.he_so = 0            # tắt LoRA, về mô hình gốc
+
+HOI = "Bộ Fashion-MNIST có bao nhiêu ảnh?"
+
+def hoi_blog():
+    return hoi_may(de_bai(
+        HOI, [doan[i][3] for i in tim_gop(HOI, 3)]))
+
+print("trước:", hoi_blog())
+for d in doan:                   # sửa bài trên blog
+    d[3] = d[3].replace("70.000 ảnh", "90.000 ảnh")
+print("sau:  ", hoi_blog())
+```
+
+```text
+trước: Bộ Fashion-MNIST có 70.000 ảnh.
+sau:   Bộ Fashion-MNIST có 90.000 ảnh.
+```
+
+Mình tắt LoRA để về lại mô hình gốc, rồi sửa một con số trong blog. Lần hỏi sau nó trả lời theo con số mới, vì nó đọc bài viết ngay lúc được hỏi.
+
+Với cách học thuộc thì phải dạy lại, và cũng không có gì bảo đảm con số cũ đã biến mất. Mà bài trên blog thì viết xong vẫn còn sửa.
+
+<Visual id="hai-duong" />
+
+## Vậy chọn cái nào?
+
+Với câu hỏi về blog, RAG thắng rõ. Kiến thức cụ thể, hay thay đổi, cần đúng từng con số thì nên để ngoài mô hình và đưa vào lúc hỏi.
+
+Fine-tune hợp với chuyện khác: cách nói, định dạng, một thói quen. [Bài về trợ lý](/vi/writing/from-base-model-to-assistant/) dạy mô hình trả lời rồi dừng, [bài về LoRA](/vi/writing/lora-fine-tuning/) dạy nó viết câu 6 câu 8. Cả hai đều là dạy cách làm, và cả hai đều được. Ngay ở bài này, thứ nó học được cũng là giọng văn.
+
+Hai cách không loại trừ nhau. Nhiều hệ thống fine-tune để mô hình biết đọc đoạn trích và trả lời đúng kiểu, còn kiến thức thì vẫn đi tìm.
+
+## Giới hạn
+
+Mình mới thử một cỡ mô hình và cho nó đọc nguyên văn bài viết. Muốn dạy kiến thức vào trọng số, người ta thường viết lại mỗi ý thành nhiều câu hỏi đáp khác nhau rồi cho học, tốn công hơn nhiều. Máy chấm cũng cứng nhắc: có câu nó viết đúng "bốn bit" mà không được điểm, vì đáp án ghi số 4.
+
+Chương này bắt đầu từ một mô hình chỉ biết viết tiếp. Giờ nó trả lời được, ra được JSON, và biết đọc tài liệu mình đưa. Nhưng lần nào cũng là mình tìm đoạn văn, mình ghép prompt, mình đọc kết quả. Chương sau để nó tự quyết định khi nào cần tìm và tìm gì.

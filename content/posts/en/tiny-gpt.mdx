@@ -1,0 +1,316 @@
+---
+title: 'Training a Tiny GPT on Vietnamese Verse'
+description: 'An 842-thousand-parameter model, trained for 12 minutes on a CPU, picks up the rhythm of a Vietnamese epic but rarely its rhyme, even though one attention head knows where to look.'
+slug: tiny-gpt
+lang: en
+type: guide
+date: 2027-02-23
+tags: [llm, nlp, deep-learning]
+draft: true
+series: ml-den-agent
+chapter: 6
+order: 52
+translationOf: tiny-gpt
+related:
+  - transformer
+  - neural-language-models
+  - recurrent-neural-networks
+visuals:
+  - kind: image
+    id: six-eight
+    src: /images/posts/tiny-gpt/six-eight.svg
+    srcDark: /images/posts/tiny-gpt/six-eight-dark.svg
+    alt: 'Seven lines written by the model, one tile per syllable, alternating between six and eight tiles. The pairs trời – chơi, xong – nghòng, bao – ao, and ao – ngào are orange.'
+    caption: 'Figure 2. Seven lines from the passage above, one tile per syllable. The orange syllables rhyme where they should.'
+  - kind: image
+    id: rhyme-head
+    src: /images/posts/tiny-gpt/rhyme-head.svg
+    srcDark: /images/posts/tiny-gpt/rhyme-head-dark.svg
+    alt: 'The lines “Khúc đâu êm ái xuân tình, ấy hồn Thục đế hay m…” with a question mark at the character to guess. The tile for “tình” in the line above is strong orange, and the other tiles have almost no color.'
+    caption: 'Figure 3. About to continue after “m”, this head puts 95% of its weight on “tình” in the line above. The real poem has “mình”, which rhymes.'
+---
+
+The [previous post](/en/writing/transformer/) ended with a working `GPT` class. This one takes the same class, makes it a little bigger, trains it on *The Tale of Kiều*, and asks it for verse. The poem's form, *lục bát*, is convenient because its rules can be counted: lines alternate between six and eight syllables, and the sixth syllable of each eight-syllable line rhymes with the sixth of the line above. A program can check how much the model has learned.
+
+## The model
+
+```python title="kieu_gpt.py"
+import torch
+from torch.nn import functional as F
+
+from transformer import GPT
+
+lines = open("kieu.txt").read().splitlines()
+chars = sorted(set("\n".join(lines)))
+index = {c: i for i, c in enumerate(chars)}
+
+def encode(part):
+    return torch.tensor(
+        [index[c] for c in "\n".join(part) + "\n"])
+
+train, test = encode(lines[:-300]), encode(lines[-300:])
+N = 128  # look back 128 characters
+torch.manual_seed(0)
+m = GPT(len(chars), d=128, layers=4, heads=4, N=N, p=0.25)
+print(f"{len(train):,} characters,",
+      f"{sum(p.numel() for p in m.parameters()):,} parameters")
+```
+
+```text
+94,851 characters, 842,367 parameters
+```
+
+Four blocks, four heads, 128-dimensional vectors. It can look back 128 characters, about four lines. GPT-3 has 175 billion parameters, over 200 thousand times as many, with the same kind of structure.
+
+```python
+def batch(b=32):
+    # where each starts
+    i = torch.randint(len(train) - N, (b, 1))
+    i = i + torch.arange(N + 1)
+    return train[i][:, :-1], train[i][:, 1:]
+
+@torch.no_grad()
+def perplexity(ids):
+    m.eval()
+    k = (len(ids) - 1) // N * N
+    z = m(ids[:k].view(-1, N)).flatten(0, 1)
+    m.train()
+    return F.cross_entropy(z, ids[1:k + 1]).exp().item()
+```
+
+Each batch is 32 random passages. The answer `y` is `x` shifted by one character, so a passage of 128 characters gives 128 "what comes next?" questions at once.
+
+## Training
+
+```python
+STEPS = 3000
+optimizer = torch.optim.AdamW(m.parameters(), lr=2e-3,
+                           weight_decay=0.1)
+schedule = torch.optim.lr_scheduler.OneCycleLR(
+    optimizer, 2e-3, total_steps=STEPS)
+for step in range(1, STEPS + 1):
+    x, y = batch()
+    loss = F.cross_entropy(m(x).flatten(0, 1), y.flatten())
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+    schedule.step()
+    if step in (100, 300, 1000, 2000, 3000):
+        print(f"step {step:4d}: train"
+              f" {perplexity(train[:9000]):.2f}, test"
+              f" {perplexity(test):.2f}", flush=True)
+```
+
+```text
+step  100: train 24.24, test 24.82
+step  300: train 10.26, test 9.87
+step 1000: train 5.55, test 5.36
+step 2000: train 4.08, test 4.81
+step 3000: train 3.46, test 4.89
+```
+
+It takes about 12 minutes on a CPU. Between steps 2,000 and 3,000 the training perplexity keeps falling while the test one creeps up. The model is starting to memorize, as in the [overfitting post](/en/writing/overfitting-train-validation-test/). The poem has only 95 thousand characters, which is very little for 842 thousand parameters.
+
+Here are all the models this chapter has tried on the same 300 lines:
+
+```chart
+type: bar
+title: Perplexity on the last 300 lines of The Tale of Kiều
+x: Model
+y: Perplexity
+yMin: 0
+data: |
+  model; Perplexity
+  1 char; 8.9
+  2 chars; 6.6
+  MLP; 5.63
+  LSTM; 5.37
+  GPT; 4.89
+caption: 'Figure 1. Lower is better. The first two bars are tables of counts that look back one and two characters. Looking at nothing gives 36.1.'
+```
+
+## Writing
+
+Writing works as it did in the [language model post](/en/writing/neural-language-models/): guess the next character, draw one, append it, and guess again. The prompt is the first line of the poem, "A hundred years, in this human span."
+
+```python
+@torch.no_grad()
+def write(start, length, b=1, T=0.8):  # b poems at once
+    m.eval()
+    x = torch.tensor([[index[c] for c in start]] * b)
+    for _ in range(length):
+        p = (m(x[:, -N:])[:, -1] / T).softmax(1)
+        x = torch.cat([x, torch.multinomial(p, 1)], dim=1)
+    return ["".join(chars[i] for i in s) for s in x]
+
+torch.manual_seed(2)
+print(write("Trăm năm trong cõi người ta,\n", 300)[0])
+```
+
+```text
+Trăm năm trong cõi người ta,
+Thiệt vào thoắt nhặt buôn người tham người.
+Cơ ngoài cũng chốn dang trời,
+Ba chi nghĩa ấy tình chơi một xong.
+Thanh đường đông đã lễ nghòng,
+Lần quyết nàng thế cũng đường biết bao.
+Có đây là yến ngọc ao,
+Tiếng đàn địa ngựa đến ngào hết xưa.
+Đóa bay mặt ngộ ngày sao,
+Trăm rằng: "Tước số đến nơi vơi.
+```
+
+<Visual id="six-eight" />
+
+It means nothing, but read aloud it sounds like *lục bát*. Nobody taught it to count syllables or break lines. It picked that up from guessing one character at a time.
+
+## Scoring rhythm and rhyme
+
+The passage above is the best of a few tries, and yours will come out different. To know how good the model really is, I have it write 32 poems and count.
+
+```python
+import re
+
+def syllables(c):
+    return re.findall(r"[^\W\d_]+", c.lower())
+
+torch.manual_seed(0)
+poems = [b.split("\n")[1:-1]  # drop the unfinished line
+       for b in write("\n", 700, b=32)]
+length = torch.tensor(
+    [len(syllables(c)) for b in poems for c in b])
+right = (length == 6) | (length == 8)
+off = (length == 5) | (length == 7) | (length == 9)
+print(f"{len(length)} lines, exactly 6 or 8 syllables:",
+      f"{right.float().mean():.0%}")
+print(f"off by one: {off.float().mean():.0%}")
+```
+
+```text
+672 lines, exactly 6 or 8 syllables: 62%
+off by one: 38%
+```
+
+62% of the lines have exactly 6 or 8 syllables. Nearly all the others are off by one. It knows about how long a line should be and just doesn't count precisely.
+
+Rhyme is harder. I strip the tone mark and the opening consonant from both syllables, then check whether what's left is the same.
+
+```python
+import unicodedata
+
+# the five tone marks
+TONES = "\u0300\u0301\u0303\u0309\u0323"
+ONSETS = (
+    "ngh|ng|nh|th|tr|ch|ph|gh|gi|kh|qu|[bcdđghklmnprstvx]")
+
+def rhyme(t):
+    t = "".join(c for c in unicodedata.normalize("NFD", t)
+                if c not in TONES)
+    return re.sub(f"^({ONSETS})(?=.)", "",
+                  unicodedata.normalize("NFC", t))
+
+print([rhyme(t) for t in ["trăng", "người", "nghiêng"]])
+
+def rhyme_rate(poems):  # syllable 6 to syllable 6
+    pairs = [(syllables(a), syllables(b)) for poem in poems
+           for a, b in zip(poem, poem[1:])]
+    k = [rhyme(a[5]) == rhyme(b[5]) for a, b in pairs
+         if len(a) == 6 and len(b) == 8]
+    return sum(k) / len(k)
+
+real = lines[-300:]
+eights = real[1::2]
+swapped = eights[7:] + eights[:7]  # swap in another 8-line
+shuffled = [
+    c for two in zip(real[::2], swapped) for c in two]
+print(f"The Tale of Kiều {rhyme_rate([real]):.0%}, "
+      f"GPT {rhyme_rate(poems):.0%}, "
+      f"random pairs {rhyme_rate([shuffled]):.0%}")
+```
+
+```text
+['ăng', 'ươi', 'iêng']
+The Tale of Kiều 61%, GPT 13%, random pairs 6%
+```
+
+Even the real poem only gets 61%, because this check accepts exact rhymes only and the poem often uses near ones. The GPT gets 13%, twice as often as random pairs and still far from the original.
+
+## Does it know it should rhyme?
+
+That 13% made me curious, so I put the model in exactly that situation. It reads the real poem up to the opening consonant of the sixth syllable in an eight-syllable line, and I look at where the attention heads in the last block are pointing.
+
+<Visual id="rhyme-head" />
+
+Figure 3 is the clearest example. Averaged over the last 150 pairs of lines:
+
+```python
+@torch.no_grad()
+def look(s):  # four heads, last block
+    x = torch.tensor([[index[c] for c in s]])
+    h = m.blocks[:-1](
+        m.chars(x) + m.pos(torch.arange(len(s))))
+    k = m.blocks[-1]
+    q, key, _ = k.attn.qkv(k.ln1(h)).chunk(3, dim=-1)
+    q, key = [z.view(len(s), 4, 32).transpose(0, 1)
+              for z in (q, key)]
+    Z = q[:, -1:] @ key.transpose(1, 2) / 32 ** 0.5
+    return Z.softmax(-1)[:, 0]  # where the last one looks
+
+def look_at_rhyme(i):  # line i has 6 syllables
+    before = "\n".join(lines[i - 1:i + 1]) + "\n"
+    t = syllables(lines[i])[5]
+    j = before.lower().rindex(t)  # where the rhyme is
+    eight = lines[i + 1].split()
+    onset = re.match(
+        f"({ONSETS})?", eight[5].lower()).group()
+    s = before + " ".join(eight[:5]) + " " + onset
+    return look(s)[:, j:j + len(t)].sum(1), len(t) / len(s)
+
+def is_pair(i):  # a 6-line, then an 8-line
+    return (len(syllables(lines[i])) == 6
+            and len(lines[i + 1].split()) == 8)
+
+pairs = [i for i in range(2, len(lines) - 1) if is_pair(i)]
+A, even = zip(*[look_at_rhyme(i) for i in pairs[-150:]])
+print("four heads:", torch.stack(A).mean(0).numpy().round(2))
+print(f"spread evenly: {sum(even) / len(even):.2f}")
+```
+
+```text
+four heads: [0.23 0.   0.08 0.11]
+spread evenly: 0.04
+```
+
+One head gives 23% of its weight to the rhyming syllable, while spreading evenly over all characters would give 4%. So it has found the right place to look, even if it can't always use what it finds there. When it writes on its own, it's also often off by one syllable, and then the spot that needs the rhyme shifts too.
+
+An LSTM would have to carry "tình" through almost twenty characters to do this. Here, "m" looks straight at it.
+
+## Is it copying?
+
+```python
+new = [c for b in poems for c in b]
+known = {t for c in lines for t in syllables(c)}
+written = [t for c in new for t in syllables(c)]
+print(f"lines copied whole: {sum(c in lines for c in new)}")
+print("syllables found in the poem: "
+      f"{sum(t in known for t in written) / len(written):.0%}")
+```
+
+```text
+lines copied whole: 0
+syllables found in the poem: 97%
+```
+
+No line is copied whole. 97% of the syllables are real ones from the poem, even though the model writes one character at a time. The rest are made up, like "nghòng", which does sound Vietnamese.
+
+## From here to ChatGPT
+
+Large models differ from this one in three places. Their tokens are [pieces of words](/en/writing/tokenization-and-bpe/) instead of characters, their data is trillions of tokens, and their parameters are counted in billions. The training loop is still guessing the next token.
+
+After that step, a model only knows how to continue a text. Give it a question and it may well write three more questions. Getting it to answer takes another stage, which belongs to chapter 7.
+
+## Limits
+
+With this little data, a bigger model would only memorize faster. For verse that means something, it would have to read a lot of Vietnamese first and only then study the poem, as in the [transfer learning post](/en/writing/transfer-learning/).
+
+A GPT only sees what comes before the character it's guessing. The [next post](/en/writing/bert-and-contextual-embeddings/) looks at a model that sees both sides, and settles the question left open earlier in the chapter: is "bank" in "river bank" still the same vector as in "bank loan"?

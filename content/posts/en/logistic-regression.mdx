@@ -1,0 +1,399 @@
+---
+title: 'Logistic Regression: From Prices to Yes-or-No'
+description: 'With a budget of 4 billion, is this house over? A line answers 1.09, so we need a sigmoid and log loss. Logistic regression by hand on 200 houses, 93.5% correct on new ones.'
+slug: logistic-regression
+lang: en
+type: guide
+date: 2027-01-01
+tags: [ml, classification, numpy]
+draft: true
+series: ml-den-agent
+chapter: 2
+order: 17
+translationOf: logistic-regression
+related:
+  - implementing-gradient-descent-from-scratch
+  - maximum-likelihood-estimation
+visuals:
+  - kind: image
+    id: boundary
+    src: /images/posts/logistic-regression/boundary.svg
+    srcDark: /images/posts/logistic-regression/boundary-dark.svg
+    alt: '200 houses plotted by area from 30 to 120 m² on the horizontal axis and age from 0 to 30 years on the vertical axis. Houses within budget are on the left, houses over budget are on the right. The boundary is a slanted line from 68 m² for a new house to about 90 m² for a 30-year-old one.'
+    caption: 'Figure 2. On the black line the model predicts exactly 50%. Inside the shaded band the probability is between 10% and 90%.'
+---
+
+When you look for a house on a fixed budget, the first question is usually "can I afford it?" and the exact price comes later. That question has two possible answers. In this post a model learns to answer it, with a probability attached.
+
+## 200 houses, 89 over budget
+
+I generate 200 houses with an area and an age. Each square meter adds 50 million dong, each year of age takes off 30 million, and there is some noise on top. A house above 4 billion gets the label 1, everything else gets 0. The model sees the labels and never the prices.
+
+```python title="logistic.py"
+import numpy as np
+
+def sample_houses(rng, n):
+    area = rng.uniform(30, 120, size=n)
+    age = rng.integers(0, 31, size=n)
+    price = (0.05 * area - 0.03 * age + 0.4
+             + rng.normal(0, 0.35, size=n))
+    return np.column_stack([area, age]), price
+
+X, price = sample_houses(np.random.default_rng(seed=42), 200)
+y = (price > 4).astype(int)
+for (a, age), g, label in zip(X[:3], price, y):
+    print(f"{a:5.1f} m², {age:2.0f} years, "
+          f"{g:.2f} billion → {label}")
+print(f"{y.sum()} of {len(y)} houses are over budget")
+```
+
+```text
+ 99.7 m², 30 years, 4.38 billion → 1
+ 69.5 m², 24 years, 3.12 billion → 0
+107.3 m²,  9 years, 5.41 billion → 1
+89 of 200 houses are over budget
+```
+
+## Trying a line first
+
+Labels are numbers too, so in principle I can fit a line through the 0s and 1s and use 0.5 as the threshold.
+
+```python
+w, b = np.polyfit(X[:, 0], y, 1)
+for a in [35, 70, 115]:
+    print(f"{a:3d} m²: {w * a + b:.2f}")
+
+w2, b2 = np.polyfit(
+    np.append(X[:, 0], [400] * 10), np.append(y, [1] * 10), 1)
+print(f"reaches 0.5 at {(0.5 - b) / w:.1f} m²")
+print("with 10 houses of 400 m²: "
+      f"reaches 0.5 at {(0.5 - b2) / w2:.1f} m²")
+```
+
+```text
+ 35 m²: -0.19
+ 70 m²: 0.37
+115 m²: 1.09
+reaches 0.5 at 77.9 m²
+with 10 houses of 400 m²: reaches 0.5 at 98.6 m²
+```
+
+The 35 m² house gets −0.19 and the 115 m² house gets 1.09. Neither can be read as a probability. A bigger nuisance is how easily the threshold moves. After adding 10 villas of 400 m², which are obviously over budget, the 0.5 crossing slides from 77.9 to 98.6 m². The line has to tilt toward the villas to reduce the squared error, even though they say nothing new about where 4 billion is.
+
+## Bending the line
+
+**Logistic regression** keeps the score $z = w^\top x + b$ and passes it through the **sigmoid** function:
+
+$$
+\sigma(z) = \frac{1}{1 + e^{-z}} .
+$$
+
+```python
+def sigmoid(z):
+    return 1 / (1 + np.exp(-z))
+
+print(sigmoid(np.array([-4, -1, 0, 1, 4])).round(3))
+```
+
+```text
+[0.018 0.269 0.5   0.731 0.982]
+```
+
+A score of 0 gives exactly 0.5. Larger scores get closer to 1, more negative scores get closer to 0, and the output never leaves that range.
+
+```chart
+type: line
+title: The sigmoid turns a score into a probability
+x: Score z
+y: Probability
+yMin: 0
+yMax: 1
+data: |
+  z; σ(z)
+  -6; 0.0025
+  -5.5; 0.0041
+  -5; 0.0067
+  -4.5; 0.0110
+  -4; 0.0180
+  -3.5; 0.0293
+  -3; 0.0474
+  -2.5; 0.0759
+  -2; 0.1192
+  -1.5; 0.1824
+  -1; 0.2689
+  -0.5; 0.3775
+  0; 0.5000
+  0.5; 0.6225
+  1; 0.7311
+  1.5; 0.8176
+  2; 0.8808
+  2.5; 0.9241
+  3; 0.9526
+  3.5; 0.9707
+  4; 0.9820
+  4.5; 0.9890
+  5; 0.9933
+  5.5; 0.9959
+  6; 0.9975
+caption: 'Figure 1. Near 0, a small change in the score moves the probability a lot. At the two ends it barely moves.'
+```
+
+Solving the formula for $z$ gives $z = \log \frac{p}{1-p}$. The ratio $p/(1-p)$ is the **odds**: $p = 0.8$ means odds of 4 to 1. So the model assumes that the log of the odds is a linear function of area and age. This keeps every weight readable, and I'll come back to that after training.
+
+## The loss, and a familiar gradient
+
+Each label is a coin flip with its own probability $p_i$. The likelihood of the label $y_i$ is $p_i$ when $y_i = 1$ and $1 - p_i$ when $y_i = 0$. Taking the negative log and averaging, as in the [likelihood post](/en/writing/maximum-likelihood-estimation/), gives the **log loss**:
+
+$$
+L = -\frac{1}{n}\sum_i \bigl[y_i \log p_i + (1 - y_i)\log(1 - p_i)\bigr] .
+$$
+
+The next post takes this formula apart. Here I need its derivative, which is surprisingly short. For one house, the derivative of the loss with respect to $z$ is $p - y$, so for the whole dataset:
+
+$$
+\nabla L = \frac{1}{n} X^\top (p - y) .
+$$
+
+It looks just like the gradient of linear regression, except that the residual is now a probability minus a label. I add a column of 1s so the intercept lives inside `theta`, then check the gradient against the numerical version from the [derivatives post](/en/writing/derivatives-and-gradients/).
+
+```python
+mean, std = X.mean(axis=0), X.std(axis=0)
+Z = np.column_stack([(X - mean) / std, np.ones(len(X))])
+
+def loss(theta):
+    p = sigmoid(Z @ theta)
+    return -np.mean(y * np.log(p) + (1 - y) * np.log(1 - p))
+
+def grad(theta):
+    return Z.T @ (sigmoid(Z @ theta) - y) / len(y)
+
+def numerical_grad(f, theta, h=1e-5):
+    return np.array([(f(theta + step) - f(theta - step)) / (2 * h)
+                     for step in h * np.eye(len(theta))])
+
+for theta in [np.zeros(3), np.array([1.0, -2.0, 0.5])]:
+    print(np.allclose(grad(theta), numerical_grad(loss, theta)))
+```
+
+```text
+True
+True
+```
+
+It matches at two arbitrary points. The log loss is convex in $\theta$, so there are no side valleys to get stuck in, and following the gradient is enough.
+
+```python
+theta = np.zeros(3)
+for step in range(5001):
+    if step in (0, 10, 100, 1000, 5000):
+        correct = np.mean((sigmoid(Z @ theta) > 0.5) == y)
+        print(f"step {step:4d}: loss {loss(theta):.4f}, "
+              f"correct {correct:.1%}")
+    theta = theta - 1.0 * grad(theta)
+print(theta.round(3))
+```
+
+```text
+step    0: loss 0.6931, correct 55.5%
+step   10: loss 0.2589, correct 92.5%
+step  100: loss 0.1701, correct 93.0%
+step 1000: loss 0.1640, correct 93.0%
+step 5000: loss 0.1640, correct 93.0%
+[ 5.386 -1.427 -1.019]
+```
+
+At the start every probability is 0.5 and the loss is $\log 2 = 0.693$. After 10 steps the model is right 92.5% of the time. From step 1,000 on, the loss stops falling.
+
+```python
+from sklearn.linear_model import LogisticRegression
+
+sk = LogisticRegression(alpha=0, tol=1e-8, max_iter=1000).fit(
+    Z[:, :2], y)
+print(sk.coef_[0].round(3), sk.intercept_.round(3))
+```
+
+```text
+[ 5.386 -1.427] [-1.019]
+```
+
+scikit-learn arrives at the same numbers. It needs `alpha=0` because `LogisticRegression` applies a Ridge penalty by default, the kind from the [previous post](/en/writing/regularization-ridge-lasso-elastic-net/). On scikit-learn older than 1.10 this parameter doesn't exist, and the equivalent is `C=np.inf`.
+
+## Reading the weights in square meters
+
+`theta` was computed on standardized columns. It's much easier to read in the original units.
+
+```python
+w = theta[:2] / std
+b = theta[2] - w @ mean
+print(f"area {w[0]:.3f}, age {w[1]:.3f}, intercept {b:.2f}")
+print(f"a brand-new house reaches 0.5 at {-b / w[0]:.1f} m²")
+print(f"10 more years of age take {-10 * w[1] / w[0]:.1f} more "
+      "m²")
+print(f"1 more m² multiplies the odds by {np.exp(w[0]):.2f}")
+```
+
+```text
+area 0.213, age -0.152, intercept -14.53
+a brand-new house reaches 0.5 at 68.4 m²
+10 more years of age take 7.2 more m²
+1 more m² multiplies the odds by 1.24
+```
+
+The signs are what I'd expect: large houses tend to go over budget, old ones less so. The 1.24 comes from $e^{0.213}$, because adding to the log of the odds means multiplying the odds. It shouldn't be read as "the probability goes up by 24%". Starting from 0.5, one more square meter brings the probability to about 0.55. Starting from 0.98, it hardly moves.
+
+The houses with a probability of exactly 0.5 are the ones where $z = 0$, which is a straight line in the plane of area and age. That line is the **decision boundary**.
+
+<Visual id="boundary" />
+
+## Against the true probability
+
+Generated data has one advantage: I know the price formula, so I can compute the true probability that a house goes over 4 billion and compare.
+
+```python
+from scipy.stats import norm
+
+def true_probability(X):
+    base_price = 0.05 * X[:, 0] - 0.03 * X[:, 1] + 0.4
+    return norm.cdf((base_price - 4) / 0.35)
+
+a_few = np.array([[60, 5], [75, 5], [90, 5], [75, 25], [90, 25]])
+p, p_true = sigmoid(a_few @ w + b), true_probability(a_few)
+for i, (a, age) in enumerate(a_few):
+    print(f"{a} m², {age:2d} years: "
+          f"model {p[i]:.2f}, from the formula {p_true[i]:.2f}")
+
+X_new, price_new = sample_houses(
+    np.random.default_rng(seed=1), 10_000)
+y_new = price_new > 4
+print("correct on 10,000 new houses: "
+      f"{np.mean((X_new @ w + b > 0) == y_new):.1%}")
+print("knowing the formula: "
+      f"{np.mean((true_probability(X_new) > 0.5) == y_new):.1%}")
+```
+
+```text
+60 m²,  5 years: model 0.07, from the formula 0.02
+75 m²,  5 years: model 0.66, from the formula 0.50
+90 m²,  5 years: model 0.98, from the formula 0.98
+75 m², 25 years: model 0.08, from the formula 0.04
+90 m², 25 years: model 0.69, from the formula 0.67
+correct on 10,000 new houses: 93.5%
+knowing the formula: 93.8%
+```
+
+For clear-cut houses the two columns are close. Near the boundary the model is further off. The 75 m², 5-year-old house gets 0.66 when it should be 0.50, because only a few dozen of the 200 houses sit near the line. It is still right on 93.5% of 10,000 new houses, and someone who knew the formula would only reach 93.8%. The rest is noise that no model can predict.
+
+## Why not use MSE?
+
+Subtracting the label from the probability and squaring also gives a loss function. Here is how it reacts when the label is 1 but the score $z$ is very negative, meaning the model is wrong and confident about it.
+
+```python
+for z in [-8, -4, 0, 4]:
+    p = sigmoid(z)
+    print(f"z = {z:2d}: log loss {-np.log(p):.2f}, "
+          f"slope {p - 1:.4f}; MSE {(1 - p) ** 2:.2f}, "
+          f"slope {-2 * (1 - p) ** 2 * p:.4f}")
+```
+
+```text
+z = -8: log loss 8.00, slope -0.9997; MSE 1.00, slope -0.0007
+z = -4: log loss 4.02, slope -0.9820; MSE 0.96, slope -0.0347
+z =  0: log loss 0.69, slope -0.5000; MSE 0.25, slope -0.2500
+z =  4: log loss 0.02, slope -0.0180; MSE 0.00, slope -0.0006
+```
+
+At $z = -8$ the log loss has a slope close to 1 in size, while MSE is down to 0.0007. The derivative of MSE carries an extra factor of $p(1-p)$, which is almost 0 once the sigmoid saturates. The gradient nearly switches off exactly where the model needs the most correction.
+
+```chart
+type: line
+title: Loss when the label is 1
+x: Score z
+y: Loss
+yMin: 0
+data: |
+  z; Log loss; MSE
+  -8; 8.0003; 0.9993
+  -7.5; 7.5006; 0.9989
+  -7; 7.0009; 0.9982
+  -6.5; 6.5015; 0.9970
+  -6; 6.0025; 0.9951
+  -5.5; 5.5041; 0.9919
+  -5; 5.0067; 0.9867
+  -4.5; 4.5110; 0.9781
+  -4; 4.0181; 0.9644
+  -3.5; 3.5298; 0.9422
+  -3; 3.0486; 0.9074
+  -2.5; 2.5789; 0.8540
+  -2; 2.1269; 0.7758
+  -1.5; 1.7014; 0.6684
+  -1; 1.3133; 0.5344
+  -0.5; 0.9741; 0.3875
+  0; 0.6931; 0.2500
+  0.5; 0.4741; 0.1425
+  1; 0.3133; 0.0723
+  1.5; 0.2014; 0.0333
+  2; 0.1269; 0.0142
+  2.5; 0.0789; 0.0058
+  3; 0.0486; 0.0022
+  3.5; 0.0298; 0.0009
+  4; 0.0181; 0.0003
+caption: 'Figure 3. The left side is where the model is confidently wrong. Log loss is still steep there, MSE is flat.'
+```
+
+To see the consequence, I start both from a terrible place, with the signs of the weights completely reversed.
+
+```python
+def grad_mse(theta):
+    p = sigmoid(Z @ theta)
+    return 2 * Z.T @ ((p - y) * p * (1 - p)) / len(y)
+
+for name, g in [("log loss", grad), ("MSE     ", grad_mse)]:
+    theta_bad = np.array([-10.0, 10.0, 0.0])
+    for step in range(1001):
+        if step in (0, 100, 1000):
+            correct = np.mean((sigmoid(Z @ theta_bad) > 0.5) == y)
+            print(f"{name} step {step:4d}: correct {correct:.0%}")
+        theta_bad = theta_bad - 1.0 * g(theta_bad)
+```
+
+```text
+log loss step    0: correct 18%
+log loss step  100: correct 93%
+log loss step 1000: correct 93%
+MSE      step    0: correct 18%
+MSE      step  100: correct 24%
+MSE      step 1000: correct 63%
+```
+
+With the same learning rate, log loss gets out within 100 steps. MSE is still only 63% correct after 1,000.
+
+## Limits
+
+Logistic regression draws a straight boundary. If the "over budget" region were a circle or several separate patches, I'd have to add columns such as $x^2$ or switch models.
+
+The second limit is stranger: data that is too easy also causes trouble. I remove every house priced near 4 billion so that the two groups are fully separated.
+
+```python
+clear = np.abs(price - 4) > 0.8  # drop houses close to the budget
+Z_r, y_r = Z[clear], y[clear]
+theta_r = np.zeros(3)
+for step in range(1, 100_001):
+    theta_r -= Z_r.T @ (sigmoid(Z_r @ theta_r) - y_r) / len(y_r)
+    if step in (100, 10_000, 100_000):
+        print(f"step {step:6d}: {theta_r.round(1)}")
+
+fit_r = LogisticRegression(alpha=1).fit(Z_r[:, :2], y_r)
+print("with a Ridge penalty:", fit_r.coef_[0].round(1),
+      fit_r.intercept_.round(1))
+```
+
+```text
+step    100: [ 4.4 -0.8 -1. ]
+step  10000: [13.  -2.7 -4.6]
+step 100000: [21.1 -4.3 -8.1]
+with a Ridge penalty: [ 3.5 -0.7] [-1.]
+```
+
+The weights keep growing. Once a line separates the two groups perfectly, doubling every weight pushes the probabilities closer to 0 or 1 and lowers the loss again, so there is nowhere to stop. A small penalty fixes it, which is why scikit-learn has one on by default.
+
+The next post returns to log loss: why it's a log, how the same formula comes out of entropy, and what happens when the machine rounds a probability to exactly 1.

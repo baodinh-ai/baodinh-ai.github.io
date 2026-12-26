@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 306" width="600" height="306" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Gradient size in 20 blocks before training</title>
+<line x1="50" y1="250" x2="592" y2="250" stroke="#35463f" stroke-width="1" stroke-linecap="round"/>
+<text x="42" y="255" font-size="15" fill="#9fada4" text-anchor="end">0.1</text>
+<line x1="50" y1="197.5" x2="592" y2="197.5" stroke="#35463f" stroke-width="1" stroke-linecap="round"/>
+<text x="42" y="202.5" font-size="15" fill="#9fada4" text-anchor="end">1</text>
+<line x1="50" y1="145" x2="592" y2="145" stroke="#35463f" stroke-width="1" stroke-linecap="round"/>
+<text x="42" y="150" font-size="15" fill="#9fada4" text-anchor="end">10</text>
+<line x1="50" y1="92.5" x2="592" y2="92.5" stroke="#35463f" stroke-width="1" stroke-linecap="round"/>
+<text x="42" y="97.5" font-size="15" fill="#9fada4" text-anchor="end">100</text>
+<line x1="50" y1="40" x2="592" y2="40" stroke="#35463f" stroke-width="1" stroke-linecap="round"/>
+<text x="42" y="45" font-size="15" fill="#9fada4" text-anchor="end">1,000</text>
+<path d="M64 69.1L91.2 77.7L118.3 84.7L145.5 95.4L172.6 104.1L199.8 114.1L226.9 121.3L254.1 128.9L281.3 136.1L308.4 142.3L335.6 149.7L362.7 159.9L389.9 166.9L417.1 175.2L444.2 186.1L471.4 190.6L498.5 197.9L525.7 205.7L552.8 215.4L580 221.4" fill="none" stroke="#3987e5" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="64" cy="69.1" r="4" fill="#3987e5" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="91.2" cy="77.7" r="4" fill="#3987e5" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="118.3" cy="84.7" r="4" fill="#3987e5" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="145.5" cy="95.4" r="4" fill="#3987e5" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="172.6" cy="104.1" r="4" fill="#3987e5" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="199.8" cy="114.1" r="4" fill="#3987e5" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="226.9" cy="121.3" r="4" fill="#3987e5" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="254.1" cy="128.9" r="4" fill="#3987e5" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="281.3" cy="136.1" r="4" fill="#3987e5" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="308.4" cy="142.3" r="4" fill="#3987e5" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="335.6" cy="149.7" r="4" fill="#3987e5" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="362.7" cy="159.9" r="4" fill="#3987e5" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="389.9" cy="166.9" r="4" fill="#3987e5" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="417.1" cy="175.2" r="4" fill="#3987e5" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="444.2" cy="186.1" r="4" fill="#3987e5" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="471.4" cy="190.6" r="4" fill="#3987e5" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="498.5" cy="197.9" r="4" fill="#3987e5" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="525.7" cy="205.7" r="4" fill="#3987e5" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="552.8" cy="215.4" r="4" fill="#3987e5" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="580" cy="221.4" r="4" fill="#3987e5" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="60" cy="16" r="6" fill="#3987e5"/>
+<text x="73" y="22" font-size="16" fill="#e6ece4">without shortcut</text>
+<path d="M64 151.6L91.2 163.6L118.3 170.5L145.5 176.1L172.6 180.3L199.8 185L226.9 188L254.1 191.8L281.3 194.1L308.4 195.1L335.6 196L362.7 197.5L389.9 200L417.1 201.2L444.2 203.4L471.4 204.1L498.5 204.3L525.7 204L552.8 206.3L580 207.1" fill="none" stroke="#d95926" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="64" cy="151.6" r="4" fill="#d95926" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="91.2" cy="163.6" r="4" fill="#d95926" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="118.3" cy="170.5" r="4" fill="#d95926" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="145.5" cy="176.1" r="4" fill="#d95926" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="172.6" cy="180.3" r="4" fill="#d95926" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="199.8" cy="185" r="4" fill="#d95926" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="226.9" cy="188" r="4" fill="#d95926" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="254.1" cy="191.8" r="4" fill="#d95926" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="281.3" cy="194.1" r="4" fill="#d95926" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="308.4" cy="195.1" r="4" fill="#d95926" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="335.6" cy="196" r="4" fill="#d95926" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="362.7" cy="197.5" r="4" fill="#d95926" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="389.9" cy="200" r="4" fill="#d95926" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="417.1" cy="201.2" r="4" fill="#d95926" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="444.2" cy="203.4" r="4" fill="#d95926" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="471.4" cy="204.1" r="4" fill="#d95926" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="498.5" cy="204.3" r="4" fill="#d95926" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="525.7" cy="204" r="4" fill="#d95926" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="552.8" cy="206.3" r="4" fill="#d95926" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="580" cy="207.1" r="4" fill="#d95926" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="330" cy="16" r="6" fill="#d95926"/>
+<text x="343" y="22" font-size="16" fill="#e6ece4">with shortcut</text>
+<text x="64" y="272" font-size="15" fill="#9fada4" text-anchor="middle">1</text>
+<text x="172.6" y="272" font-size="15" fill="#9fada4" text-anchor="middle">5</text>
+<text x="308.4" y="272" font-size="15" fill="#9fada4" text-anchor="middle">10</text>
+<text x="444.2" y="272" font-size="15" fill="#9fada4" text-anchor="middle">15</text>
+<text x="580" y="272" font-size="15" fill="#9fada4" text-anchor="middle">20</text>
+<text x="320" y="296" font-size="16" fill="#c1ccc3" text-anchor="middle">block (1 is closest to the input)</text>
+</svg>

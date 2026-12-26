@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 318" width="600" height="318" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Influence of each symbol on the final answer, before training</title>
+<line x1="54" y1="248.4" x2="592" y2="248.4" stroke="#35463f" stroke-width="1" stroke-linecap="round"/>
+<text x="47" y="253.4" font-size="15" fill="#9fada4" text-anchor="end">10⁻¹⁶</text>
+<line x1="54" y1="193.9" x2="592" y2="193.9" stroke="#35463f" stroke-width="1" stroke-linecap="round"/>
+<text x="47" y="198.9" font-size="15" fill="#9fada4" text-anchor="end">10⁻¹²</text>
+<line x1="54" y1="139.4" x2="592" y2="139.4" stroke="#35463f" stroke-width="1" stroke-linecap="round"/>
+<text x="47" y="144.4" font-size="15" fill="#9fada4" text-anchor="end">10⁻⁸</text>
+<line x1="54" y1="84.9" x2="592" y2="84.9" stroke="#35463f" stroke-width="1" stroke-linecap="round"/>
+<text x="47" y="89.9" font-size="15" fill="#9fada4" text-anchor="end">10⁻⁴</text>
+<path d="M64 252.8L72.8 249.7L81.6 247.1L90.4 243.4L99.3 239.5L108.1 236.4L116.9 233.4L125.7 230.4L134.5 226.5L143.3 223.3L152.1 220.6L160.9 217.1L169.8 213.4L178.6 209.8L187.4 206.6L196.2 204.1L205 200.3L213.8 196.8L222.6 193.9L231.5 190.6L240.3 187.4L249.1 182.9L257.9 179.9L266.7 177.4L275.5 174.1L284.3 170.4L293.2 167.2L302 164.6L310.8 160.3L319.6 156.7L328.4 153.2L337.2 150L346 148.2L354.8 143.9L363.7 140.8L372.5 137.6L381.3 133.7L390.1 130.5L398.9 126.5L407.7 123.3L416.5 121L425.4 117.8L434.2 114.6L443 109.5L451.8 105.9L460.6 103.8L469.4 97.6L478.2 94.9L487.1 93.5L495.9 89.8L504.7 85.2L513.5 84.5L522.3 78.9L531.1 73.4L539.9 73.7L548.7 66.9L557.6 65.4L566.4 62.8L575.2 60.2L584 57" fill="none" stroke="#3987e5" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="60" cy="16" r="6" fill="#3987e5"/>
+<text x="73" y="22" font-size="16" fill="#e6ece4">RNN</text>
+<path d="M64 227.5L72.8 225.2L81.6 222.6L90.4 220L99.3 217.5L108.1 215L116.9 212.4L125.7 209.9L134.5 207.4L143.3 204.8L152.1 202.1L160.9 199.6L169.8 197L178.6 194.4L187.4 191.7L196.2 189.1L205 186.5L213.8 183.7L222.6 180.9L231.5 178.2L240.3 175.5L249.1 172.7L257.9 170L266.7 167.1L275.5 164.3L284.3 161.5L293.2 158.7L302 156L310.8 153.2L319.6 150.4L328.4 147.8L337.2 145.1L346 142.4L354.8 139.8L363.7 137.2L372.5 134.7L381.3 132.2L390.1 129.7L398.9 127.3L407.7 124.8L416.5 122.3L425.4 119.7L434.2 116.9L443 114.1L451.8 111L460.6 108L469.4 104.9L478.2 101.8L487.1 98.7L495.9 95.7L504.7 92.5L513.5 89.5L522.3 86.5L531.1 83.5L539.9 80.5L548.7 77.3L557.6 74.1L566.4 70.8L575.2 67.4L584 63.5" fill="none" stroke="#199e70" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="160" cy="16" r="6" fill="#199e70"/>
+<text x="173" y="22" font-size="16" fill="#e6ece4">LSTM</text>
+<path d="M64 65.1L72.8 65.4L81.6 65.7L90.4 66L99.3 66.3L108.1 66.6L116.9 67L125.7 67.3L134.5 67.6L143.3 67.9L152.1 68.3L160.9 68.6L169.8 68.9L178.6 69.2L187.4 69.5L196.2 69.8L205 70L213.8 70.3L222.6 70.5L231.5 70.7L240.3 70.8L249.1 70.9L257.9 71L266.7 71.1L275.5 71.2L284.3 71.1L293.2 71.1L302 71.1L310.8 71.1L319.6 71.1L328.4 71L337.2 71L346 70.9L354.8 70.9L363.7 70.8L372.5 70.8L381.3 70.7L390.1 70.6L398.9 70.6L407.7 70.5L416.5 70.4L425.4 70.3L434.2 70.2L443 70.1L451.8 70.1L460.6 70L469.4 69.9L478.2 69.8L487.1 69.7L495.9 69.6L504.7 69.5L513.5 69.4L522.3 69.2L531.1 69.1L539.9 69L548.7 68.8L557.6 68.6L566.4 68.4L575.2 68.5L584 64.8" fill="none" stroke="#d95926" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="280" cy="16" r="6" fill="#d95926"/>
+<text x="293" y="22" font-size="16" fill="#e6ece4">LSTM, open gate</text>
+<text x="64" y="284" font-size="15" fill="#9fada4" text-anchor="middle">1</text>
+<text x="231.5" y="284" font-size="15" fill="#9fada4" text-anchor="middle">20</text>
+<text x="407.7" y="284" font-size="15" fill="#9fada4" text-anchor="middle">40</text>
+<text x="584" y="284" font-size="15" fill="#9fada4" text-anchor="middle">60</text>
+<text x="324" y="308" font-size="16" fill="#c1ccc3" text-anchor="middle">position in the sequence (60 is the last symbol)</text>
+</svg>

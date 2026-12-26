@@ -1,0 +1,261 @@
+---
+title: 'Tokenization and Byte Pair Encoding'
+description: 'Byte pair encoding from scratch on 670,000 English words, and why GPT-2 needs 13 tokens for a sentence in English but 83 for the same sentence in Vietnamese.'
+slug: tokenization-and-bpe
+lang: en
+type: guide
+date: 2027-02-14
+tags: [nlp, llm, algorithms]
+draft: true
+series: ml-den-agent
+chapter: 6
+order: 46
+translationOf: tokenization-and-bpe
+related:
+  - word-embeddings
+  - neural-language-models
+  - naive-bayes
+visuals:
+  - kind: image
+    id: step-by-step-merges
+    src: /images/posts/tokenization-and-bpe/step-by-step-merges.svg
+    srcDark: /images/posts/tokenization-and-bpe/step-by-step-merges-dark.svg
+    alt: 'The word “northern” starts out as a word marker plus eight letters. Rules are applied one after another in the order they were learned, and the pieces gradually merge into fewer, longer ones.'
+    caption: 'Figure 1. Rules run in the order they were learned, earliest first.'
+  - kind: image
+    id: two-languages
+    src: /images/posts/tokenization-and-bpe/two-languages.svg
+    srcDark: /images/posts/tokenization-and-bpe/two-languages-dark.svg
+    alt: 'GPT-2 cuts “All human beings are born free” into 6 tokens, one per word. It cuts the Vietnamese sentence with the same meaning into 43 pieces, most of them single bytes shown in hex. The multilingual-e5 tokenizer cuts it into 10 tokens, one per syllable.'
+    caption: 'Figure 3. Boxes such as E1 and BA are single bytes, not enough to make up a letter on their own.'
+---
+
+A neural network only works with numbers. Images already are numbers, but text has to be converted: cut the sentence into pieces, give each piece a number, and feed the sequence of numbers to the model. Each piece is a **token**. It sounds like a minor detail, but the way you cut decides what the model can read, and also how large the API bill gets.
+
+## Too many words, letters too small
+
+The most obvious idea is one number per word. I count them in the first part of [text8](http://mattmahoney.net/dc/textdata.html), a cleaned-up copy of English Wikipedia.
+
+```python title="bpe.py"
+import re
+from collections import Counter
+
+text = open("en.txt").read().lower()
+words = Counter(re.findall(r"[^\W\d_]+", text))
+print(f"{sum(words.values()):,} words, "
+      f"{len(words):,} different ones")
+print("seen only once: "
+      f"{sum(k == 1 for k in words.values()):,}")
+```
+
+```text
+676,745 words, 40,897 different ones
+seen only once: 19,102
+```
+
+Over 40,000 different words, and almost half of them show up exactly once: names, foreign words, typos. The list is never complete. Tomorrow someone writes a new name and the model is stuck.
+
+The opposite is one number per letter. A few dozen numbers are enough and the model never gets stuck, but every sentence becomes about six times longer, and the model has to learn from scratch that t, h, and e together make "the".
+
+**BPE** (byte pair encoding) sits in between. Common things get a token of their own, and rare ones are built from smaller pieces.
+
+## Merge the most common pair
+
+Start with single letters. Count which two pieces sit next to each other most often and merge them into a new piece. Repeat.
+
+```python
+def count_pairs(words):
+    pairs = Counter()
+    for t, k in words.items():
+        for a, b in zip(t, t[1:]):
+            pairs[a, b] += k
+    return pairs
+
+def merge(t, a, b):
+    out = []
+    for c in t:
+        if out and out[-1] == a and c == b:
+            out[-1] = a + b
+        else:
+            out.append(c)
+    return tuple(out)
+```
+
+I try it with three words: "the" seen 5 times, "then" 4 times, "other" 3 times.
+
+```python
+tiny = {tuple("the"): 5, tuple("then"): 4, tuple("other"): 3}
+for _ in range(4):
+    pairs = count_pairs(tiny)
+    (a, b), k = pairs.most_common(1)[0]
+    tiny = {merge(t, a, b): k for t, k in tiny.items()}
+    print(f"{a} + {b} ({k} times):",
+          ", ".join(" ".join(t) for t in tiny))
+```
+
+```text
+t + h (12 times): th e, th e n, o th e r
+th + e (12 times): the, the n, o the r
+the + n (4 times): the, then, o the r
+o + the (3 times): the, then, othe r
+```
+
+The pair t + h occurs 12 times and is merged first. After four merges, "the" and "then" are single pieces, while the rarer "other" still has two.
+
+## Letting it read Wikipedia
+
+```python
+def learn_bpe(words, steps):  # _ marks a word start
+    words = {
+        ("_", *t): k for t, k in words.items() if k >= 5}
+    rules = []
+    for _ in range(steps):
+        (a, b), _ = count_pairs(words).most_common(1)[0]
+        rules.append((a, b))
+        words = {merge(t, a, b) if a in t else t: k
+              for t, k in words.items()}
+    return rules
+
+rules = learn_bpe(words, 2000)
+name = [a + b for a, b in rules]
+print("steps 1-16:", " ".join(name[:16]))
+print("steps 101-112:", " ".join(name[100:112]))
+print("steps 1991-2000:", " ".join(name[1990:]))
+```
+
+```text
+steps 1-16: _t _a _th in _o er _the _s re en _f on _c is _w _of
+steps 101-112: _de _three _by _with ter ven _it ix el ay _ar _four
+steps 1991-2000: _outside ires _indic _help _put _white _image _chemical _newton mann
+```
+
+The `_` marks a piece that starts a word, so that the spaces can be put back later.
+
+The first rules pick up common first letters, and already "th", "in", "er", and the whole word "the". Around rule 100 come short words and word parts such as "ter" and "el". By rule 2,000 there are whole words like "outside" and "white". Nobody told it about words or suffixes. It only counts, and these pieces surface because they really are the ones reused most.
+
+To cut a new word, I split it into letters and apply the rules in the order they were learned.
+
+```python
+rank = {pairs: i for i, pairs in enumerate(rules)}
+
+def encode(word, limit=2000):
+    t = ("_", *word)
+    while True:
+        pairs = min(zip(t, t[1:]), default=None,
+                  key=lambda c: rank.get(c, limit))
+        if rank.get(pairs, limit) >= limit:
+            return t
+        t = merge(t, *pairs)
+
+for sentence in [
+    "the school near the river", "flabbergasted villagers",
+    "tokenizer of chatgpt"]:
+    print(
+        " ".join(
+            " ".join(encode(t)) for t in sentence.split()))
+```
+
+```text
+_the _school _near _the _river
+_fl ab ber g ast ed _v ill ag ers
+_to k en iz er _of _ch at g pt
+```
+
+<Visual id="step-by-step-merges" />
+
+In "the school near the river" every word is one token. "flabbergasted" is rare and gets chopped up. "tokenizer" and "chatgpt" have never been seen, but they can still be written with smaller pieces, so nothing gets stuck.
+
+## How many rules are enough?
+
+```python
+sample = re.findall(r"[^\W\d_]+", text[-200_000:])
+RESULTS = {}
+for limit in [0, 100, 300, 1000, 2000]:
+    length = sum(len(encode(t, limit)) for t in sample)
+    RESULTS[limit] = length / len(sample)
+    print(f"{limit:5,d} rules: "
+          f"{RESULTS[limit]:.2f} tokens per word")
+```
+
+```text
+    0 rules: 5.93 tokens per word
+  100 rules: 3.24 tokens per word
+  300 rules: 2.51 tokens per word
+1,000 rules: 1.94 tokens per word
+2,000 rules: 1.68 tokens per word
+```
+
+```chart
+type: line
+title: More rules, shorter sentences
+x: Number of rules
+y: Tokens per word
+yMin: 1
+yMax: 6
+data: |
+  rules; Tokens per word
+  0; 5.93
+  100; 3.24
+  300; 2.51
+  1000; 1.94
+  2000; 1.68
+caption: 'Figure 2. The first few hundred rules save the most.'
+```
+
+Shorter sequences make the model faster, because the cost depends on the number of tokens. In exchange, every new token adds a row of parameters to learn, and rare tokens come with few examples to learn from. Today's large models use roughly 50,000 to 250,000 tokens.
+
+## 13 tokens or 83 for the same sentence
+
+This is the first article of the Universal Declaration of Human Rights, in two languages, through two real tokenizers.
+
+```python
+from transformers import AutoTokenizer
+
+sentence = {"vi": "Tất cả mọi người sinh out đều được tự do "
+             "và bình đẳng về nhân phẩm và quyền lợi.",
+       "en": "All human beings are born free and equal "
+             "in dignity and rights."}
+for name in ["openai-community/gpt2",
+            "intfloat/multilingual-e5-small"]:
+    t = AutoTokenizer.from_pretrained(name)
+    print(f"{name.split('/')[1]:22s} {len(t):7,d} tokens,",
+          ", ".join(f"{k}: {len(t.tokenize(c))}"
+                    for k, c in sentence.items()))
+```
+
+```text
+gpt2                    50,257 tokens, vi: 83, en: 13
+multilingual-e5-small  250,002 tokens, vi: 20, en: 15
+```
+
+<Visual id="two-languages" />
+
+GPT-2's tokenizer learned almost entirely from English, so each English word is one token. For Vietnamese it has no rule for letters like "ấ" or "ườ" and has to fall back to single bytes, and one "ấ" alone takes three. The sentence is six times longer, which means paying six times as much and using six times as much of the context window. The multilingual-e5 tokenizer, which learned from many languages, needs only 20 tokens.
+
+## Two strings that look the same
+
+There's a trap that anyone working with accented text runs into sooner or later.
+
+```python
+import unicodedata
+
+a = "Tiếng Việt"
+b = unicodedata.normalize("NFD", a)
+print(a, b, a == b, len(a), len(b))
+print(len(t.tokenize(a)), len(t.tokenize(b)))
+```
+
+```text
+Tiếng Việt Tiếng Việt False 10 14
+2 5
+```
+
+They print the same but don't compare equal. Unicode allows "ế" to be written as one character, or as an e plus a circumflex plus an acute accent. Text extracted from PDFs or coming from a Mac is often in the second form. The tokenizer sees two different strings, and here the count goes from 2 tokens to 5. Before doing anything with accented text, bring it all into one form with `unicodedata.normalize("NFC", s)`.
+
+## Limits
+
+BPE cuts by frequency and knows nothing about meaning. It also blinds the model to whatever is inside a token. Ask a language model how many r's are in "strawberry" and it can easily get it wrong, because it receives a few numbers and not ten letters.
+
+Real tokenizers also work on bytes instead of letters and have to handle punctuation, digits, and capital letters. The core is still the loop above.
+
+Every token now has a number, but the fact that numbers 512 and 513 are neighbors means nothing. The [next post](/en/writing/word-embeddings/) replaces each number with a vector, so that words with similar meanings end up close together.

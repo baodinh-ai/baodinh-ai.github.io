@@ -1,0 +1,208 @@
+---
+title: 'Mạng tích chập: từ nét cạnh đến cả chiếc giày'
+description: 'Hai lớp tích chập và hai lần gộp nhận ra 89,3% ảnh quần áo, hơn mạng thường 2,5 điểm với số tham số gần bằng nhau. Xem bên trong nó nhìn thấy gì, và ảnh lệch bao nhiêu thì nó chịu thua.'
+englishTitle: 'A Convolutional Neural Network, Layer by Layer'
+englishDescription: 'Two convolutional layers with pooling reach 89.3% on clothing images, 2.5 points above a plain network of similar size. A look at what each layer sees, and at how far an image can shift.'
+slug: convolutional-neural-networks
+lang: vi
+type: guide
+date: 2027-02-10
+tags:
+  - deep-learning
+  - computer-vision
+  - classification
+draft: true
+series: ml-den-agent
+chapter: 5
+order: 43
+related:
+  - convolution
+  - pytorch-training-loop
+  - residual-connections
+visuals:
+  - kind: image
+    id: ben-trong
+    src: /images/posts/convolutional-neural-networks/ben-trong.svg
+    srcDark: /images/posts/convolutional-neural-networks/ben-trong-dark.svg
+    alt: 'Ảnh một chiếc bốt 28 × 28, 16 tấm phản ứng của lớp đầu và 32 tấm 7 × 7 của lớp sau. Các tấm lớp đầu vẫn còn rõ hình chiếc bốt, có tấm chỉ giữ viền, có tấm chỉ giữ phần thân. Các tấm lớp sau chỉ còn vài ô đậm. Một ô vuông 10 × 10 trên ảnh được nối với một ô ở lớp sau.'
+    caption: 'Hình 1. Một chiếc bốt đi qua hai lớp tích chập. Ô cam nhỏ ở lớp 2 được tính từ vùng cam 10 × 10 trên ảnh gốc.'
+---
+
+[Bài trước](/vi/writing/convolution/) có một bộ lọc nhỏ trượt khắp ảnh, và một mạng tự học lấy các bộ lọc của nó. Bài này ghép chúng thành một mạng tích chập (CNN) đúng nghĩa cho ảnh quần áo 28 × 28.
+
+```python title="cnn.py"
+import torch
+from torch import nn
+from torchvision.datasets import FashionMNIST
+
+hoc = FashionMNIST("data", train=True, download=True)
+thi = FashionMNIST("data", train=False)
+X, y = hoc.data[:, None].float() / 255, hoc.targets
+X_test, y_test = thi.data[:, None].float() / 255, thi.targets
+print(X.shape)
+```
+
+```text
+torch.Size([60000, 1, 28, 28])
+```
+
+Ảnh giờ có thêm một chiều cho số kênh: 1 với ảnh xám, 3 với ảnh màu.
+
+## Từng lớp một
+
+```python
+torch.manual_seed(0)
+mang = nn.Sequential(
+    nn.Conv2d(1, 16, 3, padding=1), nn.ReLU(),
+    nn.MaxPool2d(2), nn.Conv2d(16, 32, 3, padding=1),
+    nn.ReLU(), nn.MaxPool2d(2), nn.Flatten(),
+    nn.Linear(32 * 7 * 7, 64), nn.ReLU(), nn.Linear(64, 10))
+H = X[:1]
+for lop in mang:
+    H = lop(H)
+    so = sum(p.numel() for p in lop.parameters())
+    print(f"{type(lop).__name__:9s} "
+          f"{str(tuple(H.shape)):16s} {so:7,d}")
+```
+
+```text
+Conv2d    (1, 16, 28, 28)      160
+ReLU      (1, 16, 28, 28)        0
+MaxPool2d (1, 16, 14, 14)        0
+Conv2d    (1, 32, 14, 14)    4,640
+ReLU      (1, 32, 14, 14)        0
+MaxPool2d (1, 32, 7, 7)          0
+Flatten   (1, 1568)              0
+Linear    (1, 64)          100,416
+ReLU      (1, 64)                0
+Linear    (1, 10)              650
+```
+
+Cột giữa là kích thước sau mỗi lớp. Lớp `Conv2d` đầu có 16 bộ lọc nên cho ra 16 tấm ảnh. `MaxPool2d(2)` chia mỗi tấm thành các ô 2 × 2 và chỉ giữ số lớn nhất trong ô, nên chiều cao và chiều rộng còn một nửa. Việc này gọi là **gộp** (pooling).
+
+Lớp tích chập thứ hai có 32 bộ lọc, mỗi bộ là một khối 16 × 3 × 3, vì nó nhìn cả 16 tấm của lớp trước cùng lúc. Có 32 × (16 × 9 + 1) = 4.640 tham số.
+
+<Visual id="ben-trong" />
+
+Các tấm ở lớp đầu vẫn là hình chiếc bốt, có tấm chỉ giữ viền trên, có tấm chỉ giữ phần đế. Tới lớp thứ hai thì mỗi tấm chỉ còn 49 ô và khó đọc hơn nhiều.
+
+Gộp có một tác dụng không thấy ngay. Một ô ở lớp cuối nhìn được vùng 10 × 10 trên ảnh gốc, dù mọi bộ lọc đều chỉ 3 × 3. Càng xếp nhiều lớp thì mỗi ô càng nhìn rộng, từ nét cạnh tới góc, rồi tới cả một phần của chiếc giày.
+
+## So với mạng thường
+
+```python
+def dung(m, X):
+    with torch.no_grad():
+        return (
+            (m(X).argmax(1) == y_test).float().mean().item())
+
+def huan_luyen(m, so_vong=5):
+    toi_uu = torch.optim.Adam(m.parameters(), lr=1e-3)
+    for vong in range(so_vong):
+        for i in torch.randperm(len(y)).split(128):
+            loss = nn.functional.cross_entropy(m(X[i]), y[i])
+            toi_uu.zero_grad()
+            loss.backward()
+            toi_uu.step()
+        print(f"vòng {vong + 1}: {dung(m, X_test):.1%}")
+
+huan_luyen(mang)
+```
+
+```text
+vòng 1: 84.5%
+vòng 2: 87.7%
+vòng 3: 88.1%
+vòng 4: 89.0%
+vòng 5: 89.3%
+```
+
+```python
+torch.manual_seed(0)
+mlp = nn.Sequential(nn.Flatten(), nn.Linear(784, 128),
+                    nn.ReLU(), nn.Linear(128, 10))
+huan_luyen(mlp)
+print(f"{sum(p.numel() for p in mlp.parameters()):,} tham "
+      "số")
+```
+
+```text
+vòng 1: 83.2%
+vòng 2: 84.7%
+vòng 3: 85.8%
+vòng 4: 86.7%
+vòng 5: 86.8%
+101,770 tham số
+```
+
+Mạng thường có 101.770 tham số, CNN có 105.866, xem như bằng nhau. CNN hơn 2,5 điểm, và gần như toàn bộ tham số của nó nằm ở lớp `Linear` phía sau. Cả hai lớp tích chập cộng lại chỉ có 4.800.
+
+Nó tốt hơn ở đâu?
+
+```python
+with torch.no_grad():
+    a = mang(X_test).argmax(1) == y_test
+    b = mlp(X_test).argmax(1) == y_test
+for c in range(10):
+    k = y_test == c
+    print(f"{hoc.classes[c]:11s}: "
+          f"CNN {a[k].float().mean():.1%}, "
+          f"MLP {b[k].float().mean():.1%}")
+```
+
+```text
+T-shirt/top: CNN 89.8%, MLP 81.9%
+Trouser    : CNN 97.5%, MLP 95.6%
+Pullover   : CNN 83.0%, MLP 80.4%
+Dress      : CNN 85.6%, MLP 88.1%
+Coat       : CNN 83.8%, MLP 80.4%
+Sandal     : CNN 97.7%, MLP 93.0%
+Shirt      : CNN 66.3%, MLP 60.9%
+Sneaker    : CNN 94.8%, MLP 93.7%
+Bag        : CNN 98.4%, MLP 97.2%
+Ankle boot : CNN 96.6%, MLP 96.3%
+```
+
+Chín trong mười loại đều nhỉnh hơn, nhiều nhất là áo thun và áo sơ mi. Váy thì lại kém đi một chút. Áo sơ mi vẫn khó nhất, chỉ đúng hai phần ba, vì ở cỡ này nó thật sự giống áo thun và áo khoác.
+
+## Dịch ảnh thì sao?
+
+```python
+for k in [0, 1, 2, 4]:
+    A = nn.functional.pad(X_test, (k, 0))[..., :28]
+    print(f"dịch phải {k} điểm: CNN {dung(mang, A):.1%}, "
+          f"MLP {dung(mlp, A):.1%}")
+```
+
+```text
+dịch phải 0 điểm: CNN 89.3%, MLP 86.8%
+dịch phải 1 điểm: CNN 86.5%, MLP 77.2%
+dịch phải 2 điểm: CNN 76.2%, MLP 52.0%
+dịch phải 4 điểm: CNN 26.9%, MLP 22.7%
+```
+
+```chart
+type: line
+title: Độ chính xác khi ảnh bị dịch
+x: Số điểm dịch sang phải
+y: Đúng (%)
+yMin: 0
+yMax: 100
+data: |
+  điểm; CNN; Mạng thường
+  0; 89.3; 86.8
+  1; 86.5; 77.2
+  2; 76.2; 52.0
+  4; 26.9; 22.7
+caption: 'Hình 2. CNN chịu được một hai điểm, tới bốn điểm thì cả hai cùng hỏng.'
+```
+
+Dịch hai điểm, CNN còn 76,2% và mạng thường còn 52,0%. Nhưng dịch bốn điểm thì CNN cũng chỉ còn 26,9%. Phần tích chập vẫn tìm ra đúng các nét đó, ở chỗ mới. Vấn đề là sau đó mình trải 32 tấm 7 × 7 thành một hàng 1.568 số rồi đưa vào lớp `Linear`, và lớp này lại gắn trọng số với từng vị trí. Gộp hai lần chỉ che được những xê dịch nhỏ.
+
+Mạng chữ số ở bài trước không bị vậy, vì nó lấy giá trị lớn nhất trên cả tấm. Nhiều CNN hiện đại lấy trung bình cả tấm, cũng cùng ý đó.
+
+## Giới hạn
+
+Thêm vài lớp, thêm BatchNorm và train lâu hơn thì bộ dữ liệu này lên được trên 90%. Mình dừng ở đây vì mỗi vòng đã mất chừng mười giây trên CPU.
+
+Càng thêm lớp thì mỗi ô càng nhìn được rộng, nên ai cũng muốn mạng sâu hơn. Tới vài chục lớp thì lại có một trở ngại mới, và cách vượt qua nó chỉ là [một dấu cộng](/vi/writing/residual-connections/).

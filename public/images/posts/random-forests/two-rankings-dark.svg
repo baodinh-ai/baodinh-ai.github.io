@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 354" width="600" height="354" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Two rankings of the columns of the same random forest</title>
+<text x="172" y="26" font-size="18" fill="#e6ece4" font-weight="600">Impurity drop</text>
+<text x="172" y="48" font-size="16" fill="#9fada4">measured on train</text>
+<line x1="172" y1="62" x2="172" y2="346" stroke="#82967b" stroke-width="1.4" stroke-linecap="round"/>
+<rect x="172" y="70" width="190" height="19" rx="3" fill="#d95926"/>
+<text x="162" y="86" font-size="17" fill="#e6ece4" text-anchor="end" font-weight="600">random number</text>
+<rect x="172" y="98" width="158.6" height="19" rx="3" fill="#3987e5"/>
+<text x="162" y="114" font-size="17" fill="#e6ece4" text-anchor="end">age</text>
+<rect x="172" y="126" width="126.8" height="19" rx="3" fill="#3987e5"/>
+<text x="162" y="142" font-size="17" fill="#e6ece4" text-anchor="end">education-num</text>
+<rect x="172" y="154" width="124.1" height="19" rx="3" fill="#3987e5"/>
+<text x="162" y="170" font-size="17" fill="#e6ece4" text-anchor="end">capital-gain</text>
+<rect x="172" y="182" width="111.2" height="19" rx="3" fill="#3987e5"/>
+<text x="162" y="198" font-size="17" fill="#e6ece4" text-anchor="end">relationship</text>
+<rect x="172" y="210" width="86.6" height="19" rx="3" fill="#3987e5"/>
+<text x="162" y="226" font-size="17" fill="#e6ece4" text-anchor="end">hours-per-week</text>
+<rect x="172" y="238" width="76.8" height="19" rx="3" fill="#3987e5"/>
+<text x="162" y="254" font-size="17" fill="#e6ece4" text-anchor="end">marital-status</text>
+<rect x="172" y="266" width="70.8" height="19" rx="3" fill="#3987e5"/>
+<text x="162" y="282" font-size="17" fill="#e6ece4" text-anchor="end">occupation</text>
+<rect x="172" y="294" width="41.2" height="19" rx="3" fill="#3987e5"/>
+<text x="162" y="310" font-size="17" fill="#e6ece4" text-anchor="end">capital-loss</text>
+<rect x="172" y="322" width="40.8" height="19" rx="3" fill="#3987e5"/>
+<text x="162" y="338" font-size="17" fill="#e6ece4" text-anchor="end">workclass</text>
+<text x="386" y="26" font-size="18" fill="#e6ece4" font-weight="600">Shuffling a column</text>
+<text x="386" y="48" font-size="16" fill="#9fada4">measured on test</text>
+<line x1="386" y1="62" x2="386" y2="346" stroke="#82967b" stroke-width="1.4" stroke-linecap="round"/>
+<rect x="386" y="70" width="1.5" height="19" rx="3" fill="#d95926"/>
+<rect x="386" y="98" width="46.3" height="19" rx="3" fill="#3987e5"/>
+<rect x="386" y="126" width="102.1" height="19" rx="3" fill="#3987e5"/>
+<rect x="386" y="154" width="190" height="19" rx="3" fill="#3987e5"/>
+<rect x="386" y="182" width="88.7" height="19" rx="3" fill="#3987e5"/>
+<rect x="386" y="210" width="25.7" height="19" rx="3" fill="#3987e5"/>
+<rect x="386" y="238" width="17.6" height="19" rx="3" fill="#3987e5"/>
+<rect x="386" y="266" width="33.2" height="19" rx="3" fill="#3987e5"/>
+<rect x="386" y="294" width="43.5" height="19" rx="3" fill="#3987e5"/>
+<rect x="386" y="322" width="3.9" height="19" rx="3" fill="#3987e5"/>
+</svg>

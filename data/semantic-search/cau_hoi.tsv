@@ -1,0 +1,20 @@
+overfitting-train-validation-test	Vì sao mô hình điểm rất cao lúc học mà gặp đề mới lại tệ?
+tu-cai-dat-gradient-descent,stochastic-and-mini-batch-gradient-descent	Mỗi lần đi xuống dốc nên bước dài bao nhiêu?
+k-means-clustering,gaussian-mixture-models	Làm sao gom khách hàng thành từng nhóm khi chưa ai gắn nhãn?
+classification-metrics,probability-and-bayes-rule	Máy đoán đúng 99% mà vẫn vô dụng là sao?
+random-forests,bagging	Hỏi ý kiến nhiều cây rồi lấy đa số thì lợi gì?
+tokenization-and-bpe	Máy cắt một câu ra thành từng mẩu nhỏ kiểu gì?
+vanishing-gradients-and-initialization,residual-connections,batch-and-layer-normalization	Vì sao chồng nhiều lớp quá thì mấy lớp đầu không học được gì?
+transfer-learning	Mỗi loại chỉ có vài tấm ảnh thì train kiểu gì?
+principal-component-analysis	Làm sao vẽ dữ liệu có 30 cột lên một tờ giấy?
+shap	Muốn biết vì sao máy từ chối đúng một người này
+dropout-and-weight-decay	Tắt bớt vài nơ-ron lúc học để làm gì?
+attention,transformer,bert-and-contextual-embeddings	Làm sao một chữ biết nên để ý tới chữ nào khác trong câu?
+tiny-gpt,neural-language-models	Dạy máy làm thơ
+recurrent-neural-networks	Máy đọc tới cuối câu thì quên mất đầu câu
+probability-and-bayes-rule	Xét nghiệm dương tính thì khả năng mình bị bệnh thật là bao nhiêu?
+naive-bayes	Đếm từ trong thư để biết có phải thư rác không
+ml-la-gi-hoi-quy-tuyen-tinh,linear-regression-with-many-features,tu-cai-dat-gradient-descent	Đoán giá nhà theo diện tích
+regularization-ridge-lasso-elastic-net	Tự động bỏ bớt những cột chẳng giúp được gì
+bert-and-contextual-embeddings,attention	Cùng một chữ mà hai câu hai nghĩa thì máy phân biệt sao?
+cross-validation-and-regression-metrics	Chia dữ liệu thành nhiều phần, thay nhau làm đề thi

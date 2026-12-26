@@ -1,0 +1,242 @@
+---
+title: 'Transformer: lắp từng bộ phận rồi tháo từng bộ phận'
+description: 'Một Transformer kiểu GPT trong khoảng 60 dòng PyTorch: nhiều đầu attention, vị trí, LayerNorm, đường tắt và MLP. Sau đó tháo từng bộ phận ra để xem nó hỏng thế nào.'
+englishTitle: 'The Transformer, Built and Taken Apart'
+englishDescription: 'A GPT-style Transformer in about 60 lines of PyTorch: attention heads, positions, LayerNorm, shortcuts, and an MLP. Then each part comes out to see what breaks.'
+slug: transformer
+lang: vi
+type: guide
+date: 2027-02-22
+tags:
+  - llm
+  - nlp
+  - deep-learning
+draft: true
+series: ml-den-agent
+chapter: 6
+order: 51
+related:
+  - attention
+  - residual-connections
+  - batch-and-layer-normalization
+visuals:
+  - kind: image
+    id: cau-truc
+    src: /images/posts/transformer/cau-truc.svg
+    srcDark: /images/posts/transformer/cau-truc-dark.svg
+    alt: 'Bên trái là cả mạng: chữ đi vào embedding cộng vị trí, qua nhiều khối xếp chồng, rồi LayerNorm và Linear để ra chữ tiếp theo. Bên phải là một khối phóng to: LayerNorm, attention, dấu cộng với đường tắt, rồi LayerNorm, MLP, dấu cộng với đường tắt.'
+    caption: 'Hình 1. Đọc từ dưới lên. Bên phải là một khối được phóng to.'
+  - kind: image
+    id: bo-tung-phan
+    src: /images/posts/transformer/bo-tung-phan.svg
+    srcDark: /images/posts/transformer/bo-tung-phan-dark.svg
+    alt: 'Biểu đồ thanh ngang của perplexity: đủ bộ phận 6,83; bỏ LayerNorm 6,55; bỏ vị trí 7,22; bỏ MLP 8,02; bỏ attention 9,06; bỏ đường tắt 36,17.'
+    caption: 'Hình 2. Perplexity trên 300 câu cuối của Truyện Kiều, càng thấp càng tốt.'
+---
+
+Năm 2017, một nhóm ở Google viết bài báo tên là *Attention Is All You Need*. Mạng trong bài đó, **Transformer**, là phần lõi của GPT, Claude, Gemini và gần như mọi mô hình ngôn ngữ lớn hiện nay. Các bộ phận của nó thì series đã đi qua gần hết. Bài này lắp chúng lại.
+
+## Nhiều đầu
+
+Một lớp [attention](/vi/writing/attention/) chỉ có một kiểu nhìn. Nhưng để đoán chữ tiếp theo có khi cần nhìn cùng lúc chữ ngay trước, đầu tiếng, và tiếng cuối của câu trên. **Multi-head attention** cắt vector ra thành nhiều phần nhỏ, cho mỗi phần chạy attention riêng, rồi ghép kết quả lại.
+
+```python title="transformer.py"
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+class NhieuDau(nn.Module):
+    def __init__(self, d, dau):
+        super().__init__()
+        self.dau = dau
+        self.qkv = nn.Linear(d, 3 * d)
+        self.ra = nn.Linear(d, d)
+
+    def forward(self, x):
+        b, t, d = x.shape
+        q, k, v = [z.view(b, t, self.dau, -1).transpose(1, 2)
+                   for z in self.qkv(x).chunk(3, dim=-1)]
+        H = F.scaled_dot_product_attention(
+            q, k, v, is_causal=True)
+        return self.ra(H.transpose(1, 2).reshape(b, t, d))
+```
+
+`qkv` là ba ma trận $W_q, W_k, W_v$ gộp làm một cho gọn. Với $d = 64$ và bốn đầu, mỗi đầu làm việc trên 16 số. `is_causal=True` là mặt nạ không cho nhìn phía sau.
+
+## Một khối
+
+Attention chỉ trộn thông tin giữa các chữ. Sau khi trộn, mỗi chữ cần một chỗ để xử lý những gì vừa nhận, nên theo sau là một [mạng một lớp ẩn](/vi/writing/first-neural-network/) nhỏ, chạy riêng cho từng chữ.
+
+```python
+class Khoi(nn.Module):
+    def __init__(self, d, dau, p):
+        super().__init__()
+        self.ln1, self.ln2 = nn.LayerNorm(d), nn.LayerNorm(d)
+        self.attn = NhieuDau(d, dau)
+        self.mlp = nn.Sequential(
+            nn.Linear(d, 4 * d), nn.GELU(),
+            nn.Linear(4 * d, d))
+        self.drop = nn.Dropout(p)
+
+    def forward(self, x):
+        x = x + self.drop(self.attn(self.ln1(x)))
+        return x + self.drop(self.mlp(self.ln2(x)))
+```
+
+Cả hai phần đều được bọc trong cùng một khuôn: chuẩn hóa bằng [LayerNorm](/vi/writing/batch-and-layer-normalization/), tính, rồi cộng vào [đường tắt](/vi/writing/residual-connections/). Mỗi khối chỉ thêm vào chứ không thay thế, nên có thể xếp chồng rất nhiều khối.
+
+<Visual id="cau-truc" />
+
+## Cả mạng
+
+```python
+class GPT(nn.Module):
+    def __init__(self, V, d, lop, dau, N, p=0.2):
+        super().__init__()
+        self.chu = nn.Embedding(V, d)
+        self.vi_tri = nn.Embedding(N, d)
+        self.khoi = nn.Sequential(*[Khoi(d, dau, p)
+                                    for _ in range(lop)])
+        self.ln = nn.LayerNorm(d)
+        self.ra = nn.Linear(d, V)
+
+    def forward(self, x):
+        t = torch.arange(x.shape[1])
+        return self.ra(self.ln(self.khoi(self.chu(x)
+                                         + self.vi_tri(t))))
+```
+
+Hai bảng embedding cộng lại với nhau: một bảng cho biết đây là chữ gì, một bảng cho biết nó đứng thứ mấy. Cuối cùng là một lớp `Linear` đổi vector thành điểm số cho từng chữ có thể đứng tiếp theo.
+
+```python
+m = GPT(V=127, d=64, lop=3, dau=4, N=64)
+x = torch.randint(127, (2, 10))
+print(m(x).shape)
+
+def so(m):
+    return sum(p.numel() for p in m.parameters())
+
+k = m.khoi[0]
+print(f"một khối: attention {so(k.attn):,}, "
+      f"MLP {so(k.mlp):,}, "
+      f"LayerNorm {so(k.ln1) + so(k.ln2):,}")
+print(f"cả mạng: {so(m):,}")
+```
+
+```text
+torch.Size([2, 10, 127])
+một khối: attention 16,640, MLP 33,088, LayerNorm 256
+cả mạng: 170,559
+```
+
+Phần MLP nhiều tham số gấp đôi attention. Ở các mô hình lớn cũng vậy, phần lớn trọng số nằm trong MLP.
+
+## Vì sao phải cộng vị trí?
+
+Bài trước nói attention không biết thứ tự. Có thể kiểm tra được: với một khối, mình đảo bốn chữ đầu và xem kết quả ở chữ cuối có đổi không.
+
+```python
+m = GPT(V=127, d=64, lop=1, dau=4, N=64).eval()
+x = torch.tensor([[5, 9, 2, 7, 1]])
+dao = torch.tensor([[2, 7, 9, 5, 1]])     # đảo bốn chữ đầu
+
+def nhu_nhau():
+    return torch.allclose(
+        m(x)[:, -1], m(dao)[:, -1], atol=1e-5)
+
+print("có vị trí, hai câu cho cùng kết quả:", nhu_nhau())
+m.vi_tri.weight.data.zero_()
+print("bỏ vị trí, hai câu cho cùng kết quả:", nhu_nhau())
+```
+
+```text
+có vị trí, hai câu cho cùng kết quả: False
+bỏ vị trí, hai câu cho cùng kết quả: True
+```
+
+Bỏ vị trí thì hai câu là một.
+
+## Tháo từng bộ phận
+
+Để biết mỗi bộ phận đáng giá bao nhiêu, mình train sáu bản nhỏ (3 khối, $d = 64$) trên Truyện Kiều, mỗi bản thiếu một thứ. Cách chấm giống [bài mô hình ngôn ngữ](/vi/writing/neural-language-models/).
+
+```python
+cau = open("kieu.txt").read().splitlines()
+chu = sorted(set("\n".join(cau)))
+ma = {c: i for i, c in enumerate(chu)}
+hoc, thi = [
+    torch.tensor([ma[c] for c in "\n".join(ds) + "\n"])
+    for ds in (cau[:-300], cau[-300:])]
+N = 64
+
+class KhongTat(Khoi):                     # bỏ hai dấu cộng
+    def forward(self, x):
+        return self.mlp(self.ln2(self.attn(self.ln1(x))))
+
+def bo(m, gi):
+    if gi == "vị trí":
+        m.vi_tri.weight.requires_grad_(False).zero_()
+    if gi == "LayerNorm":
+        m.ln = nn.Identity()
+    for k in m.khoi:
+        if gi == "đường tắt":
+            k.__class__ = KhongTat
+        if gi == "LayerNorm":
+            k.ln1 = k.ln2 = nn.Identity()
+        if gi == "attention":
+            k.attn.forward = torch.zeros_like
+        if gi == "MLP":
+            k.mlp.forward = torch.zeros_like
+    return m
+
+def huan_luyen(gi, BUOC=500):
+    torch.manual_seed(0)
+    m = bo(GPT(len(chu), d=64, lop=3, dau=4, N=N, p=0.1), gi)
+    toi_uu = torch.optim.AdamW(m.parameters(), lr=3e-3)
+    lich = torch.optim.lr_scheduler.OneCycleLR(
+        toi_uu, 3e-3, total_steps=BUOC)
+    for _ in range(BUOC):
+        i = torch.randint(
+            len(hoc) - N, (32, 1)) + torch.arange(N + 1)
+        z = m(hoc[i[:, :-1]])
+        loss = F.cross_entropy(
+            z.flatten(0, 1), hoc[i[:, 1:]].flatten())
+        toi_uu.zero_grad()
+        loss.backward()
+        toi_uu.step()
+        lich.step()
+    m.eval()
+    k = (len(thi) - 1) // N * N
+    with torch.no_grad():
+        z = m(thi[:k].view(-1, N)).flatten(0, 1)
+    return F.cross_entropy(z, thi[1:k + 1]).exp().item()
+```
+
+```python
+for gi in ["không gì cả", "vị trí", "LayerNorm", "MLP",
+           "attention", "đường tắt"]:
+    print(f"bỏ {gi:11s}: perplexity {huan_luyen(gi):.2f}")
+```
+
+```text
+bỏ không gì cả: perplexity 6.83
+bỏ vị trí     : perplexity 7.22
+bỏ LayerNorm  : perplexity 6.55
+bỏ MLP        : perplexity 8.02
+bỏ attention  : perplexity 9.06
+bỏ đường tắt  : perplexity 36.17
+```
+
+<Visual id="bo-tung-phan" />
+
+Hai con số ở cuối làm mình thích nhất. Bỏ attention thì được 9,06, gần bằng bảng đếm chỉ nhìn một chữ trước đó (8,9). Đúng là như vậy: không có attention thì mỗi chữ chỉ còn thấy chính nó. Bỏ đường tắt thì được 36,17, bằng mức 36,1 khi chỉ biết chữ nào hay gặp mà không nhìn gì cả. Mạng không học được gì thêm.
+
+Bỏ vị trí thì mất ít hơn mình tưởng, 7,22. Lý do nằm ở mặt nạ. Chữ thứ năm chỉ thấy năm chữ, chữ thứ sáu thấy sáu, nên từ khối thứ hai trở đi mạng đã đoán được phần nào thứ tự.
+
+Còn bỏ LayerNorm thì kết quả lại nhỉnh hơn một chút. Mạng ba khối còn quá nông để cần tới nó. Nó phát huy khi xếp hàng chục khối, giống BatchNorm với mạng mười lớp.
+
+## Giới hạn
+
+Mỗi bản chỉ chạy 500 bước và chạy một lần, nên chênh lệch cỡ 0,3 thì đừng tin quá. Các mô hình hiện nay cũng đã thay nhiều chi tiết: vị trí thường được đưa vào bằng cách xoay vector (RoPE), LayerNorm được thay bằng RMSNorm. Khung thì vẫn là hình ở trên.
+
+Bộ phận đã đủ. [Bài sau](/vi/writing/tiny-gpt/) dùng đúng lớp `GPT` này, train lâu hơn, và bắt nó làm thơ lục bát.

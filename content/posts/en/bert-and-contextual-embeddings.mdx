@@ -1,0 +1,213 @@
+---
+title: 'BERT and Contextual Embeddings'
+description: 'The vector of “bank” taken from 200 Wikipedia passages. Before the first layer, rivers and money are mixed together. One layer later, 97% of them fall into the right group.'
+slug: bert-and-contextual-embeddings
+lang: en
+type: guide
+date: 2027-02-25
+tags: [nlp, deep-learning, llm]
+draft: true
+series: ml-den-agent
+chapter: 6
+order: 53
+translationOf: bert-and-contextual-embeddings
+related:
+  - attention
+  - word-embeddings
+  - transfer-learning
+visuals:
+  - kind: image
+    id: both-sides
+    src: /images/posts/bert-and-contextual-embeddings/both-sides.svg
+    srcDark: /images/posts/bert-and-contextual-embeddings/both-sides-dark.svg
+    alt: 'The sentence “She poured the ? into her coffee”. In the GPT row, the question mark receives information only from the three words on its left, and the three on the right are faded. In the BERT row, it receives information from every word on both sides.'
+    caption: 'Figure 1. The word that settles it comes last, and only BERT can see it.'
+  - kind: image
+    id: senses-apart
+    src: /images/posts/bert-and-contextual-embeddings/senses-apart.svg
+    srcDark: /images/posts/bert-and-contextual-embeddings/senses-apart-dark.svg
+    alt: 'Two scatter plots. At layer 0, the river and money dots are mixed together. At layer 9, they form two separate groups with a few dots on the wrong side.'
+    caption: 'Figure 2. Each dot is the word “bank” in one passage, squeezed from 768 dimensions to two with PCA.'
+---
+
+A GPT guesses the next word, so it may only look to the left. That's unavoidable when writing, since the right side doesn't exist yet. But when reading a sentence that's already there, ignoring the second half is a waste. **BERT**, released by Google in 2018, is also a stack of [Transformer](/en/writing/transformer/) blocks. The difference is that it has no mask, so every word sees the whole sentence.
+
+## Fill in the blank
+
+Without the mask, guessing the next word no longer works as an exercise, because the answer is right there in the sentence. BERT changes the exercise. About 15% of the tokens are hidden, and the network has to guess what was there.
+
+<Visual id="both-sides" />
+
+Two sentences with the same first half:
+
+```python title="in_context.py"
+import torch
+from transformers import AutoModelForMaskedLM, AutoTokenizer
+
+NAME = "google-bert/bert-base-uncased"
+tk = AutoTokenizer.from_pretrained(NAME)
+m = AutoModelForMaskedLM.from_pretrained(NAME).eval()
+
+@torch.no_grad()
+def fill(sentence):
+    x = tk(sentence, return_tensors="pt")
+    spot = x.input_ids[0] == tk.mask_token_id
+    p = m(**x).logits[0, spot].softmax(-1)[0]
+    print(sentence)
+    print("   ", ", ".join(f"{tk.decode([i])} {p[i]:.2f}"
+                           for i in p.topk(3).indices))
+
+fill("She poured the [MASK] into her coffee.")
+fill("She poured the [MASK] into the engine.")
+```
+
+```text
+She poured the [MASK] into her coffee.
+    milk 0.16, sugar 0.14, cream 0.09
+She poured the [MASK] into the engine.
+    water 0.11, gasoline 0.11, fuel 0.06
+```
+
+Something for the coffee, something for the engine. The blank is the fourth word, and the clue comes at the very end.
+
+## The vector of "bank"
+
+Filling in blanks is only practice. What's worth taking is the vectors inside. Each block receives a sequence of vectors and returns a sequence of vectors, so after every layer, "bank" has a new one that has mixed in more information from the words around it.
+
+```python
+ID = tk.convert_tokens_to_ids("bank")
+
+@torch.no_grad()
+def vector(sentence):          # "bank" after each layer
+    x = tk(sentence, return_tensors="pt")
+    i = x.input_ids[0].tolist().index(ID)
+    h = m(**x, output_hidden_states=True).hidden_states
+    return torch.stack([layer[0, i] for layer in h])
+
+v = vector("We walked along the bank of the river.")
+print(v.shape)
+```
+
+```text
+torch.Size([13, 768])
+```
+
+That's 13 vectors: one from the embedding table (layer 0) and 12 from the 12 blocks.
+
+From the same [slice of Wikipedia](https://mattmahoney.net/dc/textdata.html) as in the word embedding post, I kept the passages that contain "bank" exactly once, then used a few keywords to pick out two senses. The passages are in [bank.txt](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/bert-and-contextual-embeddings/bank.txt), under the same [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/) license as Wikipedia.
+
+```python
+import random
+import re
+
+lines = open("bank.txt").read().splitlines()
+PATTERNS = {
+    "river": (
+        r"\b(river|nile|rhine|danube|thames|stream|shore)\b"),
+    "money": (
+        r"\b(loans?|accounts?|deposits?|money|credit)\b")}
+
+def senses(s):
+    return [t for t in PATTERNS if re.search(PATTERNS[t], s)]
+
+random.seed(0)
+X, y = [], []
+for k, name in enumerate(PATTERNS):
+    c = [s for s in lines if senses(s) == [name]]
+    c = random.sample(c, min(100, len(c)))
+    X += [vector(s) for s in c]
+    y += [k] * len(c)
+    print(f"{name}: {len(c)} passages")
+X, y = torch.stack(X), torch.tensor(y)
+```
+
+```text
+river: 100 passages
+money: 100 passages
+```
+
+<Visual id="senses-apart" />
+
+At layer 0, every "bank" shares one vector, plus its position in the passage. Most of them land exactly on top of each other, whatever they mean. By layer 9 the two senses have moved apart.
+
+## Measuring each layer
+
+Two dimensions on a plot can't tell the whole story of 768, so I measure it directly. Take one passage out, average the vectors of each group over the remaining ones, and see which group the passage is closest to. Repeat for all 200.
+
+```python
+def cos(a, b):
+    return torch.cosine_similarity(a, b, dim=-1)
+
+def centers(A, y):  # middle vector of each group
+    return torch.stack(
+        [A[y == k].mean(0) for k in range(len(PATTERNS))])
+
+def guess(A, y, v):
+    return cos(centers(A, y), v).argmax()
+
+I = torch.arange(len(y))
+for l in range(13):
+    A = X[:, l]
+    # centers computed without the passage being guessed
+    right = [
+        guess(A[I != i], y[I != i], A[i]) == y[i] for i in I]
+    print(f"layer {l:2d}: {sum(right) / len(y):.1%}")
+```
+
+```text
+layer  0: 57.5%
+layer  1: 97.0%
+layer  2: 97.0%
+layer  3: 97.0%
+layer  4: 97.0%
+layer  5: 96.0%
+layer  6: 95.5%
+layer  7: 96.0%
+layer  8: 95.5%
+layer  9: 95.0%
+layer 10: 95.0%
+layer 11: 95.5%
+layer 12: 95.5%
+```
+
+A single attention layer takes it from 57.5%, barely better than a coin flip, to 97.0%. The later layers don't improve on that, because a word like "river" or "loan" is usually close by and one look is enough. The last layers also specialize in filling in blanks. When borrowing vectors from BERT, the last layer isn't always the best one.
+
+## Sentences I wrote myself
+
+I grouped the passages by keywords such as "river" and "loan". None of the sentences below contain any of them.
+
+```python
+for s in ["We sat on the bank and watched the boats go by.",
+          "The canoe drifted slowly toward the bank.",
+          "Fishermen lined the bank before sunrise.",
+          "The bank was muddy after the rain.",
+          "The bank closes at five on Fridays.",
+          "He walked into the bank with a mask and a gun.",
+          "My bank sent me a new card."]:
+    k = guess(X[:, 9], y, vector(s)[9])
+    print(f"{list(PATTERNS)[k]:8s} {s}")
+```
+
+```text
+river    We sat on the bank and watched the boats go by.
+river    The canoe drifted slowly toward the bank.
+river    Fishermen lined the bank before sunrise.
+river    The bank was muddy after the rain.
+money    The bank closes at five on Fridays.
+money    He walked into the bank with a mask and a gun.
+money    My bank sent me a new card.
+```
+
+All seven are right. In the first one the clue is "boats", and in the sixth it's a mask and a gun.
+
+That settles the debt from the [word embedding post](/en/writing/word-embeddings/). A word no longer has one fixed vector. It has one for each time it appears.
+
+## What it's used for
+
+It works like the [ResNet in the transfer learning post](/en/writing/transfer-learning/): keep the body, replace the last layer, and train a bit more on your own data. Classifying product reviews, finding names in text, and filtering spam can all be done with a few thousand examples. In this post I didn't even train anything, only averaged.
+
+## Limits
+
+BERT can't write, because it never learned to go from left to right. This version is also from 2018 and only knows English in lowercase. Newer encoders such as ModernBERT read longer texts and are faster.
+
+It also gives a vector per word, and often I need one for a whole sentence, to ask whether two sentences mean the same thing. Averaging BERT's word vectors does this rather badly. The [next post](/en/writing/semantic-search/) uses a model trained for exactly that and builds a search box for this blog.

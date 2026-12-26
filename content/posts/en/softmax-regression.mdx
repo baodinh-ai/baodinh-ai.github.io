@@ -1,0 +1,320 @@
+---
+title: 'Softmax Regression for Multi-Class Classification'
+description: 'Reading 8 by 8 handwritten digits with ten sets of weights and a softmax. Written in NumPy, 98.0% correct on 397 new images, and 44.1% after moving them one pixel to the right.'
+slug: softmax-regression
+lang: en
+type: guide
+date: 2027-01-04
+tags: [ml, classification, numpy]
+draft: true
+series: ml-den-agent
+chapter: 2
+order: 19
+translationOf: softmax-regression
+related:
+  - logistic-regression
+  - cross-entropy-loss
+  - matrices-and-matrix-multiplication
+visuals:
+  - kind: image
+    id: weights
+    src: /images/posts/softmax-regression/weights.svg
+    srcDark: /images/posts/softmax-regression/weights-dark.svg
+    alt: 'Ten 8 by 8 squares for the digits 0 to 9. Orange pixels speak for the digit, blue pixels speak against it. The square for 0 is dark blue in the middle with orange around it.'
+    caption: 'Figure 3. Each square holds the 64 weights of one digit, placed back at their positions in the image. A stronger color means a larger weight.'
+  - kind: image
+    id: mistakes
+    src: /images/posts/softmax-regression/mistakes.svg
+    srcDark: /images/posts/softmax-regression/mistakes-dark.svg
+    alt: 'Four misread digits: a 6 read as 8 with probability 0.79, a 4 read as 7 with 0.79, a 1 read as 8 with 0.68, and an 8 read as 1 with 0.67.'
+    caption: 'Figure 4. The four most confident mistakes. The true label is left of the arrow, the prediction is on the right.'
+---
+
+Logistic regression can answer a yes-or-no question. Plenty of questions have more answers than that, such as "which digit is this?". This post extends the model to ten classes. The core is still a linear score and cross-entropy, with softmax in place of the sigmoid.
+
+## An 8 by 8 image as 64 numbers
+
+scikit-learn ships with `load_digits`, a set of 1,797 handwritten digits, each 8 by 8 pixels. I flatten every image into a row of 64 numbers, divide by 16 to bring them between 0 and 1, and hold out 397 images as the test set.
+
+```python title="softmax.py"
+import numpy as np
+from sklearn.datasets import load_digits
+
+digits = load_digits()
+order = np.random.default_rng(seed=0).permutation(
+    len(digits.target))
+X = digits.data[order] / 16              # each pixel from 0 to 1
+y = digits.target[order]
+X_train, y_train = X[:1400], y[:1400]
+X_test, y_test = X[1400:], y[1400:]
+print(X_train.shape, X_test.shape)
+```
+
+```text
+(1400, 64) (397, 64)
+```
+
+For two classes, one score is enough. For ten, I give each digit its own set of 64 weights and compute ten scores. Stacked into a 64 × 10 matrix $W$, the scores for the whole training set are one [matrix product](/en/writing/matrices-and-matrix-multiplication/): $Z = XW + b$, of size 1,400 × 10. The prediction for an image is the digit with the highest score.
+
+## From ten scores to ten probabilities
+
+**Softmax** exponentiates each score to make it positive, then divides by the sum so that everything adds up to 1:
+
+$$
+\text{softmax}(z)_k = \frac{e^{z_k}}{\sum_j e^{z_j}} .
+$$
+
+```python
+def softmax(z):
+    e = np.exp(z)
+    return e / e.sum(axis=-1, keepdims=True)
+
+scores = np.array([2.0, 1.0, -1.0])
+print(softmax(scores).round(3))
+print(softmax(scores + 100).round(3))
+print(softmax(scores + 1000).round(3))
+```
+
+```text
+[0.705 0.259 0.035]
+[0.705 0.259 0.035]
+[nan nan nan]
+```
+
+The second line shows a useful property: adding the same number to every score leaves the probabilities unchanged, because the factor $e^{100}$ appears in both the numerator and the denominator. Only the gaps between scores matter. The third line breaks, since $e^{1000}$ is larger than anything `float64` can hold.
+
+The property from line two is also the fix for line three. Subtract the largest score from all of them, and the largest exponent becomes 0. Nothing is left to overflow.
+
+```python
+def softmax(z):
+    e = np.exp(z - z.max(axis=-1, keepdims=True))
+    return e / e.sum(axis=-1, keepdims=True)
+
+print(softmax(scores + 1000).round(3))
+```
+
+```text
+[0.705 0.259 0.035]
+```
+
+## The loss and its gradient
+
+If the label is 7, the one-hot distribution has its 1 in the position for 7. As in the [previous post](/en/writing/cross-entropy-loss/), cross-entropy reduces to $-\log$ of the probability the model gave to the true label. The derivative with respect to the scores is still "probability minus label", now as a row of ten numbers:
+
+$$
+\nabla_W L = \frac{1}{n} X^\top (P - Y),
+$$
+
+where $P$ is the matrix of probabilities and $Y$ is the one-hot matrix, both $n \times 10$.
+
+```python
+def loss(W, b, X, y):
+    P = softmax(X @ W + b)
+    return -np.mean(np.log(P[np.arange(len(y)), y]))
+
+def grad(W, b, X, y):
+    P = softmax(X @ W + b)
+    P[np.arange(len(y)), y] -= 1          # P minus one-hot
+    return X.T @ P / len(y), P.mean(axis=0)
+
+rng = np.random.default_rng(seed=0)
+W, b = rng.normal(size=(64, 10)), rng.normal(size=10)
+gW, _ = grad(W, b, X_train, y_train)
+h = 1e-5
+for i, k in [(20, 3), (43, 8)]:           # two arbitrary weights
+    dW = np.zeros_like(W)
+    dW[i, k] = h
+    up = loss(W + dW, b, X_train, y_train)
+    down = loss(W - dW, b, X_train, y_train)
+    print(f"{gW[i, k]:.8f} {(up - down) / (2 * h):.8f}")
+```
+
+```text
+-0.07915487 -0.07915487
+-0.05342634 -0.05342634
+```
+
+The left column is the gradient from the formula and the right one is numerical. They agree to eight decimal places.
+
+## Training
+
+Every weight starts at 0. All ten probabilities are then 0.1 and the loss is $\log 10 = 2.3026$, a handy reference for checking that the code isn't broken from the start.
+
+```python
+def accuracy(W, b, X, y):
+    return np.mean((X @ W + b).argmax(axis=1) == y)
+
+W, b = np.zeros((64, 10)), np.zeros(10)
+for step in range(2001):
+    if step in (0, 10, 100, 500, 2000):
+        print(f"step {step:4d}: loss "
+              f"{loss(W, b, X_train, y_train):.4f}, "
+              "test accuracy "
+              f"{accuracy(W, b, X_test, y_test):.1%}")
+    gW, gb = grad(W, b, X_train, y_train)
+    W, b = W - 0.5 * gW, b - 0.5 * gb
+```
+
+```text
+step    0: loss 2.3026, test accuracy 10.8%
+step   10: loss 1.5406, test accuracy 90.4%
+step  100: loss 0.4127, test accuracy 94.0%
+step  500: loss 0.1761, test accuracy 97.0%
+step 2000: loss 0.0899, test accuracy 98.0%
+```
+
+10 steps are enough for 90%, and 2,000 steps give 98.0%.
+
+```chart
+type: line
+title: Loss during training
+x: Step
+y: Loss
+yMin: 0
+data: |
+  step; Train; Test
+  0; 2.3026; 2.3026
+  10; 1.5406; 1.5399
+  20; 1.1189; 1.1123
+  40; 0.7327; 0.7219
+  60; 0.5649; 0.5530
+  80; 0.4721; 0.4599
+  100; 0.4127; 0.4004
+  150; 0.3269; 0.3150
+  200; 0.2794; 0.2682
+  300; 0.2263; 0.2168
+  400; 0.1962; 0.1884
+  500; 0.1761; 0.1701
+  700; 0.1500; 0.1474
+  1000; 0.1267; 0.1285
+  1500; 0.1040; 0.1119
+  2000; 0.0899; 0.1024
+caption: 'Figure 1. The two lines stay together almost all the way. From around step 1,000, the test loss starts to sit slightly higher.'
+```
+
+The whole model is 650 numbers: 640 weights and 10 intercepts.
+
+```mermaid caption="Figure 2. The path of one image through the model."
+flowchart LR
+    A["64 pixels"] -->|"times W, plus b"| B["10 scores"]
+    B -->|softmax| C["10 probabilities"]
+```
+
+## Looking at what it learned
+
+Each digit has 64 weights for 64 pixels, so they can be arranged back into an image. I subtract the mean over the ten classes at each pixel, because only the differences between classes have any effect.
+
+<Visual id="weights" />
+
+The 0 is the easiest to read. The blue center means that ink in that spot makes a 0 unlikely, since a 0 is hollow. The other digits are messier. The weights don't redraw a digit. They record which pixels help tell it apart from the other nine.
+
+```python
+P = softmax(X_test @ W + b)
+pred = P.argmax(axis=1)
+wrong = np.flatnonzero(pred != y_test)
+print(f"{len(wrong)} wrong out of {len(y_test)} images")
+for i in wrong[np.argsort(-P[wrong, pred[wrong]])][:4]:
+    print(f"{y_test[i]} read as {pred[i]} with p = "
+          f"{P[i, pred[i]]:.2f}, "
+          f"true label got {P[i, y_test[i]]:.2f}")
+```
+
+```text
+8 wrong out of 397 images
+6 read as 8 with p = 0.79, true label got 0.05
+4 read as 7 with p = 0.79, true label got 0.16
+1 read as 8 with p = 0.68, true label got 0.26
+8 read as 1 with p = 0.67, true label got 0.07
+```
+
+<Visual id="mistakes" />
+
+I have to guess at these four myself. At 8 by 8 pixels, small strokes disappear, including the gap that separates a 6 from an 8.
+
+## What about ten yes-or-no models?
+
+There is another option: train ten separate logistic regressions, each answering "is this the digit $k$?", and pick the one with the highest probability. This is called one-vs-rest.
+
+```python
+def sigmoid(z):
+    return 1 / (1 + np.exp(-z))
+
+W_r, b_r = np.zeros((64, 10)), np.zeros(10)
+Y = np.eye(10)[y_train]  # column k: is it digit k?
+for _ in range(2000):
+    error = sigmoid(X_train @ W_r + b_r) - Y
+    W_r -= 0.5 * X_train.T @ error / 1400
+    b_r -= 0.5 * error.mean(axis=0)
+
+Q = sigmoid(X_test @ W_r + b_r)
+total = Q.sum(axis=1)
+print("sum of 10 probabilities: "
+      f"{total.min():.2f} to {total.max():.2f}")
+print(f"test accuracy: {np.mean(Q.argmax(axis=1) == y_test):.1%}")
+```
+
+```text
+sum of 10 probabilities: 0.14 to 1.92
+test accuracy: 97.7%
+```
+
+The accuracy is nearly the same. The difference is that the ten probabilities no longer add up to 1. For one image all ten models say no and the total is only 0.14. For another, several models claim it and the total reaches 1.92. When every image has exactly one label, softmax is the better fit. When something can carry several labels at once, like an article that belongs under both business and technology, separate questions are the right choice.
+
+## With two classes, the sigmoid comes back
+
+```python
+z = np.array([1.3, -0.4])
+print(softmax(z)[0].round(4), sigmoid(z[0] - z[1]).round(4))
+print(np.allclose(softmax(X_test @ (W + 5) + b), P))
+```
+
+```text
+0.8455 0.8455
+True
+```
+
+Softmax over two scores is exactly the sigmoid of their difference. Logistic regression is the two-class case of softmax with one of the scores fixed at 0.
+
+The `True` on the second line says something else: adding 5 to every weight changes no probability at all. Infinitely many sets of weights describe the same model, so a single weight means nothing by itself. That's why I subtracted the mean before drawing Figure 3.
+
+## Dividing the scores by a temperature
+
+Before the softmax, all scores can be divided by a number $T$ called the temperature.
+
+```python
+for T in [0.5, 1, 2, 10]:
+    print(f"T = {T:<4}: {softmax(scores / T).round(3)}")
+```
+
+```text
+T = 0.5 : [0.879 0.119 0.002]
+T = 1   : [0.705 0.259 0.035]
+T = 2   : [0.547 0.331 0.122]
+T = 10  : [0.378 0.342 0.28 ]
+```
+
+A small $T$ lets the highest score dominate, and a large $T$ evens the probabilities out. The order never changes, so neither does the accuracy. This is the "temperature" setting in language models: they compute a score for every possible next word, apply softmax, and draw at random from the probabilities. It will come back in later chapters.
+
+## Limits
+
+98% sounds comfortable, so I tried moving the test images by a single pixel. To a person they look almost the same.
+
+```python
+images = X_test.reshape(-1, 8, 8)
+for name, moved in [
+    ("original", images),
+    ("1 pixel right", np.roll(images, 1, axis=2)),
+    ("1 pixel down", np.roll(images, 1, axis=1))]:
+    print(f"{name}: "
+          f"{accuracy(W, b, moved.reshape(-1, 64), y_test):.1%}")
+```
+
+```text
+original: 98.0%
+1 pixel right: 44.1%
+1 pixel down: 50.1%
+```
+
+From 98.0% down to 44.1%. Each weight is tied to a fixed position, so to this model a 3 shifted to the right is a different shape altogether. It has no notion of "a curve in the upper half". The chapter on convolutional networks deals with exactly this.
+
+The 98% also hides which digits get confused, and with what. The ten digits here are about equally common, so that isn't a serious problem. When one class is much rarer, accuracy can be very high while the model does nothing useful, and the next post starts from such a case.

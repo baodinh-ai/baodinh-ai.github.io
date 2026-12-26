@@ -1,0 +1,325 @@
+---
+title: 'Softmax regression: khi có nhiều hơn hai lớp'
+description: 'Đọc chữ số viết tay 8 × 8 bằng mười bộ trọng số và một hàm softmax. Tự viết bằng NumPy, đúng 98,0% trên 397 ảnh mới, rồi dịch ảnh sang phải một điểm và còn 44,1%.'
+englishTitle: 'Softmax Regression for Multi-Class Classification'
+englishDescription: 'Reading 8 by 8 handwritten digits with ten sets of weights and a softmax. Written in NumPy, 98.0% correct on 397 new images, and 44.1% after moving them one pixel to the right.'
+slug: softmax-regression
+lang: vi
+type: guide
+date: 2027-01-04
+tags:
+  - ml
+  - classification
+  - numpy
+draft: true
+series: ml-den-agent
+chapter: 2
+order: 19
+related:
+  - logistic-regression
+  - cross-entropy-loss
+  - matrices-and-matrix-multiplication
+visuals:
+  - kind: image
+    id: trong-so
+    src: /images/posts/softmax-regression/trong-so.svg
+    srcDark: /images/posts/softmax-regression/trong-so-dark.svg
+    alt: 'Mười ô vuông 8 × 8 ứng với các số từ 0 đến 9. Màu cam là điểm ảnh ủng hộ số đó, màu xanh là chống lại. Ô của số 0 có màu xanh đậm ở giữa và màu cam bao quanh.'
+    caption: 'Hình 3. Mỗi ô là 64 trọng số của một chữ số, xếp lại đúng vị trí trên ảnh. Màu càng đậm thì trọng số càng lớn.'
+  - kind: image
+    id: doan-sai
+    src: /images/posts/softmax-regression/doan-sai.svg
+    srcDark: /images/posts/softmax-regression/doan-sai-dark.svg
+    alt: 'Bốn ảnh chữ số bị đoán sai: số 6 thành 8 với xác suất 0,79, số 4 thành 7 với 0,79, số 1 thành 8 với 0,68, số 8 thành 1 với 0,67.'
+    caption: 'Hình 4. Bốn lần sai mà mô hình tự tin nhất. Bên trái mũi tên là nhãn thật, bên phải là số nó đoán.'
+---
+
+Logistic regression trả lời được câu có hay không. Nhưng nhiều câu hỏi có nhiều đáp án hơn, chẳng hạn "đây là chữ số nào?". Bài này mở rộng mô hình đó ra mười lớp. Phần cốt lõi vẫn là điểm số tuyến tính và cross-entropy, chỉ thay sigmoid bằng softmax.
+
+## Ảnh 8 × 8 thành 64 con số
+
+scikit-learn có sẵn bộ `load_digits` gồm 1.797 ảnh chữ số viết tay, mỗi ảnh 8 × 8 điểm. Mình trải mỗi ảnh thành một hàng 64 số, chia cho 16 để đưa về khoảng 0 đến 1, rồi để dành 397 ảnh làm tập test.
+
+```python title="softmax.py"
+import numpy as np
+from sklearn.datasets import load_digits
+
+digits = load_digits()
+thu_tu = np.random.default_rng(seed=0).permutation(
+    len(digits.target))
+X = digits.data[thu_tu] / 16  # mỗi điểm ảnh từ 0 đến 1
+y = digits.target[thu_tu]
+X_train, y_train = X[:1400], y[:1400]
+X_test, y_test = X[1400:], y[1400:]
+print(X_train.shape, X_test.shape)
+```
+
+```text
+(1400, 64) (397, 64)
+```
+
+Với hai lớp, một điểm số là đủ. Với mười lớp, mình cho mỗi chữ số một bộ 64 trọng số riêng và tính mười điểm. Gom lại thành ma trận $W$ cỡ 64 × 10, thì điểm của cả tập huấn luyện là một [phép nhân ma trận](/vi/writing/matrices-and-matrix-multiplication/): $Z = XW + b$, cỡ 1.400 × 10. Ảnh được đoán là chữ số có điểm cao nhất.
+
+## Từ mười điểm số thành mười xác suất
+
+**Softmax** lấy mũ từng điểm để ra số dương, rồi chia cho tổng để cộng lại bằng 1:
+
+$$
+\text{softmax}(z)_k = \frac{e^{z_k}}{\sum_j e^{z_j}} .
+$$
+
+```python
+def softmax(z):
+    e = np.exp(z)
+    return e / e.sum(axis=-1, keepdims=True)
+
+diem = np.array([2.0, 1.0, -1.0])
+print(softmax(diem).round(3))
+print(softmax(diem + 100).round(3))
+print(softmax(diem + 1000).round(3))
+```
+
+```text
+[0.705 0.259 0.035]
+[0.705 0.259 0.035]
+[nan nan nan]
+```
+
+Dòng hai cho thấy một tính chất hay: cộng cùng một số vào mọi điểm thì xác suất giữ nguyên, vì thừa số $e^{100}$ có ở cả tử lẫn mẫu. Chỉ khoảng cách giữa các điểm mới có ý nghĩa. Dòng ba thì hỏng, $e^{1000}$ vượt quá số lớn nhất mà `float64` chứa được.
+
+Tính chất ở dòng hai cũng chính là cách sửa cho dòng ba. Trừ mọi điểm cho điểm lớn nhất thì số mũ cao nhất là 0, không còn gì để tràn.
+
+```python
+def softmax(z):
+    e = np.exp(z - z.max(axis=-1, keepdims=True))
+    return e / e.sum(axis=-1, keepdims=True)
+
+print(softmax(diem + 1000).round(3))
+```
+
+```text
+[0.705 0.259 0.035]
+```
+
+## Loss và gradient
+
+Nhãn là số 7 thì phân phối one-hot có số 1 ở vị trí thứ 7. Theo [bài trước](/vi/writing/cross-entropy-loss/), cross-entropy chỉ còn $-\log$ của xác suất mà mô hình dành cho nhãn thật. Đạo hàm theo các điểm số vẫn là "xác suất trừ nhãn", bây giờ là một hàng mười số:
+
+$$
+\nabla_W L = \frac{1}{n} X^\top (P - Y),
+$$
+
+trong đó $P$ là ma trận xác suất và $Y$ là ma trận one-hot, cùng cỡ $n \times 10$.
+
+```python
+def loss(W, b, X, y):
+    P = softmax(X @ W + b)
+    return -np.mean(np.log(P[np.arange(len(y)), y]))
+
+def grad(W, b, X, y):
+    P = softmax(X @ W + b)
+    P[np.arange(len(y)), y] -= 1          # P trừ one-hot
+    return X.T @ P / len(y), P.mean(axis=0)
+
+rng = np.random.default_rng(seed=0)
+W, b = rng.normal(size=(64, 10)), rng.normal(size=10)
+gW, _ = grad(W, b, X_train, y_train)
+h = 1e-5
+for i, k in [(20, 3), (43, 8)]:  # thử hai trọng số bất kỳ
+    dW = np.zeros_like(W)
+    dW[i, k] = h
+    tang = loss(W + dW, b, X_train, y_train)
+    giam = loss(W - dW, b, X_train, y_train)
+    print(f"{gW[i, k]:.8f} {(tang - giam) / (2 * h):.8f}")
+```
+
+```text
+-0.07915487 -0.07915487
+-0.05342634 -0.05342634
+```
+
+Cột trái là gradient từ công thức, cột phải là tính số. Khớp đến chữ số thứ tám.
+
+## Huấn luyện
+
+Mọi trọng số bắt đầu từ 0. Khi đó mười xác suất đều là 0,1 và loss là $\log 10 = 2{,}3026$, một mốc tiện để kiểm tra xem code có sai ngay từ đầu không.
+
+```python
+def do_dung(W, b, X, y):
+    return np.mean((X @ W + b).argmax(axis=1) == y)
+
+W, b = np.zeros((64, 10)), np.zeros(10)
+for buoc in range(2001):
+    if buoc in (0, 10, 100, 500, 2000):
+        print(f"bước {buoc:4d}: loss "
+              f"{loss(W, b, X_train, y_train):.4f}, "
+              "đúng trên test "
+              f"{do_dung(W, b, X_test, y_test):.1%}")
+    gW, gb = grad(W, b, X_train, y_train)
+    W, b = W - 0.5 * gW, b - 0.5 * gb
+```
+
+```text
+bước    0: loss 2.3026, đúng trên test 10.8%
+bước   10: loss 1.5406, đúng trên test 90.4%
+bước  100: loss 0.4127, đúng trên test 94.0%
+bước  500: loss 0.1761, đúng trên test 97.0%
+bước 2000: loss 0.0899, đúng trên test 98.0%
+```
+
+Chỉ 10 bước đã đúng 90%, 2.000 bước thì được 98,0%.
+
+```chart
+type: line
+title: Loss trong lúc huấn luyện
+x: Bước
+y: Loss
+yMin: 0
+data: |
+  bước; Train; Test
+  0; 2.3026; 2.3026
+  10; 1.5406; 1.5399
+  20; 1.1189; 1.1123
+  40; 0.7327; 0.7219
+  60; 0.5649; 0.5530
+  80; 0.4721; 0.4599
+  100; 0.4127; 0.4004
+  150; 0.3269; 0.3150
+  200; 0.2794; 0.2682
+  300; 0.2263; 0.2168
+  400; 0.1962; 0.1884
+  500; 0.1761; 0.1701
+  700; 0.1500; 0.1474
+  1000; 0.1267; 0.1285
+  1500; 0.1040; 0.1119
+  2000; 0.0899; 0.1024
+caption: 'Hình 1. Hai đường dính nhau gần suốt chặng. Đến khoảng bước 1.000, loss trên test bắt đầu nằm cao hơn một chút.'
+```
+
+Toàn bộ mô hình có 650 con số: 640 trọng số và 10 hệ số chặn.
+
+```mermaid caption="Hình 2. Đường đi của một ảnh qua mô hình."
+flowchart LR
+    A["64 điểm ảnh"] -->|"nhân W, cộng b"| B["10 điểm số"]
+    B -->|softmax| C["10 xác suất"]
+```
+
+## Nhìn xem nó học được gì
+
+Mỗi chữ số có 64 trọng số ứng với 64 điểm ảnh, nên xếp ngược lại thành ảnh được. Mình trừ đi trung bình của mười lớp ở từng điểm ảnh, vì như đã thấy, chỉ chênh lệch giữa các lớp mới có tác dụng.
+
+<Visual id="trong-so" />
+
+Số 0 dễ đọc nhất. Phần giữa màu xanh nghĩa là nếu chỗ đó có mực thì khó là số 0, vì số 0 rỗng ruột. Các số khác lộn xộn hơn. Trọng số không vẽ lại chữ số, nó chỉ ghi điểm ảnh nào giúp phân biệt số này với chín số kia.
+
+```python
+P = softmax(X_test @ W + b)
+doan = P.argmax(axis=1)
+sai = np.flatnonzero(doan != y_test)
+print(f"sai {len(sai)} trong {len(y_test)} ảnh")
+for i in sai[np.argsort(-P[sai, doan[sai]])][:4]:
+    print(f"số {y_test[i]} đoán thành {doan[i]} với p = "
+          f"{P[i, doan[i]]:.2f}, "
+          f"nhãn thật được {P[i, y_test[i]]:.2f}")
+```
+
+```text
+sai 8 trong 397 ảnh
+số 6 đoán thành 8 với p = 0.79, nhãn thật được 0.05
+số 4 đoán thành 7 với p = 0.79, nhãn thật được 0.16
+số 1 đoán thành 8 với p = 0.68, nhãn thật được 0.26
+số 8 đoán thành 1 với p = 0.67, nhãn thật được 0.07
+```
+
+<Visual id="doan-sai" />
+
+Nhìn bốn ảnh này mình cũng phải đoán. Độ phân giải 8 × 8 làm mất những nét nhỏ, như khoảng hở giữa hai vòng của số 6 và số 8.
+
+## Mười mô hình có hay không thì sao?
+
+Có một cách khác: train mười logistic regression riêng, mỗi cái trả lời "có phải số $k$ không", rồi chọn cái có xác suất cao nhất. Cách này gọi là one-vs-rest.
+
+```python
+def sigmoid(z):
+    return 1 / (1 + np.exp(-z))
+
+W_r, b_r = np.zeros((64, 10)), np.zeros(10)
+Y = np.eye(10)[y_train]  # cột k: có phải số k không
+for _ in range(2000):
+    lech = sigmoid(X_train @ W_r + b_r) - Y
+    W_r -= 0.5 * X_train.T @ lech / 1400
+    b_r -= 0.5 * lech.mean(axis=0)
+
+Q = sigmoid(X_test @ W_r + b_r)
+tong = Q.sum(axis=1)
+print(f"tổng 10 xác suất: từ {tong.min():.2f} đến "
+      f"{tong.max():.2f}")
+print("đúng trên test: "
+      f"{np.mean(Q.argmax(axis=1) == y_test):.1%}")
+```
+
+```text
+tổng 10 xác suất: từ 0.14 đến 1.92
+đúng trên test: 97.7%
+```
+
+Độ chính xác gần như bằng nhau. Khác ở chỗ mười xác suất không còn cộng lại thành 1. Có ảnh mà cả mười mô hình đều lắc đầu, tổng chỉ 0,14. Có ảnh nhiều mô hình cùng nhận, tổng lên 1,92. Nếu mỗi ảnh có đúng một nhãn thì softmax hợp hơn. Còn khi một thứ có thể mang nhiều nhãn cùng lúc, như bài báo vừa thuộc mục kinh tế vừa thuộc mục công nghệ, thì mười câu hỏi riêng lại là lựa chọn đúng.
+
+## Hai lớp thì quay về sigmoid
+
+```python
+z = np.array([1.3, -0.4])
+print(softmax(z)[0].round(4), sigmoid(z[0] - z[1]).round(4))
+print(np.allclose(softmax(X_test @ (W + 5) + b), P))
+```
+
+```text
+0.8455 0.8455
+True
+```
+
+Softmax với hai điểm bằng đúng sigmoid của hiệu hai điểm. Logistic regression là trường hợp hai lớp của softmax, sau khi cố định một trong hai điểm bằng 0.
+
+Dòng `True` nói thêm một chuyện: cộng 5 vào mọi trọng số mà không xác suất nào thay đổi. Có vô số bộ trọng số cho cùng một mô hình, nên một trọng số đứng riêng không nói lên gì. Đó là lý do mình trừ trung bình trước khi vẽ Hình 3.
+
+## Chia điểm số cho nhiệt độ
+
+Trước khi vào softmax, có thể chia mọi điểm cho một số $T$, gọi là nhiệt độ.
+
+```python
+for T in [0.5, 1, 2, 10]:
+    print(f"T = {T:<4}: {softmax(diem / T).round(3)}")
+```
+
+```text
+T = 0.5 : [0.879 0.119 0.002]
+T = 1   : [0.705 0.259 0.035]
+T = 2   : [0.547 0.331 0.122]
+T = 10  : [0.378 0.342 0.28 ]
+```
+
+$T$ nhỏ thì điểm cao nhất lấn át, $T$ lớn thì các xác suất san đều ra. Thứ tự không đổi, nên độ chính xác cũng không đổi. Đây chính là thanh "temperature" khi dùng các mô hình ngôn ngữ: chúng tính điểm cho từng từ tiếp theo có thể có, qua softmax, rồi bốc ngẫu nhiên theo xác suất. Mình sẽ gặp lại nó ở những chương sau.
+
+## Giới hạn
+
+98% nghe rất ổn, nên mình thử dịch các ảnh test đi một điểm. Mắt người gần như không thấy khác.
+
+```python
+anh = X_test.reshape(-1, 8, 8)
+for ten, anh_moi in [
+    ("ảnh gốc", anh),
+    ("dịch phải 1 điểm", np.roll(anh, 1, axis=2)),
+    ("dịch xuống 1 điểm", np.roll(anh, 1, axis=1))]:
+    print(f"{ten}: "
+          f"{do_dung(W, b, anh_moi.reshape(-1, 64), y_test):.1%}")
+```
+
+```text
+ảnh gốc: 98.0%
+dịch phải 1 điểm: 44.1%
+dịch xuống 1 điểm: 50.1%
+```
+
+Từ 98,0% xuống 44,1%. Mỗi trọng số gắn với một vị trí cố định, nên với mô hình này số 3 dịch sang phải là một hình khác hẳn. Nó chưa hề có khái niệm "nét cong ở nửa trên". Chương về mạng tích chập sẽ xử lý đúng chuyện này.
+
+Con số 98% cũng giấu đi việc chữ số nào hay bị nhầm và nhầm thành gì. Ở đây mười chữ số có số lượng gần bằng nhau nên còn đỡ. Khi một lớp hiếm hơn hẳn, độ chính xác có thể rất cao mà mô hình chẳng làm được việc gì, và bài sau bắt đầu từ một trường hợp như vậy.

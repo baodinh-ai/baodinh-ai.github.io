@@ -1,0 +1,299 @@
+---
+title: 'Neural Language Models: Guessing the Next Character'
+description: 'Counting characters, then a small network, to guess the next letter of a classic Vietnamese poem. Counting breaks down with longer contexts, the network doesn’t, and temperature sets the risk.'
+slug: neural-language-models
+lang: en
+type: guide
+date: 2027-02-17
+tags: [nlp, llm, probability]
+draft: true
+series: ml-den-agent
+chapter: 6
+order: 48
+translationOf: neural-language-models
+related:
+  - tokenization-and-bpe
+  - entropy-cross-entropy-and-kl-divergence
+  - recurrent-neural-networks
+visuals:
+  - kind: image
+    id: next-character
+    src: /images/posts/neural-language-models/next-character.svg
+    srcDark: /images/posts/neural-language-models/next-character-dark.svg
+    alt: 'A heat map with one row per current character and one column per next character. After q there is always u. After g it is often a space, and after t it is often a space, h, or r.'
+    caption: 'Figure 1. What follows each character, in percent. The ␣ stands for a space.'
+  - kind: image
+    id: temperature
+    src: /images/posts/neural-language-models/temperature.svg
+    srcDark: /images/posts/neural-language-models/temperature-dark.svg
+    alt: 'Three bar charts with the probabilities of nine characters that could follow “Chữ t”. A low temperature puts almost all the probability on the first one. A high temperature spreads it more evenly over the rest.'
+    caption: 'Figure 3. The network’s guess for the character after “Chữ t” in the poem’s second line, at three temperatures.'
+---
+
+ChatGPT answers a question by guessing the next token, writing it down, and guessing again. This post does exactly that at the smallest possible scale: read one long poem and guess it letter by letter.
+
+## The data
+
+The poem is *The Tale of Kiều*, the best-known work of Vietnamese literature, from [a transcription on GitHub](https://github.com/duyet/truyenkieu-word2vec). I removed the line numbers and saved it as [kieu.txt](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/neural-language-models/kieu.txt). It has over 3,250 lines in a strict form, alternating between 6 and 8 syllables, and that will be handy in a later post for checking a model's work by machine. You don't need to read Vietnamese here. In Vietnamese, a space separates syllables, and real syllables follow tight spelling rules, so nonsense is easy to define.
+
+Each token is one character, including spaces and line breaks. The last 300 lines are kept for scoring.
+
+```python title="language_model.py"
+from collections import Counter, defaultdict
+
+import numpy as np
+
+lines = open("kieu.txt").read().splitlines()
+# score on the last 300
+train = "\n".join(lines[:-300]) + "\n"
+test = "\n".join(lines[-300:]) + "\n"
+chars = sorted(set(train + test))
+print(f"{len(lines):,} lines, {len(train):,} characters to"
+      " learn from,", f"{len(chars)} different characters")
+```
+
+```text
+3,258 lines, 94,851 characters to learn from, 127 different characters
+```
+
+## Counting
+
+The simplest approach is to count, for each character, which one tends to come right after it.
+
+```python
+def learn_ngram(n):
+    counts = defaultdict(Counter)
+    for i in range(n, len(train)):
+        counts[train[i - n:i]][train[i]] += 1
+    return counts
+
+bigram = learn_ngram(1)
+print(bigram["q"].most_common(3))
+print(bigram["g"].most_common(5))
+```
+
+```text
+[('u', 236)]
+[(' ', 2605), ('i', 321), (',', 289), ('ư', 238), ('h', 237)]
+```
+
+"q" is always followed by "u," as in English. "g" is often followed by a space, because "ng" usually ends a syllable.
+
+<Visual id="next-character" />
+
+This table is already a **language model**. Give it what has been written so far and it returns a probability for each next character. To make it write, draw a character from those probabilities, append it, and repeat. I let it look back 1, 3, and then 6 characters.
+
+```python
+rng = np.random.default_rng(seed=0)
+
+START = "Trăm năm trong cõi người ta,\n"
+
+def write(counts, n, length=110):
+    s = START
+    for _ in range(length):
+        ch, k = zip(*counts[s[-n:]].items())
+        s += rng.choice(ch, p=np.array(k) / sum(k))
+    return s[len(START):]
+
+for n in [1, 3, 6]:
+    print(f"--- looking back {n}:")
+    print(write(learn_ngram(n), n))
+```
+
+```text
+--- looking back 1:
+Mộtrào đãiếti đoàng ng.
+Ma?"Ti.
+Tiều vơnhồng vàngay Trườiếtri nhoa ru,
+Dừ lạcứnhi lân đên rá hẫu, vu tìm lạy đ
+--- looking back 3:
+Một một đâu lên quanh rằng: Bà đành quê,
+Xuân.
+Mụ cành thâm kêu anh?
+Ba tới loài tự nàng,
+Một làng mai bấy năm
+--- looking back 6:
+Tu là chị, em là Thúy dò la,
+Nhìn nàng được vẻ thiên nhiên.
+Cười cười ngoài cười,
+Kỳ Tâm họ Thúc Sinh:
+Cậy chà
+```
+
+Looking back one character, the output can't be read in any language. At three, most syllables are real ones. At six it flows nicely, for a slightly dishonest reason: it's nearly copying the poem word for word.
+
+## Scoring with perplexity
+
+To tell which model is better, I look at the probability it gives to the correct character on the 300 lines it hasn't read, and combine those into **perplexity**, which is $e$ to the power of the [cross-entropy](/en/writing/cross-entropy-loss/):
+
+$$
+\text{perplexity} = \exp\Big(-\frac{1}{n}\sum_{i} \log p(\text{char}_i)\Big).
+$$
+
+Read it like this: a perplexity of 8.9 means the model is as unsure as if it were choosing evenly among about 9 characters. Being certain and right every time would score 1.
+
+```python
+def perplexity(probs):
+    return np.exp(-np.mean(np.log(probs)))
+
+def score(n, a=0.1):
+    counts, p = learn_ngram(n), []
+    text = train[-n:] + test if n else test
+    unseen = 0
+    for i in range(n, len(text)):
+        c = counts[text[i - n:i]]
+        unseen += not c  # never seen before
+        p.append(
+            (c[text[i]] + a) / (c.total() + a * len(chars)))
+    return perplexity(p), unseen / len(p)
+
+for n in range(8):
+    ppl, unseen = score(n)
+    print(f"looking back {n}: perplexity {ppl:5.1f}, "
+          f"unseen contexts {unseen:.0%}")
+```
+
+```text
+looking back 0: perplexity  36.1, unseen contexts 0%
+looking back 1: perplexity   8.9, unseen contexts 0%
+looking back 2: perplexity   6.6, unseen contexts 0%
+looking back 3: perplexity   7.8, unseen contexts 2%
+looking back 4: perplexity  13.1, unseen contexts 8%
+looking back 5: perplexity  25.0, unseen contexts 24%
+looking back 6: perplexity  44.2, unseen contexts 43%
+looking back 7: perplexity  65.3, unseen contexts 61%
+```
+
+```chart
+type: line
+title: Looking back further isn't always better
+x: Characters of context
+y: Perplexity
+yMin: 0
+yMax: 70
+data: |
+  characters; Perplexity
+  0; 36.1
+  1; 8.9
+  2; 6.6
+  3; 7.8
+  4; 13.1
+  5; 25.0
+  6; 44.2
+  7; 65.3
+caption: 'Figure 2. Two characters of context work best. Beyond that, most contexts have never been seen.'
+```
+
+Two characters are best, and it gets worse from there. Looking back six, it lands on a context it has never seen 43% of the time, and counting has nothing to say about things it hasn't seen. It doesn't know that "thương nh" and "thường nh" are nearly the same. To a table of counts, those are two unrelated strings.
+
+## Letting a network guess
+
+A neural network avoids this because it turns each character into a vector. Similar contexts have similar vectors, so what is learned from one carries over to the other. I let the network look back 12 characters.
+
+```python
+import torch
+from torch import nn
+
+index = {c: i for i, c in enumerate(chars)}
+N = 12  # look back 12 characters
+def windows(text):
+    a = torch.tensor([index[c] for c in text])
+    return a.unfold(0, N + 1, 1)          # windows of N + 1
+
+W_train, W_test = windows(train), windows(train[-N:] + test)
+torch.manual_seed(0)
+net = nn.Sequential(
+    nn.Embedding(len(chars), 24), nn.Flatten(),
+    nn.Dropout(0.2),
+    nn.Linear(24 * N, 256), nn.ReLU(), nn.Dropout(0.4),
+    nn.Linear(256, len(chars)))
+print(sum(p.numel() for p in net.parameters()), "parameters")
+```
+
+```text
+109671 parameters
+```
+
+`nn.Embedding` is a table with a row of 24 numbers per character, like the [word embeddings](/en/writing/word-embeddings/) from last time, except that this table is learned together with the rest of the network.
+
+```python
+optimizer = torch.optim.AdamW(net.parameters(), lr=3e-3,
+                           weight_decay=0.1)
+steps = 12 * len(W_train.split(256))
+schedule = torch.optim.lr_scheduler.LinearLR(
+    optimizer, 1, 0.05, steps)
+
+def loss_on(W):  # W: windows of N + 1
+    return nn.functional.cross_entropy(
+        net(W[:, :-1]), W[:, -1])
+
+for epoch in range(1, 13):
+    net.train()
+    for i in torch.randperm(len(W_train)).split(256):
+        loss = loss_on(W_train[i])
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+        schedule.step()
+    net.eval()
+    if epoch in (1, 4, 12):
+        with torch.no_grad():
+            print(f"epoch {epoch:2d}: "
+                  f"perplexity {loss_on(W_test).exp():.2f}")
+```
+
+```text
+epoch  1: perplexity 7.67
+epoch  4: perplexity 6.17
+epoch 12: perplexity 5.63
+```
+
+That's down from 6.6 to 5.63, even though it looks at 12 characters and almost none of those contexts have ever appeared before. This kind of network goes back to a 2003 paper by Bengio and colleagues.
+
+## Temperature
+
+When writing, I divide the scores by a number $T$ before the softmax, the same [temperature as in the softmax post](/en/writing/softmax-regression/).
+
+```python
+@torch.no_grad()
+def write_net(T, length=110):
+    s = START
+    for _ in range(length):
+        z = net(torch.tensor([[index[c] for c in s[-N:]]]))[
+            0]
+        s += chars[torch.multinomial((z / T).softmax(0), 1)]
+    return s[len(START):]
+
+torch.manual_seed(1)
+for T in [0.3, 0.8, 1.5]:
+    print(f"--- temperature {T}:")
+    print(write_net(T))
+```
+
+```text
+--- temperature 0.3:
+Chút thân cho gió trông người thuyên một thương nghĩ một thương thay tra cho thì mà hiết thấy thân ngày thương
+--- temperature 0.8:
+Coa nhơ rà chỉn mặt hèn hần,
+Nghĩ điều sẵn ra.
+Kiếp càn hoa xưa.
+Nửa thề một thấy vền hoàn,
+Ráo ngà sao thâm!
+
+--- temperature 1.5:
+cái trần dọm bê chưa,
+Xứt trêng rục chặt ta câu đệm gã Vầm tiễ chắt Sô,
+Nàn kỉ đàu xuông
+A Đã kái đi nhàm,
+Một
+```
+
+<Visual id="temperature" />
+
+At a low temperature it only dares to pick the safest characters and keeps circling around the same few syllables, such as "thương" (love) and "thân" (body, self). At a high temperature it invents syllables that don't exist. Around 0.8 is a good middle. The `temperature` parameter in the APIs of large models is this same number.
+
+## Limits
+
+This network can't write verse yet. Some lines are long, some are short, and nothing rhymes. It only sees 12 characters, about three syllables, while rhyming correctly means remembering the last syllable of the previous line. To see ten times further, the first layer would have to be ten times larger.
+
+The [next post](/en/writing/recurrent-neural-networks/) tries something different: read one character at a time and carry a memory along.

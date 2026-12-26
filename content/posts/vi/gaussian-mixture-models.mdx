@@ -1,0 +1,226 @@
+---
+title: 'Gaussian mixture: gom nhóm có xác suất'
+description: 'Viết thuật toán EM bằng NumPy cho 272 lần phun của mạch nước Old Faithful, hỏi một lần phun lưng chừng thuộc nhóm nào, và gom đúng ba cụm kéo dài mà K-means cắt sai.'
+englishTitle: 'Gaussian Mixture Models and the EM Algorithm'
+englishDescription: 'EM in NumPy on 272 eruptions of the Old Faithful geyser: which group does an in-between eruption belong to? Then three stretched clusters that K-means cuts the wrong way.'
+slug: gaussian-mixture-models
+lang: vi
+type: note
+date: 2027-01-25
+tags:
+  - ml
+  - unsupervised
+  - probability
+draft: true
+series: ml-den-agent
+chapter: 4
+order: 33
+related:
+  - k-means-clustering
+  - maximum-likelihood-estimation
+  - probability-and-bayes-rule
+visuals:
+  - kind: image
+    id: tung-vong
+    src: /images/posts/gaussian-mixture-models/tung-vong.svg
+    srcDark: /images/posts/gaussian-mixture-models/tung-vong-dark.svg
+    alt: 'Bốn khung của cùng dữ liệu Old Faithful ở vòng 0, 2, 4 và 10. Lúc đầu hai elip lớn chồng lên nhau và nhiều điểm có màu pha trộn. Đến vòng 10, một elip nhỏ ôm nhóm phun ngắn, elip kia ôm nhóm phun dài, và các điểm chia thành hai màu rõ rệt.'
+    caption: 'Hình 1. Màu của mỗi điểm pha theo xác suất thuộc về từng nhóm. Hai vòng elip của mỗi nhóm cách tâm một và hai độ lệch chuẩn.'
+  - kind: image
+    id: cum-dai
+    src: /images/posts/gaussian-mixture-models/cum-dai.svg
+    srcDark: /images/posts/gaussian-mixture-models/cum-dai-dark.svg
+    alt: 'Ba cụm dài nằm nghiêng song song nhau. K-means cắt ngang qua các cụm nên mỗi nhóm chứa điểm của nhiều cụm. GMM đặt mỗi elip nghiêng trùng với một cụm.'
+    caption: 'Hình 2. K-means đo khoảng cách như nhau theo mọi hướng. GMM học luôn cả hình dạng của từng cụm.'
+---
+
+Ở Yellowstone có mạch nước nóng Old Faithful, cứ khoảng một giờ lại phun một lần. Bộ dữ liệu kinh điển về nó ghi 272 lần phun: mỗi lần kéo dài bao lâu và phải chờ bao lâu tới lần kế tiếp.
+
+```python title="gmm.py"
+import numpy as np
+import pandas as pd
+
+URL = ("https://raw.githubusercontent.com/mwaskom/"
+       "seaborn-data/master/geyser.csv")
+X = pd.read_csv(URL)[["duration", "waiting"]].to_numpy()
+print(X.shape)
+print(X[:3])
+```
+
+```text
+(272, 2)
+[[ 3.6   79.   ]
+ [ 1.8   54.   ]
+ [ 3.333 74.   ]]
+```
+
+Vẽ ra thì thấy hai đám: phun ngắn thì chờ ngắn, phun dài thì chờ dài. K-means chia được hai đám này, nhưng nó trả lời dứt khoát cho cả những lần phun nằm lưng chừng. **Gaussian mixture model** (GMM) trả lời bằng xác suất.
+
+## Mỗi nhóm là một phân phối chuẩn
+
+GMM giả định dữ liệu sinh ra theo hai bước. Đầu tiên bốc một nhóm, nhóm $j$ có xác suất $\pi_j$. Sau đó bốc một điểm từ phân phối chuẩn của nhóm đó, với tâm $\mu_j$ và ma trận hiệp phương sai $\Sigma_j$. Mật độ của một điểm là tổng qua các nhóm:
+
+$$
+p(x) = \sum_j \pi_j \, \mathcal N(x \mid \mu_j, \Sigma_j) .
+$$
+
+Nếu biết mỗi điểm thuộc nhóm nào thì ước lượng rất dễ, chỉ cần tính trung bình và hiệp phương sai của từng nhóm. Nếu biết các phân phối thì [công thức Bayes](/vi/writing/probability-and-bayes-rule/) cho biết mỗi điểm thuộc nhóm nào. Khổ nỗi mình không biết cả hai.
+
+## Đoán, sửa, rồi đoán lại
+
+Thuật toán **EM** cứ giả vờ là biết. Bước E dùng các phân phối hiện tại để tính xác suất mỗi điểm thuộc từng nhóm. Bước M dùng các xác suất đó làm trọng số để tính lại từng phân phối.
+
+```python
+def log_mat_do(X, mu, S):  # log mật độ chuẩn hai chiều
+    lech = X - mu
+    xa = np.sum(lech @ np.linalg.inv(S) * lech, axis=1)
+    return -0.5 * (xa + np.log(np.linalg.det(2 * np.pi * S)))
+
+def buoc_e(X, pi, mu, S):  # điểm này thuộc nhóm nào?
+    L = np.column_stack([
+        np.log(pi[j]) + log_mat_do(X, mu[j], S[j])
+        for j in range(len(pi))])
+    tong = np.logaddexp.reduce(L, axis=1)
+    return np.exp(L - tong[:, None]), tong.sum()
+
+def buoc_m(X, R):  # ước lượng lại từng nhóm
+    n = R.sum(axis=0)
+    mu = R.T @ X / n[:, None]
+    S = [
+        (R[:, j, None] * (X - mu[j])).T @ (X - mu[j]) / n[j]
+        for j in range(len(n))]
+    return n / len(X), mu, S
+```
+
+`logaddexp` cộng các xác suất ngay trên thang log, để những số quá nhỏ không bị làm tròn về 0. Mình cho hai nhóm xuất phát ở cùng thời gian phun 3 phút, chỉ khác thời gian chờ.
+
+```python
+def em(X, mu, xem):
+    mu = np.array(mu, dtype=float)
+    pi = np.full(len(mu), 1 / len(mu))
+    S = [np.diag(X.var(axis=0))] * len(mu)
+    for vong in range(60):
+        R, ll = buoc_e(X, pi, mu, S)
+        if vong in xem:
+            print(f"vòng {vong:2d}: log-likelihood {ll:.1f}")
+        pi, mu, S = buoc_m(X, R)
+    return pi, mu, S
+
+pi, mu, S = em(
+    X, [[3, 60], [3, 80]], xem=[0, 1, 2, 4, 10, 59])
+print("tỉ trọng", pi.round(2))
+print(mu.round(2))
+```
+
+```text
+vòng  0: log-likelihood -1551.0
+vòng  1: log-likelihood -1270.9
+vòng  2: log-likelihood -1243.4
+vòng  4: log-likelihood -1180.9
+vòng 10: log-likelihood -1130.3
+vòng 59: log-likelihood -1130.3
+tỉ trọng [0.36 0.64]
+[[ 2.04 54.48]
+ [ 4.29 79.97]]
+```
+
+<Visual id="tung-vong" />
+
+Sau mỗi vòng, log-likelihood không bao giờ giảm. Đây vẫn là [hợp lý cực đại](/vi/writing/maximum-likelihood-estimation/), chỉ là leo từng bước vì không có công thức giải thẳng. Hai nhóm cuối cùng: 36% số lần phun ngắn khoảng 2 phút rồi chờ 54 phút, 64% phun dài 4,3 phút rồi chờ 80 phút. scikit-learn ra cùng kết quả.
+
+```python
+from sklearn.mixture import GaussianMixture
+
+gm = GaussianMixture(2, n_init=5, random_state=0).fit(X)
+print(gm.means_.round(2))
+print(f"log-likelihood {gm.score(X) * len(X):.1f}")
+```
+
+```text
+[[ 2.04 54.48]
+ [ 4.29 79.97]]
+log-likelihood -1130.3
+```
+
+## Một lần phun lưng chừng
+
+```python
+moi = np.array([[1.9, 52], [2.9, 63], [3.1, 68], [4.4, 80]])
+R = buoc_e(moi, pi, mu, S)[0]
+for (phun, cho), r in zip(moi, R):
+    print(f"phun {phun} phút, chờ {cho:.0f} phút: "
+          f"nhóm ngắn {r[0]:.1%}, nhóm dài {r[1]:.1%}")
+```
+
+```text
+phun 1.9 phút, chờ 52 phút: nhóm ngắn 100.0%, nhóm dài 0.0%
+phun 2.9 phút, chờ 63 phút: nhóm ngắn 80.0%, nhóm dài 20.0%
+phun 3.1 phút, chờ 68 phút: nhóm ngắn 1.2%, nhóm dài 98.8%
+phun 4.4 phút, chờ 80 phút: nhóm ngắn 0.0%, nhóm dài 100.0%
+```
+
+Phun 1,9 phút thì chắc chắn là nhóm ngắn. Phun 2,9 phút rồi chờ 63 phút thì mô hình nói 80–20. Câu trả lời như vậy có ích hơn một cái nhãn: nếu việc tiếp theo tốn kém, có thể để riêng những điểm không chắc ra xem lại.
+
+K-means là trường hợp hẹp của GMM. Cho mọi nhóm cùng tỉ trọng, cùng một hình tròn, rồi thu hình tròn đó nhỏ dần, các xác suất sẽ dồn về 0 và 1, và EM thành đúng hai bước của [bài K-means](/vi/writing/k-means-clustering/).
+
+## Cụm không cần tròn
+
+Vì mỗi nhóm có ma trận hiệp phương sai riêng, nhóm có thể dài, dẹt hay nằm nghiêng. Mình thử ba cụm dài nằm song song.
+
+```python
+from sklearn.cluster import KMeans
+
+rng = np.random.default_rng(seed=0)
+that = np.repeat([0, 1, 2], 200)
+dai = np.column_stack([
+    rng.normal(2.5 * that, 0.5), rng.normal(0, 2, size=600)])
+c, s = np.cos(np.pi / 6), np.sin(np.pi / 6)     # xoay 30 độ
+nghieng = dai @ np.array([[c, s], [-s, c]])
+
+# mỗi nhóm lấy tên của lớp đông nhất
+def dung(doan):
+    bang = pd.crosstab(doan, that)
+    return bang.max(axis=1).sum() / len(that)
+
+km = KMeans(3, n_init=10, random_state=0).fit_predict(
+    nghieng)
+gm = GaussianMixture(3, n_init=10, random_state=0)
+print(f"K-means: {dung(km):.0%}")
+print(f"GMM    : {dung(gm.fit_predict(nghieng)):.0%}")
+```
+
+```text
+K-means: 67%
+GMM    : 98%
+```
+
+<Visual id="cum-dai" />
+
+## Bao nhiêu nhóm?
+
+GMM có likelihood nên có thêm một cách chọn. Thêm nhóm thì likelihood luôn tăng, nên **BIC** trừ điểm theo số tham số. BIC càng thấp càng tốt.
+
+```python
+for k in range(1, 6):
+    m = GaussianMixture(k, n_init=10, random_state=0).fit(X)
+    print(f"{k} nhóm: log-likelihood "
+          f"{m.score(X) * len(X):.0f}, BIC {m.bic(X):.0f}")
+```
+
+```text
+1 nhóm: log-likelihood -1290, BIC 2608
+2 nhóm: log-likelihood -1130, BIC 2322
+3 nhóm: log-likelihood -1120, BIC 2335
+4 nhóm: log-likelihood -1115, BIC 2360
+5 nhóm: log-likelihood -1104, BIC 2370
+```
+
+BIC chọn hai nhóm, đúng với những gì mắt thấy.
+
+## Giới hạn
+
+Giống K-means, EM chỉ leo tới đỉnh gần nhất, nên vẫn cần chạy từ nhiều chỗ xuất phát. Nó còn một cái bẫy riêng: nếu một nhóm co lại quanh đúng một điểm, mật độ ở đó tăng tới vô hạn và likelihood trông tuyệt vời. scikit-learn tránh bằng cách cộng một số rất nhỏ vào đường chéo của hiệp phương sai.
+
+Số tham số cũng tăng nhanh. Với 64 điểm ảnh, riêng ma trận hiệp phương sai của một nhóm đã có 2.080 con số phải ước lượng. Khi đó nên nén bằng [PCA](/vi/writing/principal-component-analysis/) trước.
+
+Vậy là đủ đồ nghề. Bài cuối chương dùng gần hết những gì đã học từ đầu series cho một bộ dữ liệu có thật, và phần lớn những gì mình thử sẽ không giúp được gì.

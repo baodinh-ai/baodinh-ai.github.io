@@ -1,0 +1,248 @@
+---
+title: 'Semantic Search Over This Blog'
+description: 'Sentence embeddings over 1,075 paragraphs from this blog, compared with keyword search on 20 questions. They find the right post in the top three 13 times, against 8 for keywords.'
+slug: semantic-search
+lang: en
+type: guide
+date: 2027-02-26
+tags: [nlp, retrieval, evaluation]
+draft: true
+series: ml-den-agent
+chapter: 6
+order: 54
+translationOf: semantic-search
+related:
+  - bert-and-contextual-embeddings
+  - vectors-and-dot-products
+  - word-embeddings
+visuals:
+  - kind: image
+    id: matching-questions
+    src: /images/posts/semantic-search/matching-questions.svg
+    srcDark: /images/posts/semantic-search/matching-questions-dark.svg
+    alt: 'A table of scores between five questions and five posts. Counting words to catch spam peaks at Naive Bayes, 0.89. Teaching a machine poetry peaks at the tiny GPT, 0.85. Testing positive peaks at Bayes’ rule, 0.85. Splitting customers into groups peaks at K-means, 0.84. Forgetting how the sentence began scores 0.83 with the RNN post but 0.85 with the tiny GPT.'
+    caption: 'Figure 1. Ideally every row is darkest on the diagonal. The third one misses.'
+  - kind: image
+    id: blog-map
+    src: /images/posts/semantic-search/blog-map.svg
+    srcDark: /images/posts/semantic-search/blog-map-dark.svg
+    alt: 'A map of the paragraphs of this blog, with each post forming a small cluster of dots. Posts from the same chapter tend to sit near each other. The dark rings gather on the Bayes’ rule cluster.'
+    caption: 'Figure 2. Each dot is a paragraph from the series, colored by chapter. The dark rings are the eight paragraphs closest to “I tested positive, so how likely am I to be sick?”'
+---
+
+This blog now has more than fifty posts, and sometimes I can't remember what I wrote where. Keyword search only works if I remember the right keyword. I'd like to type "I tested positive, so how likely am I to be sick?" and land on the post about Bayes' rule without having to think of Bayes.
+
+## One vector per sentence
+
+[BERT](/en/writing/bert-and-contextual-embeddings/) gives a vector to each word. Averaging them gives one for the sentence, but BERT was never taught that two sentences with the same meaning should have averages close to each other. That takes extra training.
+
+The training is compact. Take a batch of questions paired with passages that answer them, compute the similarity between every question $q_i$ and every passage $p_j$, and treat it as classification: for question $i$, the correct class is passage $i$, and the other passages in the batch are the wrong classes.
+
+$$
+L = -\frac{1}{n}\sum_{i=1}^{n} \log \frac{e^{\,q_i \cdot p_i / T}}{\sum_{j} e^{\,q_i \cdot p_j / T}} .
+$$
+
+It's [softmax with cross-entropy](/en/writing/softmax-regression/) again, temperature $T$ included. Figure 1 shows such a table of scores, computed by a finished model on five posts from this blog.
+
+<Visual id="matching-questions" />
+
+## Indexing the blog
+
+I cut the posts in this series into paragraphs, dropped the code and the formulas, and put the post's title in front of each paragraph so that every one of them says what it's about. The result is [blog.en.tsv](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/semantic-search/blog.en.tsv).
+
+```python title="search.py"
+rows = [d.split("\t")
+        for d in open("blog.en.tsv").read().splitlines()]
+slugs = [d[0] for d in rows]                # the post's slug
+# title + paragraph
+texts = [f"{d[2]}. {d[3]}" for d in rows]
+print(f"{len(rows):,} paragraphs in {len(set(slugs))} posts")
+```
+
+```text
+1,075 paragraphs in 53 posts
+```
+
+The model is `multilingual-e5-small`, a small BERT-like network with 12 layers and 384-dimensional vectors, trained on about a hundred languages. It was trained with `query:` in front of questions and `passage:` in front of passages, so they have to be there when using it too.
+
+```python
+import torch
+from transformers import AutoModel, AutoTokenizer
+
+NAME = "intfloat/multilingual-e5-small"
+tk = AutoTokenizer.from_pretrained(NAME)
+m = AutoModel.from_pretrained(NAME).eval()
+
+@torch.no_grad()
+def encode(items, kind):  # kind: query or passage
+    out = []
+    for i in range(0, len(items), 32):
+        x = tk([f"{kind}: {c}" for c in items[i:i + 32]],
+               padding=True, truncation=True, max_length=256,
+               return_tensors="pt")
+        h = m(**x).last_hidden_state
+        keep = x.attention_mask[..., None]  # ignore padding
+        # average the tokens
+        v = (h * keep).sum(1) / keep.sum(1)
+        out.append(torch.nn.functional.normalize(v, dim=1))
+    return torch.cat(out)
+
+P = encode(texts, "passage")
+print(P.shape)
+```
+
+```text
+torch.Size([1075, 384])
+```
+
+This takes about a minute on a CPU and only has to be done once. The vectors are normalized to length 1, so a [dot product](/en/writing/vectors-and-dot-products/) is also the cosine. Searching is now a single matrix multiplication.
+
+```python
+def search(question, k=2):
+    score = (encode([question], "query") @ P.T)[0]
+    print(f"? {question}")
+    for i in score.topk(k).indices:
+        print(f"  {score[i]:.3f} {slugs[i]}: "
+              f"{rows[i][3][:30]}…")
+
+search("I tested positive, so how likely am I to be sick?")
+search("How do I draw data with 30 columns on paper?")
+```
+
+```text
+? I tested positive, so how likely am I to be sick?
+  0.890 probability-and-bayes-rule: I'll give the test a sensitivi…
+  0.881 probability-and-bayes-rule: Along the first branch we mult…
+? How do I draw data with 30 columns on paper?
+  0.861 principal-component-analysis: Going back is easy too. Take t…
+  0.860 principal-component-analysis: Each direction is made of 64 n…
+```
+
+<Visual id="blog-map" />
+
+The map uses t-SNE to squeeze 384 dimensions into two. The model has no idea which post belongs to which chapter, and posts on related topics still end up near each other.
+
+## Against keyword search
+
+Two nice examples don't prove anything. I wrote [20 questions](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/semantic-search/questions.tsv) the way someone who doesn't know the terms would ask them, noted which posts answer each one, and counted how often a right post shows up in the first three paragraphs.
+
+The opponent is TF-IDF, which counts shared words and gives rare ones more weight.
+
+```python
+from sklearn.feature_extraction.text import TfidfVectorizer
+
+tfidf = TfidfVectorizer(token_pattern=r"\b\w+\b",
+                        sublinear_tf=True)
+P_words = tfidf.fit_transform(texts)
+
+def by_meaning(questions):
+    return encode(questions, "query") @ P.T
+
+def by_words(questions):
+    S = (tfidf.transform(questions) @ P_words.T).toarray()
+    return torch.tensor(S, dtype=torch.float32)
+```
+
+```python
+def load_questions(path):
+    lines = open(path).read().splitlines()
+    d = [x.split("\t") for x in lines]
+    return [x[0].split(",") for x in d], [x[1] for x in d]
+
+def hits(S, targets, k=3):
+    top = S.argsort(dim=1, descending=True, stable=True)
+    return sum(any(slugs[i] in t for i in h)
+               for h, t in zip(top[:, :k], targets))
+
+targets, questions = load_questions("questions.tsv")
+A, B = by_meaning(questions), by_words(questions)
+print(f"by meaning: {hits(A, targets)}/{len(questions)}")
+print(f"by words:   {hits(B, targets)}/{len(questions)}")
+```
+
+```text
+by meaning: 13/20
+by words:   8/20
+```
+
+13 against 8. Everyday questions share few exact words with the posts, and to TF-IDF "tree" and "trees" are two unrelated things. The model makes mistakes as well. Asked "why switch off some neurons during training?", it returns the post on the PyTorch training loop instead of the one on dropout.
+
+## Combining the two
+
+Many search systems use both, under the name *hybrid search*. The two scores are on different scales, so I only use ranks: a paragraph that is high on both lists gets priority. The 60 is a customary value that keeps first place from drowning out the rest.
+
+```python
+def rank(S):                              # first place is 0
+    k = S.argsort(dim=1, descending=True, stable=True)
+    return k.argsort(dim=1)
+
+both = 1 / (60 + rank(A)) + 1 / (60 + rank(B))
+for k in (1, 3, 5):
+    print(f"top {k}: by meaning {hits(A, targets, k)}, "
+          f"by words {hits(B, targets, k)}, "
+          f"both {hits(both, targets, k)}")
+```
+
+```text
+top 1: by meaning 9, by words 7, both 8
+top 3: by meaning 13, by words 8, both 13
+top 5: by meaning 15, by words 12, both 15
+```
+
+```chart
+type: line
+title: Questions that found a right post, out of 20
+x: Paragraphs looked at
+y: Questions
+yMin: 0
+yMax: 20
+data: |
+  k; By meaning; Both; By words
+  1; 9; 8; 7
+  3; 13; 13; 8
+  5; 15; 15; 12
+caption: 'Figure 3. In English, adding keywords to the embeddings changes almost nothing.'
+```
+
+Here it doesn't help. On the Vietnamese version of this blog the picture is different: keywords alone do as well as embeddings, and combining them beats both. Vietnamese words don't change form, which may be part of the reason. It's a cheap thing to measure on your own data before choosing.
+
+## Asking in another language
+
+There's one thing keywords can't do at all. These are the same 20 questions [in Vietnamese](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/semantic-search/cau_hoi.tsv), searched over the English posts. The one printed is about a machine that forgets the start of a sentence by the time it reaches the end.
+
+```python
+_, vietnamese = load_questions("cau_hoi.tsv")
+print(vietnamese[13])
+print("by meaning: "
+      f"{hits(by_meaning(vietnamese), targets)}/20")
+print("by words:   "
+      f"{hits(by_words(vietnamese), targets)}/20")
+```
+
+```text
+Máy đọc tới cuối câu thì quên mất đầu câu
+by meaning: 7/20
+by words:   0/20
+```
+
+7 against 0. The questions and the posts have no words in common, only meaning.
+
+## Limits
+
+Semantic search always returns something.
+
+```python
+search("How do I cook beef noodle soup?", k=1)
+search("What is attention?", k=1)
+```
+
+```text
+? How do I cook beef noodle soup?
+  0.812 tokenization-and-bpe: Start with single letters. Cou…
+? What is attention?
+  0.868 transformer: Attention only mixes informati…
+```
+
+There's no post about soup here, yet the score is 0.812, not far below a real question. This model packs all its scores into a narrow range, which makes it hard to set a threshold for "nothing found".
+
+It also only returns the right paragraph. Reading it and working out the answer is still up to me. Handing the paragraphs to a language model and letting it answer is called RAG. Chapter 7 gets there, after a look at how an LLM is trained.

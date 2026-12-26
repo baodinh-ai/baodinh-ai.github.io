@@ -1,0 +1,224 @@
+---
+title: 'Quantization: The Same Model in a Quarter of the Memory'
+description: 'Rounding 596 million weights to 4 bits. With one shared step, 99% of a weight matrix turns to zero and the model breaks. In groups of 32 numbers, it still writes.'
+slug: quantization
+lang: en
+type: guide
+date: 2027-03-04
+tags: [llm, optimization, deep-learning]
+draft: true
+series: ml-den-agent
+chapter: 7
+order: 58
+translationOf: quantization
+related:
+  - kv-cache
+  - what-a-base-model-knows
+  - lora-fine-tuning
+visuals:
+  - kind: image
+    id: two-grids
+    src: /images/posts/quantization/two-grids.svg
+    srcDark: /images/posts/quantization/two-grids-dark.svg
+    alt: 'Two histograms of the same weight matrix, with nearly everything between -0.1 and 0.1. On top, a 4-bit grid with one shared step of 0.154 leaves only the zero line inside the region that holds the numbers. Below, a step of 0.009 for a group of 32 numbers puts all 15 lines inside it.'
+    caption: 'Figure 1. The weights of one matrix in block 27. Each orange line is a value that 4 bits can express.'
+---
+
+A model with 7 billion parameters stored as 16-bit numbers takes 14 GB. My machine has 15 GB of memory, and the browser wants some of it. People still run models of that size on laptops, because they store each weight in 4 bits.
+
+Four bits can only express 16 different values. I wanted to see why such a rough cut doesn't break the model.
+
+## Rounding to a grid
+
+The simplest way is to pick a step $s$ and store each weight as the nearest whole number of steps:
+
+$$
+q = \operatorname{round}(w / s), \qquad w \approx s \cdot q
+$$
+
+With 4 bits, $q$ runs from -7 to 7. The step has to be large enough for the biggest number to stay on the grid, so $s = \max|w| / 7$.
+
+```python
+import torch
+
+def round_to(w, bit, group=None):
+    """Snap each group to a grid of 2^bit levels and back."""
+    x = w.view(-1, group) if group else w.view(1, -1)
+    top = 2 ** (bit - 1) - 1  # 4 bits: 7
+    step = x.abs().amax(1, keepdim=True) / top
+    q = (x / step).round()  # integers
+    return (q * step).view_as(w)
+
+w = torch.tensor([0.12, -0.31, 0.05, 0.27, -0.08, 0.19,
+                  -0.22, 0.33])
+print(round_to(w, 4).numpy().round(2))
+w[0] = 3.0  # one oversized number
+print(round_to(w, 4).numpy().round(2))
+```
+
+```text
+[ 0.14 -0.33  0.05  0.28 -0.09  0.19 -0.24  0.33]
+[ 3.   -0.43  0.    0.43 -0.    0.   -0.43  0.43]
+```
+
+The first line stays close to the original. For the second I changed a single number to 3.0. The step has to stretch to fit it, and the other seven numbers are left to choose between -0.43, 0, and 0.43.
+
+## Real weights have numbers like that
+
+```python
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+NAME = "Qwen/Qwen3-0.6B-Base"
+tk = AutoTokenizer.from_pretrained(NAME)
+m = AutoModelForCausalLM.from_pretrained(
+    NAME, dtype=torch.bfloat16).eval()
+layers = [k for k in m.model.modules() if isinstance(
+    k, (torch.nn.Linear, torch.nn.Embedding))]
+original = [k.weight.detach().clone() for k in layers]
+
+w = m.model.layers[26].mlp.gate_proj.weight.detach().float()
+print(f"{w.numel():,} numbers, largest {w.abs().max():.2f}, "
+      f"standard deviation {w.std():.3f}")
+for group in (None, 1024, 32):
+    q = round_to(w, 4, group)
+    zeros = (q == 0).float().mean()
+    print(f"group {str(group):>4}: {zeros:.0%} become 0")
+```
+
+```text
+3,145,728 numbers, largest 1.08, standard deviation 0.028
+group None: 99% become 0
+group 1024: 22% become 0
+group   32: 14% become 0
+```
+
+This matrix holds over three million numbers, most of them within a few hundredths of zero. One of them is 1.08, which is 38 standard deviations out. With a single shared step, 99% of the matrix turns into zeros.
+
+The fix is not to share. Cut the matrix into groups of 32 neighboring numbers and give each group its own step. An oversized number then only spoils its own group.
+
+<Visual id="two-grids" />
+
+## How few bits before it breaks?
+
+I rounded every weight matrix, embedding included, and measured perplexity on old posts from this blog.
+
+```python
+blog = [d.split("\t")[3]
+        for d in open("blog.en.tsv").read().splitlines()]
+ids = tk("\n".join(blog[:60]),
+         return_tensors="pt").input_ids[0][:1025]
+
+@torch.no_grad()
+def perplexity():
+    z = m(ids[None, :-1]).logits[0].float()
+    return torch.nn.functional.cross_entropy(
+        z, ids[1:]).exp().item()
+
+def compress(bit, group):
+    for k, w in zip(layers, original):
+        k.weight.data = round_to(w.float(), bit, group).to(
+            torch.bfloat16)
+
+def show(p):  # this bad is as good as random
+    return "broken" if p > 10_000 else f"{p:.1f}"
+
+print("16 bits:", show(perplexity()))
+print("bits  whole table   groups of 32")
+for bit in (8, 6, 4, 3, 2):
+    row = []
+    for group in (None, 32):
+        compress(bit, group)
+        row.append(show(perplexity()))
+    print(f"{bit:3d}   {row[0]:>7}   {row[1]:>13}")
+```
+
+```text
+16 bits: 15.9
+bits  whole table   groups of 32
+  8      16.9            16.0
+  6      34.2            16.2
+  4    broken            20.5
+  3    broken            98.1
+  2    broken          broken
+```
+
+At 8 bits almost nothing is lost. With one shared step, 6 bits already double the perplexity and 4 bits break the model completely. In groups, 4 bits still give 20.5, against 15.9 for the original. It only falls apart at 3.
+
+Perplexity is an average, so I also read what the model writes.
+
+```python
+def write(text, length=40):
+    x = tk(text, return_tensors="pt")
+    y = m.generate(**x, max_new_tokens=length,
+                   do_sample=False)
+    return tk.decode(y[0, x.input_ids.shape[1]:])
+
+for bit in (16, 4, 3, 2):
+    compress(bit, 32)
+    print(f"[{bit} bits]{write('Hanoi is the capital of')}\n")
+```
+
+```text
+[16 bits] Vietnam. It is located in the central part of the country. It is a very important city. It is the country's political, economic, cultural and commercial center. It is also the country's
+
+[4 bits] the Hanoi province. It is located in the central part of Vietnam. It is a city with a lot of history and culture. It is also a city with a lot of modern things. It
+
+[3 bits] Hanoi. The writer of this book is a foreign writer. The writer of the book of the book of the book of the book of the book of the book of the book of the book of
+
+[2 bits]换句话说.exportsotten `'posedgcd geil rejoiceenneếuาม//================================================================ /**
+罄 comunic]<=parallelLObjecticularly的身体 getPlayer很喜欢toDateensors?urlếuSTRACTsentenceальное∅ếuếu-marginдинToAddGLOBALS.ObjectId首富都喜欢）
+```
+
+The 4-bit version still writes ordinary sentences. The 3-bit one starts out fine and then gets stuck on the book of the book of the book. The 2-bit one isn't writing in any language.
+
+## Putting it in a file
+
+`round_to` hands back ordinary floats, which is convenient for measuring and saves nothing. To save memory I have to store $q$ itself and pack two of them into each byte.
+
+```python
+q = torch.tensor([3, -7, 0, 5, -2, 7, 1, -4])
+a, b = (q + 8).to(torch.uint8).view(-1, 2).T
+packed = a << 4 | b  # two numbers per byte
+print(packed.numpy(), f"{packed.nbytes} bytes")
+back = torch.stack([packed >> 4, packed & 15], dim=1).view(-1)
+print((back.to(torch.int8) - 8).numpy())
+```
+
+```text
+[177 141 111 148] 4 bytes
+[ 3 -7  0  5 -2  7  1 -4]
+```
+
+```python
+count = sum(p.numel() for p in m.parameters())
+print(f"16 bits: {count * 2 / 1e6:,.0f} MB")
+for bit in (8, 4):  # plus a 16-bit step per group of 32
+    mb = count * (bit + 16 / 32) / 8 / 1e6
+    print(f"{bit:2d} bits: {mb:,.0f} MB")
+```
+
+```text
+16 bits: 1,192 MB
+ 8 bits: 633 MB
+ 4 bits: 335 MB
+```
+
+Each group also has to store its step, and 16 bits spread over 32 numbers is half a bit each. So 4 bits are really 4.5, and 1,192 MB become 335 MB.
+
+## GGUF
+
+Few people write this part themselves. The `.gguf` files used by [llama.cpp](https://github.com/ggml-org/llama.cpp) do what I did above, with a few refinements. `Q8_0` is groups of 32 numbers at 8 bits each. `Q4_K_M` is the most common one, mostly 4 bits with a few important matrices kept at 6.
+
+| File | Size | Tokens per second |
+| --- | --- | --- |
+| BF16 | 1,198 MB | 39 |
+| Q8_0 | 639 MB | 68 |
+| Q4_K_M | 397 MB | 96 |
+
+I measured these with `llama-bench` on a laptop CPU. The 4-bit file is smaller and also two and a half times faster. To write one token, the machine has to read every weight from memory once, and a smaller file is read sooner.
+
+## Limits
+
+All I did was round to the nearest value. Better methods such as GPTQ and AWQ let the model read some text first, find out which weights deserve more care, and only then round. I also measured with nothing but perplexity on a thousand tokens. That's enough to see where things break, and not enough to say how much 4 bits and 6 bits differ in real work.
+
+A smaller model also opens the door to something else: teaching it more on my own machine. The [next post](/en/writing/lora-fine-tuning/) does that while changing less than 1% of the parameters.

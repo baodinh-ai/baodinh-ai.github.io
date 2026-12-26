@@ -1,0 +1,378 @@
+---
+title: 'Regularization: Ridge, Lasso, and Elastic Net'
+description: 'The same degree-15 polynomial on 20 houses, with a penalty on large coefficients: the 33 m² house drops from 1,010 billion to 1.58 billion. Ridge and Lasso by hand, with 5-fold to set the penalty.'
+slug: regularization-ridge-lasso-elastic-net
+lang: en
+type: guide
+date: 2026-12-30
+tags: [ml, evaluation, numpy]
+draft: true
+series: ml-den-agent
+chapter: 2
+order: 16
+translationOf: regularization-ridge-lasso-elastic-net
+related:
+  - overfitting-train-validation-test
+  - cross-validation-and-regression-metrics
+visuals:
+  - kind: image
+    id: circle-and-diamond
+    src: /images/posts/regularization-ridge-lasso-elastic-net/circle-and-diamond.svg
+    srcDark: /images/posts/regularization-ridge-lasso-elastic-net/circle-and-diamond-dark.svg
+    alt: 'Two panels with w₁ on the horizontal axis and w₃ on the vertical axis. For Ridge, the ellipse touches the circle at w₁ = 0.47 and w₃ = 0.40. For Lasso, the ellipse touches the right corner of the diamond, where w₁ = 0.62 and w₃ = 0.'
+    caption: 'Figure 2. Only the columns z¹ and z³. The blue dot is the solution with no penalty, each ellipse joins weights with the same MSE, and the orange dot is the best solution inside the allowed region.'
+---
+
+The degree-15 polynomial in the [overfitting post](/en/writing/overfitting-train-validation-test/) fit 20 houses beautifully and then priced a 33 m² house at 1,010 billion dong. The fix at the time was to drop degree 15 and go back to a line. This time I keep all 15 columns and add one condition: the larger a coefficient, the more it costs.
+
+## A coefficient of 54,123
+
+The data is still the 20 old houses and the 1,000 new ones. I standardize each power column to mean 0 and standard deviation 1, so the coefficients are comparable and get penalized fairly. I also subtract the mean from the price. The intercept is then just the mean price, and I don't have to penalize it.
+
+```python title="regularization.py"
+import numpy as np
+
+rng = np.random.default_rng(seed=42)
+area = rng.uniform(30, 120, size=20)
+price = 0.05 * area + 0.4 + rng.normal(0, 0.35, size=20)
+
+rng_new = np.random.default_rng(seed=1)
+new_area = rng_new.uniform(30, 120, size=1000)
+new_price = (
+    0.05 * new_area + 0.4 + rng_new.normal(0, 0.35, size=1000))
+
+def powers(x):
+    z = (np.asarray(x) - 75) / 45
+    return np.vander(z, 16, increasing=True)[:, 1:]   # z¹ to z¹⁵
+
+mean = powers(area).mean(axis=0)
+std = powers(area).std(axis=0)
+
+def standardize(x):
+    return (powers(x) - mean) / std
+
+Z, Z_new = standardize(area), standardize(new_area)
+mean_price = price.mean()
+
+w = np.linalg.lstsq(Z, price - mean_price, rcond=None)[0]
+print("coefficient sizes run from",
+      f"{np.abs(w).min():.1f} to {np.abs(w).max():,.0f}")
+```
+
+```text
+coefficient sizes run from 1.7 to 54,123
+```
+
+Standardized area stays within a few units and prices are a few billion, yet one coefficient reaches 54,123. The power columns look a lot like each other, so the model combines huge numbers with opposite signs that cancel out, and the small remainder happens to match the noise in the 20 houses. The square meter and square foot columns in the [normal equation post](/en/writing/linear-regression-with-many-features/) did the same thing on a smaller scale.
+
+## Ridge: penalize the sum of squares
+
+**Ridge** adds the sum of squared coefficients to the loss:
+
+$$
+\text{MSE}(w) + \lambda \sum_j w_j^2 .
+$$
+
+The number $\lambda$ (lambda) sets the size of the penalty. With $\lambda = 0$ this is plain least squares. With a very large $\lambda$, every coefficient is pressed close to 0 and the model predicts the mean price for everything.
+
+The function is still quadratic in $w$, so setting the gradient to zero still gives a linear system. Compared with the normal equation, the only change is $\lambda$ on the diagonal:
+
+$$
+\left(\tfrac{1}{n} Z^\top Z + \lambda I\right) w = \tfrac{1}{n} Z^\top y .
+$$
+
+```python
+def ridge(lam):
+    A = Z.T @ Z / 20 + lam * np.eye(15)
+    return np.linalg.solve(A, Z.T @ (price - mean_price) / 20)
+
+def mse(w, Z, y):
+    return np.mean((y - (mean_price + Z @ w)) ** 2)
+
+for lam in [1e-6, 1e-4, 1e-2, 1, 100]:
+    w = ridge(lam)
+    print(f"λ = {lam:<6g} largest weight {np.abs(w).max():5.2f}, "
+          f"20 old houses {mse(w, Z, price):.3f}, "
+          f"new houses {mse(w, Z_new, new_price):.3f}")
+```
+
+```text
+λ = 1e-06  largest weight 16.84, 20 old houses 0.032, new houses 1.105
+λ = 0.0001 largest weight  2.59, 20 old houses 0.040, new houses 0.351
+λ = 0.01   largest weight  0.79, 20 old houses 0.045, new houses 0.201
+λ = 1      largest weight  0.34, 20 old houses 0.205, new houses 0.603
+λ = 100    largest weight  0.01, 20 old houses 1.406, new houses 1.822
+```
+
+A penalty of one millionth is enough to bring the largest coefficient from 54,123 down to 16.84, and the error on new houses from over half a million to 1.1. At $\lambda = 0.01$ the error on new houses is 0.201. Beyond that it climbs again, because the model is squeezed until it can't follow the real trend.
+
+```chart
+type: line
+title: MSE by Ridge penalty
+x: log₁₀ λ
+y: MSE
+yMin: 0
+data: |
+  log λ; 20 training houses; 1,000 new houses
+  -6; 0.0319; 1.1049
+  -5.5; 0.0331; 0.4360
+  -5; 0.0350; 0.3099
+  -4.5; 0.0378; 0.4654
+  -4; 0.0404; 0.3506
+  -3.5; 0.0423; 0.2266
+  -3; 0.0435; 0.2011
+  -2.5; 0.0441; 0.1981
+  -2; 0.0450; 0.2014
+  -1.5; 0.0474; 0.2264
+  -1; 0.0571; 0.2986
+  -0.5; 0.0936; 0.4453
+  0; 0.2046; 0.6035
+  0.5; 0.4563; 0.7606
+  1; 0.8474; 1.1220
+  1.5; 1.2052; 1.5569
+  2; 1.4064; 1.8222
+caption: 'Figure 1. The error on the training houses only grows with the penalty. The error on new houses is lowest around λ = 0.003 (log λ = −2.5).'
+```
+
+The four houses that exposed the model last time now get these prices:
+
+```python
+x = np.array([33, 57, 75, 110])
+w_free = np.linalg.lstsq(Z, price - mean_price, rcond=None)[0]
+print("formula   :", (0.05 * x + 0.4).round(2))
+print(
+    "no penalty:", (mean_price + standardize(x) @ w_free).round(2))
+print("λ = 0.01  :",
+      (mean_price + standardize(x) @ ridge(0.01)).round(2))
+```
+
+```text
+formula   : [2.05 3.25 4.15 5.9 ]
+no penalty: [1010.45   21.5     4.6     6.87]
+λ = 0.01  : [1.58 3.7  4.26 5.9 ]
+```
+
+The 33 m² house is down to 1.58 billion. That's still almost half a billion too low, but it's no longer absurd.
+
+In scikit-learn, `Ridge(alpha=...)` uses the sum of squared errors instead of the mean, so its `alpha` equals $n\lambda$, or $20\lambda$ here.
+
+## Lasso: penalize the sum of sizes
+
+**Lasso** replaces the squares with absolute values:
+
+$$
+\tfrac{1}{2}\,\text{MSE}(w) + \lambda \sum_j |w_j| .
+$$
+
+The $\frac12$ follows scikit-learn's convention and keeps the formula below tidy. This small change has a visible effect: Lasso sets some coefficients to exactly 0. A single standardized column shows it best. Let $w_0$ be the coefficient with no penalty. Ridge divides it by $1 + \lambda$. Lasso subtracts $\lambda$ from it and stops at 0.
+
+```python
+lam = 0.1
+for w_free in [0.9, 0.3, 0.05]:
+    w_ridge = w_free / (1 + lam)
+    w_lasso = np.sign(w_free) * max(abs(w_free) - lam, 0)
+    print(f"no penalty {w_free:.2f}: Ridge {w_ridge:.3f}, "
+          f"Lasso {w_lasso:.3f}")
+```
+
+```text
+no penalty 0.90: Ridge 0.818, Lasso 0.800
+no penalty 0.30: Ridge 0.273, Lasso 0.200
+no penalty 0.05: Ridge 0.045, Lasso 0.000
+```
+
+The derivative of $w^2$ shrinks as $w$ approaches 0, so Ridge's pull weakens and never finishes the job. The derivative of $|w|$ is always 1 (or −1). A coefficient that can't reduce the error by more than that gets pulled to 0 and stays there.
+
+With several columns, the absolute value takes away the closed-form solution. The one-column problem still has one, though, so I cycle through the 15 columns and adjust one coefficient at a time while holding the others fixed. This is called coordinate descent, and scikit-learn uses it too.
+
+```python
+from sklearn.linear_model import Lasso
+
+def lasso(lam, sweeps=2000):
+    w = np.zeros(15)
+    r = price - mean_price                  # current residual
+    for _ in range(sweeps):
+        for j in range(15):
+            r += Z[:, j] * w[j]       # take column j out for now
+            # best weight with no penalty
+            w_free = Z[:, j] @ r / 20
+            w[j] = np.sign(w_free) * max(abs(w_free) - lam, 0)
+            r -= Z[:, j] * w[j]
+    return w
+
+w = lasso(0.01)
+sk = Lasso(alpha=0.01, max_iter=100_000, tol=1e-8).fit(Z, price)
+print("matches scikit-learn:", np.allclose(w, sk.coef_, atol=1e-3))
+print("Lasso", (w + 0.0).round(2) + 0.0)
+print("Ridge", ridge(0.01).round(2))
+print(f"Lasso on new houses: {mse(w, Z_new, new_price):.3f}")
+```
+
+```text
+matches scikit-learn: True
+Lasso [ 0.88  0.    0.35  0.    0.   -0.09  0.   -0.05  0.    0.    0.    0.
+  0.    0.    0.  ]
+Ridge [ 0.79  0.2   0.36 -0.21  0.14 -0.15  0.02 -0.08 -0.03 -0.01 -0.05  0.04
+ -0.04  0.1  -0.01]
+Lasso on new houses: 0.189
+```
+
+Lasso keeps only 4 columns: $z$, $z^3$, $z^6$, and $z^8$. Ridge keeps all 15. At the same $\lambda = 0.01$, Lasso gets 0.189 on new houses, slightly better than Ridge.
+
+## The circle and the diamond
+
+There is another way to look at this. Penalizing the sum of squares with some $\lambda$ is equivalent to putting a cap on the sum of squares and finding the lowest MSE under that cap. With two coefficients, "the sum of squares stays below a limit" is a circle, and "the sum of absolute values stays below a limit" is a diamond.
+
+<Visual id="circle-and-diamond" />
+
+Let the ellipses grow outward from the unpenalized solution. The penalized solution is the first point where they touch the allowed region. The circle is smooth, so the contact point can be anywhere and rarely falls exactly on an axis. The diamond has sharp corners right on the axes, and the ellipse often reaches a corner first. At that corner, $w_3$ is 0.
+
+Raising $\lambda$ shows the two ways of shrinking. These are the coefficients of the first five columns.
+
+```chart
+type: line
+title: Ridge coefficients as the penalty grows
+x: log₁₀ λ
+y: Coefficient
+data: |
+  log λ; z; z²; z³; z⁴; z⁵
+  -3; 0.7881; 0.4072; 0.3412; -0.6806; 0.2215
+  -2.75; 0.7935; 0.3434; 0.3446; -0.4965; 0.1879
+  -2.5; 0.7960; 0.2902; 0.3510; -0.3677; 0.1667
+  -2.25; 0.7962; 0.2433; 0.3572; -0.2749; 0.1521
+  -2; 0.7929; 0.2009; 0.3600; -0.2060; 0.1430
+  -1.75; 0.7821; 0.1632; 0.3595; -0.1537; 0.1404
+  -1.5; 0.7587; 0.1311; 0.3580; -0.1134; 0.1453
+  -1.25; 0.7190; 0.1056; 0.3557; -0.0824; 0.1565
+  -1; 0.6625; 0.0867; 0.3502; -0.0591; 0.1702
+  -0.75; 0.5917; 0.0715; 0.3376; -0.0437; 0.1814
+  -0.5; 0.5107; 0.0554; 0.3151; -0.0361; 0.1860
+  -0.25; 0.4244; 0.0358; 0.2825; -0.0349; 0.1814
+  0; 0.3387; 0.0153; 0.2421; -0.0358; 0.1675
+  0.25; 0.2590; -0.0004; 0.1975; -0.0343; 0.1458
+  0.5; 0.1892; -0.0077; 0.1526; -0.0284; 0.1189
+  0.75; 0.1316; -0.0080; 0.1112; -0.0196; 0.0904
+  1; 0.0872; -0.0054; 0.0764; -0.0115; 0.0641
+  1.25; 0.0552; -0.0027; 0.0497; -0.0058; 0.0427
+  1.5; 0.0336; -0.0011; 0.0309; -0.0027; 0.0270
+  1.75; 0.0199; -0.0004; 0.0185; -0.0012; 0.0163
+  2; 0.0116; -0.0001; 0.0108; -0.0005; 0.0096
+caption: 'Figure 3. Ridge shrinks all the coefficients together. None of them disappears.'
+```
+
+```chart
+type: line
+title: Lasso coefficients as the penalty grows
+x: log₁₀ λ
+y: Coefficient
+data: |
+  log λ; z; z²; z³; z⁴; z⁵
+  -3; 0.8040; 0.2931; 0.4415; -0.4648; 0.0000
+  -2.75; 0.8263; 0.2244; 0.4133; -0.3635; 0.0000
+  -2.5; 0.8466; 0.0916; 0.3974; -0.0769; 0.0000
+  -2.25; 0.8665; 0.0330; 0.3749; 0.0000; 0.0000
+  -2; 0.8831; 0.0000; 0.3540; 0.0000; 0.0000
+  -1.75; 0.8964; 0.0000; 0.3280; 0.0000; 0.0000
+  -1.5; 0.9094; 0.0000; 0.2972; 0.0000; 0.0000
+  -1.25; 0.9326; 0.0000; 0.2425; 0.0000; 0.0000
+  -1; 0.9730; 0.0000; 0.1461; -0.0086; 0.0000
+  -0.75; 0.9397; 0.0000; 0.0974; 0.0000; 0.0000
+  -0.5; 0.8677; 0.0000; 0.0255; 0.0000; 0.0000
+  -0.25; 0.6452; 0.0000; 0.0000; 0.0000; 0.0000
+  0; 0.2075; 0.0000; 0.0000; 0.0000; 0.0000
+  0.25; 0.0000; 0.0000; 0.0000; 0.0000; 0.0000
+  0.5; 0.0000; 0.0000; 0.0000; 0.0000; 0.0000
+caption: 'Figure 4. Lasso drops columns one by one. At log λ = −0.25 only the area column is left, which is the one that generated the prices. With an even larger penalty it goes to 0 too.'
+```
+
+## Choosing λ with 5-fold
+
+I know which $\lambda$ is good because I have 1,000 new houses on hand. Normally I wouldn't, so this is a job for k-fold from the [previous post](/en/writing/cross-validation-and-regression-metrics/). `GridSearchCV` tries every value in the grid, runs 5-fold for each, and refits the winner on all 20 houses. Standardization goes inside the Pipeline. Unlike plain linear regression, Ridge and Lasso penalize the size of the coefficients, so the scale of a column does matter here.
+
+```python
+from sklearn.linear_model import Ridge
+from sklearn.model_selection import GridSearchCV, KFold
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+five_fold = KFold(n_splits=5, shuffle=True, random_state=0)
+lambdas = np.logspace(-3, 1, 21)
+
+def choose(model, alphas):
+    name = type(model).__name__.lower()
+    search = GridSearchCV(make_pipeline(StandardScaler(), model),
+                       {f"{name}__alpha": alphas}, cv=five_fold,
+                       scoring="neg_mean_squared_error")
+    search.fit(powers(area), price)
+    pred = search.predict(powers(new_area))
+    return search, np.mean((new_price - pred) ** 2)
+
+for model, scale in [(Ridge(), 20), (Lasso(max_iter=200_000), 1)]:
+    search, new_error = choose(model, scale * lambdas)
+    lam = list(search.best_params_.values())[0] / scale
+    print(f"{type(model).__name__}: λ = {lam:.3f}, "
+          f"5-fold {-search.best_score_:.3f}, "
+          f"new houses {new_error:.3f}")
+```
+
+```text
+Ridge: λ = 0.040, 5-fold 0.075, new houses 0.236
+Lasso: λ = 0.010, 5-fold 0.076, new houses 0.189
+```
+
+The two choices give errors of 0.236 and 0.189 on new houses, compared with over 545,000 without a penalty. The straight line from the overfitting post still beats both with 0.134, because these prices were generated from a line. A penalty doesn't turn a model with 14 spare columns into the correct one. It keeps that model from misbehaving, which is useful when I don't yet know which columns are spare.
+
+The 5-fold score (0.075) is well below the actual error. These 20 houses happened to get little noise, as the overfitting post showed, and none of them is smaller than 35.7 m². I use the score to compare values of $\lambda$ with each other. Knowing the real error still takes other data.
+
+## When two columns are nearly the same
+
+Back to the square meter and square foot columns. I fit them in four ways, then left out one house at a time to see whether the coefficients hold still. **Elastic Net** uses both kinds of penalty, and `l1_ratio=0.5` splits it evenly between them.
+
+```python
+from sklearn.linear_model import ElasticNet
+
+feet = np.round(area * 10.7639)
+C = StandardScaler().fit_transform(np.column_stack([area, feet]))
+
+for name, m in [
+    ("no penalty ", Ridge(alpha=0)),
+    ("Ridge      ", Ridge(alpha=20 * 0.01)),
+    ("Lasso      ", Lasso(alpha=0.01)),
+    ("Elastic Net", ElasticNet(alpha=0.01, l1_ratio=0.5))]:
+    w_sqm = [
+        m.fit(np.delete(C, i, axis=0), np.delete(price, i)).coef_[
+            0]
+        for i in range(20)]
+    print(name, m.fit(C, price).coef_.round(2) + 0.0,
+          f"drop one house: m² weight from {min(w_sqm):.2f} to"
+          f" {max(w_sqm):.2f}")
+```
+
+```text
+no penalty  [ 69.32 -68.12] drop one house: m² weight from 36.06 to 104.40
+Ridge       [0.6 0.6] drop one house: m² weight from 0.58 to 0.62
+Lasso       [1.2 0. ] drop one house: m² weight from 1.15 to 1.22
+Elastic Net [0.61 0.59] drop one house: m² weight from 0.58 to 0.63
+```
+
+Without a penalty, the coefficient jumps between 36 and 104 depending on which house is left out. All three penalties stop that, each in its own way. Ridge splits the weight evenly. Lasso picks one column and drops the other. Elastic Net splits it almost evenly like Ridge and can still remove useless columns like Lasso.
+
+If you're not sure, start with Ridge. With a lot of columns and a suspicion that most are useless, try Lasso. If the columns come in groups of near-copies, Elastic Net avoids keeping one of each group more or less arbitrarily.
+
+## The penalty as a prior belief
+
+The [likelihood post](/en/writing/maximum-likelihood-estimation/) promised to connect Ridge to probability. Suppose that before seeing any data, I believe each coefficient is near 0, following a normal distribution with standard deviation $\tau$. Multiply that belief by the Gaussian likelihood, take the negative log, and drop everything that doesn't depend on $w$:
+
+$$
+\frac{1}{2\sigma^2}\sum_i r_i^2 + \frac{1}{2\tau^2}\sum_j w_j^2 .
+$$
+
+Multiplying by $2\sigma^2/n$ gives the Ridge formula with $\lambda = \sigma^2/(n\tau^2)$. Read the other way: more noise, less data, or a stronger belief in small coefficients all call for a larger penalty. Replacing the normal distribution with a Laplace distribution, which has a sharp peak at 0, gives Lasso.
+
+## Limits
+
+The columns Lasso keeps aren't necessarily the right ones. At $\lambda = 0.01$ it kept $z^3$, $z^6$, and $z^8$, although the price depends only on $z$. With two near-identical columns, a few houses can decide which one survives.
+
+Penalized coefficients are also pulled toward 0 on purpose, so they shouldn't be read as the price of a square meter. That's the cost of trading bias for variance.
+
+Every model so far answers with a number. The next post changes the question to "is this house over budget?", and the familiar line needs a bend in it to answer with a probability.

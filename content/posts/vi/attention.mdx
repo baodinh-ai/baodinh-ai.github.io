@@ -1,0 +1,251 @@
+---
+title: 'Attention: chữ “đá” nhìn sang chữ bên cạnh'
+description: '“Đá” trong “nước đá” và “đá bóng” khác nhau vì chữ đứng cạnh. Tự viết attention bằng NumPy để thấy vector của nó dịch đi, rồi cho một lớp attention tự học cách tra danh bạ.'
+englishTitle: 'Attention From Scratch'
+englishDescription: '“Bank” means different things in “river bank” and “bank loan.” Attention in NumPy shows its vector move toward its neighbor, then a small layer learns to look things up in a phone book.'
+slug: attention
+lang: vi
+type: guide
+date: 2027-02-20
+tags:
+  - nlp
+  - llm
+  - deep-learning
+  - numpy
+draft: true
+series: ml-den-agent
+chapter: 6
+order: 50
+related:
+  - word-embeddings
+  - vectors-and-dot-products
+  - transformer
+visuals:
+  - kind: image
+    id: da-doi-cho
+    src: /images/posts/attention/da-doi-cho.svg
+    srcDark: /images/posts/attention/da-doi-cho-dark.svg
+    alt: 'Mặt phẳng với trục ngang là ăn uống, trục dọc là thể thao. Vector “nước” nằm ngang, vector “bóng” thẳng đứng, vector “đá” chéo ở giữa. Trong “nước đá”, vector của “đá” ngả về phía ăn uống. Trong “đá bóng”, nó ngả về phía thể thao.'
+    caption: 'Hình 1. Cùng xuất phát từ mũi tên đen, chữ “đá” đi về hai phía tùy chữ đứng cạnh.'
+  - kind: image
+    id: tra-danh-ba
+    src: /images/posts/attention/tra-danh-ba.svg
+    srcDark: /images/posts/attention/tra-danh-ba-dark.svg
+    alt: 'Câu hỏi F được so với sáu khóa I, W, S, M, Z, F. Trọng số lớn nhất là 0,84 ở khóa F, các khóa khác từ 0,02 đến 0,09. Giá trị nằm dưới khóa F là 4.'
+    caption: 'Hình 2. Câu hỏi F khớp với khóa F, nên giá trị 4 chiếm phần lớn kết quả.'
+  - kind: image
+    id: khop-ten
+    src: /images/posts/attention/khop-ten.svg
+    srcDark: /images/posts/attention/khop-ten-dark.svg
+    alt: 'Bảng 26 × 26, mỗi hàng là tên đang hỏi, mỗi cột là tên trong danh bạ. Đường chéo màu cam đậm, phần còn lại lẫn lộn xanh và cam nhạt.'
+    caption: 'Hình 3. Điểm khớp giữa mọi câu hỏi và mọi khóa sau khi train. Đường chéo là mỗi tên khớp với chính nó.'
+---
+
+Ở [bài word embedding](/vi/writing/word-embeddings/), chữ "đá" chỉ có một vector, lưng chừng giữa cục đá và quả bóng. [RNN](/vi/writing/recurrent-neural-networks/) thì bắt thông tin đi qua từng bước một rồi rơi rụng dần. **Attention** giải quyết cả hai bằng một ý đơn giản: cho mỗi chữ nhìn thẳng vào các chữ khác, và lấy về những gì liên quan.
+
+## Tính tay với hai chiều
+
+Mình bịa ra vector hai chiều cho ba chữ. Cột đầu là mức liên quan tới ăn uống, cột sau là thể thao. "đá" nằm ở giữa.
+
+Mỗi chữ so mình với mọi chữ trong câu bằng [tích vô hướng](/vi/writing/vectors-and-dot-products/), kể cả với chính nó. Đưa điểm qua softmax thì được các trọng số cộng lại bằng 1. Vector mới của nó là trung bình của các vector trong câu theo những trọng số đó.
+
+```python title="attention.py"
+import numpy as np
+
+# hai cột: "ăn uống" và "thể thao"
+E = {
+    "nước": [2.0, 0.0], "bóng": [0.0, 2.0], "đá": [1.0, 1.0]}
+
+def softmax(Z):
+    P = np.exp(Z - Z.max(axis=-1, keepdims=True))
+    return P / P.sum(axis=-1, keepdims=True)
+
+def tron(cau):
+    X = np.array([E[t] for t in cau.split()])
+    A = softmax(X @ X.T)  # mỗi từ nhìn mọi từ
+    return A, A @ X
+
+for cau in ["nước đá", "đá bóng"]:
+    A, H = tron(cau)
+    i = cau.split().index("đá")
+    print(
+        cau, "| nhìn:", A[i].round(2), "| đá:", H[i].round(2))
+```
+
+```text
+nước đá | nhìn: [0.5 0.5] | đá: [1.5 0.5]
+đá bóng | nhìn: [0.5 0.5] | đá: [0.5 1.5]
+```
+
+<Visual id="da-doi-cho" />
+
+Cùng một chữ "đá", cùng một vector ban đầu. Đứng sau "nước" thì nó ngả về phía ăn uống, đứng trước "bóng" thì ngả về phía thể thao. Vector giờ phụ thuộc vào cả câu.
+
+## Câu hỏi, khóa, giá trị
+
+Ở trên mỗi chữ dùng một vector cho cả ba việc: đi hỏi, được hỏi, và được lấy về. Trong thực tế ba việc đó cần những thứ khác nhau. Chữ "nó" đi tìm một danh từ, nhưng bản thân nó không phải là danh từ mà chữ khác cần tìm. Nên attention học ba ma trận để đổi mỗi chữ thành ba vector:
+
+- **query** (câu hỏi): mình đang tìm gì,
+- **key** (khóa): mình là gì, để chữ khác so với câu hỏi của họ,
+- **value** (giá trị): nếu được chọn thì mình đưa ra cái gì.
+
+$$
+\text{Attention}(Q, K, V) = \text{softmax}\!\left(\frac{Q K^\top}{\sqrt{d}}\right) V .
+$$
+
+```python
+def attention(X, Wq, Wk, Wv, che=False):
+    Q, K, V = X @ Wq, X @ Wk, X @ Wv
+    Z = Q @ K.T / np.sqrt(K.shape[1])
+    if che:  # không nhìn chữ phía sau
+        Z = np.where(
+            np.tril(np.ones_like(Z)) == 1, Z, -np.inf)
+    A = softmax(Z)
+    return A @ V, A
+
+rng = np.random.default_rng(seed=0)
+X = rng.normal(size=(5, 8))               # 5 từ, mỗi từ 8 số
+Wq, Wk, Wv = rng.normal(size=(3, 8, 4))
+H, A = attention(X, Wq, Wk, Wv, che=True)
+print(H.shape)
+print(A.round(2))
+```
+
+```text
+(5, 4)
+[[1.   0.   0.   0.   0.  ]
+ [1.   0.   0.   0.   0.  ]
+ [0.81 0.19 0.   0.   0.  ]
+ [0.   0.01 0.98 0.01 0.  ]
+ [0.   0.45 0.04 0.51 0.  ]]
+```
+
+Tùy chọn `che` dành cho mô hình đoán chữ tiếp theo. Chữ thứ ba mà nhìn được chữ thứ tư thì coi như lộ đáp án, nên các ô phía sau được gán $-\infty$ trước softmax và thành 0. Vì vậy ma trận trọng số ở trên có nửa bên phải toàn số 0.
+
+So với hàm có sẵn của PyTorch:
+
+```python
+import torch
+from torch.nn import functional as F
+
+q, k, v = [torch.tensor(X @ W) for W in (Wq, Wk, Wv)]
+H_torch = F.scaled_dot_product_attention(
+    q, k, v, is_causal=True)
+print(np.allclose(H, H_torch))
+```
+
+```text
+True
+```
+
+## Vì sao chia cho căn d?
+
+Tích vô hướng của hai vector dài cộng nhiều số lại nên có độ lớn cỡ $\sqrt{d}$. Điểm số càng chênh nhau thì softmax càng dồn hết vào một ô.
+
+```python
+for d in [4, 64, 1024]:
+    Q, K = rng.normal(size=(2, 1000, 10, d))
+    Z = np.einsum("nd,nkd->nk", Q[:, 0], K)
+    a = softmax(Z).max(axis=1).mean()
+    b = softmax(Z / np.sqrt(d)).max(axis=1).mean()
+    print(f"d = {d:4d}: ô lớn nhất {a:.2f}, "
+          f"chia căn d {b:.2f}")
+```
+
+```text
+d =    4: ô lớn nhất 0.49, chia căn d 0.30
+d =   64: ô lớn nhất 0.87, chia căn d 0.32
+d = 1024: ô lớn nhất 0.97, chia căn d 0.32
+```
+
+Với $d = 1024$ mà không chia, trọng số lớn nhất trung bình đã là 0,97 dù các vector hoàn toàn ngẫu nhiên. Softmax bão hòa như vậy thì gradient gần bằng 0 và mạng khó học. Chia cho $\sqrt{d}$ thì con số này đứng yên quanh 0,3, bất kể $d$. Đây là cùng một phép tính với [khởi tạo trọng số](/vi/writing/vanishing-gradients-and-initialization/).
+
+## Để nó tự học cách tra cứu
+
+Trong ví dụ đầu, các vector do mình đặt. Giờ mình cho một lớp attention học từ đầu. Bài toán: có một danh bạ sáu tên, mỗi tên kèm một chữ số, tên và số thay đổi ở mỗi lượt. Hỏi một tên, trả lời chữ số của nó.
+
+```python
+from torch import nn
+
+def de(b, n=6):  # n tên, mỗi tên một số
+    ten = torch.rand(b, 26).argsort(1)[:, :n]
+    so = torch.randint(10, (b, n))
+    hoi = torch.randint(n, (b, 1))
+    return (
+        ten, so, ten.gather(1, hoi)[:, 0],
+        so.gather(1, hoi)[:, 0])
+
+class TraDanhBa(nn.Module):
+    def __init__(self, d=32):
+        super().__init__()
+        self.q = nn.Embedding(26, d)      # tên đang hỏi
+        self.k = nn.Embedding(26, d)      # tên trong danh bạ
+        self.v = nn.Embedding(10, d)      # số đi kèm
+        self.ra = nn.Linear(d, 10)
+
+    def forward(self, ten, so, hoi):
+        Z = torch.einsum(
+            "bd,bnd->bn", self.q(hoi), self.k(ten))
+        A = (Z / 32 ** 0.5).softmax(1)
+        return (
+            self.ra((A[:, :, None] * self.v(so)).sum(1)), A)
+
+torch.manual_seed(0)
+m = TraDanhBa()
+toi_uu = torch.optim.Adam(m.parameters(), lr=0.01)
+for buoc in range(1, 1001):
+    ten, so, hoi, dap = de(256)
+    z, _ = m(ten, so, hoi)
+    loss = F.cross_entropy(z, dap)
+    toi_uu.zero_grad()
+    loss.backward()
+    toi_uu.step()
+    if buoc in (1, 100, 300, 1000):
+        dung = (z.argmax(1) == dap).float().mean()
+        print(f"bước {buoc:4d}: đúng {dung:.0%}")
+```
+
+```text
+bước    1: đúng 10%
+bước  100: đúng 100%
+bước  300: đúng 100%
+bước 1000: đúng 100%
+```
+
+Trăm bước là đúng hết. Nó không thể học thuộc, vì mỗi lượt danh bạ một khác. Thử xem nó nhìn vào đâu:
+
+```python
+chu = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+torch.manual_seed(5)
+ten, so, hoi, dap = de(1)
+z, A = m(ten, so, hoi)
+print("danh bạ:", " ".join(f"{chu[t]}{s}"
+                           for t, s in zip(ten[0], so[0])))
+print(f"hỏi {chu[hoi]}, trả lời {z.argmax().item()}, "
+      f"nhìn: {A[0].detach().numpy().round(2)}")
+```
+
+```text
+danh bạ: I1 W9 S3 M6 Z4 F4
+hỏi F, trả lời 4, nhìn: [0.02 0.09 0.02 0.02 0.02 0.84]
+```
+
+<Visual id="tra-danh-ba" />
+
+Hỏi F thì nó nhìn vào F. Không ai bảo nó phải so tên. Nó tự nhận ra rằng muốn trả lời đúng thì câu hỏi "F" phải giống khóa "F" và khác mọi khóa còn lại. Vẽ điểm khớp của mọi cặp tên thì thấy rõ:
+
+<Visual id="khop-ten" />
+
+Một tra cứu kiểu này trong Python là `danh_ba["F"]`. Attention là phiên bản mềm: mọi khóa đều được chọn một phần, nên có đạo hàm và học được bằng gradient descent.
+
+## Không phải xếp hàng
+
+Mọi cặp chữ được tính cùng lúc bằng một phép nhân ma trận, không ai phải chờ ai. Chữ thứ 100 nhìn chữ thứ nhất cũng xa đúng một bước như nhìn chữ thứ 99. Hai điểm yếu của RNN biến mất cùng lúc.
+
+## Giới hạn
+
+Câu $n$ chữ thì có $n^2$ cặp phải so. Dài gấp đôi thì tốn gấp bốn, và đây là lý do các mô hình có cửa sổ ngữ cảnh dài lại đắt.
+
+Attention cũng không biết thứ tự. "chó cắn người" và "người cắn chó" với nó là cùng một túi chữ, trừ khi mình cho nó biết thêm vị trí. Và trọng số attention cho biết mô hình lấy thông tin từ đâu, nhưng chưa chắc đó là lý do nó đưa ra câu trả lời, nên đừng đọc hình attention như một lời giải thích.
+
+[Bài sau](/vi/writing/transformer/) thêm vị trí, thêm vài món quen thuộc từ chương 5, và lắp thành Transformer.

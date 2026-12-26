@@ -1,0 +1,241 @@
+---
+title: 'Bagging: vì sao lấy trung bình nhiều mô hình lại tốt hơn'
+description: 'Một cây trên 2.000 khu nhà California có MSE khoảng 0,757. Trung bình 200 cây cùng kiểu còn 0,356. Tự viết bagging, và một công thức ngắn cho biết khi nào thêm cây là vô ích.'
+englishTitle: 'Bagging: Why Averaging Many Models Works'
+englishDescription: 'One tree on 2,000 California blocks has an MSE around 0.757. The average of 200 similar trees gets 0.356. Bagging by hand, and a short formula for when more trees stop helping.'
+slug: bagging
+lang: vi
+type: guide
+date: 2027-01-11
+tags:
+  - ml
+  - ensemble
+  - statistics
+draft: true
+series: ml-den-agent
+chapter: 3
+order: 24
+related:
+  - decision-trees
+  - overfitting-train-validation-test
+visuals:
+  - kind: image
+    id: nam-cay
+    src: /images/posts/bagging/nam-cay.svg
+    srcDark: /images/posts/bagging/nam-cay-dark.svg
+    alt: 'Hai biểu đồ giá nhà theo diện tích với 20 chấm. Bên trái là năm đường bậc thang chồng lên nhau và lệch nhau ở nhiều chỗ. Bên phải là một đường duy nhất, gần mượt, đi lên đều qua các chấm.'
+    caption: 'Hình 1. Năm cây học từ năm mẫu bootstrap của cùng 20 căn nhà, và trung bình của 100 cây như vậy.'
+---
+
+[Bài trước](/vi/writing/decision-trees/) dừng lại ở một chuyện khó chịu: đổi vài người trong dữ liệu là cây quyết định đổi ý. Hỏi năm cây về cùng một người thì được năm câu trả lời từ 26% đến 80%. **Bagging** không cố làm cây bớt thất thường. Nó dựng thật nhiều cây rồi lấy trung bình.
+
+## Một cây trên 2.000 khu nhà
+
+Mình quay lại California Housing, lấy 2.000 khu để học và 5.000 khu để chấm.
+
+```python title="bagging.py"
+import numpy as np
+from sklearn.datasets import fetch_california_housing
+from sklearn.tree import DecisionTreeRegressor
+
+X, y = fetch_california_housing(return_X_y=True)
+thu_tu = np.random.default_rng(seed=0).permutation(len(y))
+train, test = thu_tu[:2000], thu_tu[2000:7000]
+X_train, y_train = X[train], y[train]
+X_test, y_test = X[test], y[test]
+
+def mse(y, doan):
+    return np.mean((y - doan) ** 2)
+
+cay = DecisionTreeRegressor(random_state=0).fit(X_train, y_train)
+print(f"một cây: train {mse(y_train, cay.predict(X_train)):.3f}, "
+      f"test {mse(y_test, cay.predict(X_test)):.3f}")
+```
+
+```text
+một cây: train 0.000, test 0.751
+```
+
+Lỗi trên train bằng 0, vì cây mọc tới khi mỗi lá chỉ còn những khu có cùng giá. Trên test thì 0,751.
+
+## Lấy đâu ra 200 bộ dữ liệu?
+
+Muốn có nhiều cây khác nhau thì cần nhiều bộ dữ liệu, mà mình chỉ có một. **Bootstrap** là một mẹo đơn giản: từ 2.000 khu, rút 2.000 lần có hoàn lại. Có khu được rút hai ba lần, có khu không được rút lần nào.
+
+```python
+rng = np.random.default_rng(seed=0)
+print(np.sort(rng.integers(0, 10, size=10)))
+
+mau = rng.integers(0, 2000, size=2000)
+print(f"{len(np.unique(mau)) / 2000:.1%} số khu có mặt")
+print(f"công thức: {1 - (1 - 1 / 2000) ** 2000:.1%}")
+```
+
+```text
+[0 0 0 1 2 3 5 6 8 8]
+62.6% số khu có mặt
+công thức: 63.2%
+```
+
+Dòng đầu là một ví dụ với 10 khu: số 0 có mặt ba lần, số 4, 7 và 9 vắng mặt. Xác suất để một khu không được rút trong cả $n$ lần là $(1 - 1/n)^n \approx e^{-1}$, nên mỗi mẫu chỉ chứa khoảng 63% số khu.
+
+Mỗi mẫu như thế cho ra một cây khác. Đem trung bình các dự đoán lại, vậy là có bagging, viết tắt của *bootstrap aggregating*.
+
+```python
+B, n = 200, 2000
+du_doan = np.empty((B, len(y_test)))  # mỗi hàng là một cây
+for b in range(B):
+    mau = rng.integers(0, n, size=n)
+    cay = DecisionTreeRegressor(random_state=b).fit(
+        X_train[mau], y_train[mau])
+    du_doan[b] = cay.predict(X_test)
+
+loi = np.array([mse(y_test, d) for d in du_doan])
+print(f"từng cây riêng: từ {loi.min():.3f} đến {loi.max():.3f}, "
+      f"trung bình {loi.mean():.3f}")
+for so_cay in [2, 10, 50, 200]:
+    doan = du_doan[:so_cay].mean(axis=0)
+    print(f"trung bình {so_cay:3d} cây: {mse(y_test, doan):.3f}")
+```
+
+```text
+từng cây riêng: từ 0.666 đến 0.864, trung bình 0.757
+trung bình   2 cây: 0.549
+trung bình  10 cây: 0.398
+trung bình  50 cây: 0.359
+trung bình 200 cây: 0.356
+```
+
+Từng cây riêng thì tệ ngang nhau, không cây nào dưới 0,66. Trung bình hai cây đã hơn hẳn cây tốt nhất, và 200 cây thì còn 0,356.
+
+<Visual id="nam-cay" />
+
+Trên 20 căn nhà cũ có thể thấy vì sao. Mỗi cây là một bậc thang và nhảy ở những chỗ khác nhau. Chỗ cây này đoán cao thì cây kia đoán thấp, cộng lại thì những cú nhảy bù cho nhau và còn lại xu hướng chung.
+
+```chart
+type: line
+title: Lỗi trên test khi thêm cây
+x: Số cây
+y: MSE
+yMin: 0
+data: |
+  số cây; MSE
+  1; 0.7151
+  2; 0.5490
+  3; 0.4753
+  4; 0.4441
+  5; 0.4285
+  7; 0.4082
+  10; 0.3983
+  15; 0.3814
+  20; 0.3740
+  30; 0.3635
+  40; 0.3629
+  60; 0.3589
+  80; 0.3575
+  100; 0.3552
+  150; 0.3564
+  200; 0.3556
+caption: 'Hình 2. Vài chục cây đầu làm gần hết việc. Từ cây thứ 50, đường gần như nằm ngang.'
+```
+
+## Vì sao đường cong nằm ngang?
+
+Gọi sai số của một cây ở một khu là $e$. Nếu các cây sai hoàn toàn độc lập, trung bình của $k$ cây có lỗi giảm đi $k$ lần, và 200 cây phải gần như hoàn hảo. Rõ ràng không phải vậy.
+
+Các cây không độc lập, vì chúng học từ những mẫu lấy ra từ cùng 2.000 khu. Chỗ nào dữ liệu thiếu thông tin thì mọi cây cùng sai một kiểu. Mình đo điều đó bằng cách nhân sai số của từng cặp cây rồi lấy trung bình. Gọi $v$ là trung bình của $e^2$ trong một cây, $c$ là trung bình của $e_a e_b$ giữa hai cây khác nhau. Khai triển bình phương của trung bình, thì lỗi của $k$ cây gộp lại là
+
+$$
+\text{MSE}_k = c + \frac{v - c}{k} .
+$$
+
+```python
+sai_so = du_doan - y_test
+# ô (a, b): trung bình của e_a · e_b
+tich = sai_so @ sai_so.T / len(y_test)
+rieng = np.mean(np.diag(tich))
+chung = (tich.sum() - np.trace(tich)) / (B * (B - 1))
+print(f"một cây với chính nó: {rieng:.3f}, hai cây khác nhau: "
+      f"{chung:.3f}")
+for so_cay in [2, 10, 50, 200]:
+    print(f"công thức cho {so_cay:3d} cây: "
+          f"{chung + (rieng - chung) / so_cay:.3f}")
+```
+
+```text
+một cây với chính nó: 0.757, hai cây khác nhau: 0.354
+công thức cho   2 cây: 0.556
+công thức cho  10 cây: 0.394
+công thức cho  50 cây: 0.362
+công thức cho 200 cây: 0.356
+```
+
+So với kết quả thật ở trên, công thức khớp gần như hoàn toàn: 0,394 so với 0,398 ở 10 cây, và bằng nhau ở 200 cây.
+
+Phần $\frac{v-c}{k}$ là cái mà việc lấy trung bình xóa được. Phần $c = 0{,}354$ là sai số chung, thêm bao nhiêu cây cũng vẫn còn đó. 200 cây đã sát mức sàn này rồi, nên chạy 1.000 cây chỉ tốn điện.
+
+## Tập kiểm tra miễn phí
+
+Mỗi cây bỏ sót khoảng 37% số khu. Với cây đó, những khu này là dữ liệu mới. Vậy với mỗi khu, mình chỉ lấy trung bình của những cây chưa từng thấy nó. Điểm số này gọi là **out-of-bag** (OOB).
+
+```python
+tong, dem = np.zeros(n), np.zeros(n)
+rng = np.random.default_rng(seed=1)
+for b in range(B):
+    mau = rng.integers(0, n, size=n)
+    cay = DecisionTreeRegressor(random_state=b).fit(
+        X_train[mau], y_train[mau])
+    # những khu cây này chưa thấy
+    ngoai = np.setdiff1d(np.arange(n), mau)
+    tong[ngoai] += cay.predict(X_train[ngoai])
+    dem[ngoai] += 1
+print(f"mỗi khu được {dem.mean():.0f} cây chấm, "
+      f"lỗi {mse(y_train, tong / dem):.3f}")
+```
+
+```text
+mỗi khu được 74 cây chấm, lỗi 0.340
+```
+
+Được 0,340, gần với 0,356 trên 5.000 khu test, mà không phải cất riêng khu nào. Khi dữ liệu ít, điểm OOB thay cho [cross-validation](/vi/writing/cross-validation-and-regression-metrics/) khá tốt và gần như không tốn thêm thời gian.
+
+## Mô hình nào được lợi?
+
+`BaggingRegressor` của scikit-learn bọc được bất kỳ mô hình nào. Mình thử với ba loại, mỗi loại lấy trung bình ba lần chạy.
+
+```python
+from sklearn.ensemble import BaggingRegressor
+from sklearn.linear_model import LinearRegression
+
+for ten, m in [
+    ("cây không giới hạn ", DecisionTreeRegressor()),
+    ("cây độ sâu 3       ", DecisionTreeRegressor(max_depth=3)),
+    ("hồi quy tuyến tính ", LinearRegression())]:
+    loi = {}
+    for so in [1, 100]:
+        loi[so] = np.mean([
+            mse(
+                y_test,
+                BaggingRegressor(
+                    m, n_estimators=so, random_state=s)
+                .fit(X_train, y_train)
+                .predict(X_test))
+            for s in range(3)])
+    print(f"{ten}: một {loi[1]:.3f}, trăm {loi[100]:.3f}")
+```
+
+```text
+cây không giới hạn : một 0.739, trăm 0.355
+cây độ sâu 3       : một 0.681, trăm 0.559
+hồi quy tuyến tính : một 0.533, trăm 0.535
+```
+
+Cây không giới hạn được lợi nhiều nhất, lỗi giảm hơn một nửa. Cây độ sâu 3 được ít hơn. Hồi quy tuyến tính gần như không đổi. Với 2.000 khu, đường thẳng nào rút ra cũng na ná nhau, nên $v$ và $c$ gần bằng nhau và chẳng có gì để bù trừ.
+
+Nói theo ngôn ngữ của [bài overfitting](/vi/writing/overfitting-train-validation-test/), bagging giảm variance và để nguyên bias. Vì thế người ta cố tình dùng những cây sâu, vốn overfit nặng: bias của chúng thấp, còn variance đã có bagging lo.
+
+## Giới hạn
+
+Cái giá đầu tiên là không đọc được nữa. Cây độ sâu 2 thì mình in ra bốn dòng. 200 cây, mỗi cây hơn một nghìn lá thì chịu.
+
+Cái giá thứ hai nằm ngay trong công thức. Lỗi không xuống dưới $c$ được, trừ khi các cây bớt giống nhau. Chúng giống nhau vì cây nào cũng thấy cột thu nhập là hữu ích nhất và hỏi nó đầu tiên. Bài sau cấm bớt chuyện đó: ở mỗi nhánh, cây chỉ được nhìn vài cột bốc ngẫu nhiên.

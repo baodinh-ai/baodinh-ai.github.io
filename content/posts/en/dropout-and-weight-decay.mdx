@@ -1,0 +1,208 @@
+---
+title: 'Dropout, Weight Decay, and Only a Thousand Images'
+description: 'A network memorizes 1,000 clothing images and gets more and more confidently wrong on new ones. Dropout, weight decay, and shifted images, and what each of them really helps with.'
+slug: dropout-and-weight-decay
+lang: en
+type: guide
+date: 2027-02-07
+tags: [deep-learning, ml, evaluation]
+draft: true
+series: ml-den-agent
+chapter: 5
+order: 41
+translationOf: dropout-and-weight-decay
+related:
+  - regularization-ridge-lasso-elastic-net
+  - pytorch-training-loop
+  - cross-entropy-loss
+visuals:
+  - kind: image
+    id: random-off
+    src: /images/posts/dropout-and-weight-decay/random-off.svg
+    srcDark: /images/posts/dropout-and-weight-decay/random-off-dark.svg
+    alt: 'Two drawings of the same four-layer network. In each, half of the units in the two middle layers are drawn with dashed outlines and no connections. The two drawings turn off different units.'
+    caption: 'Figure 2. Dropout in two consecutive steps. Dashed units are turned off.'
+  - kind: image
+    id: loss-new-images
+    src: /images/posts/dropout-and-weight-decay/loss-new-images.svg
+    srcDark: /images/posts/dropout-and-weight-decay/loss-new-images-dark.svg
+    alt: 'Loss on new images over 40 epochs for five ways of training. With nothing extra, it bottoms out around epoch 10 and climbs back to about 0.8. The others rise less or stay almost level, with dropout plus shifting the lowest.'
+    caption: 'Figure 3. Loss on 10,000 new images, averaged over two runs.'
+---
+
+The previous posts used 20,000 to 60,000 images. In practice, a thousand labeled images is already pretty good. This post trains a network on exactly 1,000 clothing images and tries three commonly recommended ways to fight overfitting.
+
+```python title="dropout.py"
+import torch
+from torch import nn
+from torchvision.datasets import FashionMNIST
+
+train_set = FashionMNIST("data", train=True, download=True)
+X, y = (
+    train_set.data[:1000].float() / 255,
+    train_set.targets[:1000])
+# 10,000 images to score
+X_val = train_set.data[50000:].float() / 255
+y_val = train_set.targets[50000:]
+```
+
+```python
+def build(p):
+    return nn.Sequential(
+        nn.Flatten(), nn.Linear(784, 256), nn.ReLU(),
+        nn.Dropout(p), nn.Linear(256, 256), nn.ReLU(),
+        nn.Dropout(p), nn.Linear(256, 10))
+
+def score(m, X, y):
+    m.eval()
+    with torch.no_grad():
+        Z = m(X)
+    return (nn.functional.cross_entropy(Z, y).item(),
+            (Z.argmax(1) == y).float().mean().item())
+
+def fit(X, y, p=0.0, wd=0.0, augment=None, seed=0):
+    torch.manual_seed(seed)
+    m, log = build(p), []
+    optimizer = torch.optim.AdamW(m.parameters(), lr=1e-3,
+                               weight_decay=wd)
+    for epoch in range(40):
+        m.train()
+        for i in torch.randperm(len(y)).split(len(y) // 20):
+            images = augment(X[i]) if augment else X[i]
+            loss = nn.functional.cross_entropy(
+                m(images), y[i])
+            optimizer.zero_grad()
+            loss.backward()
+            optimizer.step()
+        log.append(score(m, X, y) + score(m, X_val, y_val))
+    return log, m
+
+log, _ = fit(X, y)
+for v in [1, 5, 10, 20, 40]:
+    lt, at, lv, av = log[v - 1]
+    print(f"epoch {v:2d}: train {lt:.3f} / {at:.1%}, "
+          f"new images {lv:.3f} / {av:.1%}")
+```
+
+```text
+epoch  1: train 0.954 / 65.0%, new images 0.976 / 63.3%
+epoch  5: train 0.482 / 83.4%, new images 0.646 / 77.0%
+epoch 10: train 0.293 / 90.0%, new images 0.592 / 79.7%
+epoch 20: train 0.126 / 95.7%, new images 0.654 / 81.1%
+epoch 40: train 0.049 / 98.8%, new images 0.800 / 80.5%
+```
+
+```chart
+type: line
+title: Loss during training
+x: Epoch
+y: Loss
+yMin: 0
+yMax: 1
+data: |
+  epoch; The 1,000 training images; New images
+  1; 0.954; 0.976
+  5; 0.482; 0.646
+  10; 0.293; 0.592
+  20; 0.126; 0.654
+  40; 0.049; 0.800
+caption: 'Figure 1. From epoch 10, the loss on new images goes up while the loss on the training images keeps falling.'
+```
+
+The network has over 260,000 parameters for 1,000 images, so it practically memorizes the training set. One thing looks odd. From epoch 10 to 40, the loss on new images rises from 0.592 to 0.800, yet accuracy doesn't drop. The network gets about as many images wrong, only it's more certain when it does. [Cross-entropy](/en/writing/cross-entropy-loss/) punishes confident mistakes very hard.
+
+## Dropout
+
+At each training step, **dropout** turns off a random share of the units.
+
+```python
+def dropout(H, p, train):
+    if not train:
+        return H
+    keep = (torch.rand_like(H) > p).float()
+    return H * keep / (1 - p)  # make up for the rest
+
+torch.manual_seed(0)
+H = torch.ones(10_000, 8)
+print(dropout(H, 0.5, train=True)[:2])
+print(f"{dropout(H, 0.5, True).mean():.3f}")
+```
+
+```text
+tensor([[0., 2., 0., 0., 0., 2., 0., 2.],
+        [0., 2., 0., 0., 0., 0., 0., 2.]])
+1.006
+```
+
+<Visual id="random-off" />
+
+Some units are missing at every step, so no unit can rely entirely on another one. In actual use they are all on. Dividing by $1 - p$ keeps the average the same, so the next layer sees no difference between the two modes. Because there are two modes, you have to remember `m.eval()` here too, as with [BatchNorm](/en/writing/batch-and-layer-normalization/).
+
+## Weight decay and shifted images
+
+**Weight decay** pulls every weight slightly toward 0 after each step. The idea is the same as [Ridge](/en/writing/regularization-ridge-lasso-elastic-net/): the model may only use a large coefficient when it's worth it. In PyTorch it's a parameter of `AdamW`.
+
+The third method is **data augmentation**, which shows the network slightly different versions of the images it already has. I only shift them by at most one pixel.
+
+```python
+def shift(images):  # shift by up to 1 pixel
+    dx, dy = torch.randint(-1, 2, (2,)).tolist()
+    return images.roll((dy, dx), dims=(1, 2))
+```
+
+I run each setup twice and average the results. The last column is the accuracy when the new images are shifted two pixels to the right.
+
+```python
+RESULTS = {}
+for name, k in {
+    "nothing extra": {}, "dropout": dict(p=0.5),
+    "weight decay": dict(wd=3.0),
+    "shifting": dict(augment=shift),
+    "dropout + shift": dict(p=0.5, augment=shift)}.items():
+    runs = [fit(X, y, seed=h, **k) for h in range(2)]
+    RESULTS[name] = torch.tensor(
+        [log for log, _ in runs]).mean(0)
+    _, at, lv, av = RESULTS[name][-1]
+    shifted = nn.functional.pad(X_val, (2, 0))[:, :, :28]
+    d2 = (
+        sum(score(m, shifted, y_val)[1] for _, m in runs) / 2)
+    print(f"{name:15s}: train {at:.1%}, new {av:.1%}, "
+          f"loss {lv:.2f}, shifted 2 px {d2:.1%}")
+```
+
+```text
+nothing extra  : train 99.2%, new 81.1%, loss 0.82, shifted 2 px 55.4%
+dropout        : train 95.0%, new 80.7%, loss 0.67, shifted 2 px 56.5%
+weight decay   : train 95.2%, new 80.3%, loss 0.58, shifted 2 px 58.9%
+shifting       : train 90.1%, new 79.4%, loss 0.64, shifted 2 px 62.8%
+dropout + shift: train 87.7%, new 80.1%, loss 0.55, shifted 2 px 68.7%
+```
+
+<Visual id="loss-new-images" />
+
+The "new" column is a bit disappointing. Everything is around 80%, and a difference of a point or two is within the noise. The other two columns are where things change. The loss goes from 0.82 to 0.55, meaning the probabilities are more trustworthy. And when the images are off-center, the plain network is down to 55.4%, while the one used to seeing shifted images keeps 68.7%.
+
+So the choice depends on what you're worried about. If the probabilities feed into decisions, dropout and weight decay are useful. If you know that real images will be shifted, rotated, or darker, put exactly those changes into training. The changes have to resemble something that can happen. Mirroring a photo of a cat is fine, mirroring a digit isn't.
+
+## More data does better
+
+```python
+X5, y5 = (
+    train_set.data[:5000].float() / 255,
+    train_set.targets[:5000])
+log5, _ = fit(X5, y5)
+print(f"5,000 images, nothing extra: {log5[-1][3]:.1%}, "
+      f"loss {log5[-1][2]:.2f}")
+```
+
+```text
+5,000 images, nothing extra: 85.4%, loss 0.51
+```
+
+Five thousand images with none of the above beat every one of them. If labeling a few thousand more is within reach, that's usually the thing to do first.
+
+## Limits
+
+Settings like `p=0.5` and `weight_decay=3` came from a few quick trials, and another network would need its own. There's one more simple method I didn't use: stop training at around epoch 10, when the loss on the validation set starts to rise. It's called early stopping, and it costs almost nothing.
+
+Besides the data, the structure of the network can change too. The one here has to see shifted images to know about shifted images. The [next post](/en/writing/convolution/) builds that knowledge directly into a layer.

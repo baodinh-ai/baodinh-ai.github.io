@@ -1,0 +1,217 @@
+---
+title: 'Vanishing Gradients and Weight Initialization'
+description: 'Stack ten sigmoid layers and the gradient at the first one is 4.5 billionths, so the network stays at 10%. Change the activation and the starting weights, and it passes 80%.'
+slug: vanishing-gradients-and-initialization
+lang: en
+type: guide
+date: 2027-02-04
+tags: [deep-learning, optimization, statistics]
+draft: true
+series: ml-den-agent
+chapter: 5
+order: 39
+translationOf: vanishing-gradients-and-initialization
+related:
+  - backpropagation
+  - momentum-and-adam
+  - descriptive-statistics
+visuals:
+  - kind: image
+    id: gradient-by-layer
+    src: /images/posts/vanishing-gradients-and-initialization/gradient-by-layer.svg
+    srcDark: /images/posts/vanishing-gradients-and-initialization/gradient-by-layer-dark.svg
+    alt: 'Gradient size in 11 layers on a power-of-ten axis. With sigmoid, the bars shrink from about 10⁻² at the last layer to 10⁻⁸ at the first. With ReLU and He initialization, the bars are nearly equal at about 10⁻².'
+    caption: 'Figure 2. Each gridline is a factor of 100. With sigmoid, the gradient gets smaller the closer a layer is to the input.'
+  - kind: image
+    id: spread
+    src: /images/posts/vanishing-gradients-and-initialization/spread.svg
+    srcDark: /images/posts/vanishing-gradients-and-initialization/spread-dark.svg
+    alt: 'Distributions of the values before ReLU in layers 1, 3, 5, 7, 9, and 10 for three weight sizes. At 0.05 the distribution shrinks to a spike at 0. At 0.14 its shape barely changes through ten layers. At 0.3 most values fly out of the range from −8 to 8.'
+    caption: 'Figure 1. Values before ReLU in a few layers. Anything outside the frame is piled up at its two edges.'
+---
+
+If one hidden layer can bend a boundary, ten should be able to do much more. For many years that isn't what happened. Deep networks often learned worse than shallow ones, or didn't learn at all. This post builds a ten-layer network the old way, finds where it breaks, and fixes it.
+
+## Ten sigmoid layers
+
+I use 20,000 images from [Fashion-MNIST](/en/writing/pytorch-training-loop/). The `build` function makes a network with 10 hidden layers of 100 units each and lets me choose the activation function and how the weights start out.
+
+```python title="vanishing.py"
+import torch
+from torch import nn
+from torchvision.datasets import FashionMNIST
+
+train = FashionMNIST("data", train=True, download=True)
+test = FashionMNIST("data", train=False)
+X = (
+    train.data[:20000].flatten(1).float() / 255 - 0.286
+) / 0.353
+X_test = (test.data.flatten(1).float() / 255 - 0.286) / 0.353
+y, y_test = train.targets[:20000], test.targets
+
+def build(activation, init, depth=10):
+    torch.manual_seed(0)
+    layers = []
+    for i in range(depth):
+        layers += [nn.Linear(784 if i == 0 else 100, 100),
+                activation()]
+    m = nn.Sequential(*layers, nn.Linear(100, 10))
+    for l in m:
+        if isinstance(l, nn.Linear):
+            init(l.weight)
+            nn.init.zeros_(l.bias)
+    return m
+```
+
+Before training, I check how large the gradient is in each layer.
+
+```python
+def layer_grads(m):
+    loss = nn.functional.cross_entropy(m(X[:1000]), y[:1000])
+    m.zero_grad()
+    loss.backward()
+    return [l.weight.grad.abs().mean().item() for l in m
+            if isinstance(l, nn.Linear)]
+
+m_sig = build(
+    nn.Sigmoid, lambda W: nn.init.normal_(W, std=0.1))
+for i, g in enumerate(layer_grads(m_sig), 1):
+    print(f"layer {i:2d}: {g:.1e}")
+```
+
+```text
+layer  1: 4.5e-09
+layer  2: 1.7e-08
+layer  3: 6.8e-08
+layer  4: 2.8e-07
+layer  5: 1.2e-06
+layer  6: 4.5e-06
+layer  7: 2.0e-05
+layer  8: 7.3e-05
+layer  9: 3.0e-04
+layer 10: 1.3e-03
+layer 11: 1.6e-02
+```
+
+Layer 11 is the last one. Going back toward the input, the gradient shrinks by about four times per layer, and by layer 1 it's down to 4.5 billionths. The weights there barely move.
+
+```python
+def fit(m, epochs=3, lr=0.05):
+    torch.manual_seed(0)
+    optimizer = torch.optim.SGD(
+        m.parameters(), lr=lr, momentum=0.9)
+    for _ in range(epochs):
+        for i in torch.randperm(len(y)).split(128):
+            loss = nn.functional.cross_entropy(m(X[i]), y[i])
+            optimizer.zero_grad()
+            loss.backward()
+            optimizer.step()
+    with torch.no_grad():
+        ok = m(X_test).argmax(1) == y_test
+    return ok.float().mean().item()
+
+print(f"sigmoid, 10 layers: {fit(m_sig):.1%}")
+```
+
+```text
+sigmoid, 10 layers: 10.0%
+```
+
+There are ten kinds of clothing, so 10% is random guessing.
+
+The factor of four has an explanation. [Backpropagation](/en/writing/backpropagation/) multiplies by the derivative of the activation at every layer, and the derivative of a sigmoid is never larger than 0.25. The other part is multiplying by the weight matrix. Here, a 100 by 100 matrix with a standard deviation of 0.1 leaves the size roughly unchanged, so each layer keeps about a quarter. This is called the **vanishing gradient** problem.
+
+## Changing the activation
+
+The derivative of ReLU is 1 when a unit is on, so the factor of 0.25 goes away. The multiplication by weights is still there. This time I look at the forward direction and how the spread of the values changes through ten layers:
+
+```python
+def spread(m):
+    H, out = X[:1000], []
+    for l in m[:-1]:
+        H = l(H)
+        if not isinstance(l, nn.Linear):
+            # spread after each layer
+            out.append(H.std().item())
+    return out
+
+for std in [0.05, 0.1414, 0.3]:
+    m = build(nn.ReLU, lambda W: nn.init.normal_(W, std=std))
+    s = spread(m)
+    print(f"std {std:<6}: layer 1 {s[0]:.1e}, "
+          f"layer 5 {s[4]:.1e}, layer 10 {s[9]:.1e}")
+```
+
+```text
+std 0.05  : layer 1 8.1e-01, layer 5 1.1e-02, layer 10 5.5e-05
+std 0.1414: layer 1 2.3e+00, layer 5 2.1e+00, layer 10 1.8e+00
+std 0.3   : layer 1 4.8e+00, layer 5 8.8e+01, layer 10 3.3e+03
+```
+
+<Visual id="spread" />
+
+Start with weights slightly too small and the signal fades away. Slightly too large and it grows by thousands of times. Only something around 0.14 works. That number can be derived. A unit adds up $n$ random numbers, so the variance grows by a factor of $n\sigma^2$. ReLU cuts off the negative half, which divides it by 2. To keep the size the same through each layer,
+
+$$
+\tfrac{1}{2}\, n \sigma^2 = 1 \quad\Rightarrow\quad \sigma = \sqrt{2 / n},
+$$
+
+and for $n = 100$ that gives $\sigma \approx 0.141$. This is **He initialization**. For $\tanh$, which is almost a straight line near 0, there is no halving, and the formula is $\sqrt{1/n}$, called **Xavier initialization**. PyTorch has both.
+
+```python
+def normal(std):
+    return lambda W: nn.init.normal_(W, std=std)
+
+xavier = nn.init.xavier_normal_
+he = lambda W: nn.init.kaiming_normal_(
+    W, nonlinearity="relu")
+
+for name, f, init in [
+    ("sigmoid, std 0.1", nn.Sigmoid, normal(0.1)),
+    ("sigmoid, Xavier ", nn.Sigmoid, xavier),
+    ("tanh, std 0.01  ", nn.Tanh, normal(0.01)),
+    ("tanh, Xavier    ", nn.Tanh, xavier),
+    ("ReLU, std 0.05  ", nn.ReLU, normal(0.05)),
+    ("ReLU, He        ", nn.ReLU, he)]:
+    m = build(f, init)
+    print(f"{name}: layer 1 gradient "
+          f"{layer_grads(m)[0]:.0e}, accuracy {fit(m):.1%}")
+```
+
+```text
+sigmoid, std 0.1: layer 1 gradient 4e-09, accuracy 10.0%
+sigmoid, Xavier : layer 1 gradient 9e-09, accuracy 10.0%
+tanh, std 0.01  : layer 1 gradient 1e-12, accuracy 10.0%
+tanh, Xavier    : layer 1 gradient 3e-03, accuracy 82.6%
+ReLU, std 0.05  : layer 1 gradient 1e-07, accuracy 10.0%
+ReLU, He        : layer 1 gradient 5e-03, accuracy 80.9%
+```
+
+<Visual id="gradient-by-layer" />
+
+The network is the same, still ten layers, still the same data. Changing the starting numbers is enough to take it from 10% to over 80%. For sigmoid, Xavier initialization doesn't help either, because the factor of 0.25 is still there.
+
+## Why not start from 0?
+
+```python
+m = build(nn.ReLU, nn.init.zeros_, depth=1)
+print(f"all zeros: accuracy {fit(m):.1%}")
+m = build(
+    nn.Tanh, lambda W: nn.init.constant_(W, 0.01), depth=1)
+layer_grads(m)
+g = m[0].weight.grad                      # one row per unit
+print("all rows identical:", torch.allclose(g, g[:1]))
+```
+
+```text
+all zeros: accuracy 10.0%
+all rows identical: True
+```
+
+With all zeros, the signal through the hidden layer is 0 and the first layer gets no gradient at all. With some other constant there is a gradient, but every unit in the layer gets exactly the same one, so they stay identical forever. A hundred units are then worth one. Random weights are there to make them start out different.
+
+## Limits
+
+The He formula only covers the start. After a few hundred steps the weights have changed, and nothing guarantees that the signal keeps its size. The deeper the network, the less a good start is enough, and the ten layers here still don't beat a network with one hidden layer on the same data.
+
+The [next post](/en/writing/batch-and-layer-normalization/) builds that size control into the network itself, by normalizing after every layer at every step.

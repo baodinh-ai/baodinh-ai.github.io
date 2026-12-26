@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 220" width="600" height="220" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>RNN đọc từng từ và mang theo trạng thái ẩn</title>
+<defs><marker id="ac2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#d95926"/></marker><marker id="asec" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#c1ccc3"/></marker></defs>
+<line x1="8" y1="116" x2="36" y2="116" stroke="#d95926" stroke-width="3" stroke-linecap="round" marker-end="url(#ac2)"/>
+<rect x="38" y="90" width="64" height="52" rx="6" fill="#2b3d35" stroke="#82967b" stroke-width="1.6"/>
+<text x="70" y="123.2" font-size="20" fill="#e6ece4" text-anchor="middle" font-weight="600">h₁</text>
+<line x1="70" y1="184" x2="70" y2="146" stroke="#c1ccc3" stroke-width="1.8" stroke-linecap="round" marker-end="url(#asec)"/>
+<text x="70" y="206" font-size="18" fill="#e6ece4" text-anchor="middle">Trăm</text>
+<line x1="104" y1="116" x2="147" y2="116" stroke="#d95926" stroke-width="3" stroke-linecap="round" marker-end="url(#ac2)"/>
+<rect x="150" y="90" width="64" height="52" rx="6" fill="#2b3d35" stroke="#82967b" stroke-width="1.6"/>
+<text x="182" y="123.2" font-size="20" fill="#e6ece4" text-anchor="middle" font-weight="600">h₂</text>
+<line x1="182" y1="184" x2="182" y2="146" stroke="#c1ccc3" stroke-width="1.8" stroke-linecap="round" marker-end="url(#asec)"/>
+<text x="182" y="206" font-size="18" fill="#e6ece4" text-anchor="middle">năm</text>
+<line x1="216" y1="116" x2="259" y2="116" stroke="#d95926" stroke-width="3" stroke-linecap="round" marker-end="url(#ac2)"/>
+<rect x="262" y="90" width="64" height="52" rx="6" fill="#2b3d35" stroke="#82967b" stroke-width="1.6"/>
+<text x="294" y="123.2" font-size="20" fill="#e6ece4" text-anchor="middle" font-weight="600">h₃</text>
+<line x1="294" y1="184" x2="294" y2="146" stroke="#c1ccc3" stroke-width="1.8" stroke-linecap="round" marker-end="url(#asec)"/>
+<text x="294" y="206" font-size="18" fill="#e6ece4" text-anchor="middle">trong</text>
+<line x1="328" y1="116" x2="371" y2="116" stroke="#d95926" stroke-width="3" stroke-linecap="round" marker-end="url(#ac2)"/>
+<rect x="374" y="90" width="64" height="52" rx="6" fill="#2b3d35" stroke="#82967b" stroke-width="1.6"/>
+<text x="406" y="123.2" font-size="20" fill="#e6ece4" text-anchor="middle" font-weight="600">h₄</text>
+<line x1="406" y1="184" x2="406" y2="146" stroke="#c1ccc3" stroke-width="1.8" stroke-linecap="round" marker-end="url(#asec)"/>
+<text x="406" y="206" font-size="18" fill="#e6ece4" text-anchor="middle">cõi</text>
+<line x1="440" y1="116" x2="483" y2="116" stroke="#d95926" stroke-width="3" stroke-linecap="round" marker-end="url(#ac2)"/>
+<rect x="486" y="90" width="64" height="52" rx="6" fill="#2b3d35" stroke="#82967b" stroke-width="1.6"/>
+<text x="518" y="123.2" font-size="20" fill="#e6ece4" text-anchor="middle" font-weight="600">h₅</text>
+<line x1="518" y1="184" x2="518" y2="146" stroke="#c1ccc3" stroke-width="1.8" stroke-linecap="round" marker-end="url(#asec)"/>
+<text x="518" y="206" font-size="18" fill="#e6ece4" text-anchor="middle">người</text>
+<line x1="552" y1="116" x2="580" y2="116" stroke="#d95926" stroke-width="3" stroke-linecap="round" marker-end="url(#ac2)"/>
+<line x1="518" y1="86" x2="518" y2="48" stroke="#c1ccc3" stroke-width="1.8" stroke-linecap="round" marker-end="url(#asec)"/>
+<text x="518" y="38" font-size="18" fill="#d95926" text-anchor="middle" font-weight="600">ta</text>
+<text x="238" y="66" font-size="16" fill="#c1ccc3" text-anchor="middle">cùng một bộ trọng số ở mọi bước</text>
+</svg>

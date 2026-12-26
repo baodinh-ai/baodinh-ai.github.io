@@ -1,0 +1,277 @@
+---
+title: 'AdaBoost: Learning from Mistakes'
+description: 'A tree that asks one question is 82.4% correct. Combine 200 of them, each paying more attention to earlier mistakes, and it is 96.1%. AdaBoost by hand, and how wrong labels hurt it.'
+slug: adaboost
+lang: en
+type: guide
+date: 2027-01-14
+tags: [ml, ensemble, classification]
+draft: true
+series: ml-den-agent
+chapter: 3
+order: 26
+translationOf: adaboost
+related:
+  - decision-trees
+  - random-forests
+  - cross-entropy-loss
+visuals:
+  - kind: image
+    id: three-stages
+    src: /images/posts/adaboost/three-stages.svg
+    srcDark: /images/posts/adaboost/three-stages-dark.svg
+    alt: 'Three panels with the same 300 points in the shape of two interlocking moons. After 1 round the boundary is one horizontal line. After 5 rounds it is a staircase. After 50 rounds it follows the two moons, and the largest points sit close to the boundary.'
+    caption: 'Figure 1. Decision regions after 1, 5, and 50 rounds. Orange circles and blue squares are the two classes.'
+---
+
+A [random forest](/en/writing/random-forests/) grows deep, independent trees and averages them. **AdaBoost** does nearly the opposite. It uses the shallowest trees possible, grows them one after another, and tells each new tree to pay attention to the points the earlier ones got wrong.
+
+## A tree that asks one question
+
+The data is two interlocking moons, 300 points for training and 5,000 for testing. It's two-dimensional so that I can draw it. The labels are written as −1 and +1, which will keep the formulas short.
+
+```python title="adaboost.py"
+import numpy as np
+from sklearn.datasets import make_moons
+from sklearn.tree import DecisionTreeClassifier
+
+X, y = make_moons(n_samples=300, noise=0.2, random_state=0)
+X_test, y_test = make_moons(
+    n_samples=5000, noise=0.2, random_state=1)
+y, y_test = 2 * y - 1, 2 * y_test - 1  # labels are −1 and +1
+
+def fit_stump(X, y, w):
+    tree = DecisionTreeClassifier(max_depth=1, random_state=0)
+    return tree.fit(X, y, sample_weight=w)
+
+stump = fit_stump(X, y, np.ones(300))
+print(f"one stump: train {stump.score(X, y):.1%}, "
+      f"test {stump.score(X_test, y_test):.1%}")
+```
+
+```text
+one stump: train 83.3%, test 82.4%
+```
+
+A tree of depth 1 is called a **decision stump**. It cuts the plane with a single vertical or horizontal line, so it has no way to separate two moons. Still, 83.3% is well above guessing, and that's all AdaBoost needs.
+
+## One round
+
+At the start, every point has the same weight. After fitting the first stump, I compute three things:
+
+1. $\varepsilon$ is the total weight of the points it got wrong.
+2. $\alpha = \frac12 \log\frac{1 - \varepsilon}{\varepsilon}$ is how much this stump's vote counts. Fewer mistakes mean a larger $\alpha$. At exactly half wrong, $\alpha = 0$ and the stump has no say.
+3. New weights: wrong points are multiplied by $e^{\alpha}$, right points by $e^{-\alpha}$, and then everything is rescaled to sum to 1.
+
+```python
+w = np.full(300, 1 / 300)
+h = fit_stump(X, y, w).predict(X)
+eps = w[h != y].sum()
+alpha = 0.5 * np.log((1 - eps) / eps)
+print(f"{np.sum(h != y)} points wrong, eps {eps:.3f}, "
+      f"alpha {alpha:.3f}")
+
+w = w * np.exp(-alpha * y * h)
+w = w / w.sum()
+print(f"a wrong point weighs {w[h != y][0] / w[h == y][0]:.1f} "
+      "times a right one")
+print(f"the {np.sum(h != y)} wrong points hold "
+      f"{w[h != y].sum():.1%} of the weight")
+```
+
+```text
+50 points wrong, eps 0.167, alpha 0.805
+a wrong point weighs 5.0 times a right one
+the 50 wrong points hold 50.0% of the weight
+```
+
+The 50 wrong points, one sixth of the data, now hold exactly half of the total weight. That's no coincidence, $\alpha$ is chosen to make it happen every time. Under the new weights, the stump I just fitted is only 50% correct, no better than a coin flip. The next round is forced to find a different question.
+
+## Putting the rounds together
+
+The final prediction is a vote, with each stump's vote weighted by its $\alpha$.
+
+$$
+F(x) = \sum_m \alpha_m h_m(x), \qquad \hat{y} = \operatorname{sign} F(x) .
+$$
+
+```python
+def adaboost(X, y, rounds):
+    w = np.full(len(y), 1 / len(y))
+    stumps, alphas, weights = [], [], []
+    for _ in range(rounds):
+        stump = fit_stump(X, y, w)
+        h = stump.predict(X)
+        eps = w[h != y].sum()
+        alpha = 0.5 * np.log((1 - eps) / eps)
+        w = w * np.exp(-alpha * y * h)
+        w = w / w.sum()
+        stumps.append(stump)
+        alphas.append(alpha)
+        weights.append(w)
+    return stumps, alphas, weights
+
+def score(stumps, alphas, X):
+    return sum(
+        a * stump.predict(X) for stump, a in zip(stumps, alphas))
+
+stumps, alphas, weights = adaboost(X, y, 200)
+for m in [1, 5, 50, 200]:
+    F = score(stumps[:m], alphas[:m], X)
+    F_test = score(stumps[:m], alphas[:m], X_test)
+    print(f"{m:3d} rounds: train {np.mean(np.sign(F) == y):.1%}, "
+          f"test {np.mean(np.sign(F_test) == y_test):.1%}")
+```
+
+```text
+  1 rounds: train 83.3%, test 82.4%
+  5 rounds: train 90.7%, test 90.4%
+ 50 rounds: train 98.7%, test 95.1%
+200 rounds: train 100.0%, test 96.1%
+```
+
+```mermaid caption="Each round uses the weights left behind by the previous one."
+flowchart LR
+    A["Weights<br/>of the points"] --> B["New stump"]
+    B -->|"raise the misses"| A
+    B -->|"vote α"| C["Total vote F"]
+```
+
+<Visual id="three-stages" />
+
+200 vertical and horizontal lines add up to a curved boundary. Look at the large points in the last panel: they sit right where the two moons meet, where every round has a stump that gets them wrong.
+
+```chart
+type: line
+title: Error rate by number of rounds
+x: Rounds
+y: Wrong (%)
+yMin: 0
+data: |
+  rounds; Train; Test
+  1; 16.67; 17.58
+  2; 16.67; 17.58
+  3; 9.33; 9.24
+  4; 11.33; 11.96
+  5; 9.33; 9.64
+  7; 3.00; 6.18
+  10; 2.67; 5.14
+  15; 2.67; 5.68
+  20; 2.67; 5.16
+  30; 1.33; 4.84
+  40; 1.33; 4.92
+  50; 1.33; 4.88
+  70; 0.33; 4.02
+  100; 0.00; 4.28
+  150; 0.00; 4.28
+  200; 0.00; 3.88
+caption: 'Figure 2. The training error reaches 0 at round 100. The test error does not go up afterwards.'
+```
+
+Training is already 100% correct, and continuing still does no harm, unlike growing a single tree deeper. One explanation is that later rounds keep helping points that are already right: their $F(x)$ moves further from 0, which makes the prediction more certain.
+
+```python
+from sklearn.ensemble import AdaBoostClassifier
+
+sk = AdaBoostClassifier(
+    DecisionTreeClassifier(max_depth=1), n_estimators=50,
+    random_state=0).fit(X, y)
+own = np.sign(score(stumps[:50], alphas[:50], X_test))
+print("same predictions:", np.all(sk.predict(X_test) == own))
+```
+
+```text
+same predictions: True
+```
+
+`AdaBoostClassifier` makes the same prediction on all 5,000 points. scikit-learn leaves the $\frac12$ out of $\alpha$, but multiplying every vote by the same number doesn't change the outcome.
+
+## There is a loss function inside
+
+The formulas for $\alpha$ and the weights look like they came out of nowhere. That is how AdaBoost was introduced, and only a few years later did people notice that it was minimizing the **exponential loss**:
+
+$$
+L = \frac{1}{n}\sum_i e^{-y_i F(x_i)} .
+$$
+
+The product $y_i F(x_i)$ is positive for a correct prediction, negative for a wrong one, and larger when the model is more certain. Keep the old stumps fixed, look for the new stump and the $\alpha$ that make $L$ as small as possible, and the three steps above come out. The weight of each point is its share of the loss.
+
+```python
+for m in [1, 5, 50, 200]:
+    F = score(stumps[:m], alphas[:m], X)
+    print(f"{m:3d} rounds: exponential loss "
+          f"{np.mean(np.exp(-y * F)):.3f}")
+
+F = score(stumps[:50], alphas[:50], X)
+w_from_loss = np.exp(-y * F) / np.sum(np.exp(-y * F))
+print("weights match the exponential loss:",
+      np.allclose(w_from_loss, weights[49]))
+```
+
+```text
+  1 rounds: exponential loss 0.745
+  5 rounds: exponential loss 0.413
+ 50 rounds: exponential loss 0.082
+200 rounds: exponential loss 0.011
+weights match the exponential loss: True
+```
+
+For the last line I didn't update any weights. I computed $e^{-yF}$, divided by the sum, and got exactly the weights from round 50.
+
+## The weak spot: wrong labels
+
+The exponential grows very fast. Compared with the log loss from the [cross-entropy post](/en/writing/cross-entropy-loss/), it punishes badly wrong points much harder.
+
+```chart
+type: line
+title: Two ways to punish
+x: y · F(x), negative means wrong
+y: Loss
+yMin: 0
+data: |
+  y·F; Exponential loss; Log loss
+  -3; 20.0855; 3.0486
+  -2.5; 12.1825; 2.5789
+  -2; 7.3891; 2.1269
+  -1.5; 4.4817; 1.7014
+  -1; 2.7183; 1.3133
+  -0.5; 1.6487; 0.9741
+  0; 1.0000; 0.6931
+  0.5; 0.6065; 0.4741
+  1; 0.3679; 0.3133
+  1.5; 0.2231; 0.2014
+  2; 0.1353; 0.1269
+  2.5; 0.0821; 0.0789
+  3; 0.0498; 0.0486
+caption: 'Figure 3. At −3, the exponential loss is 20 and the log loss is only about 3.'
+```
+
+If a point has the wrong label, a better model makes that point look more wrong, and its weight keeps inflating. I flipped about 10% of the labels to test it.
+
+```python
+rng = np.random.default_rng(seed=0)
+flipped = rng.random(300) < 0.1  # flip about 10% of the labels
+g, a, weights2 = adaboost(X, np.where(flipped, -y, y), 200)
+print(f"{flipped.sum()} of 300 labels flipped")
+for m in [1, 10, 50, 200]:
+    pred = np.sign(score(g[:m], a[:m], X_test))
+    print(f"{m:3d} rounds: they hold "
+          f"{weights2[m - 1][flipped].sum():.0%} of the weight, "
+          f"test {np.mean(pred == y_test):.1%}")
+```
+
+```text
+32 of 300 labels flipped
+  1 rounds: they hold 20% of the weight, test 82.8%
+ 10 rounds: they hold 34% of the weight, test 86.3%
+ 50 rounds: they hold 36% of the weight, test 91.4%
+200 rounds: they hold 38% of the weight, test 91.3%
+```
+
+The 32 mislabeled points, just under 11% of the data, take up 38% of the attention. Test accuracy drops from 96.1% to 91.3%, and running past round 50 no longer helps.
+
+## Limits
+
+AdaBoost needs fairly clean labels. On noisy data a random forest is usually easier to live with, because it never concentrates its effort on any single point. AdaBoost is also sequential. Each tree waits for the previous one, so the work can't be spread over CPU cores the way growing a forest can.
+
+Both of these lead to a natural question. If boosting really means lowering a loss function one tree at a time, why not replace the exponential loss with one that is gentler on wrong labels, or one that works for regression? The next post does that, and it turns out to be gradient descent.

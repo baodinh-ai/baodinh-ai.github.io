@@ -1,0 +1,30 @@
+pytorch-training-loop	How many images does Fashion-MNIST have?	70,000
+bert-and-contextual-embeddings	What share of the tokens does BERT hide during training?	15%
+transformer	What is the title of the paper that introduced the Transformer?	Attention Is All You Need
+transfer-learning	How many spectral bands does Sentinel-2 record?	13
+adaboost	What do you call the depth-1 trees that AdaBoost uses?	stump
+naive-bayes	How many rows in the SMS dataset are exact duplicates?	403
+naive-bayes	What is it called when Naive Bayes adds 1 to every count?	Laplace
+k-means-clustering	With 16 colors, how many bits does each pixel need?	4/four
+random-forests	In the second forest, how many random columns does a tree draw before each split?	3/three
+classification-metrics	How many people are in the Adult dataset?	48,842
+end-to-end-tabular-project	In which month and year do the Bank Marketing calls start?	May 2008
+gaussian-mixture-models	After a short eruption, about how many minutes do you wait at Old Faithful?	54
+recurrent-neural-networks	When training the LSTM on the poem, after how many steps is the gradient cut off?	64
+word-embeddings	How big is the table of word co-occurrences?	12,000
+probability-and-bayes-rule	In the test example, what percent of people who test positive are actually sick?	16%/16 percent/16.1
+stochastic-and-mini-batch-gradient-descent	How many steps has mini-batch gradient descent taken after one epoch?	313
+dropout-and-weight-decay	How many clothing images does the network in the dropout post train on?	1,000/thousand
+convolutional-neural-networks	How large an area of the original image does one cell in the last CNN layer see?	10 × 10/10 x 10/10x10/10 by 10
+backpropagation	About how many times faster is backpropagation than numerical derivatives?	1,600
+tiny-gpt	How many parameters does GPT-3 have?	175
+momentum-and-adam	How many parameters does the network used to compare SGD, momentum, and Adam have?	101,770
+lightgbm-and-catboost	With what share of the rows does GOSS find the same cut?	30%
+eigenvectors-and-eigenvalues	What percent of the total variance does the long axis hold in the eigenvector post?	97.13/97%
+neural-language-models	How many previous characters does the neural network in the language model post see?	12
+-	How long should I simmer the bones for beef pho?	-
+-	Who won the 2022 World Cup?	-
+-	Which web server does this blog run on?	-
+-	How many denoising steps does a diffusion model take to make an image?	-
+-	How many cats does the author have?	-
+-	What is the capital of Australia?	-

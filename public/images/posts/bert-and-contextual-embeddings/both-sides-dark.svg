@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 274" width="600" height="274" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>GPT sees only what comes before the word to guess, BERT sees both sides</title>
+<text x="12" y="26" font-size="18" fill="#e6ece4" font-weight="600">GPT: sees only the left</text>
+<rect x="10" y="84" width="77.9" height="42" rx="6" fill="#2b3d35"/>
+<text x="49.4" y="111" font-size="17" fill="#e6ece4" text-anchor="middle">She</text>
+<path d="M49.4 81C49.4 43 293 43 293 79" fill="none" stroke="#3987e5" stroke-width="2"/>
+<rect x="92.9" y="84" width="77.9" height="42" rx="6" fill="#2b3d35"/>
+<text x="132.3" y="111" font-size="17" fill="#e6ece4" text-anchor="middle">poured</text>
+<path d="M132.3 81C132.3 50 293 50 293 79" fill="none" stroke="#3987e5" stroke-width="2"/>
+<rect x="175.7" y="84" width="77.9" height="42" rx="6" fill="#2b3d35"/>
+<text x="215.1" y="111" font-size="17" fill="#e6ece4" text-anchor="middle">the</text>
+<path d="M215.1 81C215.1 57 293 57 293 79" fill="none" stroke="#3987e5" stroke-width="2"/>
+<rect x="258.6" y="84" width="77.9" height="42" rx="6" fill="#d95926"/>
+<text x="297.5" y="112.9" font-size="22" fill="#1a2723" text-anchor="middle" font-weight="600">?</text>
+<rect x="341.4" y="84" width="77.9" height="42" rx="6" fill="None" stroke="#35463f" stroke-width="1.5"/>
+<text x="380.9" y="111" font-size="17" fill="#c1ccc3" fill-opacity=".5" text-anchor="middle">into</text>
+<rect x="424.3" y="84" width="77.9" height="42" rx="6" fill="None" stroke="#35463f" stroke-width="1.5"/>
+<text x="463.7" y="111" font-size="17" fill="#c1ccc3" fill-opacity=".5" text-anchor="middle">her</text>
+<rect x="507.1" y="84" width="77.9" height="42" rx="6" fill="None" stroke="#35463f" stroke-width="1.5"/>
+<text x="546.6" y="111" font-size="17" fill="#c1ccc3" fill-opacity=".5" text-anchor="middle">coffee</text>
+<path d="M291 75h14l-7 9z" fill="#3987e5"/>
+<text x="12" y="164" font-size="18" fill="#e6ece4" font-weight="600">BERT: sees both sides</text>
+<rect x="10" y="222" width="77.9" height="42" rx="6" fill="#2b3d35"/>
+<text x="49.4" y="249" font-size="17" fill="#e6ece4" text-anchor="middle">She</text>
+<path d="M49.4 219C49.4 181 293 181 293 217" fill="none" stroke="#3987e5" stroke-width="2"/>
+<rect x="92.9" y="222" width="77.9" height="42" rx="6" fill="#2b3d35"/>
+<text x="132.3" y="249" font-size="17" fill="#e6ece4" text-anchor="middle">poured</text>
+<path d="M132.3 219C132.3 188 293 188 293 217" fill="none" stroke="#3987e5" stroke-width="2"/>
+<rect x="175.7" y="222" width="77.9" height="42" rx="6" fill="#2b3d35"/>
+<text x="215.1" y="249" font-size="17" fill="#e6ece4" text-anchor="middle">the</text>
+<path d="M215.1 219C215.1 195 293 195 293 217" fill="none" stroke="#3987e5" stroke-width="2"/>
+<rect x="258.6" y="222" width="77.9" height="42" rx="6" fill="#d95926"/>
+<text x="297.5" y="250.9" font-size="22" fill="#1a2723" text-anchor="middle" font-weight="600">?</text>
+<rect x="341.4" y="222" width="77.9" height="42" rx="6" fill="#2b3d35"/>
+<text x="380.9" y="249" font-size="17" fill="#e6ece4" text-anchor="middle">into</text>
+<path d="M380.9 219C380.9 195 303 195 303 217" fill="none" stroke="#3987e5" stroke-width="2"/>
+<rect x="424.3" y="222" width="77.9" height="42" rx="6" fill="#2b3d35"/>
+<text x="463.7" y="249" font-size="17" fill="#e6ece4" text-anchor="middle">her</text>
+<path d="M463.7 219C463.7 188 303 188 303 217" fill="none" stroke="#3987e5" stroke-width="2"/>
+<rect x="507.1" y="222" width="77.9" height="42" rx="6" fill="#2b3d35"/>
+<text x="546.6" y="249" font-size="17" fill="#e6ece4" text-anchor="middle">coffee</text>
+<path d="M546.6 219C546.6 181 303 181 303 217" fill="none" stroke="#3987e5" stroke-width="2"/>
+<path d="M291 213h14l-7 9z" fill="#3987e5"/>
+</svg>

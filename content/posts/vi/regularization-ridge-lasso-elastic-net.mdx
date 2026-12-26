@@ -1,0 +1,379 @@
+---
+title: 'Regularization: Ridge, Lasso và Elastic Net'
+description: 'Vẫn đa thức bậc 15 trên 20 căn nhà, nhưng phạt những hệ số quá lớn: căn 33 m² từ 1.010 tỷ về 1,58 tỷ. Tự viết Ridge, Lasso, rồi chọn mức phạt bằng 5-fold.'
+englishTitle: 'Regularization: Ridge, Lasso, and Elastic Net'
+englishDescription: 'The same degree-15 polynomial on 20 houses, with a penalty on large coefficients: the 33 m² house drops from 1,010 billion to 1.58 billion. Ridge and Lasso by hand, with 5-fold to set the penalty.'
+slug: regularization-ridge-lasso-elastic-net
+lang: vi
+type: guide
+date: 2026-12-30
+tags:
+  - ml
+  - evaluation
+  - numpy
+draft: true
+series: ml-den-agent
+chapter: 2
+order: 16
+related:
+  - overfitting-train-validation-test
+  - cross-validation-and-regression-metrics
+visuals:
+  - kind: image
+    id: hinh-tron-hinh-thoi
+    src: /images/posts/regularization-ridge-lasso-elastic-net/hinh-tron-hinh-thoi.svg
+    srcDark: /images/posts/regularization-ridge-lasso-elastic-net/hinh-tron-hinh-thoi-dark.svg
+    alt: 'Hai hình cạnh nhau, trục ngang là w₁, trục dọc là w₃. Bên Ridge, đường elip chạm hình tròn ở điểm w₁ = 0,47 và w₃ = 0,40. Bên Lasso, đường elip chạm đúng góc phải của hình thoi, ở đó w₁ = 0,62 và w₃ = 0.'
+    caption: 'Hình 2. Chỉ giữ hai cột z¹ và z³. Chấm xanh là nghiệm không phạt, các elip nối những bộ hệ số có cùng MSE, chấm cam là nghiệm tốt nhất còn nằm trong giới hạn.'
+---
+
+Đa thức bậc 15 ở [bài overfitting](/vi/writing/overfitting-train-validation-test/) khớp 20 căn nhà rất đẹp rồi định giá căn 33 m² là 1.010 tỷ. Cách sửa lúc đó là bỏ bậc 15, quay về đường thẳng. Lần này mình giữ nguyên cả 15 cột và chỉ thêm một điều kiện: hệ số càng lớn thì càng bị phạt.
+
+## Hệ số 54.123
+
+Dữ liệu vẫn là 20 căn cũ và 1.000 căn mới. Mình chuẩn hóa từng cột lũy thừa về trung bình 0, độ lệch chuẩn 1, để các hệ số so được với nhau và bị phạt công bằng. Giá cũng được trừ đi trung bình, nhờ vậy hệ số chặn chính là giá trung bình và mình khỏi phải phạt nó.
+
+```python title="regularization.py"
+import numpy as np
+
+rng = np.random.default_rng(seed=42)
+dien_tich = rng.uniform(30, 120, size=20)
+gia = 0.05 * dien_tich + 0.4 + rng.normal(0, 0.35, size=20)
+
+rng_moi = np.random.default_rng(seed=1)
+dt_moi = rng_moi.uniform(30, 120, size=1000)
+gia_moi = 0.05 * dt_moi + 0.4 + rng_moi.normal(0, 0.35, size=1000)
+
+def cot_luy_thua(x):
+    z = (np.asarray(x) - 75) / 45
+    return np.vander(z, 16, increasing=True)[:, 1:]   # z¹ đến z¹⁵
+
+tb = cot_luy_thua(dien_tich).mean(axis=0)
+dlc = cot_luy_thua(dien_tich).std(axis=0)
+
+def chuan_hoa(x):
+    return (cot_luy_thua(x) - tb) / dlc
+
+Z, Z_moi = chuan_hoa(dien_tich), chuan_hoa(dt_moi)
+gia_tb = gia.mean()
+
+w = np.linalg.lstsq(Z, gia - gia_tb, rcond=None)[0]
+print("hệ số có độ lớn từ",
+      f"{np.abs(w).min():.1f} đến {np.abs(w).max():,.0f}")
+```
+
+```text
+hệ số có độ lớn từ 1.7 đến 54,123
+```
+
+Diện tích đã chuẩn hóa chỉ nằm trong khoảng vài đơn vị, giá nhà thì vài tỷ, vậy mà có hệ số lên tới 54.123. Các cột lũy thừa rất giống nhau nên mô hình ghép những số khổng lồ trái dấu để chúng triệt tiêu, và phần lẻ còn lại vừa khít với nhiễu của 20 căn. Đây cũng là chuyện đã xảy ra với cột mét vuông và feet vuông ở [bài phương trình chuẩn](/vi/writing/linear-regression-with-many-features/), chỉ là nặng hơn.
+
+## Ridge: phạt tổng bình phương
+
+**Ridge** cộng thêm tổng bình phương các hệ số vào hàm mất mát:
+
+$$
+\text{MSE}(w) + \lambda \sum_j w_j^2 .
+$$
+
+Số $\lambda$ (lambda) là mức phạt. $\lambda = 0$ thì trở về bình phương tối thiểu. $\lambda$ rất lớn thì mọi hệ số bị ép sát về 0 và mô hình chỉ còn đoán giá trung bình.
+
+Hàm này vẫn là bậc hai theo $w$, nên cho gradient bằng 0 vẫn ra một hệ phương trình bậc nhất. So với phương trình chuẩn, nó chỉ có thêm $\lambda$ trên đường chéo:
+
+$$
+\left(\tfrac{1}{n} Z^\top Z + \lambda I\right) w = \tfrac{1}{n} Z^\top y .
+$$
+
+```python
+def ridge(lam):
+    A = Z.T @ Z / 20 + lam * np.eye(15)
+    return np.linalg.solve(A, Z.T @ (gia - gia_tb) / 20)
+
+def mse(w, Z, y):
+    return np.mean((y - (gia_tb + Z @ w)) ** 2)
+
+for lam in [1e-6, 1e-4, 1e-2, 1, 100]:
+    w = ridge(lam)
+    print(f"λ = {lam:<6g} hệ số lớn nhất {np.abs(w).max():5.2f}, "
+          f"20 căn cũ {mse(w, Z, gia):.3f}, "
+          f"nhà mới {mse(w, Z_moi, gia_moi):.3f}")
+```
+
+```text
+λ = 1e-06  hệ số lớn nhất 16.84, 20 căn cũ 0.032, nhà mới 1.105
+λ = 0.0001 hệ số lớn nhất  2.59, 20 căn cũ 0.040, nhà mới 0.351
+λ = 0.01   hệ số lớn nhất  0.79, 20 căn cũ 0.045, nhà mới 0.201
+λ = 1      hệ số lớn nhất  0.34, 20 căn cũ 0.205, nhà mới 0.603
+λ = 100    hệ số lớn nhất  0.01, 20 căn cũ 1.406, nhà mới 1.822
+```
+
+Phạt một phần triệu thôi mà hệ số lớn nhất đã từ 54.123 xuống 16,84, và lỗi trên nhà mới từ hơn nửa triệu xuống 1,1. Ở $\lambda = 0{,}01$, lỗi trên nhà mới là 0,201. Tăng tiếp thì lỗi lại lên, vì mô hình bị ép đến mức không theo nổi xu hướng thật.
+
+```chart
+type: line
+title: MSE theo mức phạt của Ridge
+x: log₁₀ λ
+y: MSE
+yMin: 0
+data: |
+  log λ; 20 căn đã học; 1.000 căn mới
+  -6; 0.0319; 1.1049
+  -5.5; 0.0331; 0.4360
+  -5; 0.0350; 0.3099
+  -4.5; 0.0378; 0.4654
+  -4; 0.0404; 0.3506
+  -3.5; 0.0423; 0.2266
+  -3; 0.0435; 0.2011
+  -2.5; 0.0441; 0.1981
+  -2; 0.0450; 0.2014
+  -1.5; 0.0474; 0.2264
+  -1; 0.0571; 0.2986
+  -0.5; 0.0936; 0.4453
+  0; 0.2046; 0.6035
+  0.5; 0.4563; 0.7606
+  1; 0.8474; 1.1220
+  1.5; 1.2052; 1.5569
+  2; 1.4064; 1.8222
+caption: 'Hình 1. Lỗi trên nhà đã học chỉ tăng theo mức phạt. Lỗi trên nhà mới thấp nhất quanh λ = 0,003 (log λ = −2,5).'
+```
+
+Bốn căn nhà từng làm mô hình lộ mặt giờ được định giá thế này:
+
+```python
+x = np.array([33, 57, 75, 110])
+w_0 = np.linalg.lstsq(Z, gia - gia_tb, rcond=None)[0]
+print("công thức :", (0.05 * x + 0.4).round(2))
+print("không phạt:", (gia_tb + chuan_hoa(x) @ w_0).round(2))
+print("λ = 0,01  :", (gia_tb + chuan_hoa(x) @ ridge(0.01)).round(2))
+```
+
+```text
+công thức : [2.05 3.25 4.15 5.9 ]
+không phạt: [1010.45   21.5     4.6     6.87]
+λ = 0,01  : [1.58 3.7  4.26 5.9 ]
+```
+
+Căn 33 m² về 1,58 tỷ. Vẫn thấp hơn giá đúng gần nửa tỷ, nhưng không còn là con số ngớ ngẩn nữa.
+
+Trong scikit-learn, `Ridge(alpha=...)` cộng tổng bình phương sai số thay vì lấy trung bình, nên `alpha` của nó bằng $n\lambda$, ở đây là $20\lambda$.
+
+## Lasso: phạt tổng độ lớn
+
+**Lasso** đổi bình phương thành trị tuyệt đối:
+
+$$
+\tfrac{1}{2}\,\text{MSE}(w) + \lambda \sum_j |w_j| .
+$$
+
+Số $\frac12$ là cách viết của scikit-learn, để công thức bên dưới gọn hơn. Đổi có vậy mà kết quả khác hẳn: Lasso đưa một số hệ số về đúng 0. Trường hợp chỉ có một cột đã chuẩn hóa cho thấy rõ nhất. Gọi $w_0$ là hệ số khi không phạt. Ridge chia nó cho $1 + \lambda$, còn Lasso trừ thẳng đi $\lambda$ và dừng lại khi chạm 0.
+
+```python
+lam = 0.1
+for w_0 in [0.9, 0.3, 0.05]:
+    w_ridge = w_0 / (1 + lam)
+    w_lasso = np.sign(w_0) * max(abs(w_0) - lam, 0)
+    print(f"không phạt {w_0:.2f}: Ridge {w_ridge:.3f}, "
+          f"Lasso {w_lasso:.3f}")
+```
+
+```text
+không phạt 0.90: Ridge 0.818, Lasso 0.800
+không phạt 0.30: Ridge 0.273, Lasso 0.200
+không phạt 0.05: Ridge 0.045, Lasso 0.000
+```
+
+Đạo hàm của $w^2$ nhỏ dần khi $w$ tới gần 0, nên lực kéo của Ridge yếu đi và không bao giờ kéo hết. Đạo hàm của $|w|$ thì luôn là 1 (hoặc −1). Hệ số nào không giúp giảm lỗi được nhiều hơn mức đó thì bị kéo về 0 và nằm yên ở đấy.
+
+Có nhiều cột thì trị tuyệt đối làm mất công thức nghiệm. Bù lại, bài toán một cột giải được ngay, nên mình đi vòng quanh 15 cột, mỗi lần chỉnh đúng một hệ số trong khi giữ các hệ số khác. Cách này gọi là coordinate descent, scikit-learn cũng dùng nó.
+
+```python
+from sklearn.linear_model import Lasso
+
+def lasso(lam, so_vong=2000):
+    w = np.zeros(15)
+    r = gia - gia_tb                  # phần dư hiện tại
+    for _ in range(so_vong):
+        for j in range(15):
+            r += Z[:, j] * w[j]  # tạm bỏ cột j ra khỏi mô hình
+            # hệ số tốt nhất nếu không phạt
+            w_0 = Z[:, j] @ r / 20
+            w[j] = np.sign(w_0) * max(abs(w_0) - lam, 0)
+            r -= Z[:, j] * w[j]
+    return w
+
+w = lasso(0.01)
+sk = Lasso(alpha=0.01, max_iter=100_000, tol=1e-8).fit(Z, gia)
+print("khớp scikit-learn:", np.allclose(w, sk.coef_, atol=1e-3))
+print("Lasso", (w + 0.0).round(2) + 0.0)
+print("Ridge", ridge(0.01).round(2))
+print(f"Lasso trên nhà mới: {mse(w, Z_moi, gia_moi):.3f}")
+```
+
+```text
+khớp scikit-learn: True
+Lasso [ 0.88  0.    0.35  0.    0.   -0.09  0.   -0.05  0.    0.    0.    0.
+  0.    0.    0.  ]
+Ridge [ 0.79  0.2   0.36 -0.21  0.14 -0.15  0.02 -0.08 -0.03 -0.01 -0.05  0.04
+ -0.04  0.1  -0.01]
+Lasso trên nhà mới: 0.189
+```
+
+Lasso chỉ giữ lại 4 cột: $z$, $z^3$, $z^6$ và $z^8$. Ridge giữ đủ 15. Với cùng $\lambda = 0{,}01$, Lasso được 0,189 trên nhà mới, nhỉnh hơn Ridge một chút.
+
+## Hình tròn và hình thoi
+
+Có một cách khác để nhìn cùng chuyện đó. Phạt tổng bình phương với một $\lambda$ nào đó thì tương đương với việc đặt trần cho tổng bình phương rồi tìm MSE nhỏ nhất dưới trần ấy. Với hai hệ số, "tổng bình phương không quá một mức" là một hình tròn, "tổng trị tuyệt đối không quá một mức" là một hình thoi.
+
+<Visual id="hinh-tron-hinh-thoi" />
+
+Cho các elip nở dần từ nghiệm không phạt, nghiệm có phạt là điểm đầu tiên chúng chạm vào vùng cho phép. Hình tròn trơn đều nên điểm chạm nằm ở đâu cũng được, hiếm khi rơi đúng lên trục. Hình thoi có góc nhọn nằm ngay trên trục, và elip rất hay chạm góc trước. Ở góc đó, $w_3$ bằng 0.
+
+Tăng dần $\lambda$ thì thấy hai kiểu co lại khác nhau. Mình vẽ hệ số của năm cột đầu.
+
+```chart
+type: line
+title: Hệ số của Ridge khi tăng mức phạt
+x: log₁₀ λ
+y: Hệ số
+data: |
+  log λ; z; z²; z³; z⁴; z⁵
+  -3; 0.7881; 0.4072; 0.3412; -0.6806; 0.2215
+  -2.75; 0.7935; 0.3434; 0.3446; -0.4965; 0.1879
+  -2.5; 0.7960; 0.2902; 0.3510; -0.3677; 0.1667
+  -2.25; 0.7962; 0.2433; 0.3572; -0.2749; 0.1521
+  -2; 0.7929; 0.2009; 0.3600; -0.2060; 0.1430
+  -1.75; 0.7821; 0.1632; 0.3595; -0.1537; 0.1404
+  -1.5; 0.7587; 0.1311; 0.3580; -0.1134; 0.1453
+  -1.25; 0.7190; 0.1056; 0.3557; -0.0824; 0.1565
+  -1; 0.6625; 0.0867; 0.3502; -0.0591; 0.1702
+  -0.75; 0.5917; 0.0715; 0.3376; -0.0437; 0.1814
+  -0.5; 0.5107; 0.0554; 0.3151; -0.0361; 0.1860
+  -0.25; 0.4244; 0.0358; 0.2825; -0.0349; 0.1814
+  0; 0.3387; 0.0153; 0.2421; -0.0358; 0.1675
+  0.25; 0.2590; -0.0004; 0.1975; -0.0343; 0.1458
+  0.5; 0.1892; -0.0077; 0.1526; -0.0284; 0.1189
+  0.75; 0.1316; -0.0080; 0.1112; -0.0196; 0.0904
+  1; 0.0872; -0.0054; 0.0764; -0.0115; 0.0641
+  1.25; 0.0552; -0.0027; 0.0497; -0.0058; 0.0427
+  1.5; 0.0336; -0.0011; 0.0309; -0.0027; 0.0270
+  1.75; 0.0199; -0.0004; 0.0185; -0.0012; 0.0163
+  2; 0.0116; -0.0001; 0.0108; -0.0005; 0.0096
+caption: 'Hình 3. Ridge ép mọi hệ số nhỏ dần cùng nhau. Không hệ số nào biến mất.'
+```
+
+```chart
+type: line
+title: Hệ số của Lasso khi tăng mức phạt
+x: log₁₀ λ
+y: Hệ số
+data: |
+  log λ; z; z²; z³; z⁴; z⁵
+  -3; 0.8040; 0.2931; 0.4415; -0.4648; 0.0000
+  -2.75; 0.8263; 0.2244; 0.4133; -0.3635; 0.0000
+  -2.5; 0.8466; 0.0916; 0.3974; -0.0769; 0.0000
+  -2.25; 0.8665; 0.0330; 0.3749; 0.0000; 0.0000
+  -2; 0.8831; 0.0000; 0.3540; 0.0000; 0.0000
+  -1.75; 0.8964; 0.0000; 0.3280; 0.0000; 0.0000
+  -1.5; 0.9094; 0.0000; 0.2972; 0.0000; 0.0000
+  -1.25; 0.9326; 0.0000; 0.2425; 0.0000; 0.0000
+  -1; 0.9730; 0.0000; 0.1461; -0.0086; 0.0000
+  -0.75; 0.9397; 0.0000; 0.0974; 0.0000; 0.0000
+  -0.5; 0.8677; 0.0000; 0.0255; 0.0000; 0.0000
+  -0.25; 0.6452; 0.0000; 0.0000; 0.0000; 0.0000
+  0; 0.2075; 0.0000; 0.0000; 0.0000; 0.0000
+  0.25; 0.0000; 0.0000; 0.0000; 0.0000; 0.0000
+  0.5; 0.0000; 0.0000; 0.0000; 0.0000; 0.0000
+caption: 'Hình 4. Lasso bỏ dần từng cột. Ở log λ = −0,25 chỉ còn cột diện tích, đúng là cột đã sinh ra giá. Phạt nặng hơn nữa thì cột này cũng về 0.'
+```
+
+## Chọn λ bằng 5-fold
+
+Mình biết $\lambda$ nào tốt vì có sẵn 1.000 căn mới. Bình thường thì không, nên phải nhờ tới k-fold ở [bài trước](/vi/writing/cross-validation-and-regression-metrics/). `GridSearchCV` thử từng giá trị trong lưới, mỗi giá trị chạy 5-fold, rồi fit lại giá trị thắng cuộc trên cả 20 căn. Bước chuẩn hóa nằm trong Pipeline: khác với hồi quy tuyến tính thường, Ridge và Lasso phạt theo độ lớn của hệ số nên thang đo của cột có ảnh hưởng thật.
+
+```python
+from sklearn.linear_model import Ridge
+from sklearn.model_selection import GridSearchCV, KFold
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+nam_fold = KFold(n_splits=5, shuffle=True, random_state=0)
+cac_lam = np.logspace(-3, 1, 21)
+
+def chon(mo_hinh, cac_alpha):
+    ten = type(mo_hinh).__name__.lower()
+    tim = GridSearchCV(make_pipeline(StandardScaler(), mo_hinh),
+                       {f"{ten}__alpha": cac_alpha}, cv=nam_fold,
+                       scoring="neg_mean_squared_error")
+    tim.fit(cot_luy_thua(dien_tich), gia)
+    doan = tim.predict(cot_luy_thua(dt_moi))
+    return tim, np.mean((gia_moi - doan) ** 2)
+
+for mo_hinh, nhan in [
+    (Ridge(), 20), (Lasso(max_iter=200_000), 1)]:
+    tim, loi_moi = chon(mo_hinh, nhan * cac_lam)
+    lam = list(tim.best_params_.values())[0] / nhan
+    print(f"{type(mo_hinh).__name__}: λ = {lam:.3f}, "
+          f"5-fold {-tim.best_score_:.3f}, nhà mới {loi_moi:.3f}")
+```
+
+```text
+Ridge: λ = 0.040, 5-fold 0.075, nhà mới 0.236
+Lasso: λ = 0.010, 5-fold 0.076, nhà mới 0.189
+```
+
+Hai lựa chọn này cho lỗi 0,236 và 0,189 trên nhà mới, so với hơn 545.000 khi không phạt. Đường thẳng của bài overfitting vẫn tốt hơn cả hai, 0,134, vì giá ở đây vốn được sinh từ một đường thẳng. Phạt hệ số không biến một mô hình thừa 14 cột thành mô hình đúng. Nó giữ cho mô hình thừa đó không làm bậy, và điều này có ích khi mình chưa biết cột nào thừa.
+
+Để ý là điểm 5-fold (0,075) thấp hơn lỗi thật nhiều. 20 căn này tình cờ ít nhiễu, như bài overfitting đã thấy, và không căn nào nhỏ hơn 35,7 m². Mình dùng điểm đó để so các $\lambda$ với nhau, còn để biết lỗi thật cỡ nào thì vẫn cần dữ liệu khác.
+
+## Khi hai cột gần trùng nhau
+
+Quay lại hai cột mét vuông và feet vuông. Mình fit bằng cả bốn cách, rồi bỏ lần lượt từng căn để xem hệ số có đứng yên không. **Elastic Net** là bản dùng cả hai loại phạt, `l1_ratio=0.5` chia đều cho hai bên.
+
+```python
+from sklearn.linear_model import ElasticNet
+
+feet = np.round(dien_tich * 10.7639)
+C = StandardScaler().fit_transform(
+    np.column_stack([dien_tich, feet]))
+
+for ten, m in [
+    ("không phạt ", Ridge(alpha=0)),
+    ("Ridge      ", Ridge(alpha=20 * 0.01)),
+    ("Lasso      ", Lasso(alpha=0.01)),
+    ("Elastic Net", ElasticNet(alpha=0.01, l1_ratio=0.5))]:
+    w_m2 = [
+        m.fit(np.delete(C, i, axis=0), np.delete(gia, i)).coef_[0]
+        for i in range(20)]
+    print(ten, m.fit(C, gia).coef_.round(2) + 0.0,
+          f"bỏ một căn, hệ số m² từ {min(w_m2):.2f} đến"
+          f" {max(w_m2):.2f}")
+```
+
+```text
+không phạt  [ 69.32 -68.12] bỏ một căn, hệ số m² từ 36.06 đến 104.40
+Ridge       [0.6 0.6] bỏ một căn, hệ số m² từ 0.58 đến 0.62
+Lasso       [1.2 0. ] bỏ một căn, hệ số m² từ 1.15 đến 1.22
+Elastic Net [0.61 0.59] bỏ một căn, hệ số m² từ 0.58 đến 0.63
+```
+
+Không phạt thì hệ số nhảy từ 36 đến 104 tùy căn nào bị bỏ. Cả ba cách phạt đều chặn được chuyện đó, nhưng mỗi cách xử lý hai cột một kiểu. Ridge chia đều cho cả hai. Lasso chọn một cột, bỏ hẳn cột kia. Elastic Net thì chia gần đều như Ridge và vẫn có thể loại những cột vô ích như Lasso.
+
+Chưa biết chọn gì thì cứ bắt đầu với Ridge. Khi có rất nhiều cột và nghi phần lớn vô dụng thì thử Lasso. Còn nếu các cột đi thành nhóm giống nhau, Elastic Net tránh được việc giữ một cột trong nhóm gần như tùy hứng.
+
+## Mức phạt là một niềm tin có sẵn
+
+[Bài likelihood](/vi/writing/maximum-likelihood-estimation/) có hẹn sẽ nối Ridge với xác suất. Giả sử trước khi thấy dữ liệu, mình tin mỗi hệ số nằm quanh 0 theo phân phối chuẩn với độ lệch chuẩn $\tau$. Nhân niềm tin đó với likelihood Gauss rồi lấy log âm, bỏ những phần không phụ thuộc vào $w$:
+
+$$
+\frac{1}{2\sigma^2}\sum_i r_i^2 + \frac{1}{2\tau^2}\sum_j w_j^2 .
+$$
+
+Nhân cả biểu thức với $2\sigma^2/n$ thì ra đúng công thức của Ridge với $\lambda = \sigma^2/(n\tau^2)$. Đọc ngược lại: nhiễu càng nhiều, dữ liệu càng ít, hoặc mình càng tin hệ số nhỏ, thì mức phạt càng nên lớn. Thay phân phối chuẩn bằng phân phối Laplace, vốn nhọn ở 0, thì ra Lasso.
+
+## Giới hạn
+
+Những cột Lasso giữ lại chưa chắc là những cột "đúng". Ở $\lambda = 0{,}01$ nó giữ $z^3$, $z^6$, $z^8$ dù giá chỉ phụ thuộc vào $z$. Với hai cột gần trùng, chọn cột nào có khi chỉ do vài căn nhà quyết định.
+
+Hệ số bị phạt cũng bị kéo lệch về 0 một cách có chủ ý, nên đừng đọc chúng như giá của một mét vuông. Đổi bias lấy variance là vậy.
+
+Đến đây mô hình nào cũng trả lời bằng một con số. Bài sau đổi câu hỏi thành "căn này có vượt ngân sách không?", và đường thẳng quen thuộc sẽ cần thêm một khúc cong để trả lời bằng xác suất.

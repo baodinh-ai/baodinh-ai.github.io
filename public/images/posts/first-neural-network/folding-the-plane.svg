@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 330" width="600" height="330" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Two hidden units fold the plane so that XOR can be split by one line</title>
+<defs><marker id="asec" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#35423c"/></marker></defs>
+<clipPath id="a"><rect x="30" y="50" width="250" height="250"/></clipPath>
+<text x="155" y="28" font-size="18" fill="#1b2622" text-anchor="middle" font-weight="600">the original columns</text>
+<path d="M30 175L155 300L280 300L30 50Z" fill="#cc4f1c" fill-opacity="0.16" clip-path="url(#a)"/>
+<line x1="30" y1="237.5" x2="280" y2="237.5" stroke="#b6b7a6" stroke-width="1" stroke-linecap="round"/>
+<line x1="92.5" y1="300" x2="92.5" y2="50" stroke="#b6b7a6" stroke-width="1" stroke-linecap="round"/>
+<line x1="30" y1="175" x2="155" y2="300" stroke="#73827a" stroke-width="1.6" stroke-dasharray="6 5"/>
+<line x1="30" y1="50" x2="280" y2="300" stroke="#73827a" stroke-width="1.6" stroke-dasharray="6 5"/>
+<text x="40" y="203.8" font-size="17" fill="#35423c" font-weight="600">h₁</text>
+<text x="95" y="85" font-size="17" fill="#35423c" font-weight="600">h₂</text>
+<circle cx="92.5" cy="237.5" r="10" fill="#1f6ac4" stroke="#dad8ca" stroke-width="1.5"/>
+<text x="107.5" y="227.5" font-size="16" fill="#1b2622">(0, 0)</text>
+<circle cx="92.5" cy="112.5" r="10" fill="#cc4f1c" stroke="#dad8ca" stroke-width="1.5"/>
+<text x="107.5" y="102.5" font-size="16" fill="#1b2622">(0, 1)</text>
+<circle cx="217.5" cy="237.5" r="10" fill="#cc4f1c" stroke="#dad8ca" stroke-width="1.5"/>
+<text x="232.5" y="227.5" font-size="16" fill="#1b2622">(1, 0)</text>
+<circle cx="217.5" cy="112.5" r="10" fill="#1f6ac4" stroke="#dad8ca" stroke-width="1.5"/>
+<text x="232.5" y="102.5" font-size="16" fill="#1b2622">(1, 1)</text>
+<line x1="296" y1="175" x2="334" y2="175" stroke="#35423c" stroke-width="1.8" stroke-linecap="round" marker-end="url(#asec)"/>
+<clipPath id="b"><rect x="355" y="50" width="230" height="250"/></clipPath>
+<text x="470" y="28" font-size="18" fill="#1b2622" text-anchor="middle" font-weight="600">the new columns</text>
+<path d="M339.7 300L585 118.2L585 300Z" fill="#cc4f1c" fill-opacity="0.16" clip-path="url(#b)"/>
+<line x1="355" y1="231.8" x2="585" y2="231.8" stroke="#b6b7a6" stroke-width="1" stroke-linecap="round"/>
+<line x1="393.3" y1="300" x2="393.3" y2="50" stroke="#b6b7a6" stroke-width="1" stroke-linecap="round"/>
+<line x1="355" y1="288.6" x2="585" y2="118.2" stroke="#1b2622" stroke-width="2" stroke-linecap="round"/>
+<circle cx="393.3" cy="231.8" r="10" fill="#1f6ac4" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="470" cy="231.8" r="10" fill="#cc4f1c" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="479" cy="236.8" r="10" fill="#cc4f1c" stroke="#dad8ca" stroke-width="1.5"/>
+<circle cx="546.7" cy="118.2" r="10" fill="#1f6ac4" stroke="#dad8ca" stroke-width="1.5"/>
+<text x="381.3" y="216.8" font-size="16" fill="#1b2622" text-anchor="middle">(0, 0)</text>
+<text x="484" y="265.8" font-size="16" fill="#1b2622" text-anchor="middle">(0, 1), (1, 0)</text>
+<text x="538.7" y="101.2" font-size="16" fill="#1b2622" text-anchor="middle">(1, 1)</text>
+<text x="581.2" y="251.8" font-size="17" fill="#35423c" text-anchor="end" font-weight="600">h₁</text>
+<text x="401.3" y="67" font-size="17" fill="#35423c" font-weight="600">h₂</text>
+</svg>

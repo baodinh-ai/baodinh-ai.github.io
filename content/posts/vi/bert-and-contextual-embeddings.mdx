@@ -1,0 +1,221 @@
+---
+title: 'BERT và vector theo ngữ cảnh'
+description: 'Lấy vector của chữ “đá” trong 221 câu Wikipedia. Trước lớp đầu tiên các nghĩa lẫn vào nhau, tới lớp 9 thì nhóm đúng 92,8%, dù không ai dạy BERT các nghĩa của chữ này.'
+englishTitle: 'BERT and Contextual Embeddings'
+englishDescription: 'The vector of “bank” taken from 200 Wikipedia passages. Before the first layer, rivers and money are mixed together. One layer later, 97% of them fall into the right group.'
+slug: bert-and-contextual-embeddings
+lang: vi
+type: guide
+date: 2027-02-25
+tags:
+  - nlp
+  - deep-learning
+  - llm
+draft: true
+series: ml-den-agent
+chapter: 6
+order: 53
+related:
+  - attention
+  - word-embeddings
+  - transfer-learning
+visuals:
+  - kind: image
+    id: hai-phia
+    src: /images/posts/bert-and-contextual-embeddings/hai-phia.svg
+    srcDark: /images/posts/bert-and-contextual-embeddings/hai-phia-dark.svg
+    alt: 'Câu “Ông là ? sĩ người Pháp chữa bệnh”. Ở hàng GPT, ô dấu hỏi chỉ nhận thông tin từ hai chữ bên trái, năm chữ bên phải bị mờ. Ở hàng BERT, ô dấu hỏi nhận thông tin từ mọi chữ hai bên.'
+    caption: 'Hình 1. Chữ quyết định nằm ở cuối câu, chỉ BERT thấy được.'
+  - kind: image
+    id: tach-nghia
+    src: /images/posts/bert-and-contextual-embeddings/tach-nghia.svg
+    srcDark: /images/posts/bert-and-contextual-embeddings/tach-nghia-dark.svg
+    alt: 'Hai biểu đồ chấm. Ở lớp 0, các chấm đá bóng, đất đá và nước đá nằm lẫn lộn. Ở lớp 9, đá bóng tách hẳn sang bên phải, đất đá và nước đá nằm gần nhau bên trái.'
+    caption: 'Hình 2. Mỗi chấm là chữ “đá” trong một câu, ép từ 768 chiều xuống hai chiều bằng PCA.'
+---
+
+GPT đoán chữ tiếp theo nên chỉ được nhìn về bên trái. Khi viết thì phải vậy, vì phần bên phải chưa tồn tại. Nhưng khi đọc hiểu một câu có sẵn, bỏ qua nửa câu sau là phí. **BERT**, Google công bố năm 2018, cũng là một chồng khối [Transformer](/vi/writing/transformer/), chỉ khác là không có mặt nạ: mỗi chữ nhìn được cả câu.
+
+## Bài tập điền chữ
+
+Bỏ mặt nạ thì không thể train bằng cách đoán chữ tiếp theo nữa, vì đáp án nằm ngay trong câu. BERT đổi bài tập: che đi khoảng 15% số token rồi bắt mạng đoán lại những chỗ bị che.
+
+<Visual id="hai-phia" />
+
+Mình dùng bản đa ngữ, học từ Wikipedia của 104 thứ tiếng, trong đó có tiếng Việt. Thử hai câu giống hệt nhau ở nửa đầu:
+
+```python title="ngu_canh.py"
+import torch
+from transformers import AutoModelForMaskedLM, AutoTokenizer
+
+TEN = "google-bert/bert-base-multilingual-cased"
+tk = AutoTokenizer.from_pretrained(TEN)
+m = AutoModelForMaskedLM.from_pretrained(TEN).eval()
+
+@torch.no_grad()
+def dien(cau):
+    x = tk(cau, return_tensors="pt")
+    cho = x.input_ids[0] == tk.mask_token_id
+    p = m(**x).logits[0, cho].softmax(-1)[0]
+    print(cau)
+    print("   ", ", ".join(f"{tk.decode([i])} {p[i]:.2f}"
+                           for i in p.topk(3).indices))
+
+dien("Ông là [MASK] sĩ người Pháp, chữa bệnh ở Paris.")
+dien("Ông là [MASK] sĩ người Pháp, tác giả nhiều ca khúc.")
+```
+
+```text
+Ông là [MASK] sĩ người Pháp, chữa bệnh ở Paris.
+    bác 0.68, tu 0.05, bệnh 0.02
+Ông là [MASK] sĩ người Pháp, tác giả nhiều ca khúc.
+    ca 0.42, Ca 0.25, nhạc 0.12
+```
+
+"bác sĩ" và "ca sĩ". Chỗ trống đứng thứ ba, còn manh mối nằm ở tận cuối câu.
+
+## Lấy vector của chữ "đá"
+
+Điền chữ chỉ là bài tập để luyện. Thứ đáng lấy là các vector bên trong. Mỗi khối nhận vào một dãy vector và trả ra một dãy vector, nên sau mỗi lớp, chữ "đá" lại có một vector mới, đã trộn thêm thông tin từ các chữ quanh nó.
+
+```python
+ID = tk.convert_tokens_to_ids("đá")
+
+@torch.no_grad()
+def vector(cau):                          # "đá" sau từng lớp
+    x = tk(cau, return_tensors="pt")
+    i = x.input_ids[0].tolist().index(ID)
+    h = m(**x, output_hidden_states=True).hidden_states
+    return torch.stack([lop[0, i] for lop in h])
+
+v = vector("Chiều nay tụi mình đi đá bóng.")
+print(v.shape)
+```
+
+```text
+torch.Size([13, 768])
+```
+
+13 vector: một từ bảng embedding (lớp 0) và 12 từ 12 khối.
+
+Mình lọc sẵn từ [Wikipedia tiếng Việt](https://dumps.wikimedia.org/viwiki/) những câu có đúng một chữ "đá", rồi dùng vài mẫu chữ để gom ra ba nghĩa. Danh sách câu nằm trong file [da.txt](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/bert-and-contextual-embeddings/da.txt), giấy phép [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/) như Wikipedia.
+
+```python
+import random
+import re
+
+cau = open("da.txt").read().splitlines()
+MAU = {
+    "đá bóng": (
+        r"\bđá (bóng|phạt|chính|cho|luân lưu|hỏng)\b"
+        r"|\b(cú|quả) đá\b"),
+    "đất đá": (
+        r"\b(núi|tảng|hòn|khối|vách|phiến) đá\b"
+        r"|\bđá (vôi|quý|granit|ong|hoa|cuội)\b"),
+    "nước đá": r"\b(nước|trà) đá\b|\bđá (lạnh|bào)\b"}
+
+def nghia(s):
+    return [t for t in MAU if re.search(MAU[t], s)]
+
+random.seed(0)
+X, y = [], []
+for k, ten in enumerate(MAU):
+    c = [s for s in cau if nghia(s) == [ten]]
+    c = random.sample(c, min(100, len(c)))
+    X += [vector(s) for s in c]
+    y += [k] * len(c)
+    print(f"{ten}: {len(c)} câu, ví dụ: {c[0][:36]}…")
+X, y = torch.stack(X), torch.tensor(y)
+```
+
+```text
+đá bóng: 100 câu, ví dụ: Trong thế đường cùng, anh về đầu quâ…
+đất đá: 100 câu, ví dụ: Tượng đài Củ Chi Đất thép Thành đồng…
+nước đá: 21 câu, ví dụ: Khi nhiệt độ tiếp tục hạ thấp thì hạ…
+```
+
+<Visual id="tach-nghia" />
+
+Ở lớp 0, mọi chữ "đá" dùng chung một vector, cộng thêm vị trí của nó trong câu. Hai câu có "đá" cùng đứng thứ năm thì trùng khít lên nhau, bất kể nghĩa. Tới lớp 9, "đá bóng" đã tách hẳn ra. "Đất đá" và "nước đá" còn nằm gần nhau, mà nghĩ lại thì cũng phải, cả hai đều là vật rắn cầm được.
+
+## Đo từng lớp
+
+Hai chiều trên hình không nói hết được 768 chiều, nên mình đo trực tiếp. Lấy một câu ra, tính vector trung bình của mỗi nhóm từ các câu còn lại, rồi xem câu đó gần nhóm nào nhất. Làm lần lượt với cả 221 câu.
+
+```python
+def cos(a, b):
+    return torch.cosine_similarity(a, b, dim=-1)
+
+def tam(A, y):  # vector giữa mỗi nhóm
+    return torch.stack(
+        [A[y == k].mean(0) for k in range(len(MAU))])
+
+def doan(A, y, v):
+    return cos(tam(A, y), v).argmax()
+
+I = torch.arange(len(y))
+for l in range(13):
+    A = X[:, l]
+    # tính tâm mà không dùng câu đang đoán
+    dung = [
+        doan(A[I != i], y[I != i], A[i]) == y[i] for i in I]
+    print(f"lớp {l:2d}: {sum(dung) / len(y):.1%}")
+```
+
+```text
+lớp  0: 38.5%
+lớp  1: 82.4%
+lớp  2: 86.0%
+lớp  3: 87.8%
+lớp  4: 88.2%
+lớp  5: 86.9%
+lớp  6: 89.6%
+lớp  7: 91.4%
+lớp  8: 92.8%
+lớp  9: 92.8%
+lớp 10: 92.3%
+lớp 11: 91.0%
+lớp 12: 90.0%
+```
+
+Chỉ một lớp attention đã đưa từ 38,5% lên 82,4%, vì chữ quyết định thường đứng ngay bên cạnh. Các lớp giữa nhặt thêm những manh mối ở xa hơn. Vài lớp cuối tụt nhẹ, vì chúng chuyên dần cho việc điền chữ. Đây là kinh nghiệm chung khi mượn vector của BERT: lớp cuối chưa chắc là lớp tốt nhất.
+
+## Thử với câu tự viết
+
+Các mẫu mình dùng để gom nhóm toàn là cụm đứng sát nhau, như "đá vôi" hay "đá phạt". Mấy câu dưới đây thì không câu nào khớp mẫu.
+
+```python
+for s in ["Quán hết đá nên cà phê phải uống ấm.",
+          "Trời nóng, ai cũng gọi thêm đá vào ly nước mía.",
+          "Con đường lát đá dẫn lên chùa.",
+          "Bức tượng được tạc từ đá nguyên khối.",
+          "Hai đội đá hiệp phụ dưới trời mưa.",
+          "Anh ấy đá tiền vệ trái cho đội trẻ.",
+          "Cậu bé đá vỡ cửa kính nhà hàng xóm."]:
+    k = doan(X[:, 9], y, vector(s)[9])
+    print(f"{list(MAU)[k]:8s} {s}")
+```
+
+```text
+nước đá  Quán hết đá nên cà phê phải uống ấm.
+nước đá  Trời nóng, ai cũng gọi thêm đá vào ly nước mía.
+đất đá   Con đường lát đá dẫn lên chùa.
+đất đá   Bức tượng được tạc từ đá nguyên khối.
+đá bóng  Hai đội đá hiệp phụ dưới trời mưa.
+đá bóng  Anh ấy đá tiền vệ trái cho đội trẻ.
+nước đá  Cậu bé đá vỡ cửa kính nhà hàng xóm.
+```
+
+Sáu trên bảy. Ở câu đầu, manh mối là "quán" và "cà phê". Câu cuối nó đoán sai: thằng bé đá vỡ kính thành ra nước đá. Câu này không có chữ nào về bóng, còn trong Wikipedia thì "đá" kiểu đó hiếm.
+
+Vậy là hết nợ với [bài word embedding](/vi/writing/word-embeddings/). Một từ không còn một vector cố định, mà có một vector cho mỗi lần xuất hiện.
+
+## Dùng để làm gì?
+
+Cách dùng giống hệt [ResNet ở bài học lại](/vi/writing/transfer-learning/): giữ nguyên phần thân, thay lớp cuối, train thêm trên dữ liệu của mình. Phân loại đánh giá sản phẩm, tìm tên người trong văn bản, lọc thư rác đều làm được với vài nghìn ví dụ. Ở trên mình còn chưa train gì, chỉ lấy trung bình.
+
+## Giới hạn
+
+BERT không viết được văn, vì nó chưa từng học viết từ trái sang phải. Bản đa ngữ phải chia sức cho hơn trăm thứ tiếng, nên với tiếng Việt thì các bản train riêng như PhoBERT thường tốt hơn.
+
+Nó cho vector của từng chữ, còn nhiều khi mình cần một vector cho cả câu, để hỏi hai câu có cùng ý hay không. Lấy trung bình các chữ của BERT cho việc này khá tệ. [Bài sau](/vi/writing/semantic-search/) dùng một mô hình được train riêng cho chuyện đó, và làm ô tìm kiếm cho chính blog này.

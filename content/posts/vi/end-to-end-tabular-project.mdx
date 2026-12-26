@@ -1,0 +1,427 @@
+---
+title: 'Một dự án dữ liệu bảng từ đầu đến cuối'
+description: 'Xếp danh sách khách hàng nên gọi trước cho một ngân hàng. AUC đi từ 0,95 xuống 0,61 khi chấm đúng cách, và hồi quy logistic không thua mô hình nào.'
+englishTitle: 'An End-to-End Tabular ML Project'
+englishDescription: 'Ranking which bank customers to call first. The AUC drops from 0.95 to 0.60 once it is measured properly, and logistic regression holds its own against everything else.'
+slug: end-to-end-tabular-project
+lang: vi
+type: guide
+date: 2027-01-27
+tags:
+  - ml
+  - classification
+  - evaluation
+  - python
+draft: true
+series: ml-den-agent
+chapter: 4
+order: 34
+related:
+  - cross-validation-and-regression-metrics
+  - classification-metrics
+  - shap
+  - logistic-regression
+visuals:
+  - kind: image
+    id: ti-le-theo-thang
+    src: /images/posts/end-to-end-tabular-project/ti-le-theo-thang.svg
+    srcDark: /images/posts/end-to-end-tabular-project/ti-le-theo-thang-dark.svg
+    alt: 'Tỉ lệ đồng ý theo tháng, từ tháng 5/2008 đến tháng 11/2010. Năm 2008 tỉ lệ nằm quanh 3 đến 6% với những chấm rất to, tức là rất nhiều cuộc gọi. Từ tháng 3/2009 tỉ lệ nhảy lên 35 đến 50%, trừ tháng 4 và tháng 5/2009, và ở mức 45 đến 58% trong năm 2010 với những chấm nhỏ.'
+    caption: 'Hình 1. Chấm càng to thì tháng đó càng nhiều cuộc gọi. Ba năm giống như ba bài toán khác nhau.'
+  - kind: image
+    id: mot-nguoi
+    src: /images/posts/end-to-end-tabular-project/mot-nguoi.svg
+    srcDark: /images/posts/end-to-end-tabular-project/mot-nguoi-dark.svg
+    alt: 'Phần góp của từng cột vào điểm của người đứng đầu danh sách. Cột pdays góp nhiều nhất, cộng 1,55, rồi tới job cộng 0,93 và previous cộng 0,48. Các cột contact, poutcome và marital góp ít hơn.'
+    caption: 'Hình 3. Phần góp tính bằng log-odds, so với khách hàng trung bình trước tháng 12/2009.'
+---
+
+Một ngân hàng ở Bồ Đào Nha gọi điện mời khách gửi tiết kiệm có kỳ hạn. Phần lớn sẽ từ chối. Giả sử mỗi tháng tổng đài chỉ đủ người để gọi một phần năm danh sách, họ nên gọi ai trước?
+
+Mình dùng bộ [Bank Marketing](https://archive.ics.uci.edu/dataset/222/bank+marketing), ghi lại các cuộc gọi thật từ tháng 5/2008 đến tháng 11/2010.
+
+```python title="du_an.py"
+import io, zipfile
+import numpy as np
+import pandas as pd
+
+with zipfile.ZipFile("bank+marketing.zip") as ngoai:
+    trong = io.BytesIO(ngoai.read("bank-additional.zip"))
+tep = "bank-additional/bank-additional-full.csv"
+bang = pd.read_csv(zipfile.ZipFile(trong).open(tep), sep=";")
+y = (bang["y"] == "yes").astype(int).to_numpy()
+X = bang.drop(columns="y")
+print(X.shape, f"đồng ý {y.mean():.1%}")
+```
+
+```text
+(41188, 20) đồng ý 11.3%
+```
+
+Mỗi dòng có tuổi, nghề, khoản vay, kết quả của lần mời trước, và năm chỉ số kinh tế của thời điểm đó.
+
+## Cột nào được phép dùng?
+
+`duration` là độ dài cuộc gọi. Nó liên quan rất chặt tới đáp án:
+
+```python
+for tu, den in [(0, 60), (60, 180), (180, 600), (600, 5000)]:
+    k = X["duration"].between(tu, den, inclusive="left")
+    print(f"nói {tu:3d} đến {den:4d} giây: "
+          f"{k.sum():5d} cuộc, đồng ý {y[k].mean():.1%}")
+```
+
+```text
+nói   0 đến   60 giây:  4181 cuộc, đồng ý 0.0%
+nói  60 đến  180 giây: 16407 cuộc, đồng ý 3.4%
+nói 180 đến  600 giây: 17122 cuộc, đồng ý 14.0%
+nói 600 đến 5000 giây:  3478 cuộc, đồng ý 48.6%
+```
+
+Người đồng ý phải ở lại nghe điều khoản, nên cuộc gọi dài. Nhưng lúc xếp danh sách thì chưa ai nhấc máy cả. Mình dựng ba mô hình, rồi thử hai trong số đó với `duration` và không có nó.
+
+```python
+from lightgbm import LGBMClassifier
+from sklearn.compose import (
+    make_column_selector as chon, make_column_transformer)
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import roc_auc_score
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import (
+    OneHotEncoder, StandardScaler)
+
+def ghep(m, *giua):
+    ma_hoa = OneHotEncoder(
+        handle_unknown="ignore", sparse_output=False)
+    cot = make_column_transformer(
+        (StandardScaler(), chon(dtype_include="number")),
+        (ma_hoa, chon(dtype_exclude="number")))
+    return make_pipeline(cot, *giua, m)
+
+logistic = ghep(LogisticRegression(max_iter=3000))
+rung = ghep(RandomForestClassifier(
+    100, min_samples_leaf=20, n_jobs=4, random_state=0))
+boosting = ghep(LGBMClassifier(
+    n_estimators=100, learning_rate=0.05, num_leaves=8,
+    min_child_samples=50, n_jobs=4, verbose=-1))
+```
+
+```python
+from sklearn.model_selection import train_test_split
+
+a, b = train_test_split(
+    np.arange(len(y)), test_size=0.2, random_state=0,
+    stratify=y)
+def cham(m, X):
+    p = m.fit(X.iloc[a], y[a]).predict_proba(X.iloc[b])[:, 1]
+    return roc_auc_score(y[b], p)
+
+truoc_goi = X.drop(columns="duration")
+print(f"có duration: logistic {cham(logistic, X):.3f}, "
+      f"boosting {cham(boosting, X):.3f}")
+print("bỏ duration: logistic "
+      f"{cham(logistic, truoc_goi):.3f}, "
+      f"boosting {cham(boosting, truoc_goi):.3f}")
+```
+
+```text
+có duration: logistic 0.935, boosting 0.948
+bỏ duration: logistic 0.793, boosting 0.802
+```
+
+Có `duration` thì AUC gần 0,95, và con số đó vô dụng. Bỏ đi còn khoảng 0,80. Nghe vẫn ổn. Nếu dừng ở đây, mình sẽ báo cáo 0,80.
+
+## 0,80 đến từ đâu
+
+Các dòng trong file xếp theo thời gian, nhưng chỉ ghi tháng. Mình dựng lại năm từ chỗ tháng nhảy lùi.
+
+```python
+ten = ["jan", "feb", "mar", "apr", "may", "jun",
+       "jul", "aug", "sep", "oct", "nov", "dec"]
+so_thang = X["month"].map(ten.index) + 1
+# tháng lùi là sang năm
+nam = 2008 + (so_thang.diff() < 0).cumsum()
+thang = (100 * nam + so_thang).to_numpy()
+ti_le = pd.Series(y).groupby(thang).agg(["size", "mean"])
+vai_thang = [200805, 200807, 200811, 200905, 200910, 201005]
+print(ti_le.loc[vai_thang].round(3))
+```
+
+```text
+        size   mean
+200805  7763  0.031
+200807  6685  0.061
+200811  3616  0.053
+200905  5794  0.090
+200910   447  0.403
+201005   212  0.575
+```
+
+<Visual id="ti-le-theo-thang" />
+
+Tỉ lệ đồng ý từ 3% lên tới hơn 50%. Vậy một mô hình không biết gì về khách hàng, chỉ biết cuộc gọi rơi vào tháng nào, thì được bao nhiêu điểm?
+
+```python
+theo_thang = pd.Series(y[a]).groupby(thang[a]).mean()
+diem = pd.Series(thang[b]).map(theo_thang).fillna(0)
+print("chỉ biết tỉ lệ của tháng: "
+      f"{roc_auc_score(y[b], diem):.3f}")
+```
+
+```text
+chỉ biết tỉ lệ của tháng: 0.783
+```
+
+0,783, trong khi mô hình đầy đủ được 0,80. Chia ngẫu nhiên thì tháng nào cũng có mặt ở cả tập train lẫn tập test, nên mô hình chỉ cần nhận ra tháng, qua cột `month` và các chỉ số kinh tế. Lúc dùng thật thì điều đó chẳng giúp gì: mọi người trong danh sách tháng này đều đang ở cùng một tháng.
+
+## Chấm giống như lúc dùng
+
+Mình đổi cách chấm. Đứng ở đầu mỗi tháng của năm 2009, train trên tất cả các tháng trước đó, rồi xếp danh sách của tháng này. AUC tính riêng trong từng tháng rồi lấy trung bình. Con số thứ hai sát với công việc hơn: trong 20% đầu mỗi danh sách, bao nhiêu người đồng ý. Năm 2010 cất đi, chưa đụng tới.
+
+```python
+# chỉ học những tháng đã qua
+def di_tung_thang(m, X, cac_thang):
+    p = np.full(len(y), np.nan)
+    for t in cac_thang:
+        truoc, nay = thang < t, thang == t
+        m.fit(X[truoc], y[truoc])
+        p[nay] = m.predict_proba(X[nay])[:, 1]
+    return p
+
+def cham_tung_thang(p, cac_thang, phan=0.2):
+    auc, dau = [], []
+    for t in cac_thang:
+        nay = np.flatnonzero(thang == t)
+        auc += [roc_auc_score(y[nay], p[nay])] * len(nay)
+        xep = nay[np.argsort(-p[nay], kind="stable")]
+        dau += list(xep[:round(phan * len(nay))])
+    return np.mean(auc), y[dau].mean()
+
+nam_2009 = [t for t in ti_le.index if 200901 <= t <= 200912]
+trong_2009 = np.isin(thang, nam_2009)
+print(f"năm 2009: {trong_2009.sum()} cuộc, "
+      f"đồng ý {y[trong_2009].mean():.1%}")
+p = di_tung_thang(boosting, truoc_goi, nam_2009)
+auc, dau = cham_tung_thang(p, nam_2009)
+print(f"boosting: AUC {auc:.3f}, 20% đầu đồng ý {dau:.1%}")
+```
+
+```text
+năm 2009: 11440 cuộc, đồng ý 19.5%
+boosting: AUC 0.580, 20% đầu đồng ý 27.8%
+```
+
+AUC của boosting từ 0,80 xuống 0,58. Mô hình không tệ đi, chỉ là bây giờ mới đo đúng thứ cần đo.
+
+## Mô hình nào?
+
+Vì tháng không giúp xếp hạng trong cùng một tháng, mình thử thêm phiên bản bỏ `month` và năm chỉ số kinh tế. Để có mốc so sánh, mình viết một luật không cần học gì: ai từng đồng ý ở lần mời trước thì gọi trước, còn lại bốc thăm.
+
+```python
+kinh_te = ["emp.var.rate", "cons.price.idx", "cons.conf.idx",
+           "euribor3m", "nr.employed"]
+gon = truoc_goi.drop(columns=kinh_te + ["month"])
+
+rng = np.random.default_rng(seed=0)
+da_gui = (X["poutcome"] == "success").to_numpy()
+# bằng điểm thì bốc thăm, lấy trung bình
+def luat_tay(cac_thang):
+    lan = []
+    for _ in range(50):
+        diem = da_gui + rng.random(len(y)) / 2
+        lan.append(cham_tung_thang(diem, cac_thang))
+    return np.mean(lan, axis=0)
+
+auc, dau = luat_tay(nam_2009)
+print(f"luật một dòng     : AUC {auc:.3f}, "
+      f"20% đầu {dau:.1%}")
+for ten_m, m in [("logistic", logistic), ("rừng    ", rung),
+                 ("boosting", boosting)]:
+    for ten_x, X_ in [
+        ("mọi cột", truoc_goi), ("bỏ bớt ", gon)]:
+        p = di_tung_thang(m, X_, nam_2009)
+        auc, dau = cham_tung_thang(p, nam_2009)
+        print(f"{ten_m}, {ten_x} : AUC {auc:.3f}, "
+              f"20% đầu {dau:.1%}")
+```
+
+```text
+luật một dòng     : AUC 0.547, 20% đầu 26.2%
+logistic, mọi cột : AUC 0.599, 20% đầu 28.1%
+logistic, bỏ bớt  : AUC 0.610, 20% đầu 29.6%
+rừng    , mọi cột : AUC 0.583, 20% đầu 27.8%
+rừng    , bỏ bớt  : AUC 0.596, 20% đầu 28.8%
+boosting, mọi cột : AUC 0.580, 20% đầu 27.8%
+boosting, bỏ bớt  : AUC 0.602, 20% đầu 28.7%
+```
+
+Bỏ cột làm cả ba mô hình tốt lên. Logistic đứng đầu, nhưng mình lấy mẫu lại dữ liệu thì thấy các AUC này dao động gần 0,01, nên thứ tự giữa ba mô hình không có gì chắc chắn. Khi điểm ngang nhau, mình chọn cái đơn giản nhất: logistic, bỏ bớt cột.
+
+## Những thứ không giúp được gì
+
+```python
+from sklearn.cluster import KMeans
+from sklearn.decomposition import PCA
+from sklearn.pipeline import make_union
+from sklearn.preprocessing import FunctionTransformer
+
+lr = LogisticRegression(max_iter=3000)
+can_bang = LogisticRegression(
+    max_iter=3000, class_weight="balanced")
+them_cum = make_union(FunctionTransformer(),
+                      KMeans(8, n_init=3, random_state=0))
+cay_to = LGBMClassifier(n_estimators=400, learning_rate=0.05,
+                        num_leaves=31, n_jobs=4, verbose=-1)
+for ten_m, m in [
+    ("class_weight cân bằng", ghep(can_bang)),
+    ("PCA còn 15 cột       ", ghep(lr, PCA(15))),
+    ("thêm 8 cụm K-means   ", ghep(lr, them_cum)),
+    ("boosting, cây to hơn ", ghep(cay_to))]:
+    p = di_tung_thang(m, gon, nam_2009)
+    auc, dau = cham_tung_thang(p, nam_2009)
+    print(f"{ten_m}: AUC {auc:.3f}, 20% đầu {dau:.1%}")
+```
+
+```text
+class_weight cân bằng: AUC 0.608, 20% đầu 29.3%
+PCA còn 15 cột       : AUC 0.614, 20% đầu 29.9%
+thêm 8 cụm K-means   : AUC 0.614, 20% đầu 29.8%
+boosting, cây to hơn : AUC 0.575, 20% đầu 27.0%
+```
+
+Cân bằng hai lớp, [PCA](/vi/writing/principal-component-analysis/), [K-means](/vi/writing/k-means-clustering/): tất cả nằm trong khoảng dao động. Cho cây to hơn thì tệ đi. Mình cũng thử chỉ train trên những cuộc gọi gần nhất và phạt mạnh tay hơn, kết quả không khác. Thông tin về từng người trong bộ dữ liệu này có lẽ chỉ tới vậy, và mô hình phức tạp hơn không tạo thêm được.
+
+## Xác suất sai, thứ tự vẫn dùng được
+
+[Bài về metric phân loại](/vi/writing/classification-metrics/) chọn ngưỡng dựa trên xác suất và chi phí. Ở đây cách đó hỏng, vì xác suất lệch rất xa.
+
+```python
+p = di_tung_thang(logistic, gon, nam_2009)
+for t in [200903, 200905, 200908, 200911]:
+    nay = thang == t
+    print(f"{t % 100}/{t // 100}: đoán {p[nay].mean():.0%}, "
+          f"thật {y[nay].mean():.0%}")
+```
+
+```text
+3/2009: đoán 6%, thật 45%
+5/2009: đoán 8%, thật 9%
+8/2009: đoán 18%, thật 34%
+11/2009: đoán 24%, thật 47%
+```
+
+```chart
+type: line
+title: Tỉ lệ đồng ý, mô hình đoán và thực tế
+x: Tháng trong năm 2009
+y: Tỉ lệ (%)
+yMin: 0
+data: |
+  Tháng; Đoán; Thực tế
+  3; 5.9; 44.7
+  4; 6.5; 18.0
+  5; 8.3; 9.0
+  6; 12.1; 36.9
+  7; 12.9; 37.1
+  8; 18.2; 34.3
+  9; 19.4; 39.7
+  10; 18.6; 40.3
+  11; 24.4; 47.1
+  12; 24.8; 51.2
+caption: 'Hình 2. Mô hình học từ những tháng ít người đồng ý, nên đoán thấp suốt cả năm.'
+```
+
+Nếu đặt ngưỡng cố định, có tháng gần như không gọi ai. Nhưng thứ tự trong danh sách thì không cần xác suất đúng, và số cuộc gọi vốn đã bị giới hạn bởi số nhân viên. Vậy cứ gọi từ trên xuống cho tới khi hết người gọi.
+
+```python
+for phan in [0.1, 0.2, 0.3, 0.5, 1]:
+    dau = cham_tung_thang(p, nam_2009, phan)[1]
+    bat = phan * dau / y[trong_2009].mean()
+    print(f"gọi {phan:4.0%}: đồng ý {dau:.1%}, "
+          f"gặp được {bat:.0%} người sẽ đồng ý")
+```
+
+```text
+gọi  10%: đồng ý 34.4%, gặp được 18% người sẽ đồng ý
+gọi  20%: đồng ý 29.6%, gặp được 30% người sẽ đồng ý
+gọi  30%: đồng ý 26.7%, gặp được 41% người sẽ đồng ý
+gọi  50%: đồng ý 23.4%, gặp được 60% người sẽ đồng ý
+gọi 100%: đồng ý 19.5%, gặp được 100% người sẽ đồng ý
+```
+
+Với một phần năm số cuộc gọi, tổng đài gặp được 30% số người sẽ đồng ý, thay vì 20% nếu gọi đại.
+
+## Vì sao gọi người này trước?
+
+Với mô hình tuyến tính, [SHAP](/vi/writing/shap/) không cần thuật toán gì đặc biệt. Phần góp của một cột là hệ số nhân với độ lệch của người đó so với trung bình. Đây là người đứng đầu danh sách tháng 12/2009.
+
+```python
+truoc, nay = thang < 200912, np.flatnonzero(thang == 200912)
+bien_doi, lr = logistic.fit(gon[truoc], y[truoc])
+nen = bien_doi.transform(gon[truoc]).mean(axis=0)
+lech = bien_doi.transform(gon.iloc[nay]) - nen
+ten_cot = [t.split("__")[1].split("_")[0]
+           for t in bien_doi.get_feature_names_out()]
+dong_gop = (
+    pd.DataFrame(lr.coef_[0] * lech).T.groupby(ten_cot).sum())
+nguoi = p[nay].argmax()
+cot_in = ["age", "job", "contact", "poutcome"]
+print(gon.iloc[nay[nguoi]][cot_in].to_string())
+print(dong_gop[nguoi]
+      .sort_values(key=abs)[::-1]
+      .head(6)
+      .round(2)
+      .to_string())
+```
+
+```text
+age               30
+job          student
+contact     cellular
+poutcome     success
+pdays       1.55
+job         0.93
+previous    0.48
+contact     0.29
+poutcome    0.29
+marital     0.16
+```
+
+<Visual id="mot-nguoi" />
+
+Một sinh viên 30 tuổi từng đồng ý ở lần mời trước. `pdays` là số ngày từ lần liên hệ trước, còn `previous` là số lần đã liên hệ, nên ba cột `pdays`, `previous` và `poutcome` cùng kể một chuyện và chia nhau phần góp. Nhân viên tổng đài chỉ cần nghe: "khách cũ, lần trước đã gửi".
+
+## Mở tập test
+
+Mọi lựa chọn đã xong, giờ mới tới năm 2010. Mô hình vẫn được train lại mỗi tháng như trước.
+
+```python
+nam_2010 = [t for t in ti_le.index if t > 201000]
+trong_2010 = np.isin(thang, nam_2010)
+print(f"năm 2010: {trong_2010.sum()} cuộc, "
+      f"đồng ý {y[trong_2010].mean():.1%}")
+auc, dau = luat_tay(nam_2010)
+print(f"luật một dòng: AUC {auc:.3f}, "
+      f"20% đầu đồng ý {dau:.1%}")
+p = di_tung_thang(logistic, gon, nam_2010)
+auc, dau = cham_tung_thang(p, nam_2010)
+print(f"logistic     : AUC {auc:.3f}, "
+      f"20% đầu đồng ý {dau:.1%}")
+```
+
+```text
+năm 2010: 2058 cuộc, đồng ý 52.1%
+luật một dòng: AUC 0.660, 20% đầu đồng ý 77.1%
+logistic     : AUC 0.692, 20% đầu đồng ý 76.8%
+```
+
+Trong 20% đầu danh sách, luật một dòng ngang với logistic. Tới năm 2010, gần một phần ba danh sách là người từng đồng ý, nên chỉ gọi lại cho họ đã hết suất. Logistic vẫn xếp phần còn lại tốt hơn, AUC 0,692 so với 0,660, nên nó có ích khi tổng đài gọi sâu hơn trong danh sách.
+
+Nếu phải đề xuất, mình sẽ đề xuất dùng luật một dòng ngay tuần này, rồi mới tính chuyện có đáng nuôi một mô hình hay không. Không có mốc so sánh đó thì mình đã báo cáo 76,8% như một thành tích của mô hình.
+
+## Giới hạn
+
+Bộ dữ liệu chỉ có những người đã được gọi, và ngân hàng không gọi ngẫu nhiên. Khó hơn nữa, mô hình tìm người sẽ đồng ý, trong khi thứ ngân hàng cần là người đồng ý *nhờ* cuộc gọi. Khách cũ có thể tự ra quầy gửi tiếp. Muốn biết thì phải chừa ngẫu nhiên một nhóm không gọi rồi so sánh, và không mô hình nào trên dữ liệu này thay được thí nghiệm đó.
+
+Chương 4 và phần machine learning cổ điển kết thúc ở đây. Trong tất cả các bài, cột nào đưa vào mô hình là do con người chọn. Với ảnh hay văn bản, không ai ngồi nghĩ ra được những cột đó. Chương 5 quay lại mô hình [softmax](/vi/writing/softmax-regression/), thêm một lớp ở giữa, và để mô hình tự học lấy các cột của nó.

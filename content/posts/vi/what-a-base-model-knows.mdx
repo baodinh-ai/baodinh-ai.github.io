@@ -1,0 +1,263 @@
+---
+title: 'Một mô hình Base đã biết những gì?'
+description: 'Mở Qwen3-0.6B ra xem: vẫn bộ khung của GPT nhỏ, to gấp 700 lần. Nó biết Tokyo là thủ đô Nhật Bản, nhưng hỏi một câu thì nó hỏi lại bốn câu.'
+englishTitle: 'What a Base Model Already Knows'
+englishDescription: 'Inside Qwen3-0.6B is the same frame as my tiny GPT, 700 times larger. It knows that Tokyo is the capital of Japan, yet when I ask it a question it answers with more questions.'
+slug: what-a-base-model-knows
+lang: vi
+type: guide
+date: 2027-02-28
+tags:
+  - llm
+  - nlp
+  - deep-learning
+draft: true
+series: ml-den-agent
+chapter: 7
+order: 55
+related:
+  - tiny-gpt
+  - transformer
+  - neural-language-models
+visuals:
+  - kind: image
+    id: hai-mo-hinh
+    src: /images/posts/what-a-base-model-knows/hai-mo-hinh.svg
+    srcDark: /images/posts/what-a-base-model-knows/hai-mo-hinh-dark.svg
+    alt: 'Hai hình vuông vẽ đúng tỉ lệ diện tích. Hình lớn là Qwen3-0.6B với 596 triệu tham số, chia thành embedding 26%, attention 30% và MLP 44%. Hình rất nhỏ bên cạnh là GPT nhỏ với 842 nghìn tham số.'
+    caption: 'Hình 1. Diện tích tỉ lệ với số tham số. Chấm nhỏ bên trái là GPT của bài trước.'
+---
+
+[GPT nhỏ](/vi/writing/tiny-gpt/) ở chương trước chỉ đọc đúng một cuốn Truyện Kiều. Các mô hình Qwen3 thì đọc [khoảng 36 nghìn tỉ token](https://arxiv.org/abs/2505.09388). Cách học thì vẫn vậy: đoán token tiếp theo, sai thì sửa trọng số.
+
+Bước này gọi là **pretraining**. Một mô hình vừa xong bước này và chưa được dạy gì thêm thì gọi là mô hình **Base**. Bài này mở một mô hình như thế ra xem nó gồm những gì, và nó đã biết những gì.
+
+## Vẫn bộ khung cũ
+
+Mình dùng Qwen3-0.6B-Base, bản nhỏ nhất của họ Qwen3. Tải về khoảng 1,2 GB và chạy được trên CPU.
+
+```python
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+TEN = "Qwen/Qwen3-0.6B-Base"
+tk = AutoTokenizer.from_pretrained(TEN)
+m = AutoModelForCausalLM.from_pretrained(
+    TEN, dtype=torch.bfloat16).eval()
+c = m.config
+print(f"{c.num_hidden_layers} khối, vector {c.hidden_size} "
+      f"chiều, {c.num_attention_heads} đầu, "
+      f"{c.vocab_size:,} token")
+```
+
+```text
+28 khối, vector 1024 chiều, 16 đầu, 151,936 token
+```
+
+```python
+def so(ds):
+    return sum(p.numel() for p in ds)
+
+k = m.model.layers[0]
+khoi = {"attention": so(k.self_attn.parameters()),
+        "MLP": so(k.mlp.parameters())}
+tong = so(m.parameters())
+print(f"embedding: {so(m.model.embed_tokens.parameters()):,}")
+for ten, n in khoi.items():
+    print(f"{ten} của {c.num_hidden_layers} khối: "
+          f"{n * c.num_hidden_layers:,}")
+print(f"tổng: {tong:,}")
+```
+
+```text
+embedding: 155,582,464
+attention của 28 khối: 176,167,936
+MLP của 28 khối: 264,241,152
+tổng: 596,049,920
+```
+
+596 triệu tham số, gấp khoảng 700 lần GPT nhỏ. Mỗi khối vẫn gồm attention rồi MLP, cái nào cũng có chuẩn hóa ở trước và đường tắt ở ngoài, đúng như [bài Transformer](/vi/writing/transformer/).
+
+<Visual id="hai-mo-hinh" />
+
+Có vài chi tiết đã thay. LayerNorm thành RMSNorm, chỉ chia cho độ lớn mà không trừ trung bình. MLP có thêm một cổng để tự tắt bớt đầu ra. Bảng vị trí thì biến mất: mỗi vector query và key được xoay đi một góc tùy chỗ đứng, nên tích của chúng chỉ phụ thuộc vào khoảng cách giữa hai token. Cách này tên là RoPE.
+
+## Nó đoán token tiếp theo
+
+```python
+@torch.no_grad()
+def doan(van, k=3):
+    x = tk(van, return_tensors="pt").input_ids
+    p = m(x).logits[0, -1].float().softmax(-1)
+    top = p.topk(k)
+    return "  ".join(f"{tk.decode(int(i))!r} {v:.0%}"
+                     for v, i in zip(top.values, top.indices))
+
+for van in ["Thủ đô của Nhật Bản là",
+            "Trăm năm trong cõi người",
+            "Nước đóng băng ở",
+            "Hôm qua mình đi"]:
+    print(f"{van} … {doan(van)}")
+```
+
+```text
+Thủ đô của Nhật Bản là … ' Tokyo' 23%  '?\n' 10%  ' thành' 8%
+Trăm năm trong cõi người … ' ta' 9%  ' Việt' 5%  ',' 5%
+Nước đóng băng ở … ' độ' 24%  ' nhiệt' 21%  ' đâu' 15%
+Hôm qua mình đi … ' làm' 9%  ' chơi' 8%  ' học' 5%
+```
+
+Không ai dạy nó địa lý. Nó đọc đủ nhiều câu có "Nhật Bản" và "Tokyo" nên biết chữ nào hay đi sau chữ nào. Câu cuối thì không có đáp án, và xác suất của nó cũng trải ra tương ứng.
+
+Để ý dòng đầu: "Tokyo" được 23%, còn `'?\n'` cũng được 10%. Với mô hình, "Thủ đô của Nhật Bản là" có thể là một câu đang kể, mà cũng có thể là một câu đang hỏi.
+
+## Hỏi thì nó hỏi lại
+
+```python
+@torch.no_grad()
+def viet(van, dai=60):
+    x = tk(van, return_tensors="pt")
+    y = m.generate(**x, max_new_tokens=dai, do_sample=False)
+    return tk.decode(y[0, x.input_ids.shape[1]:])
+
+print(viet("Gradient descent là gì?"))
+```
+
+```text
+ Nó có những ứng dụng nào trong học máy? Tại sao gradient descent lại được coi là một phương pháp hiệu quả? Gradient descent có thể được cải tiến như thế nào để tăng hiệu quả? Gradient descent có thể được áp dụng cho các bài toán khác nhau không? Gradient descent có
+```
+
+Mình hỏi một câu, nó hỏi thêm bốn câu. Cuối [bài GPT nhỏ](/vi/writing/tiny-gpt/) mình có đoán trước chuyện này. Nó đang làm đúng việc được dạy là viết tiếp, và trong dữ liệu nó đọc, một câu hỏi như vậy thường nằm giữa một danh sách câu hỏi ôn tập.
+
+Muốn lấy được câu trả lời thì phải dựng một văn bản mà phần viết tiếp hợp lý nhất chính là câu trả lời.
+
+```python
+MAU = """Câu hỏi: Thủ đô của Pháp là gì?
+Trả lời: Paris
+
+Câu hỏi: Thủ đô của Nhật Bản là gì?
+Trả lời:"""
+print(viet(MAU, dai=42))
+```
+
+```text
+ Tokyo
+
+Câu hỏi: Thủ đô của Trung Quốc là gì?
+Trả lời: Hà Nội
+
+Câu hỏi: Thủ đô của Việt Nam là gì?
+Trả lời: Hà Nội
+
+C
+```
+
+Một ví dụ là đủ để nó hiểu khuôn. Nó trả lời đúng Nhật Bản rồi tự ra đề, tự trả lời tiếp, và chép luôn Hà Nội vào Trung Quốc. Nó không có khái niệm đúng sai, chỉ có chữ nào nghe hợp với chữ trước.
+
+## So với GPT nhỏ
+
+GPT nhỏ được perplexity 4,89 trên 300 câu cuối Truyện Kiều. Mô hình này dùng token chứ không dùng ký tự, nên muốn so thì phải chia tổng loss cho số ký tự.
+
+```python
+@torch.no_grad()
+def perplexity(van, N=1024):
+    ids = tk(van, return_tensors="pt").input_ids[0]
+    tong = 0
+    for i in range(0, len(ids) - 1, N):
+        x = ids[i:i + N + 1]
+        z = m(x[None, :-1]).logits[0].float()
+        tong += torch.nn.functional.cross_entropy(
+            z, x[1:], reduction="sum").item()
+    return 2.71828 ** (tong / len(van))  # chia cho số ký tự
+
+kieu = open("kieu.txt").read().splitlines()
+blog = [d.split("\t")[3]
+        for d in open("blog.vi.tsv").read().splitlines()]
+for ten, ds in [("Truyện Kiều:", kieu[-300:]),
+                ("blog này:", blog[:60])]:
+    print(f"{ten:12s} {perplexity(chr(10).join(ds)):.2f}")
+```
+
+```text
+Truyện Kiều: 4.47
+blog này:    2.76
+```
+
+Mô hình này đoán Kiều tốt hơn cả mô hình chỉ học mỗi Kiều, 4,47 so với 4,89. Phần lớn là nhờ biết tiếng Việt, nhưng Truyện Kiều có đầy trên mạng nên rất có thể nó cũng đã đọc rồi.
+
+Vì vậy con số thứ hai mình tin hơn. Các bài trên blog này viết sau khi mô hình ra đời, chắc chắn nó chưa đọc. Trung bình mỗi ký tự nó chỉ phân vân giữa chưa tới ba khả năng.
+
+## To hơn thì được gì?
+
+Từ 842 nghìn lên 596 triệu, cả cỡ mô hình lẫn dữ liệu đều đổi, khó biết công của ai. Mình thử một phép đo nhỏ hơn: cùng dữ liệu, cùng số bước, chỉ đổi cỡ. Truyện Kiều quá ngắn cho việc này nên mình lấy sáu triệu ký tự Wikipedia tiếng Việt.
+
+```python
+from datasets import load_dataset
+
+wiki = load_dataset("wikimedia/wikipedia", "20231101.vi",
+                    split="train", streaming=True)
+van, dai = [], 0
+for bai in wiki:
+    van.append(bai["text"])
+    dai += len(bai["text"])
+    if dai > 6_000_000:
+        break
+van = "\n".join(van)
+hay_gap = {c for c in set(van) if van.count(c) >= 500}
+van = "".join(c if c in hay_gap else "?" for c in van)
+print(f"{len(van):,} ký tự, {len(set(van))} loại")
+```
+
+```text
+6,049,176 ký tự, 147 loại
+```
+
+```python
+import torch
+from torch.nn import functional as F
+from transformer import GPT
+
+chu = {c: i for i, c in enumerate(sorted(set(van)))}
+ids = torch.tensor([chu[c] for c in van])
+hoc, thi, N = ids[:-50_000], ids[-50_000:], 128
+
+def huan_luyen(d, BUOC=1000):
+    torch.manual_seed(0)
+    m = GPT(len(chu), d=d, lop=4, dau=4, N=N, p=0.0)
+    toi_uu = torch.optim.AdamW(m.parameters(), lr=2e-3)
+    lich = torch.optim.lr_scheduler.OneCycleLR(
+        toi_uu, 2e-3, total_steps=BUOC)
+    for _ in range(BUOC):
+        i = torch.randint(len(hoc) - N, (32, 1))
+        x = hoc[i + torch.arange(N + 1)]
+        z = m(x[:, :-1]).flatten(0, 1)
+        loss = F.cross_entropy(z, x[:, 1:].flatten())
+        toi_uu.zero_grad()
+        loss.backward()
+        toi_uu.step()
+        lich.step()
+    k = (len(thi) - 1) // N * N
+    with torch.no_grad():
+        z = m(thi[:k].view(-1, N)).flatten(0, 1)
+    so = sum(p.numel() for p in m.parameters())
+    return so, F.cross_entropy(z, thi[1:k + 1]).item()
+
+for d in (32, 64, 128, 256):
+    so, loss = huan_luyen(d)
+    print(f"{so:>9,} tham số: loss {loss:.3f}", flush=True)
+```
+
+```text
+   64,531 tham số: loss 2.325
+  227,219 tham số: loss 2.073
+  847,507 tham số: loss 1.915
+3,267,731 tham số: loss 1.858
+```
+
+Mỗi lần to gấp khoảng bốn lần, loss lại giảm, nhưng giảm ít dần: 0,25 rồi 0,16 rồi 0,06. Với chừng ấy chữ và chừng ấy bước, mô hình lớn nhất chưa kịp dùng hết sức của nó. Làm mô hình to hơn chỉ đáng khi cho nó đọc nhiều hơn theo, nên một mô hình 596 triệu tham số mới phải đi cùng hàng nghìn tỉ token.
+
+## Giới hạn
+
+Những gì nó biết dừng ở lúc nó ngừng đọc. Với 0,6 tỉ tham số nó cũng không nhớ được bao nhiêu, và khi không nhớ thì nó vẫn viết ra một cái tên nghe hợp lý, như ở ví dụ Trung Quốc.
+
+Trong bài này mình luôn lấy token có xác suất cao nhất. Nhưng có 23% cho "Tokyo" thì còn 77% cho những thứ khác. [Bài sau](/vi/writing/choosing-the-next-token/) xem chuyện gì xảy ra khi chọn khác đi.

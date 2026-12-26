@@ -1,0 +1,263 @@
+---
+title: 'PCA: nén 64 con số xuống còn 10'
+description: 'Dùng SVD để tìm những hướng trải rộng nhất của 1.797 ảnh chữ số, dựng lại ảnh từ vài con số, và xem kNN đọc chữ tốt hơn trên 10 số so với đủ 64.'
+englishTitle: 'Principal Component Analysis on Handwritten Digits'
+englishDescription: 'Using the SVD to find the widest directions in 1,797 digit images, rebuilding images from a handful of numbers, and seeing kNN read digits better from 10 numbers than from all 64.'
+slug: principal-component-analysis
+lang: vi
+type: guide
+date: 2027-01-23
+tags:
+  - ml
+  - unsupervised
+  - linear-algebra
+draft: true
+series: ml-den-agent
+chapter: 4
+order: 32
+related:
+  - eigenvectors-and-eigenvalues
+  - k-nearest-neighbors
+  - softmax-regression
+visuals:
+  - kind: image
+    id: cac-huong
+    src: /images/posts/principal-component-analysis/cac-huong.svg
+    srcDark: /images/posts/principal-component-analysis/cac-huong-dark.svg
+    alt: 'Sáu ô 8 × 8 điểm ảnh. Ô đầu là ảnh trung bình, một vệt mờ hình bầu dục. Năm ô sau là năm hướng đầu tiên, mỗi ô có những vùng cam và vùng xanh xen nhau.'
+    caption: 'Hình 2. Mỗi hướng cũng là một ảnh 8 × 8. Đi theo hướng đó thì vùng cam đậm lên và vùng xanh nhạt đi.'
+  - kind: image
+    id: hai-chieu
+    src: /images/posts/principal-component-analysis/hai-chieu.svg
+    srcDark: /images/posts/principal-component-analysis/hai-chieu-dark.svg
+    alt: 'Mỗi ảnh được vẽ bằng chính chữ số của nó, đặt theo tọa độ trên hai hướng đầu. Số 0 tụ ở phía dưới, số 4 ở bên trái, số 6 ở góc dưới bên trái, số 3 ở bên phải. Những số còn lại chồng lên nhau ở giữa.'
+    caption: 'Hình 3. Hơn 600 ảnh trên hai hướng đầu tiên. PCA không hề thấy nhãn, nhưng 0, 3, 4 và 6 vẫn tự tách ra.'
+  - kind: image
+    id: dung-lai
+    src: /images/posts/principal-component-analysis/dung-lai.svg
+    srcDark: /images/posts/principal-component-analysis/dung-lai-dark.svg
+    alt: 'Ba chữ số 3, 8 và 5, mỗi số được dựng lại từ 2, 10, 21 và 40 con số, bên cạnh ảnh gốc. Với 2 con số chỉ còn một vệt mờ. Với 10 con số đã đọc được phần lớn. Với 40 con số gần như không phân biệt được với ảnh gốc.'
+    caption: 'Hình 4. Càng giữ nhiều con số, ảnh càng rõ. Từ 21 trở đi, thứ thêm vào chủ yếu là nét riêng của từng người viết.'
+---
+
+Ảnh chữ số ở [bài softmax](/vi/writing/softmax-regression/) có 64 điểm ảnh, tức là 64 con số. Nhưng các con số đó không độc lập với nhau: điểm ảnh ở góc gần như luôn trắng, còn hai điểm cạnh nhau thường cùng đậm hoặc cùng nhạt. **Phân tích thành phần chính** (PCA) tận dụng chỗ thừa này để mô tả mỗi ảnh bằng ít con số hơn.
+
+## Lại tìm hướng trải rộng nhất
+
+[Bài vector riêng](/vi/writing/eigenvectors-and-eigenvalues/) đã làm chuyện này với 48 điểm trên mặt phẳng: trừ trung bình, tìm hướng mà các điểm trải rộng nhất, rồi chỉ giữ tọa độ trên hướng đó. PCA làm y hệt, chỉ khác là mỗi điểm bây giờ là một ảnh trong không gian 64 chiều.
+
+```python title="pca.py"
+import numpy as np
+from sklearn.datasets import load_digits
+
+digits = load_digits()
+X, nhan = digits.data, digits.target   # mỗi ảnh là 64 con số
+trung_binh = X.mean(axis=0)
+Z = X - trung_binh
+print(Z.shape, "tổng phương sai",
+      Z.var(axis=0, ddof=1).sum().round(1))
+```
+
+```text
+(1797, 64) tổng phương sai 1202.1
+```
+
+SVD cho luôn các hướng, xếp sẵn từ rộng tới hẹp. Bình phương giá trị suy biến chia cho $n - 1$ là phương sai trên mỗi hướng.
+
+```python
+U, s, Vt = np.linalg.svd(Z, full_matrices=False)
+phuong_sai = s**2 / (len(Z) - 1)
+ti_le = phuong_sai / phuong_sai.sum()
+print("5 hướng đầu:", ti_le[:5].round(3))
+for k in [2, 10, 21, 40]:
+    print(f"{k:2d} hướng giữ {ti_le[:k].sum():.1%} phương "
+          "sai")
+```
+
+```text
+5 hướng đầu: [0.149 0.136 0.118 0.084 0.058]
+ 2 hướng giữ 28.5% phương sai
+10 hướng giữ 73.8% phương sai
+21 hướng giữ 90.3% phương sai
+40 hướng giữ 98.8% phương sai
+```
+
+Hướng đầu tiên giữ 14,9% phương sai. Mười hướng giữ được gần ba phần tư, 21 hướng giữ 90%.
+
+```chart
+type: line
+title: Phương sai giữ lại theo số hướng
+x: Số hướng
+y: Phương sai (%)
+yMin: 0
+yMax: 100
+data: |
+  k; Phương sai
+  0; 0.0
+  1; 14.9
+  2; 28.5
+  3; 40.3
+  5; 54.5
+  7; 63.7
+  10; 73.8
+  15; 83.5
+  20; 89.4
+  25; 93.3
+  30; 95.9
+  40; 98.8
+  50; 100.0
+  64; 100.0
+caption: 'Hình 1. Những hướng đầu tiên đáng giá nhất. Hai mươi hướng cuối gần như không chứa gì.'
+```
+
+scikit-learn cũng dùng SVD, nên hai bên khớp nhau, trừ chuyện dấu của mỗi hướng có thể ngược.
+
+```python
+from sklearn.decomposition import PCA
+
+pca = PCA(n_components=10).fit(X)
+print(np.allclose(np.abs(pca.components_), np.abs(Vt[:10])),
+      np.allclose(pca.explained_variance_ratio_, ti_le[:10]))
+```
+
+```text
+True True
+```
+
+Vì mỗi hướng gồm 64 con số, mình xếp nó lại thành ảnh để xem.
+
+<Visual id="cac-huong" />
+
+Muốn có một ảnh cụ thể, lấy ảnh trung bình rồi cộng thêm mỗi hướng một ít. Bao nhiêu mỗi hướng chính là những con số mà PCA giữ lại.
+
+## 1.797 ảnh trên một mặt phẳng
+
+Chỉ giữ hai con số cho mỗi ảnh thì vẽ được cả bộ dữ liệu lên giấy.
+
+```python
+toa_do = Z @ Vt[:2].T
+for so in [0, 4, 6, 8]:
+    print(so, toa_do[nhan == so].mean(axis=0).round(1))
+```
+
+```text
+0 [ -2.  -21.1]
+4 [-22.3   0.6]
+6 [-16.2 -11.6]
+8 [1.3 4.8]
+```
+
+<Visual id="hai-chieu" />
+
+Hai hướng chỉ giữ 28,5% phương sai, nên chuyện 8 nằm lẫn với 1, 2 và 5 ở giữa là dễ hiểu. Dù vậy, chỉ một hình đã cho thấy số 0 khác hẳn phần còn lại, và 4 với 6 ở gần nhau. Khi gặp một bộ dữ liệu nhiều cột, vẽ kiểu này là một cách nhìn qua rất nhanh.
+
+## Dựng lại ảnh
+
+Đi ngược lại cũng dễ. Từ $k$ con số, nhân với $k$ hướng rồi cộng ảnh trung bình.
+
+```python
+def dung_lai(anh, k):
+    diem = (anh - trung_binh) @ Vt[:k].T    # còn k con số
+    return trung_binh + diem @ Vt[:k]       # lại thành 64
+
+for k in [2, 10, 21, 40]:
+    loi = np.sum((X - dung_lai(X, k)) ** 2) / (len(X) - 1)
+    print(f"k = {k:2d}: lỗi dựng lại {loi:5.1f}, "
+          f"phương sai bị bỏ {phuong_sai[k:].sum():5.1f}")
+```
+
+```text
+k =  2: lỗi dựng lại 859.4, phương sai bị bỏ 859.4
+k = 10: lỗi dựng lại 314.7, phương sai bị bỏ 314.7
+k = 21: lỗi dựng lại 116.4, phương sai bị bỏ 116.4
+k = 40: lỗi dựng lại  14.2, phương sai bị bỏ  14.2
+```
+
+Lỗi dựng lại đúng bằng tổng phương sai của những hướng bị bỏ, như đã thấy với hai chiều ở bài vector riêng. Vậy tìm hướng trải rộng nhất và tìm cách nén ít mất mát nhất là cùng một việc.
+
+<Visual id="dung-lai" />
+
+## Ít số hơn, đọc tốt hơn
+
+[Bài kNN](/vi/writing/k-nearest-neighbors/) đã cho thấy càng nhiều cột thì khoảng cách càng kém ý nghĩa. PCA giúp được chỗ này. Mình train trên 1.400 ảnh và chấm trên 397 ảnh còn lại, với số chiều khác nhau.
+
+```python
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import make_pipeline
+
+thu_tu = np.random.default_rng(seed=0).permutation(len(X))
+train, test = thu_tu[:1400], thu_tu[1400:]
+for k in [2, 5, 10, 20, 64]:
+    m = make_pipeline(PCA(k), KNeighborsClassifier(5))
+    m.fit(X[train], nhan[train])
+    print(f"{k:2d} số mỗi ảnh: "
+          f"đúng {m.score(X[test], nhan[test]):.1%}")
+```
+
+```text
+ 2 số mỗi ảnh: đúng 64.2%
+ 5 số mỗi ảnh: đúng 92.7%
+10 số mỗi ảnh: đúng 98.0%
+20 số mỗi ảnh: đúng 98.5%
+64 số mỗi ảnh: đúng 97.7%
+```
+
+Mười con số đọc chữ tốt ngang 64, 20 con số còn nhỉnh hơn một chút. Mỗi phép tính khoảng cách giờ cũng rẻ hơn vài lần. PCA nằm trong pipeline, nên các hướng chỉ được tìm trên tập train. Tìm trên cả bộ dữ liệu là để tập test lọt vào khâu chuẩn bị, giống lỗi rò rỉ ở [bài cross-validation](/vi/writing/cross-validation-and-regression-metrics/).
+
+## Đơn vị đo lại gây chuyện
+
+Mọi điểm ảnh đều dùng cùng thang từ 0 đến 16. Dữ liệu bảng thì hiếm khi được vậy. Đây là tám cột của California Housing:
+
+```python
+from sklearn.datasets import fetch_california_housing
+
+nha = fetch_california_housing(as_frame=True).data
+tho = PCA().fit(nha)
+chuan = PCA().fit((nha - nha.mean()) / nha.std())
+i = np.abs(tho.components_[0]).argmax()
+print("để nguyên: giữ "
+      f"{tho.explained_variance_ratio_[0]:.2%}, "
+      f"gần như chỉ là {nha.columns[i]}")
+print("chuẩn hóa:",
+      chuan.explained_variance_ratio_[:4].round(2))
+```
+
+```text
+để nguyên: giữ 99.98%, gần như chỉ là Population
+chuẩn hóa: [0.25 0.24 0.16 0.13]
+```
+
+Để nguyên thì PCA tuyên bố một hướng giữ được 99,98% phương sai. Nghe rất ấn tượng, cho tới khi nhận ra hướng đó chỉ là dân số, cột duy nhất tính bằng hàng nghìn. Chuẩn hóa xong, phương sai chia ra khá đều, và tám cột này thật ra không nén được bao nhiêu.
+
+## Giới hạn
+
+PCA chỉ biết tới độ trải, không biết mình định dùng dữ liệu vào việc gì. Mình dựng một ví dụ xấu: một cột trải rộng nhưng vô nghĩa, một cột hẹp chứa toàn bộ đáp án.
+
+```python
+rng = np.random.default_rng(seed=0)
+lop = rng.integers(0, 2, size=1000)
+rong = rng.normal(0, 5, size=1000)  # trải rộng, vô nghĩa
+# trải hẹp, chứa đáp án
+hep = lop + rng.normal(0, 0.2, size=1000)
+hai_cot = np.column_stack([rong, hep])
+pca = PCA(2).fit(hai_cot)
+print("phương sai:", pca.explained_variance_ratio_.round(3))
+for ten, A in zip(
+    ["hướng 1", "hướng 2"], pca.transform(hai_cot).T):
+    m = KNeighborsClassifier(15).fit(
+        A[:500, None], lop[:500])
+    print(f"{ten}: đoán đúng "
+          f"{m.score(A[500:, None], lop[500:]):.0%}")
+```
+
+```text
+phương sai: [0.988 0.012]
+hướng 1: đoán đúng 51%
+hướng 2: đoán đúng 100%
+```
+
+Hướng 1 giữ 98,8% phương sai và đoán không hơn tung đồng xu. Hướng 2 đoán đúng hết, và nó là thứ bị vứt đi đầu tiên. Vì vậy khi dùng PCA trước một mô hình, số hướng nên được chọn bằng validation, chọn theo con số 90% phương sai thì chưa đủ.
+
+Các hướng cũng luôn là đường thẳng. Dữ liệu nằm trên một mặt cong thì PCA không trải phẳng ra được.
+
+Bài sau quay lại chuyện gom nhóm. K-means bắt mỗi điểm thuộc hẳn về một nhóm, kể cả điểm nằm ngay giữa hai tâm. Có một mô hình xác suất cho phép trả lời "80% nhóm này, 20% nhóm kia".

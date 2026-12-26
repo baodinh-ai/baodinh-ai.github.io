@@ -1,0 +1,227 @@
+---
+title: 'From Base Model to Assistant'
+description: '500 question and answer pairs teach Qwen3-0.6B-Base to answer and then stop, from 0 to 20 out of 20. It says Hue is a tool for building user interfaces.'
+slug: from-base-model-to-assistant
+lang: en
+type: guide
+date: 2027-03-07
+tags: [llm, nlp, deep-learning]
+draft: true
+series: ml-den-agent
+chapter: 7
+order: 60
+translationOf: from-base-model-to-assistant
+related:
+  - what-a-base-model-knows
+  - lora-fine-tuning
+  - reinforcement-learning-from-rewards
+visuals:
+  - kind: image
+    id: what-is-scored
+    src: /images/posts/from-base-model-to-assistant/what-is-scored.svg
+    srcDark: /images/posts/from-base-model-to-assistant/what-is-scored-dark.svg
+    alt: 'One exchange cut into pieces. The marker that opens the user turn, the question “Where is Hue?”, the end marker, and the marker that opens the assistant turn are gray and only read. The answer “In central Vietnam.” and the end marker after it are outlined in orange and must be predicted.'
+    caption: 'Figure 1. The model reads the whole exchange but is only scored on the orange part.'
+---
+
+In the [first post of this chapter](/en/writing/what-a-base-model-knows/) I asked a base model "What is gradient descent used for?" and got a list of further questions. It knew the answer. It just didn't know that I was waiting for one.
+
+To become an assistant it has to pick up two habits: answer when there's a question, and stop when the answer is done.
+
+## A template for conversation
+
+To the model, everything is still one sequence of tokens. To tell it who is speaking, people invented a few special tokens as markers.
+
+```python
+import json
+import torch
+from torch.nn import functional as F
+from transformers import AutoModelForCausalLM, AutoTokenizer
+from lora import add_lora
+
+NAME = "Qwen/Qwen3-0.6B-Base"
+tk = AutoTokenizer.from_pretrained(NAME)
+m = AutoModelForCausalLM.from_pretrained(
+    NAME, dtype=torch.bfloat16)
+torch.manual_seed(0)
+params = add_lora(m)
+
+TEMPLATE = ("<|im_start|>user\n{}<|im_end|>\n"
+            "<|im_start|>assistant\n")
+print(TEMPLATE.format("Where is Hue?")
+      + "In central Vietnam.<|im_end|>")
+```
+
+```text
+<|im_start|>user
+Where is Hue?<|im_end|>
+<|im_start|>assistant
+In central Vietnam.<|im_end|>
+```
+
+This is Qwen's template, and every family of models has its own. In practice `apply_chat_template` writes these markers for me. Sending the wrong template gives much worse answers without any error message.
+
+The base model already has these tokens in its vocabulary, but it has hardly ever seen them.
+
+```python
+W = m.lm_head.weight.float()
+e = tk.convert_tokens_to_ids("<|im_end|>")
+same = F.cosine_similarity(W, W[e][None]) > 0.999
+print(f"{int(same.sum()):,} tokens have the same row")
+print([tk.decode([i]) for i in same.nonzero()[::400, 0]])
+```
+
+```text
+2,241 tokens have the same row
+['�', 'จัย', 'نَّ', 'เชียงใหม่', ' ตุ', '']
+```
+
+`lm_head` keeps one row of numbers per token and uses it to score guesses. The row for `<|im_end|>` is identical to the rows of more than two thousand other rare tokens, most of them pieces of Thai and other languages it read little of.
+
+I only found this out after a failed attempt. At first I ended the answers with `<|im_end|>`, the way Qwen does, and after 500 Vietnamese pairs the model still couldn't stop once. Where it should have stopped, it wrote things like "保驾护". It knew the time had come. It just couldn't pick one token out of two thousand that looked the same.
+
+So I end the answers with `<|endoftext|>`, the end-of-document marker that the base model saw all through its reading.
+
+## Before training
+
+```python
+END = "<|endoftext|>"
+STOP = tk.convert_tokens_to_ids(END)
+
+@torch.no_grad()
+def reply(questions, length=80):
+    x = tk([TEMPLATE.format(c) for c in questions],
+           padding=True, padding_side="left",
+           return_tensors="pt")
+    y = m.generate(**x, max_new_tokens=length,
+                   do_sample=False, eos_token_id=STOP,
+                   pad_token_id=tk.pad_token_id)
+    y = y[:, x.input_ids.shape[1]:]
+    stopped = (y == STOP).any(1)  # did it stop by itself
+    return [tk.decode(r, skip_special_tokens=True)
+            for r in y], stopped
+
+TRY = ["What is gradient descent?", "Where is Hue?",
+       "Why are leaves green?"]
+for c, t in zip(TRY, reply(TRY)[0]):
+    print(f"? {c}\n{t[:150]!r}\n")
+```
+
+```text
+? What is gradient descent?
+'.gradient descent is a method of minimizing a function by iteratively moving in the direction of steepest descent.Gradient descent is a popular optimi'
+
+? Where is Hue?
+'哪个是正确答案\n哪个是正确答案\n哪个是正确答案\n哪个是正确答案\n哪个是正确答案\n哪个是正确答案\n哪个是正确答案\n哪个是正确答案\n哪个是正确答案\n哪个是正确答案\n哪个是正确答案\n哪个是正确答案\n哪个是正确答案\n哪个是正确答案\n哪个是正确答案\n哪个是正确答案\n'
+
+? Why are leaves green?
+'Why are leaves green?__(*\nacellular\nacellular\nacellular\nacellular\nacellular\nacellular\nacellular\nacellular\nacellular\nacellular\nacellular\nacellular\nacel'
+```
+
+The first one turns into a definition. The second gets stuck repeating "which one is the correct answer" in Chinese, and the third repeats the question before getting stuck too. None of the 20 test questions made it stop by itself.
+
+## 500 questions and answers
+
+I took [540 English question and answer pairs](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/from-base-model-to-assistant/questions.jsonl) from [Aya](https://huggingface.co/datasets/CohereLabs/aya_dataset), a dataset written by volunteers. 500 are for training and 40 for testing.
+
+Each pair goes into the template, and the model predicts the next token as always. One thing is different: the question isn't scored. I want it to learn to answer, not to ask.
+
+<Visual id="what-is-scored" />
+
+```python
+pairs = [json.loads(d) for d in open("questions.jsonl")]
+train, test = pairs[:500], pairs[500:]
+
+def batch(items, mask=True):
+    X, Y = [], []
+    for d in items:
+        p = tk(TEMPLATE.format(d["q"])).input_ids
+        r = tk(d["a"] + END).input_ids
+        X.append(p + r)
+        Y.append(([-100] * len(p) if mask else p) + r)
+    n = max(map(len, X))
+    X = [x + [tk.pad_token_id] * (n - len(x)) for x in X]
+    Y = [y + [-100] * (n - len(y)) for y in Y]
+    return torch.tensor(X)[:, :-1], torch.tensor(Y)[:, 1:]
+
+def loss_on(x, y):
+    z = m(x).logits.float().flatten(0, 1)
+    return F.cross_entropy(z, y.flatten(), ignore_index=-100)
+
+x, y = batch(train[:1])
+print(tk.decode(x[0]))
+print("has to guess:", repr(tk.decode(y[0][y[0] >= 0])))
+```
+
+```text
+<|im_start|>user
+What are the challenges associated with big data analytics?<|im_end|>
+<|im_start|>assistant
+Challenges include managing large volumes of data, ensuring data quality, addressing privacy and bias concerns, and selecting appropriate tools and technologies.
+has to guess: 'Challenges include managing large volumes of data, ensuring data quality, addressing privacy and bias concerns, and selecting appropriate tools and technologies.<|endoftext|>'
+```
+
+`cross_entropy` skips every position labeled `-100`. The `<|endoftext|>` after the answer is scored, and that's what teaches the model to stop.
+
+## Training
+
+I attached [LoRA](/en/writing/lora-fine-tuning/) and had it read the 500 pairs exactly once.
+
+```python
+@torch.no_grad()
+def check():
+    loss = [loss_on(*batch(test[i:i + 8])).item()
+            for i in range(0, 40, 8)]
+    _, stopped = reply([d["q"] for d in test[:20]],
+                       length=120)
+    return sum(loss) / 5, int(stopped.sum())
+
+optimizer = torch.optim.AdamW(params, lr=5e-4, weight_decay=0)
+print("seen  loss  stopped")
+for i in range(0, 501, 4):
+    if i in (0, 48, 200, 500):
+        loss, stopped = check()
+        print(f"{i:4d}  {loss:.2f}  {stopped:2d}/20",
+              flush=True)
+    if i < 500:
+        loss = loss_on(*batch(train[i:i + 4]))
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+```
+
+```text
+seen  loss  stopped
+   0  1.87   0/20
+  48  1.69  20/20
+ 200  1.59  20/20
+ 500  1.54  20/20
+```
+
+After 48 pairs it already stops on all 20 questions. The loss falls more slowly, from 1.87 to 1.54, because most of it comes from the content of the answers, and 500 pairs can't teach that. The whole run takes about 12 minutes.
+
+```python
+for c, t in zip(TRY, reply(TRY, length=150)[0]):
+    print(f"? {c}\n{t}\n")
+```
+
+```text
+? What is gradient descent?
+Gradient descent is an optimization algorithm used to minimize a function by iteratively moving in the direction of steepest descent.
+
+? Where is Hue?
+Hue is a software development tool used for creating and managing user interfaces. It is commonly used in web development to create visually appealing user interfaces.
+
+? Why are leaves green?
+Leaves are green because they contain chlorophyll, a pigment that absorbs light energy and converts it into chemical energy.
+```
+
+Now it behaves like an assistant. It answers, and it's done.
+
+Two of the answers are good. The one in the middle was about a city in Vietnam, and it calmly describes a piece of software for building user interfaces. It has learned what an answer looks like, and it uses that look whether it knows the answer or not.
+
+## Limits
+
+500 pairs teach a habit. They don't add knowledge. Whatever it says is still what it remembers from its reading, and right or wrong it says it in the same confident tone.
+
+This way of teaching also needs somebody to write the answers. For some tasks a sample is hard to write and a score is easy to give. The [next post](/en/writing/reinforcement-learning-from-rewards/) goes back to the tiny GPT and teaches it with scores.

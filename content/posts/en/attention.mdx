@@ -1,0 +1,250 @@
+---
+title: 'Attention From Scratch'
+description: '“Bank” means different things in “river bank” and “bank loan.” Attention in NumPy shows its vector move toward its neighbor, then a small layer learns to look things up in a phone book.'
+slug: attention
+lang: en
+type: guide
+date: 2027-02-20
+tags: [nlp, llm, deep-learning, numpy]
+draft: true
+series: ml-den-agent
+chapter: 6
+order: 50
+translationOf: attention
+related:
+  - word-embeddings
+  - vectors-and-dot-products
+  - transformer
+visuals:
+  - kind: image
+    id: bank-moves
+    src: /images/posts/attention/bank-moves.svg
+    srcDark: /images/posts/attention/bank-moves-dark.svg
+    alt: 'A plane with nature on the horizontal axis and money on the vertical one. The vector for “river” lies flat, the one for “loan” points straight up, and “bank” is diagonal in between. In “river bank” its vector tilts toward nature. In “bank loan” it tilts toward money.'
+    caption: 'Figure 1. Starting from the same black arrow, “bank” moves one way or the other depending on its neighbor.'
+  - kind: image
+    id: phone-book
+    src: /images/posts/attention/phone-book.svg
+    srcDark: /images/posts/attention/phone-book-dark.svg
+    alt: 'The query F is compared with six keys I, W, S, M, Z, and F. The largest weight is 0.84 at key F, and the others are between 0.02 and 0.09. The value under key F is 4.'
+    caption: 'Figure 2. The query F matches the key F, so the value 4 makes up most of the result.'
+  - kind: image
+    id: matching-names
+    src: /images/posts/attention/matching-names.svg
+    srcDark: /images/posts/attention/matching-names-dark.svg
+    alt: 'A 26 by 26 table with the name asked about in the rows and the name in the book in the columns. The diagonal is strong orange, and the rest is a mix of pale blue and orange.'
+    caption: 'Figure 3. The match score between every query and every key after training. The diagonal is each name matching itself.'
+---
+
+In the [word embedding post](/en/writing/word-embeddings/), "bank" had a single vector, and it was all about money. An [RNN](/en/writing/recurrent-neural-networks/) pushes information through one step at a time and loses it along the way. **Attention** handles both with one simple idea: let each word look straight at the other words and take what's relevant.
+
+## Two dimensions by hand
+
+I make up two-dimensional vectors for three words. The first column says how much a word has to do with nature, the second with money. "bank" sits in the middle.
+
+Each word compares itself with every word in the phrase using a [dot product](/en/writing/vectors-and-dot-products/), itself included. A softmax turns the scores into weights that add up to 1. The word's new vector is the average of the vectors in the phrase, using those weights.
+
+```python title="attention.py"
+import numpy as np
+
+# two columns: "nature" and "money"
+E = {
+    "river": [2.0, 0.0], "loan": [0.0, 2.0],
+    "bank": [1.0, 1.0]}
+
+def softmax(Z):
+    P = np.exp(Z - Z.max(axis=-1, keepdims=True))
+    return P / P.sum(axis=-1, keepdims=True)
+
+def mix(phrase):
+    X = np.array([E[t] for t in phrase.split()])
+    A = softmax(X @ X.T)  # each word looks at all
+    return A, A @ X
+
+for phrase in ["river bank", "bank loan"]:
+    A, H = mix(phrase)
+    i = phrase.split().index("bank")
+    print(phrase, "| looks at:", A[i].round(2), "| bank:",
+          H[i].round(2))
+```
+
+```text
+river bank | looks at: [0.5 0.5] | bank: [1.5 0.5]
+bank loan | looks at: [0.5 0.5] | bank: [0.5 1.5]
+```
+
+<Visual id="bank-moves" />
+
+The same word with the same starting vector. After "river" it tilts toward nature, before "loan" it tilts toward money. The vector now depends on the whole phrase.
+
+## Query, key, value
+
+Above, each word used one vector for three jobs: asking, being asked, and being taken. In practice those jobs need different things. The word "it" goes looking for a noun, but it isn't itself the kind of noun that others are looking for. So attention learns three matrices that turn each word into three vectors:
+
+- **query**: what I'm looking for,
+- **key**: what I am, for others to compare with their query,
+- **value**: what I hand over if I'm picked.
+
+$$
+\text{Attention}(Q, K, V) = \text{softmax}\!\left(\frac{Q K^\top}{\sqrt{d}}\right) V .
+$$
+
+```python
+def attention(X, Wq, Wk, Wv, mask=False):
+    Q, K, V = X @ Wq, X @ Wk, X @ Wv
+    Z = Q @ K.T / np.sqrt(K.shape[1])
+    if mask:                               # don't look ahead
+        Z = np.where(
+            np.tril(np.ones_like(Z)) == 1, Z, -np.inf)
+    A = softmax(Z)
+    return A @ V, A
+
+rng = np.random.default_rng(seed=0)
+X = rng.normal(size=(5, 8))  # 5 words, 8 numbers each
+Wq, Wk, Wv = rng.normal(size=(3, 8, 4))
+H, A = attention(X, Wq, Wk, Wv, mask=True)
+print(H.shape)
+print(A.round(2))
+```
+
+```text
+(5, 4)
+[[1.   0.   0.   0.   0.  ]
+ [1.   0.   0.   0.   0.  ]
+ [0.81 0.19 0.   0.   0.  ]
+ [0.   0.01 0.98 0.01 0.  ]
+ [0.   0.45 0.04 0.51 0.  ]]
+```
+
+The `mask` option is for models that guess the next word. If the third word could see the fourth, the answer would be given away, so everything ahead is set to $-\infty$ before the softmax and becomes 0. That's why the upper right half of the weight matrix is all zeros.
+
+Compared with PyTorch's built-in function:
+
+```python
+import torch
+from torch.nn import functional as F
+
+q, k, v = [torch.tensor(X @ W) for W in (Wq, Wk, Wv)]
+H_torch = F.scaled_dot_product_attention(
+    q, k, v, is_causal=True)
+print(np.allclose(H, H_torch))
+```
+
+```text
+True
+```
+
+## Why divide by the square root of d?
+
+The dot product of two long vectors adds up many numbers, so its size is around $\sqrt{d}$. The further apart the scores, the more the softmax puts everything on one word.
+
+```python
+for d in [4, 64, 1024]:
+    Q, K = rng.normal(size=(2, 1000, 10, d))
+    Z = np.einsum("nd,nkd->nk", Q[:, 0], K)
+    a = softmax(Z).max(axis=1).mean()
+    b = softmax(Z / np.sqrt(d)).max(axis=1).mean()
+    print(f"d = {d:4d}: largest weight {a:.2f}, "
+          f"scaled {b:.2f}")
+```
+
+```text
+d =    4: largest weight 0.49, scaled 0.30
+d =   64: largest weight 0.87, scaled 0.32
+d = 1024: largest weight 0.97, scaled 0.32
+```
+
+At $d = 1024$ without scaling, the largest weight already averages 0.97 even though the vectors are completely random. A softmax that saturated has a gradient close to 0, and the network struggles to learn. Dividing by $\sqrt{d}$ keeps this number around 0.3 for any $d$. It's the same calculation as in [weight initialization](/en/writing/vanishing-gradients-and-initialization/).
+
+## Letting it learn to look things up
+
+In the first example I set the vectors myself. Now I let an attention layer learn from scratch. The puzzle is a phone book with six names, each with one digit, and both change every time. Given a name, answer with its digit.
+
+```python
+from torch import nn
+
+def puzzle(b, n=6):  # n names, one digit each
+    names = torch.rand(b, 26).argsort(1)[:, :n]
+    nums = torch.randint(10, (b, n))
+    ask = torch.randint(n, (b, 1))
+    return (
+        names, nums, names.gather(1, ask)[:, 0],
+        nums.gather(1, ask)[:, 0])
+
+class PhoneBook(nn.Module):
+    def __init__(self, d=32):
+        super().__init__()
+        self.q = nn.Embedding(26, d)  # the name asked about
+        self.k = nn.Embedding(26, d)  # names in the book
+        self.v = nn.Embedding(10, d)  # the digits
+        self.out = nn.Linear(d, 10)
+
+    def forward(self, names, nums, ask):
+        Z = torch.einsum(
+            "bd,bnd->bn", self.q(ask), self.k(names))
+        A = (Z / 32 ** 0.5).softmax(1)
+        return (
+            self.out((A[:, :, None] * self.v(nums)).sum(1)),
+            A)
+
+torch.manual_seed(0)
+m = PhoneBook()
+optimizer = torch.optim.Adam(m.parameters(), lr=0.01)
+for step in range(1, 1001):
+    names, nums, ask, answer = puzzle(256)
+    z, _ = m(names, nums, ask)
+    loss = F.cross_entropy(z, answer)
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+    if step in (1, 100, 300, 1000):
+        correct = (z.argmax(1) == answer).float().mean()
+        print(f"step {step:4d}: correct {correct:.0%}")
+```
+
+```text
+step    1: correct 10%
+step  100: correct 100%
+step  300: correct 100%
+step 1000: correct 100%
+```
+
+After a hundred steps, everything is correct. It can't have memorized the answers, because the book is different every time. Here is where it looks:
+
+```python
+letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+torch.manual_seed(5)
+names, nums, ask, answer = puzzle(1)
+z, A = m(names, nums, ask)
+print(
+    "book:",
+    " ".join(
+        f"{letters[t]}{s}" for t, s in zip(names[0], nums[0])))
+print(f"asked {letters[ask]}, answered {z.argmax().item()}, "
+      f"looks at: {A[0].detach().numpy().round(2)}")
+```
+
+```text
+book: I1 W9 S3 M6 Z4 F4
+asked F, answered 4, looks at: [0.02 0.09 0.02 0.02 0.02 0.84]
+```
+
+<Visual id="phone-book" />
+
+Asked about F, it looks at F. Nobody told it to compare names. It worked out that to answer correctly, the query for "F" has to be similar to the key for "F" and different from all the others. Plotting the match score for every pair of names makes that visible:
+
+<Visual id="matching-names" />
+
+In Python this lookup would be `book["F"]`. Attention is a soft version of it. Every key is picked a little, so it has a derivative and can be learned with gradient descent.
+
+## No waiting in line
+
+All pairs of words are computed at once in a single matrix multiplication, and nobody waits for anybody. Word 100 is exactly one step from word 1, the same as from word 99. Both weaknesses of the RNN disappear together.
+
+## Limits
+
+A sentence of $n$ words has $n^2$ pairs to compare. Twice the length costs four times as much, which is why models with long context windows are expensive.
+
+Attention also doesn't know about order. "Dog bites man" and "man bites dog" are the same bag of words to it unless I tell it the positions as well. And attention weights show where a model takes information from, which isn't necessarily the reason for its answer, so an attention plot shouldn't be read as an explanation.
+
+The [next post](/en/writing/transformer/) adds positions and a few familiar pieces from chapter 5, and assembles a Transformer.

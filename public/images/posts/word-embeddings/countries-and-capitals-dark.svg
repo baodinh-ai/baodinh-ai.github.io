@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 372" width="600" height="372" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Arrows from countries to capitals all point the same way</title>
+<defs><marker id="aaxis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#82967b"/></marker></defs>
+<line x1="159" y1="297.9" x2="425.5" y2="319" stroke="#82967b" stroke-width="1.8" stroke-linecap="round" marker-end="url(#aaxis)"/>
+<circle cx="151" cy="297.9" r="6" fill="#3987e5" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="434.5" cy="319" r="6" fill="#d95926" stroke="#1a2723" stroke-width="1.5"/>
+<text x="139" y="302.9" font-size="16" fill="#e6ece4" text-anchor="end">france</text>
+<text x="446.5" y="324" font-size="16" fill="#e6ece4">paris</text>
+<line x1="182.4" y1="249.9" x2="452.9" y2="215.2" stroke="#82967b" stroke-width="1.8" stroke-linecap="round" marker-end="url(#aaxis)"/>
+<circle cx="174.4" cy="249.9" r="6" fill="#3987e5" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="461.9" cy="215.2" r="6" fill="#d95926" stroke="#1a2723" stroke-width="1.5"/>
+<text x="162.4" y="254.9" font-size="16" fill="#e6ece4" text-anchor="end">germany</text>
+<text x="473.9" y="220.2" font-size="16" fill="#e6ece4">berlin</text>
+<line x1="190.7" y1="57.4" x2="453.9" y2="83.4" stroke="#82967b" stroke-width="1.8" stroke-linecap="round" marker-end="url(#aaxis)"/>
+<circle cx="182.7" cy="57.4" r="6" fill="#3987e5" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="462.9" cy="83.4" r="6" fill="#d95926" stroke="#1a2723" stroke-width="1.5"/>
+<text x="170.7" y="62.4" font-size="16" fill="#e6ece4" text-anchor="end">japan</text>
+<text x="474.9" y="88.4" font-size="16" fill="#e6ece4">tokyo</text>
+<line x1="128" y1="204.3" x2="448.3" y2="189.3" stroke="#82967b" stroke-width="1.8" stroke-linecap="round" marker-end="url(#aaxis)"/>
+<circle cx="120" cy="204.3" r="6" fill="#3987e5" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="457.3" cy="189.3" r="6" fill="#d95926" stroke="#1a2723" stroke-width="1.5"/>
+<text x="108" y="209.3" font-size="16" fill="#e6ece4" text-anchor="end">russia</text>
+<text x="469.3" y="194.3" font-size="16" fill="#e6ece4">moscow</text>
+<line x1="131.8" y1="345.9" x2="381.8" y2="343" stroke="#82967b" stroke-width="1.8" stroke-linecap="round" marker-end="url(#aaxis)"/>
+<circle cx="123.8" cy="345.9" r="6" fill="#3987e5" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="390.8" cy="343" r="6" fill="#d95926" stroke="#1a2723" stroke-width="1.5"/>
+<text x="111.8" y="350.9" font-size="16" fill="#e6ece4" text-anchor="end">italy</text>
+<text x="402.8" y="348" font-size="16" fill="#e6ece4">rome</text>
+<line x1="220.3" y1="24" x2="439.7" y2="59.4" stroke="#82967b" stroke-width="1.8" stroke-linecap="round" marker-end="url(#aaxis)"/>
+<circle cx="212.3" cy="24" r="6" fill="#3987e5" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="448.7" cy="59.4" r="6" fill="#d95926" stroke="#1a2723" stroke-width="1.5"/>
+<text x="200.3" y="29" font-size="16" fill="#e6ece4" text-anchor="end">china</text>
+<text x="460.7" y="64.4" font-size="16" fill="#e6ece4">beijing</text>
+<line x1="148.4" y1="321.9" x2="461" y2="295" stroke="#82967b" stroke-width="1.8" stroke-linecap="round" marker-end="url(#aaxis)"/>
+<circle cx="140.4" cy="321.9" r="6" fill="#3987e5" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="470" cy="295" r="6" fill="#d95926" stroke="#1a2723" stroke-width="1.5"/>
+<text x="128.4" y="326.9" font-size="16" fill="#e6ece4" text-anchor="end">spain</text>
+<text x="482" y="300" font-size="16" fill="#e6ece4">madrid</text>
+<line x1="177.3" y1="273.9" x2="447.9" y2="271" stroke="#82967b" stroke-width="1.8" stroke-linecap="round" marker-end="url(#aaxis)"/>
+<circle cx="169.3" cy="273.9" r="6" fill="#3987e5" stroke="#1a2723" stroke-width="1.5"/>
+<circle cx="456.9" cy="271" r="6" fill="#d95926" stroke="#1a2723" stroke-width="1.5"/>
+<text x="157.3" y="278.9" font-size="16" fill="#e6ece4" text-anchor="end">greece</text>
+<text x="468.9" y="276" font-size="16" fill="#e6ece4">athens</text>
+</svg>

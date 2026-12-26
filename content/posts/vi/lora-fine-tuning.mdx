@@ -1,0 +1,265 @@
+---
+title: 'Fine-tune bằng LoRA'
+description: 'Dạy Qwen3-0.6B viết lục bát mà chỉ học 0,19% số tham số. Perplexity trên thơ chưa đọc giảm từ 4,47 xuống 4,09, câu cú đã ra dáng, nhưng nó bắt đầu quên tiếng Việt thường ngày.'
+englishTitle: 'Fine-Tuning with LoRA'
+englishDescription: 'Teaching Qwen3-0.6B Vietnamese verse while training 0.19% of its parameters. Perplexity on unseen verse drops from 4.47 to 4.09 and its lines start to scan, but it gets worse at everything else.'
+slug: lora-fine-tuning
+lang: vi
+type: guide
+date: 2027-03-06
+tags:
+  - llm
+  - deep-learning
+  - optimization
+draft: true
+series: ml-den-agent
+chapter: 7
+order: 59
+related:
+  - transfer-learning
+  - tiny-gpt
+  - quantization
+visuals:
+  - kind: image
+    id: hai-bang-mong
+    src: /images/posts/lora-fine-tuning/hai-bang-mong.svg
+    srcDark: /images/posts/lora-fine-tuning/hai-bang-mong-dark.svg
+    alt: 'Bảng trọng số W cỡ 2048 nhân 1024 bị đóng băng, 2,1 triệu số. Cộng thêm tích của hai bảng rất mỏng: B cỡ 2048 nhân 8 và A cỡ 8 nhân 1024, tổng cộng 25 nghìn số, là phần được học.'
+    caption: 'Hình 1. Một lớp query của Qwen3-0.6B. Phần cam thật ra còn mỏng hơn hình vẽ.'
+---
+
+[GPT nhỏ](/vi/writing/tiny-gpt/) chỉ đọc Truyện Kiều nên nó viết ra những câu nghe như thơ mà không có nghĩa. Mình có kết ở đó rằng nó cần đọc nhiều tiếng Việt trước rồi mới học Kiều. Qwen3-0.6B-Base thì đã đọc nhiều rồi. Giờ tới phần học Kiều.
+
+Cách quen thuộc là [fine-tune](/vi/writing/transfer-learning/): train tiếp cả mạng từ trọng số đã có. Với 596 triệu tham số thì mỗi tham số còn cần chỗ cho gradient và hai con số của Adam, cộng lại khoảng 7 GB, và học xong lại phải cất nguyên một mô hình 1,2 GB nữa.
+
+## Chỉ học phần chênh lệch
+
+LoRA để nguyên bảng trọng số $W$ và học một phần cộng thêm:
+
+$$
+W' = W + s \cdot BA
+$$
+
+$B$ và $A$ là hai bảng rất mỏng. Bảng query của Qwen3 có 2048 × 1024 số, còn $B$ là 2048 × 8 và $A$ là 8 × 1024.
+
+<Visual id="hai-bang-mong" />
+
+Con số 8 gọi là **hạng** (rank). Tích của hai bảng này cũng lớn bằng $W$, nhưng nó chỉ thay đổi được $W$ theo 8 hướng. Ý của LoRA là để làm quen một việc mới thì chừng đó hướng thường đã đủ.
+
+```python title="lora.py"
+import torch
+from torch import nn
+
+class LoRA(nn.Module):
+    def __init__(self, goc, r=8, he_so=2.0):
+        super().__init__()
+        self.goc, self.he_so = goc, he_so
+        vao, ra = goc.in_features, goc.out_features
+        self.A = nn.Parameter(torch.randn(r, vao) / r)
+        self.B = nn.Parameter(torch.zeros(ra, r))
+
+    def forward(self, x):
+        them = x.to(self.A.dtype) @ self.A.T @ self.B.T
+        return self.goc(x) + (self.he_so * them).to(x.dtype)
+
+def gan_lora(m, ten=("q_proj", "v_proj"), r=8):
+    m.requires_grad_(False)            # khóa mô hình gốc
+    for khoi in m.model.layers:
+        for t in ten:
+            goc = getattr(khoi.self_attn, t)
+            setattr(khoi.self_attn, t, LoRA(goc, r))
+    return [p for p in m.parameters() if p.requires_grad]
+```
+
+`B` bắt đầu bằng 0 nên lúc mới gắn, phần cộng thêm bằng 0 và mô hình chưa đổi gì.
+
+```python
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer
+from lora import gan_lora
+
+TEN = "Qwen/Qwen3-0.6B-Base"
+tk = AutoTokenizer.from_pretrained(TEN)
+m = AutoModelForCausalLM.from_pretrained(
+    TEN, dtype=torch.bfloat16)
+tong = sum(p.numel() for p in m.parameters())
+
+x = tk("Trăm năm trong cõi người ta", return_tensors="pt")
+torch.manual_seed(0)
+with torch.no_grad():
+    truoc = m(**x).logits
+    tham_so = gan_lora(m)
+    sau = m(**x).logits
+n = sum(p.numel() for p in tham_so)
+print("giống lúc chưa gắn:", torch.equal(truoc, sau))
+print(f"học {n:,} trên {tong:,} tham số ({n / tong:.2%})")
+```
+
+```text
+giống lúc chưa gắn: True
+học 1,146,880 trên 596,049,920 tham số (0.19%)
+```
+
+Mình chỉ gắn vào query và value của 28 khối. 1,1 triệu tham số, hơn GPT nhỏ một chút.
+
+## Trước khi học
+
+Mình giữ lại 300 câu cuối như mọi lần, và đo thêm perplexity trên các bài blog này để xem học Kiều có làm nó quên tiếng Việt thường ngày không.
+
+```python
+from torch.nn import functional as F
+
+cau = open("kieu.txt").read().splitlines()
+blog = [d.split("\t")[3]
+        for d in open("blog.vi.tsv").read().splitlines()]
+hoc = tk("\n".join(cau[:-300]) + "\n",
+         return_tensors="pt").input_ids[0]
+kieu, blog = "\n".join(cau[-300:]), "\n".join(blog[:60])
+
+@torch.no_grad()
+def perplexity(van, N=1024):             # trên mỗi ký tự
+    ids, tong = tk(van, return_tensors="pt").input_ids[0], 0
+    for i in range(0, len(ids) - 1, N):
+        x = ids[i:i + N + 1]
+        z = m(x[None, :-1]).logits[0].float()
+        tong += F.cross_entropy(z, x[1:], reduction="sum")
+    return (tong / len(van)).exp().item()
+
+print(f"{len(hoc):,} token để học")
+```
+
+```text
+33,010 token để học
+```
+
+`tho.py` là mấy hàm đếm tiếng và lấy vần trong [bài GPT nhỏ](/vi/writing/tiny-gpt/).
+
+```python
+from tho import hop_van, tieng
+
+@torch.no_grad()
+def viet(b=16, dai=160):
+    torch.manual_seed(0)
+    x = tk(["Trăm năm trong cõi người ta,\n"] * b,
+           return_tensors="pt")
+    y = m.generate(**x, max_new_tokens=dai, do_sample=True,
+                   temperature=0.8, top_k=0)
+    return [tk.decode(r).split("\n") for r in y]
+
+def cham(tho):
+    tho = [b[1:-1] for b in tho]         # bỏ câu cho sẵn
+    dai = [len(tieng(c)) for b in tho for c in b]
+    dung = sum(d in (6, 8) for d in dai) / len(dai)
+    chep = sum(c in cau for b in tho for c in b)
+    print(f"{len(dai)} câu, đúng 6 hoặc 8 tiếng {dung:.0%}, "
+          f"hợp vần {hop_van(tho):.0%}, chép nguyên {chep}")
+
+tho = viet()
+print("\n".join(tho[0][:6]))
+cham(tho)
+```
+
+```text
+Trăm năm trong cõi người ta,
+trăm năm đời đời người ta,
+tout cõi mọi cõi trời dưới,
+la đã thay thế từng ngày
+Đường đời xưa đời đời đời,
+người sống thế tục thế tục,
+224 câu, đúng 6 hoặc 8 tiếng 48%, hợp vần 0%, chép nguyên 9
+```
+
+Đưa cho câu đầu Truyện Kiều, nó hiểu đây là thơ và xuống dòng đều đặn. Nhưng chưa tới một nửa số câu có đúng 6 hoặc 8 tiếng, và không cặp nào vần.
+
+## Học 150 bước
+
+```python
+torch.manual_seed(0)
+toi_uu = torch.optim.AdamW(tham_so, lr=3e-4, weight_decay=0)
+print("bước  Kiều  blog")
+for buoc in range(151):
+    if buoc % 50 == 0:
+        print(f"{buoc:4d}  {perplexity(kieu):.2f}  "
+              f"{perplexity(blog):.2f}", flush=True)
+    i = torch.randint(len(hoc) - 128, (4, 1))
+    x = hoc[i + torch.arange(129)]
+    z = m(x[:, :-1]).logits.float().flatten(0, 1)
+    loss = F.cross_entropy(z, x[:, 1:].flatten())
+    toi_uu.zero_grad()
+    loss.backward()
+    toi_uu.step()
+```
+
+```text
+bước  Kiều  blog
+   0  4.47  2.76
+  50  4.17  3.19
+ 100  4.09  3.37
+ 150  4.13  3.59
+```
+
+Cả lượt này mất khoảng 15 phút trên CPU. Perplexity trên Kiều thấp nhất ở bước 100 rồi nhích lên, dấu hiệu nó bắt đầu học thuộc những câu đã thấy. Lần đầu mình để learning rate `1e-3`, tới bước 200 con số này đã quay lên 4,39.
+
+Cột bên phải thì chỉ có đi lên, từ 2,76 tới 3,59. Càng quen với Kiều, nó càng đọc kém văn của thế kỷ này. Chỉ học 0,19% số tham số mà vẫn quên được.
+
+```python
+tho = viet()
+print("\n".join(tho[0][:10]))
+cham(tho)
+```
+
+```text
+Trăm năm trong cõi người ta,
+Bất nặng đến đâu đường nhau cũng cõi.
+Kể chăng trọng về đâu đã xa?
+Duyên duyên chịu mức giang hồ có dễ.
+Xót mình càng thương giai càng đau,
+Tinh thần càng nhớ đến đã càng khôn!
+Nỗi lòng ngọc ngọc cành cành,
+Đấu tơ mới khát ắt biết đến ai?
+Một mối tơ tơi tể đã đầy,
+Nửa truyền xuống hòe, nửa nước xanh trường.
+208 câu, đúng 6 hoặc 8 tiếng 64%, hợp vần 3%, chép nguyên 0
+```
+
+Từ 48% lên 64% số câu đúng 6 hoặc 8 tiếng, và không câu nào chép nguyên. Chữ nào cũng là chữ thật, có những câu đọc lên gần như hiểu được, điều GPT nhỏ không làm nổi.
+
+Vần thì chỉ được 3%, trong khi GPT nhỏ được 13%. Mình đoán là do token. GPT nhỏ viết từng ký tự nên thấy "ta" và "là" cùng kết thúc bằng "a", còn với Qwen thì đó là hai con số chẳng liên quan gì nhau.
+
+## Gộp lại
+
+Học xong thì có thể cộng $s \cdot BA$ thẳng vào $W$ rồi bỏ hai bảng mỏng đi. Mô hình trở lại đúng cấu trúc cũ, chạy nhanh như cũ.
+
+```python
+x = tk(kieu, return_tensors="pt").input_ids[:, :200]
+with torch.no_grad():
+    truoc = m(x).logits.argmax(-1)
+    for khoi in m.model.layers:
+        for t in ("q_proj", "v_proj"):
+            l = getattr(khoi.self_attn, t)
+            them = l.he_so * l.B @ l.A
+            l.goc.weight += them.to(l.goc.weight.dtype)
+            setattr(khoi.self_attn, t, l.goc)
+    sau = m(x).logits.argmax(-1)
+print(f"token đoán giống nhau: "
+      f"{(truoc == sau).float().mean():.0%}")
+print(f"perplexity sau khi gộp: {perplexity(kieu):.2f}")
+print(f"LoRA {n * 4 / 1e6:.1f} MB, "
+      f"mô hình {tong * 2 / 1e6:,.0f} MB")
+```
+
+```text
+token đoán giống nhau: 96%
+perplexity sau khi gộp: 4.12
+LoRA 4.6 MB, mô hình 1,192 MB
+```
+
+96% token đoán giống lúc chưa gộp. Không đủ 100% vì tổng phải làm tròn lại về 16 bit, còn perplexity thì gần như không đổi.
+
+Nếu không gộp thì phần học thêm chỉ là một file 4,6 MB. Một mô hình gốc có thể đi kèm nhiều file như vậy, mỗi việc một file, cần cái nào thì gắn cái đó.
+
+## Giới hạn
+
+Mình không thử nhiều hạng khác nhau, cũng không so với fine-tune cả mạng. Muốn nó bớt quên thì có thể trộn thêm văn thường vào lúc học, hoặc đơn giản là dừng sớm hơn.
+
+Học Kiều xong nó vẫn là một mô hình viết tiếp. Hỏi nó một câu thì nó cũng chỉ viết tiếp câu đó. [Bài sau](/vi/writing/from-base-model-to-assistant/) dùng lại đúng `lora.py` này để dạy nó trả lời.

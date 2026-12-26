@@ -1,0 +1,213 @@
+---
+title: 'BatchNorm and LayerNorm'
+description: 'Normalize after every layer and a ten-layer network survives bad starting weights and a learning rate 20 times larger. Forget one eval() call and it can drop from 82.9% to 21.5%.'
+slug: batch-and-layer-normalization
+lang: en
+type: note
+date: 2027-02-05
+tags: [deep-learning, statistics]
+draft: true
+series: ml-den-agent
+chapter: 5
+order: 40
+translationOf: batch-and-layer-normalization
+related:
+  - vanishing-gradients-and-initialization
+  - descriptive-statistics
+  - momentum-and-adam
+visuals:
+  - kind: image
+    id: through-ten-layers
+    src: /images/posts/batch-and-layer-normalization/through-ten-layers.svg
+    srcDark: /images/posts/batch-and-layer-normalization/through-ten-layers-dark.svg
+    alt: 'Two panels showing the spread of the values through ten layers. Without normalization, starting weights of 0.5 climb to nearly a million, 0.02 falls to almost 10⁻⁸, and only 0.14 stays level. With BatchNorm, all three lines coincide at 1.'
+    caption: 'Figure 1. Spread of the values just before ReLU, for three sizes of starting weights. On the right, the three lines lie on top of each other.'
+  - kind: image
+    id: columns-or-rows
+    src: /images/posts/batch-and-layer-normalization/columns-or-rows.svg
+    srcDark: /images/posts/batch-and-layer-normalization/columns-or-rows-dark.svg
+    alt: 'Three tables with 8 rows and 5 columns, one row per image and one column per unit. The first has a few columns that are all orange or all blue. One column is outlined in the BatchNorm table, one row in the LayerNorm table.'
+    caption: 'Figure 2. BatchNorm averages down a column, across images. LayerNorm averages along a row, within one image.'
+---
+
+Good initialization lets a signal pass through ten layers without fading or blowing up, but only at [the start](/en/writing/vanishing-gradients-and-initialization/). **Batch normalization** does that at every step. After each linear layer, it brings every unit to mean 0 and standard deviation 1, measured on the batch of images being processed.
+
+```python title="normalization.py"
+import torch
+from torch import nn
+from torchvision.datasets import FashionMNIST
+
+train = FashionMNIST("data", train=True, download=True)
+test = FashionMNIST("data", train=False)
+X = (
+    train.data[:20000].flatten(1).float() / 255 - 0.286
+) / 0.353
+X_test = (test.data.flatten(1).float() / 255 - 0.286) / 0.353
+y, y_test = train.targets[:20000], test.targets
+```
+
+```python
+class BatchNorm(nn.Module):
+    def __init__(self, k):
+        super().__init__()
+        self.gamma = nn.Parameter(torch.ones(k))
+        self.beta = nn.Parameter(torch.zeros(k))
+        self.register_buffer("mean", torch.zeros(k))
+        self.register_buffer("var", torch.ones(k))
+
+    def forward(self, Z):
+        if self.training:
+            mean, var = Z.mean(0), Z.var(0, correction=0)
+            with torch.no_grad():  # remember for test time
+                self.mean += 0.1 * (mean - self.mean)
+                self.var += 0.1 * (Z.var(0) - self.var)
+        else:
+            mean, var = self.mean, self.var
+        Z = (Z - mean) / torch.sqrt(var + 1e-5)
+        return self.gamma * Z + self.beta
+```
+
+There are two extra learned parameters, `gamma` and `beta`. If the network wants a different scale, it can set one through these two numbers. The `else` branch is for actual use, which I get to below.
+
+The results match PyTorch's `nn.BatchNorm1d`, both in training and in evaluation:
+
+```python
+torch.manual_seed(0)
+Z = 5 + 3 * torch.randn(64, 4)
+mine, theirs = BatchNorm(4), nn.BatchNorm1d(4)
+print(torch.allclose(mine(Z), theirs(Z), atol=1e-5))
+mine.eval()
+theirs.eval()
+print(torch.allclose(mine(Z), theirs(Z), atol=1e-5))
+```
+
+```text
+True
+True
+```
+
+## Learning from a bad start
+
+I take the ten-layer ReLU network from the previous post and try three sizes of starting weights.
+
+```python
+def build(norm, std, depth=10):
+    torch.manual_seed(0)
+    layers = []
+    for i in range(depth):
+        l = nn.Linear(784 if i == 0 else 100, 100)
+        nn.init.normal_(l.weight, std=std)
+        nn.init.zeros_(l.bias)
+        layers += (
+            [l] + ([norm(100)] if norm else []) + [nn.ReLU()])
+    return nn.Sequential(*layers, nn.Linear(100, 10))
+
+def fit(m, lr=0.05, epochs=3, batch=128):
+    torch.manual_seed(0)
+    optimizer = torch.optim.SGD(
+        m.parameters(), lr=lr, momentum=0.9)
+    m.train()
+    for _ in range(epochs):
+        for i in torch.randperm(len(y)).split(batch):
+            loss = nn.functional.cross_entropy(m(X[i]), y[i])
+            optimizer.zero_grad()
+            loss.backward()
+            optimizer.step()
+    m.eval()
+    with torch.no_grad():
+        ok = m(X_test).argmax(1) == y_test
+    return ok.float().mean().item()
+
+for std in [0.02, 0.1414, 0.5]:
+    a = fit(build(None, std))
+    b = fit(build(BatchNorm, std))
+    print(f"std {std:<6}: without {a:.1%}, "
+          f"BatchNorm {b:.1%}")
+```
+
+```text
+std 0.02  : without 10.0%, BatchNorm 81.7%
+std 0.1414: without 78.9%, BatchNorm 82.9%
+std 0.5   : without 10.0%, BatchNorm 80.8%
+```
+
+<Visual id="through-ten-layers" />
+
+Without normalization, only the middle value learns. With BatchNorm all three are above 80%, because any layer that stretches or shrinks the values gets pulled back. The learning rate is also easier to choose:
+
+```python
+for lr in [0.01, 0.05, 0.2, 1.0]:
+    a = fit(build(None, 0.1414), lr)
+    b = fit(build(BatchNorm, 0.1414), lr)
+    print(f"lr {lr:<4}: without {a:.1%}, BatchNorm {b:.1%}")
+```
+
+```text
+lr 0.01: without 79.8%, BatchNorm 82.2%
+lr 0.05: without 78.9%, BatchNorm 82.9%
+lr 0.2 : without 10.0%, BatchNorm 83.6%
+lr 1.0 : without 10.0%, BatchNorm 78.2%
+```
+
+At 0.2 the plain network has broken down completely, while the one with BatchNorm gets 83.6%, the best in the table. A larger learning rate also means faster training.
+
+## Don't forget eval()
+
+During training, the result for one image depends on the other images in the batch, because they all contribute to the mean. In actual use that can't work, since there may be only one image. So BatchNorm keeps a running average on the side, and `m.eval()` tells it to switch to that.
+
+```python
+m = build(BatchNorm, 0.1414)
+print(f"m.eval(): {fit(m):.1%}")
+m.train()
+with torch.no_grad():
+    for batch in [2, 8, 128]:
+        d = [
+            m(X_test[i : i + batch]).argmax(1)
+            == y_test[i : i + batch]
+            for i in range(0, 1024, batch)]
+        print(f"eval forgotten, {batch:3d} at a time: "
+              f"{torch.cat(d).float().mean():.1%}")
+```
+
+```text
+m.eval(): 82.9%
+eval forgotten,   2 at a time: 21.5%
+eval forgotten,   8 at a time: 62.1%
+eval forgotten, 128 at a time: 82.8%
+```
+
+Forgetting `eval()` raises no error. Scoring in batches of 128 still looks fine. Then the model goes into use, two images at a time, and only 21.5% come out right.
+
+## LayerNorm
+
+**Layer normalization** changes the direction. It averages over the units of one image instead of over the images for one unit.
+
+<Visual id="columns-or-rows" />
+
+```python
+def layernorm(Z):
+    mean = Z.mean(-1, keepdim=True)
+    var = Z.var(-1, keepdim=True, correction=0)
+    return (Z - mean) / torch.sqrt(var + 1e-5)
+
+print(
+    torch.allclose(
+        layernorm(Z), nn.LayerNorm(4)(Z), atol=1e-5))
+print(torch.allclose(layernorm(Z)[:1], layernorm(Z[:1])))
+ln = build(nn.LayerNorm, 0.1414)
+print(f"network with LayerNorm: {fit(ln):.1%}")
+```
+
+```text
+True
+True
+network with LayerNorm: 82.0%
+```
+
+The second `True` is the important difference. An image gives the same result alone or together with 63 others, so LayerNorm behaves the same in training and in use, at any batch size. In this example it's slightly behind BatchNorm, but for text, where every sentence has a different length, it's much more convenient. The Transformer in the next chapter uses LayerNorm.
+
+## Limits
+
+Why BatchNorm helps as much as it does is still debated. The original paper argued that it keeps the input of each layer stable, while later studies suggest that most of the effect comes from a smoother loss. In practice, the thing to watch is very small batches, because the mean of a few images is noisy.
+
+The network is now much easier to train. But training well on 20,000 images doesn't mean predicting well on new ones, especially with only a thousand images to learn from. That's the subject of the [next post](/en/writing/dropout-and-weight-decay/).

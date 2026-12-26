@@ -1,0 +1,210 @@
+---
+title: 'KV cache: đừng đọc lại từ đầu'
+description: 'Không có cache, mỗi chữ mới chậm dần vì mô hình đọc lại cả đoạn. Giữ lại key và value thì tốc độ gần như đi ngang, đổi lại mỗi token tốn thêm 115 KB bộ nhớ.'
+englishTitle: 'The KV Cache: Stop Rereading Everything'
+englishDescription: 'Without a cache, every new token gets slower because the model rereads the whole text. Keeping the keys and values holds the speed nearly flat, at 115 KB of memory per token.'
+slug: kv-cache
+lang: vi
+type: note
+date: 2027-03-03
+tags:
+  - llm
+  - deep-learning
+  - algorithms
+draft: true
+series: ml-den-agent
+chapter: 7
+order: 57
+related:
+  - attention
+  - transformer
+  - choosing-the-next-token
+visuals:
+  - kind: image
+    id: bang-attention
+    src: /images/posts/kv-cache/bang-attention.svg
+    srcDark: /images/posts/kv-cache/bang-attention-dark.svg
+    alt: 'Hai bảng tam giác attention cho sáu token. Bên trái, không có cache, cả 21 ô đều phải tính khi thêm token thứ sáu. Bên phải, có cache, chỉ hàng cuối gồm sáu ô được tính, 15 ô phía trên không phải tính lại.'
+    caption: 'Hình 1. Khi thêm token thứ sáu, chỉ hàng cuối là mới.'
+---
+
+Lúc dùng chatbot, thường phải đợi một chút mới thấy chữ đầu tiên, rồi các chữ sau chạy ra đều đều. Hai giai đoạn đó làm hai việc khác nhau, và thứ nằm giữa là **KV cache**.
+
+## Phần nào tính lại là thừa?
+
+Viết thêm một token thì mô hình phải đọc cả đoạn đã có. Token tiếp theo, nó lại đọc cả đoạn đó cộng thêm một. Nhưng trong một GPT, chữ thứ năm chỉ được nhìn về phía trước. Thêm chữ thứ sáu vào thì [query, key và value](/vi/writing/attention/) của năm chữ đầu không đổi gì.
+
+<Visual id="bang-attention" />
+
+Hàng thứ sáu cần query của chữ thứ sáu, cộng với key và value của cả sáu chữ. Vậy chỉ cần cất key và value của các chữ cũ.
+
+## Thêm cache vào Transformer
+
+Mình viết lại phần đi tới cho lớp `GPT` ở [bài Transformer](/vi/writing/transformer/), trọng số để nguyên.
+
+```python title="cache.py"
+import torch
+from torch.nn import functional as F
+from transformer import GPT
+
+def attention(a, x, kho):          # a: lớp NhieuDau
+    b, t, d = x.shape
+    q, k, v = [z.view(b, t, a.dau, -1).transpose(1, 2)
+               for z in a.qkv(x).chunk(3, dim=-1)]
+    if kho:                        # nối vào phần đã có
+        k = torch.cat([kho[0], k], dim=2)
+        v = torch.cat([kho[1], v], dim=2)
+    kho[:] = [k, v]
+    H = F.scaled_dot_product_attention(
+        q, k, v, is_causal=t > 1)
+    return a.ra(H.transpose(1, 2).reshape(b, t, d))
+
+@torch.no_grad()
+def tiep(m, x, kho):               # x: chỉ các chữ mới
+    cu = kho[0][0].shape[2] if kho[0] else 0
+    h = m.chu(x) + m.vi_tri(cu + torch.arange(x.shape[1]))
+    for k, o in zip(m.khoi, kho):
+        h = h + attention(k.attn, k.ln1(h), o)
+        h = h + k.mlp(k.ln2(h))
+    return m.ra(m.ln(h))
+```
+
+`kho` là một danh sách, mỗi khối một cặp key và value. Lần đầu đưa cả đoạn vào thì cần mặt nạ như thường. Những lần sau chỉ có một chữ, nó được nhìn mọi thứ trong kho nên không cần che gì nữa.
+
+```python
+torch.manual_seed(0)
+m = GPT(V=127, d=256, lop=6, dau=8, N=1024).eval()
+x = torch.randint(127, (1, 300))
+kho = [[] for _ in m.khoi]
+tiep(m, x[:, :200], kho)           # đọc 200 chữ đầu
+for i in range(200, 300):          # rồi từng chữ một
+    z = tiep(m, x[:, i:i + 1], kho)
+with torch.no_grad():
+    print(torch.allclose(z[:, -1], m(x)[:, -1], atol=1e-4))
+```
+
+```text
+True
+```
+
+Kết quả khớp với cách tính lại từ đầu. Cache không làm gần đúng gì cả, nó chỉ thôi làm những việc thừa.
+
+## Nhanh hơn bao nhiêu?
+
+```python
+import time
+
+def do(co_cache, dai=1000):
+    x = torch.randint(127, (1, 1))
+    kho, moc = [[] for _ in m.khoi], [time.perf_counter()]
+    for _ in range(dai - 1):
+        with torch.no_grad():
+            z = tiep(m, x[:, -1:], kho) if co_cache else m(x)
+        x = torch.cat([x, z[:, -1:].argmax(-1)], dim=1)
+        moc.append(time.perf_counter())
+    return [1000 * (moc[i] - moc[i - 50]) / 50
+            for i in (100, 300, 500, 700, 900)]
+
+print("đã có       ", *[f"{i:5d}" for i in
+                        (100, 300, 500, 700, 900)])
+for ten, co in [("tính lại hết", False), ("có cache", True)]:
+    print(f"{ten:12s}", *[f"{t:5.1f}" for t in do(co)], "ms")
+```
+
+```text
+đã có          100   300   500   700   900
+tính lại hết   9.2  24.5  43.1  62.5  74.2 ms
+có cache       2.9   3.6   4.0   4.2   4.8 ms
+```
+
+Đó là thời gian cho mỗi chữ mới. Không có cache, chữ thứ 900 chậm gấp tám lần chữ thứ 100. Có cache thì chỉ từ gần 3 lên gần 5 mili giây.
+
+```chart
+type: line
+title: Thời gian cho mỗi chữ mới
+x: Số chữ đã có
+y: Mili giây
+yMin: 0
+data: |
+  n; Tính lại hết; Có cache
+  100; 9.2; 2.9
+  300; 24.5; 3.6
+  500; 43.1; 4.0
+  700; 62.5; 4.2
+  900; 74.2; 4.8
+caption: 'Hình 2. Mạng 6 khối, vector 256 chiều, chạy trên CPU.'
+```
+
+## Trên một mô hình thật
+
+```python
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+TEN = "Qwen/Qwen3-0.6B"
+tk = AutoTokenizer.from_pretrained(TEN)
+q = AutoModelForCausalLM.from_pretrained(
+    TEN, dtype=torch.bfloat16).eval()
+bai = " ".join(d.split("\t")[3] for d in
+               open("blog.vi.tsv").read().splitlines()[:60])
+ids = tk(bai, return_tensors="pt").input_ids
+
+@torch.no_grad()
+def doc(x, kho=None):
+    t = time.perf_counter()
+    r = q(x, past_key_values=kho, use_cache=True,
+          logits_to_keep=1)
+    return r.past_key_values, time.perf_counter() - t
+
+doc(ids[:, :50])                   # chạy nháp một lần
+for n in (100, 400, 1600):
+    kho, dau = doc(ids[:, :n])
+    _, sau = doc(ids[:, n:n + 1], kho)
+    nang = sum(o.keys.nbytes + o.values.nbytes
+               for o in kho.layers) / 1e6
+    print(f"{n:4d} token: đọc {dau:.2f}s, token sau "
+          f"{sau:.2f}s, cache {nang:.0f} MB")
+```
+
+```text
+ 100 token: đọc 0.29s, token sau 0.11s, cache 12 MB
+ 400 token: đọc 1.16s, token sau 0.11s, cache 46 MB
+1600 token: đọc 5.16s, token sau 0.14s, cache 184 MB
+```
+
+Đây chính là hai giai đoạn lúc đầu bài. Đọc 1.600 token mất hơn năm giây vì phải tính hết một lượt. Sau đó mỗi token chỉ còn khoảng một phần mười giây.
+
+Cái giá là bộ nhớ. Qwen3-0.6B có 28 khối, mỗi khối giữ một key và một value, mỗi thứ 1.024 số, mỗi số 2 byte. Nhân lại là 115 KB cho một token. 1.600 token là 184 MB, và nếu dùng hết 40 nghìn token mà mô hình này cho phép thì cache nặng hơn 4,5 GB, gần gấp bốn lần chính mô hình. Mô hình này đã tiết kiệm rồi: 16 đầu query dùng chung 8 cặp key và value, nếu không thì con số còn gấp đôi.
+
+## Dùng lại cho câu hỏi khác
+
+Cache chỉ phụ thuộc vào những gì đã đọc. Hai câu hỏi về cùng một tài liệu có thể dùng chung phần đọc tài liệu.
+
+```python
+import copy
+
+dau_chung = ids[:, :1500]
+hoi = [tk("\n\n" + h, return_tensors="pt").input_ids
+       for h in ["Tóm tắt đoạn trên trong một câu:",
+                 "Đoạn trên nói về mô hình nào?"]]
+kho, giay = doc(dau_chung)
+print(f"đọc phần chung: {giay:.2f}s")
+for h in hoi:
+    _, moi = doc(torch.cat([dau_chung, h], dim=1))
+    _, lai = doc(h, copy.deepcopy(kho))
+    print(f"câu hỏi {h.shape[1]} token: đọc lại hết "
+          f"{moi:.2f}s, dùng lại cache {lai:.2f}s")
+```
+
+```text
+đọc phần chung: 4.68s
+câu hỏi 10 token: đọc lại hết 4.63s, dùng lại cache 0.20s
+câu hỏi 11 token: đọc lại hết 4.90s, dùng lại cache 0.20s
+```
+
+Từ gần năm giây còn hai phần mười giây. Các dịch vụ gọi việc này là *prompt caching*. Nó chỉ chạy khi phần đầu giống hệt nhau từng token, nên cái gì cố định thì để lên trước, cái gì hay đổi thì để cuối. Một agent gọi mô hình hàng chục lần trên cùng một cuộc hội thoại dài dần sống được là nhờ chỗ này.
+
+## Giới hạn
+
+Thời gian đo trên máy mình, máy bạn sẽ ra số khác, nhưng hình dạng hai đường thì giống. Cache cũng không cứu được mọi thứ: chữ mới vẫn phải nhìn qua mọi chữ cũ, nên khi đoạn văn dài tới hàng chục nghìn token thì đường màu dưới cũng sẽ dốc lên, và bộ nhớ thường hết trước.
+
+Muốn bớt bộ nhớ thì có thể lưu mỗi con số bằng ít bit hơn. [Bài sau](/vi/writing/quantization/) làm vậy với trọng số.

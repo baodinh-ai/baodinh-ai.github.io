@@ -1,0 +1,222 @@
+---
+title: 'Word embedding: hiểu một từ qua những từ đứng cạnh nó'
+description: 'Đếm xem từ nào hay đứng gần từ nào trong 12 triệu tiếng của Wikipedia, rút gọn bằng SVD, và được những vector mà paris − pháp + nhật bản cho ra tokyo.'
+englishTitle: 'Word Embeddings from Co-occurrence Counts'
+englishDescription: 'Count which words appear near each other in 12.7 million words of Wikipedia, compress with SVD, and get vectors where paris − france + japan lands on tokyo.'
+slug: word-embeddings
+lang: vi
+type: guide
+date: 2027-02-16
+tags:
+  - nlp
+  - linear-algebra
+  - unsupervised
+draft: true
+series: ml-den-agent
+chapter: 6
+order: 47
+related:
+  - tokenization-and-bpe
+  - principal-component-analysis
+  - vectors-and-dot-products
+visuals:
+  - kind: image
+    id: ban-do
+    src: /images/posts/word-embeddings/ban-do.svg
+    srcDark: /images/posts/word-embeddings/ban-do-dark.svg
+    alt: 'Khoảng năm mươi từ xếp trên mặt phẳng. Các con vật nằm một cụm, màu sắc một cụm, thành phố một cụm, đồ ăn thức uống một cụm, nghề nghiệp một cụm và các con số một cụm.'
+    caption: 'Hình 1. Các vector 200 chiều được ép xuống mặt phẳng bằng t-SNE. Màu là nhóm mình tô thêm, máy không được biết.'
+  - kind: image
+    id: nuoc-va-thu-do
+    src: /images/posts/word-embeddings/nuoc-va-thu-do.svg
+    srcDark: /images/posts/word-embeddings/nuoc-va-thu-do-dark.svg
+    alt: 'Các mũi tên nối tên nước ở bên trái với thủ đô ở bên phải, như pháp tới paris, nhật bản tới tokyo. Các mũi tên gần như song song và cùng chỉ sang phải.'
+    caption: 'Hình 2. Từ nước sang thủ đô là đi về cùng một hướng. Trục ngang là hướng trung bình đó.'
+---
+
+[Bài trước](/vi/writing/tokenization-and-bpe/) kết thúc với mỗi token một con số. Nhưng 512 và 513 đứng cạnh nhau không có nghĩa là hai từ đó liên quan gì. Mình cần một cách đổi từ thành vector sao cho "chó" nằm gần "mèo" và xa "Paris".
+
+Ý tưởng đến từ một câu của nhà ngôn ngữ học J. R. Firth năm 1957: biết một từ qua những từ đi cùng nó. Không cần từ điển. Nếu "chó" và "mèo" cùng hay đứng gần "nuôi", "con", "chuột", thì có lẽ chúng giống nhau.
+
+## Đếm
+
+Mình dùng một phần Wikipedia tiếng Việt.
+
+```python title="embedding.py"
+import re
+from collections import Counter
+
+import numpy as np
+
+van_ban = open("vi.txt").read().lower()
+tu = re.findall(r"[^\W\d_]+", van_ban)
+print(f"{len(tu):,} tiếng")
+```
+
+```text
+11,884,497 tiếng
+```
+
+Tiếng Việt có một rắc rối: dấu cách ngăn các tiếng, không phải các từ. "hà" và "nội" đứng riêng thì chẳng nói lên gì. Mình ghép những cặp tiếng đi với nhau nhiều hơn hẳn mức tình cờ.
+
+```python
+def ghep_cum(tu, nguong):
+    mot, hai = Counter(tu), Counter(zip(tu, tu[1:]))
+    n = len(tu)
+    cum = {(a, b) for (a, b), k in hai.items() if k > 100
+           and (k - 50) * n > nguong * mot[a] * mot[b]}
+    ra = []
+    for t in tu:
+        if ra and (ra[-1], t) in cum:
+            ra[-1] += "_" + t
+        else:
+            ra.append(t)
+    return ra
+
+tu = ghep_cum(tu, nguong=20)
+dem = Counter(tu)
+print([t for t, _ in dem.most_common(600) if "_" in t][:12])
+```
+
+```text
+['tháng_năm', 'có_thể', 'việt_nam', 'sử_dụng', 'ngày_tháng', 'một_số', 'thành_phố', 'đầu_tiên', 'quốc_gia', 'sau_khi', 'sau_đó', 'vào_ngày']
+```
+
+Cách này thô nhưng được việc. Nó cũng ghép nhầm vài cụm như "vào ngày", còn "hồ chí minh" thì bị tách đôi vì mỗi lần chỉ ghép hai tiếng.
+
+Giờ tới phần đếm. Với mỗi từ, xem bốn từ trước và bốn từ sau nó là gì.
+
+```python
+from scipy.sparse import coo_matrix
+
+V = 12_000  # giữ các từ hay gặp
+ten = np.array([t for t, _ in dem.most_common(V)])
+so = {t: i for i, t in enumerate(ten)}
+a = np.array([so[t] for t in tu if t in so])
+
+C = sum(
+    coo_matrix(
+        (np.ones(len(a) - d), (a[:-d], a[d:])), shape=(V, V)
+    ).tocsr()
+    for d in range(1, 5))
+C = (C + C.T).tocoo()                     # 4 từ mỗi bên
+print(f"{C.sum():,.0f} lượt đứng gần nhau")
+```
+
+```text
+71,343,980 lượt đứng gần nhau
+```
+
+Kết quả là một bảng 12.000 × 12.000, mỗi ô là số lần hai từ đứng gần nhau. Số đếm thô thì bị các từ như "và", "của" chiếm hết, vì từ nào cũng đứng gần chúng. Câu hỏi đúng hơn là: hai từ này gặp nhau nhiều hơn mức tình cờ bao nhiêu lần? Lấy log của tỉ lệ đó thì được **PMI**. Mình chỉ giữ các giá trị dương.
+
+$$
+\text{PMI}(a, b) = \log \frac{P(a, b)}{P(a)\,P(b)} .
+$$
+
+```python
+hang = np.asarray(C.sum(axis=1)).ravel()
+cot = hang ** 0.75                        # bớt ưu ái từ hiếm
+pmi = np.log(C.data * cot.sum() / (hang[C.row] * cot[C.col]))
+duong = pmi > 0
+P = coo_matrix((pmi[duong], (C.row[duong], C.col[duong])),
+               shape=(V, V)).tocsr()
+
+nhin = ["chó", "mèo", "paris", "tokyo"]
+canh = [
+    "nuôi", "con", "chuột", "thành_phố", "sân_bay", "thủ_đô"]
+B = P[[so[t] for t in nhin]][
+    :, [so[t] for t in canh]].toarray()
+print(" " * 5, *canh)
+for t, d in zip(nhin, B):
+    print(f"{t:6s}",
+          *[f"{x:{len(c)}.1f}" for x, c in zip(d, canh)])
+```
+
+```text
+      nuôi con chuột thành_phố sân_bay thủ_đô
+chó     2.8 3.7   2.9       0.0     0.0    0.0
+mèo     3.0 3.6   3.4       0.0     0.0    0.0
+paris   0.0 0.0   0.0       1.9     1.2    2.6
+tokyo   0.2 0.0   0.0       2.0     3.0    2.3
+```
+
+Hàng của "chó" và "mèo" gần như giống nhau. Hàng của "paris" và "tokyo" cũng vậy, và khác hẳn hai hàng trên. Mỗi hàng đã là một vector mô tả từ đó rồi.
+
+## Từ 12.000 cột còn 200
+
+Vector 12.000 chiều mà phần lớn bằng 0 thì cồng kềnh. SVD, họ hàng gần của [PCA](/vi/writing/principal-component-analysis/), rút bảng này còn 200 cột mà vẫn giữ những gì chung nhất.
+
+```python
+from sklearn.utils.extmath import randomized_svd
+
+U, s, _ = randomized_svd(P, n_components=200, random_state=0)
+E = U * np.sqrt(s)
+E /= np.linalg.norm(E, axis=1, keepdims=True)
+print(E.shape)
+```
+
+```text
+(12000, 200)
+```
+
+Đây là **word embedding**: mỗi từ là một vector 200 số. Tìm từ gần nhất bằng [cosine similarity](/vi/writing/vectors-and-dot-products/):
+
+```python
+def gan(v, k=5, bo=()):
+    diem = E @ v / np.linalg.norm(v)
+    ds = [i for i in np.argsort(-diem) if ten[i] not in bo][
+        :k]
+    return ", ".join(f"{ten[i]} {diem[i]:.2f}" for i in ds)
+
+for t in ["mèo", "hà_nội", "đỏ", "bác_sĩ", "bơi", "đá"]:
+    print(f"{t}: {gan(E[so[t]], bo=[t])}")
+```
+
+```text
+mèo: khỉ 0.78, chó 0.76, thỏ 0.72, sói 0.71, gấu 0.71
+hà_nội: hải_phòng 0.76, hồ_chí 0.74, chí_minh 0.69, tp_hồ 0.68, đà_nẵng 0.66
+đỏ: trắng 0.81, đen 0.81, nâu 0.81, xám 0.76, xanh 0.76
+bác_sĩ: khám 0.68, y_khoa 0.68, lâm_sàng 0.64, phẫu_thuật 0.63, bệnh_viện 0.63
+bơi: lội 0.81, trượt_băng 0.72, điền_kinh 0.69, môn_thể 0.67, ngoài_trời 0.66
+đá: đá_vôi 0.76, tảng 0.65, granit 0.64, trầm_tích 0.63, bazan 0.63
+```
+
+"hà nội" ở cạnh "hải phòng" và "đà nẵng", "đỏ" ở cạnh các màu khác. Mô hình chưa từng được nói cho biết đâu là thành phố, đâu là màu.
+
+<Visual id="ban-do" />
+
+## Cộng trừ với từ
+
+```python
+for a, b, c in [("pháp", "paris", "nhật_bản"),
+                ("pháp", "paris", "đức"),
+                ("anh", "london", "nga"),
+                ("nam", "vua", "nữ")]:
+    v = E[so[b]] - E[so[a]] + E[so[c]]
+    print(f"{b} - {a} + {c}:", gan(v, k=3, bo=[a, b, c]))
+```
+
+```text
+paris - pháp + nhật_bản: tokyo 0.64, osaka 0.55, fukuoka 0.54
+paris - pháp + đức: berlin 0.63, von 0.50, georg 0.44
+london - anh + nga: xô_viết 0.52, liên_xô 0.46, isbn 0.46
+vua - nam + nữ: hoàng_tử 0.60, lên_ngôi 0.58, công_chúa 0.56
+```
+
+Lấy Paris, bớt đi phần "Pháp", thêm vào phần "Nhật Bản", và từ gần nhất là Tokyo. Với Đức thì ra Berlin. Hướng đi từ nước tới thủ đô gần như giống nhau ở mọi nước:
+
+<Visual id="nuoc-va-thu-do" />
+
+Hai dòng cuối thì không đẹp như vậy. Ví dụ vua − nam + nữ rất nổi tiếng, nhưng ở đây ra "hoàng tử", còn "công chúa" đứng thứ ba. Và "anh" thì hỏng hẳn. Lý do dễ đoán: "anh" vừa là nước Anh, vừa là anh trai, vừa là cách gọi một người. Tất cả bị trộn vào một vector.
+
+## Còn word2vec?
+
+Tên hay được nhắc tới nhất là **word2vec** (2013). Nó không đếm trước, mà cho một mạng rất nhỏ tập đoán các từ xung quanh từ một từ cho trước, rồi lấy trọng số của mạng làm vector. Hai cách nghe khác nhau, nhưng năm 2014 Levy và Goldberg chỉ ra rằng word2vec đang ngầm phân tích một bảng PMI rất giống bảng ở trên. Mình chọn cách đếm vì nhìn thấy được từng bước.
+
+## Giới hạn
+
+Vector phản ánh đúng thứ đã đọc, kể cả thói quen và định kiến trong đó. Wikipedia viết nhiều về đá vôi và đá granit, nên "đá" ở đây là một loại vật liệu.
+
+Vậy "đá" trong "đá bóng" ở đâu? Một phần nằm trong cụm "bóng đá" mình đã ghép, phần còn lại bị trung bình hóa mất. Mỗi từ chỉ có một vector, dù đứng trong câu nào. Đây là chỗ mà attention sẽ sửa.
+
+Trước khi tới đó, cần một bài toán để mô hình học cách dùng cả câu: [đoán chữ tiếp theo](/vi/writing/neural-language-models/).

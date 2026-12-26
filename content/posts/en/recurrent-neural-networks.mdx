@@ -1,0 +1,277 @@
+---
+title: 'RNNs and LSTMs: Reading One Step at a Time'
+description: 'An RNN reads a sequence step by step and carries a memory, but it loses the first symbol after about 40 steps. An LSTM fixes that, provided its forget gate starts out open.'
+slug: recurrent-neural-networks
+lang: en
+type: guide
+date: 2027-02-19
+tags: [nlp, deep-learning]
+draft: true
+series: ml-den-agent
+chapter: 6
+order: 49
+translationOf: recurrent-neural-networks
+related:
+  - neural-language-models
+  - vanishing-gradients-and-initialization
+  - attention
+visuals:
+  - kind: image
+    id: one-word-at-a-time
+    src: /images/posts/recurrent-neural-networks/one-word-at-a-time.svg
+    srcDark: /images/posts/recurrent-neural-networks/one-word-at-a-time-dark.svg
+    alt: 'Five boxes h₁ to h₅ connected by orange arrows. Each takes one syllable of the poem’s first line, “Trăm năm trong cõi người.” An arrow up from the last box guesses the next one, “ta.”'
+    caption: 'Figure 1. The orange arrows are the hidden state, the only thing connecting a step to the ones before it. The syllables are the opening line of The Tale of Kiều.'
+  - kind: image
+    id: influence
+    src: /images/posts/recurrent-neural-networks/influence.svg
+    srcDark: /images/posts/recurrent-neural-networks/influence-dark.svg
+    alt: 'Influence of each symbol on the answer, on a power-of-ten axis. For the RNN and the standard LSTM it falls from about 10⁻² at the end of the sequence to below 10⁻¹⁴ at the start. For the LSTM with an open forget gate it stays nearly level around 10⁻³.'
+    caption: 'Figure 3. Gradient of the answer with respect to each symbol in a sequence of 60, measured before training.'
+  - kind: image
+    id: three-gates
+    src: /images/posts/recurrent-neural-networks/three-gates.svg
+    srcDark: /images/posts/recurrent-neural-networks/three-gates-dark.svg
+    alt: 'The long-term memory c runs along the top through a multiplication and an addition. The forget gate controls the multiplication, the input gate controls the addition, and the output gate decides which part of c is shown. All three gates take their signal from the hidden state h at the bottom.'
+    caption: 'Figure 2. An LSTM has a separate line for memory, and three gates decide what gets read and written there.'
+---
+
+The network in the [previous post](/en/writing/neural-language-models/) could only see exactly 12 characters. An **RNN** (recurrent neural network) removes that limit by reading the way a person does, one item at a time, carrying along whatever it remembers.
+
+## One step, over and over
+
+The memory is a vector $h$, called the **hidden state**. At each step, the network mixes the new input $x_t$ with the old memory to get the new memory:
+
+$$
+h_t = \tanh(x_t W_x + h_{t-1} W_h + b).
+$$
+
+<Visual id="one-word-at-a-time" />
+
+```python title="rnn.py"
+import torch
+from torch import nn
+
+def rnn(X, Wx, Wh, b):
+    h, out = torch.zeros(X.shape[1], len(Wh)), []
+    for x in X:  # one time step at a time
+        h = torch.tanh(x @ Wx + h @ Wh + b)
+        out.append(h)
+    return torch.stack(out)
+
+torch.manual_seed(0)
+X = torch.randn(7, 2, 3)  # 7 steps, 2 sequences, 3 columns
+m = nn.RNN(3, 5)
+Wx, Wh = m.weight_ih_l0.T, m.weight_hh_l0.T
+b = m.bias_ih_l0 + m.bias_hh_l0
+print(torch.allclose(rnn(X, Wx, Wh, b), m(X)[0], atol=1e-6))
+```
+
+```text
+True
+```
+
+There is only one set of weights, reused at every step, so it can read a sequence of any length. My function matches PyTorch's `nn.RNN`.
+
+## How long does it remember?
+
+I test it with a simple game. The first symbol is one of four kinds, and everything after it is noise. After reading the whole sequence, the network has to say what the first symbol was. Guessing would get 25%.
+
+```python
+class Memory(nn.Module):
+    def __init__(self, layer):
+        super().__init__()
+        self.layer = layer(8, 32)
+        self.out = nn.Linear(32, 4)
+
+    def forward(self, X):
+        # last step only
+        return self.out(self.layer(X)[0][-1])
+
+def puzzle(length, b=128):
+    X = torch.randint(4, 8, (length, b))  # all noise symbols
+    X[0] = y = torch.randint(4, (b,))     # except the first
+    return nn.functional.one_hot(X, 8).float(), y
+
+def train(layer, length):
+    torch.manual_seed(0)
+    m = Memory(layer)
+    optimizer = torch.optim.Adam(m.parameters(), lr=0.01)
+    for _ in range(600):
+        X, y = puzzle(length)
+        loss = nn.functional.cross_entropy(m(X), y)
+        optimizer.zero_grad()
+        loss.backward()
+        nn.utils.clip_grad_norm_(m.parameters(), 1.0)
+        optimizer.step()
+    X, y = puzzle(length, 2000)
+    return (m(X).argmax(1) == y).float().mean().item()
+
+for length in [5, 20, 40, 80]:
+    print(f"length {length:2d}: "
+          f"RNN correct {train(nn.RNN, length):.0%}")
+```
+
+```text
+length  5: RNN correct 100%
+length 20: RNN correct 100%
+length 40: RNN correct 52%
+length 80: RNN correct 31%
+```
+
+Twenty symbols are no problem. At 40 it's down to 52%, and at 80 it's close to guessing. The information could still travel to the end of the sequence, but the network never learns to hold on to it. The gradient shows why:
+
+```python
+def influence(layer, length=60):
+    torch.manual_seed(0)
+    m = Memory(layer)
+    X, y = puzzle(length)
+    X.requires_grad_()
+    nn.functional.cross_entropy(m(X), y).backward()
+    return X.grad.norm(dim=(1, 2))            # per time step
+
+g = influence(nn.RNN)
+print(" ".join(f"{v:.0e}" for v in g[[0, 20, 40, 59]]))
+```
+
+```text
+5e-17 3e-12 2e-07 1e-02
+```
+
+These four numbers are the influence of symbols 1, 21, 41, and 60 on the answer, in a sequence of 60. For the first symbol, about $10^{-17}$ is left. It's the [vanishing gradient](/en/writing/vanishing-gradients-and-initialization/) again: going back 59 steps means multiplying by the same matrix 59 times. To an RNN, a sequence of 60 is a network 60 layers deep.
+
+## LSTM: a separate line for memory
+
+An **LSTM** (long short-term memory, 1997) moves the long-term memory into its own vector $c$, and doesn't multiply it by any matrix.
+
+<Visual id="three-gates" />
+
+The three **gates** are vectors of numbers from 0 to 1, computed from the current input and the hidden state. The forget gate multiplies $c$: close to 1 keeps, close to 0 erases. The input gate decides what gets written. The output gate decides which part of $c$ is used at this step. When the forget gate is close to 1, $c$ passes through any number of steps almost untouched. The idea is very close to the [shortcuts](/en/writing/residual-connections/) in ResNet, and nearly twenty years older.
+
+```python
+def lstm_step(x, h, c, W, b):
+    f, i, g, o = (torch.cat([x, h], 1) @ W + b).chunk(
+        4, dim=1)
+    c = c * torch.sigmoid(f) + torch.sigmoid(i) * torch.tanh(
+        g)
+    return torch.tanh(c) * torch.sigmoid(o), c
+
+m = nn.LSTM(3, 5)
+W = torch.cat([m.weight_ih_l0, m.weight_hh_l0], 1).T
+b = m.bias_ih_l0 + m.bias_hh_l0
+i, f, g, o = [torch.arange(5) + 5 * k for k in range(4)]
+order = torch.cat([f, i, g, o])  # PyTorch puts i before f
+h = c = torch.zeros(2, 5)
+for x in X:
+    h, c = lstm_step(x, h, c, W[:, order], b[order])
+print(torch.allclose(h, m(X)[0][-1], atol=1e-6))
+```
+
+```text
+True
+```
+
+I thought that would be the end of it. Then I ran the game.
+
+```python
+def open_lstm(n_in, k):
+    m = nn.LSTM(n_in, k)
+    m.bias_hh_l0.data[k:2 * k] = 3.0  # open the forget gate
+    return m
+
+for length in [5, 20, 40, 80]:
+    print(f"length {length:2d}: "
+          f"LSTM {train(nn.LSTM, length):.0%}, LSTM, "
+          f"open gate {train(open_lstm, length):.0%}")
+for layer in [nn.LSTM, open_lstm]:
+    g = influence(layer)
+    print(" ".join(f"{v:.0e}" for v in g[[0, 20, 40, 59]]))
+```
+
+```text
+length  5: LSTM 100%, LSTM, open gate 100%
+length 20: LSTM 27%, LSTM, open gate 100%
+length 40: LSTM 24%, LSTM, open gate 100%
+length 80: LSTM 25%, LSTM, open gate 24%
+3e-15 2e-11 2e-07 4e-03
+3e-03 1e-03 1e-03 3e-03
+```
+
+PyTorch's standard LSTM does worse than the plain RNN and is already guessing at length 20. Right after initialization, the forget gate sits around $\sigma(0) = 0.5$, so every step erases half the memory. After 20 steps about a millionth is left, and the network gets no signal telling it to remember.
+
+The fix is one line: start the forget gate's bias at 3, so that $\sigma(3) \approx 0.95$. When it knows nothing yet, the default is to remember. Length 40 goes straight to 100%.
+
+<Visual id="influence" />
+
+Length 80 still doesn't work within 600 training steps, because even $0.95^{80}$ is only about 2%.
+
+## Back to the poem
+
+I put an LSTM in place of the 12-character network from the previous post, scored on the same last 300 lines. The gradient only goes back 64 steps before it's cut, so the program doesn't have to keep the whole poem in memory, while the hidden state is still passed on.
+
+```python
+lines = open("kieu.txt").read().splitlines()
+chars = sorted(set("\n".join(lines)))
+index = {c: i for i, c in enumerate(chars)}
+
+def encode(part):
+    return torch.tensor(
+        [index[c] for c in "\n".join(part) + "\n"])
+
+class KieuLSTM(nn.Module):
+    def __init__(self, V, d=64, k=192):
+        super().__init__()
+        self.emb = nn.Embedding(V, d)
+        self.lstm = nn.LSTM(d, k, batch_first=True)
+        self.drop = nn.Dropout(0.3)
+        self.out = nn.Linear(k, V)
+
+    def forward(self, x, state=None):
+        h, state = self.lstm(self.drop(self.emb(x)), state)
+        return self.out(self.drop(h)), state
+
+text, test = encode(lines[:-300]), encode(lines[-300:])
+# 32 parallel strips
+D = text[:len(text) // 32 * 32].view(32, -1)
+torch.manual_seed(0)
+m = KieuLSTM(len(chars))
+optimizer = torch.optim.AdamW(m.parameters(), lr=5e-3,
+                           weight_decay=0.05)
+schedule = torch.optim.lr_scheduler.LinearLR(
+    optimizer, 1, 0.05, 12 * 46)
+loss_fn = nn.functional.cross_entropy
+for epoch in range(1, 13):
+    m.train()
+    state = None
+    for i in range(0, D.shape[1] - 65, 64):
+        z, state = m(D[:, i:i + 64], state)
+        # cut the gradient here
+        state = [v.detach() for v in state]
+        loss = loss_fn(
+            z.flatten(0, 1), D[:, i + 1 : i + 65].flatten())
+        optimizer.zero_grad()
+        loss.backward()
+        nn.utils.clip_grad_norm_(m.parameters(), 1.0)
+        optimizer.step()
+        schedule.step()
+    if epoch in (1, 4, 12):
+        m.eval()
+        with torch.no_grad():
+            z = m(test[None, :-1])[0][0]
+        print(f"epoch {epoch:2d}: "
+              f"perplexity {loss_fn(z, test[1:]).exp():.2f}")
+```
+
+```text
+epoch  1: perplexity 8.94
+epoch  4: perplexity 6.25
+epoch 12: perplexity 5.37
+```
+
+A perplexity of 5.37 against 5.63. It's better, but by less than I hoped for something that can look back as far as it likes.
+
+## Limits
+
+An LSTM still has to squeeze everything it has read into one vector of fixed size. By the tenth line, the last syllable of the first line has been overwritten many times. It also has to read in order. Step 60 waits for step 59, so a GPU with thousands of cores doesn't help much.
+
+Both problems come from forcing the memory through every step. The [next post](/en/writing/attention/) drops the chain altogether and lets each word look straight at the word it needs.

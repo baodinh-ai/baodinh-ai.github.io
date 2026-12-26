@@ -1,0 +1,370 @@
+---
+title: 'Đo mô hình phân loại: khi accuracy chưa đủ'
+description: 'Đoán "không" cho tất cả 10.000 người cũng đúng 76,1%. Tự viết precision, recall, F1, ROC AUC trên dữ liệu thu nhập Adult, rồi chọn ngưỡng theo chi phí của từng loại sai.'
+englishTitle: 'Classification Metrics: Beyond Accuracy'
+englishDescription: 'Answering "no" for all 10,000 people is already 76.1% correct. Precision, recall, F1, and ROC AUC by hand on the Adult income data, then a threshold chosen by what each mistake costs.'
+slug: classification-metrics
+lang: vi
+type: guide
+date: 2027-01-05
+tags:
+  - ml
+  - evaluation
+  - classification
+draft: true
+series: ml-den-agent
+chapter: 2
+order: 20
+related:
+  - logistic-regression
+  - cross-validation-and-regression-metrics
+  - probability-and-bayes-rule
+visuals:
+  - kind: image
+    id: ma-tran-nham-lan
+    src: /images/posts/classification-metrics/ma-tran-nham-lan.svg
+    srcDark: /images/posts/classification-metrics/ma-tran-nham-lan-dark.svg
+    alt: 'Bảng hai hàng hai cột. Thật trên 50K: 1.449 người báo đúng, 944 người bỏ sót. Thật không quá 50K: 528 người báo nhầm, 7.079 người bỏ qua đúng. Precision khoanh cột đoán trên 50K, recall khoanh hàng thật trên 50K.'
+    caption: 'Hình 1. Precision nhìn dọc theo cột "đoán >50K". Recall nhìn ngang theo hàng "thật >50K".'
+---
+
+Mô hình ở [bài đọc chữ số](/vi/writing/softmax-regression/) đúng 98%, và mình tin con số đó vì mười chữ số nhiều gần như nhau. Lần này dữ liệu lệch hẳn về một phía. Bài này dùng một mô hình duy nhất, train một lần, rồi chấm nó bằng nhiều cách để xem mỗi cách nói lên điều gì.
+
+## Ai kiếm trên 50.000 đô?
+
+Bộ Adult lấy từ điều tra dân số Mỹ năm 1994, gồm 48.842 người với tuổi, nghề, học vấn, tình trạng hôn nhân và vài cột khác. Cần đoán thu nhập có trên 50.000 đô một năm không. Mình bỏ `fnlwgt` (trọng số lấy mẫu của cuộc điều tra) và `education` (trùng với cột số năm học), rồi chia ba tập.
+
+```python title="do_phan_loai.py"
+import numpy as np
+from sklearn.compose import (
+    make_column_selector, make_column_transformer)
+from sklearn.datasets import fetch_openml
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+
+adult = fetch_openml("adult", version=2, as_frame=True)
+X = adult.data.drop(columns=["fnlwgt", "education"])
+y = (adult.target == ">50K").astype(int).to_numpy()
+
+X_hoc, X_test, y_hoc, y_test = train_test_split(
+    X, y, test_size=10_000, random_state=0, stratify=y)
+X_train, X_val, y_train, y_val = train_test_split(
+    X_hoc, y_hoc, test_size=10_000, random_state=0, stratify=y_hoc)
+print(len(y_train), len(y_val), len(y_test))
+print(f"trên 50K: {y_test.mean():.1%}")
+```
+
+```text
+28842 10000 10000
+trên 50K: 23.9%
+```
+
+`stratify` giữ cho tỉ lệ người trên 50K bằng nhau ở cả ba tập.
+
+```python
+so = make_column_selector(dtype_include="number")
+chu = make_column_selector(dtype_include="category")
+mo_hinh = make_pipeline(
+    make_column_transformer(
+        (StandardScaler(), so),
+        (OneHotEncoder(handle_unknown="ignore"), chu)),
+    LogisticRegression(max_iter=2000)).fit(X_train, y_train)
+
+p_val = mo_hinh.predict_proba(X_val)[:, 1]
+p = mo_hinh.predict_proba(X_test)[:, 1]
+print(f"ai cũng đoán ≤50K  : đúng {np.mean(y_test == 0):.1%}")
+print("logistic regression: "
+      f"đúng {np.mean((p > 0.5) == y_test):.1%}")
+```
+
+```text
+ai cũng đoán ≤50K  : đúng 76.1%
+logistic regression: đúng 85.3%
+```
+
+Logistic regression đúng 85,3%. Nghe được đấy, cho tới khi nhìn dòng trên: trả lời "không" cho tất cả mọi người, chẳng cần nhìn cột nào, cũng đúng 76,1%. **Accuracy** chỉ đếm tổng số lần đúng, nên khi một lớp chiếm đa số thì riêng lớp đó đã kéo điểm lên cao.
+
+## Bốn ô
+
+Mỗi người rơi vào một trong bốn ô, tùy mô hình đoán gì và sự thật là gì.
+
+```python
+def dem(y, doan):
+    tp = np.sum((doan == 1) & (y == 1))     # báo có, đúng
+    fp = np.sum((doan == 1) & (y == 0))     # báo có, sai
+    fn = np.sum((doan == 0) & (y == 1))     # bỏ sót
+    tn = np.sum((doan == 0) & (y == 0))     # báo không, đúng
+    return tp, fp, fn, tn
+
+tp, fp, fn, tn = dem(y_test, p > 0.5)
+print(f"TP {tp}, FP {fp}, FN {fn}, TN {tn}")
+print(f"precision {tp / (tp + fp):.3f}, "
+      f"recall {tp / (tp + fn):.3f}")
+```
+
+```text
+TP 1449, FP 528, FN 944, TN 7079
+precision 0.733, recall 0.606
+```
+
+<Visual id="ma-tran-nham-lan" />
+
+Bảng này gọi là ma trận nhầm lẫn. Từ nó có hai câu hỏi tự nhiên. Trong những người mô hình báo là trên 50K, bao nhiêu phần đúng? Đó là **precision**, 73,3%. Trong những người thật sự trên 50K, mô hình tìm được bao nhiêu phần? Đó là **recall**, 60,6%.
+
+$$
+\text{precision} = \frac{TP}{TP + FP}, \qquad \text{recall} = \frac{TP}{TP + FN} .
+$$
+
+Kiểu đoán "không" cho tất cả có recall bằng 0, và lộ ra ngay là vô dụng. Precision của nó thì không tính được vì mẫu số bằng 0.
+
+Ở [bài Bayes](/vi/writing/probability-and-bayes-rule/), precision chính là xác suất mắc bệnh khi đã xét nghiệm dương tính, còn recall là xác suất dương tính khi đã mắc bệnh. Hai con số cùng tử số nhưng chia cho hai nhóm người khác nhau, và rất dễ bị đọc nhầm thành nhau.
+
+## Kéo ngưỡng thì được bên này mất bên kia
+
+Mô hình trả về xác suất. Con số 0,5 là do mình chọn để biến xác suất thành có hoặc không, và mình có thể chọn số khác.
+
+```python
+def thuoc_do(y, doan):
+    tp, fp, fn, tn = dem(y, doan)
+    return (
+        tp / (tp + fp), tp / (tp + fn),
+        2 * tp / (2 * tp + fp + fn))
+
+for nguong in [0.2, 0.35, 0.5, 0.7, 0.9]:
+    pr, re, f1 = thuoc_do(y_test, p > nguong)
+    print(f"ngưỡng {nguong:.2f}: precision {pr:.2f}, "
+          f"recall {re:.2f}, F1 {f1:.2f}, "
+          f"accuracy {np.mean((p > nguong) == y_test):.1%}")
+```
+
+```text
+ngưỡng 0.20: precision 0.53, recall 0.88, F1 0.66, accuracy 78.7%
+ngưỡng 0.35: precision 0.64, recall 0.74, F1 0.69, accuracy 83.9%
+ngưỡng 0.50: precision 0.73, recall 0.61, F1 0.66, accuracy 85.3%
+ngưỡng 0.70: precision 0.85, recall 0.40, F1 0.54, accuracy 83.9%
+ngưỡng 0.90: precision 0.95, recall 0.17, F1 0.29, accuracy 79.9%
+```
+
+Hạ ngưỡng xuống 0,2 thì tìm được 88% số người trên 50K, nhưng gần một nửa số lần báo là nhầm. Nâng lên 0,9 thì báo câu nào gần như chắc câu đó, đổi lại bỏ sót 83%.
+
+**F1** gộp hai số này bằng trung bình điều hòa, nên chỉ cao khi cả hai cùng cao. Theo F1 thì ngưỡng 0,35 tốt nhất trong năm ngưỡng, theo accuracy thì là 0,5. Mỗi thước đo ngầm coi trọng một thứ khác nhau, giống hệt chuyện MAE và R² ở [bài hồi quy](/vi/writing/cross-validation-and-regression-metrics/).
+
+## AUC: xếp hạng có tốt không?
+
+Muốn chấm mô hình mà chưa phải chọn ngưỡng thì thử mọi ngưỡng. Với mỗi ngưỡng, lấy recall và tỉ lệ báo nhầm trong nhóm ≤50K rồi chấm một điểm, ta được **đường ROC**.
+
+```chart
+type: line
+title: Đường ROC trên 10.000 người của tập test
+x: Tỉ lệ báo nhầm trong nhóm ≤50K
+y: Recall
+yMin: 0
+yMax: 1
+data: |
+  FPR; Mô hình; Tung đồng xu
+  0; 0.0217; 0
+  0.01; 0.2980; 0.01
+  0.02; 0.3878; 0.02
+  0.03; 0.4530; 0.03
+  0.05; 0.5361; 0.05
+  0.075; 0.6185; 0.075
+  0.1; 0.6870; 0.1
+  0.15; 0.7777; 0.15
+  0.2; 0.8358; 0.2
+  0.25; 0.8888; 0.25
+  0.3; 0.9202; 0.3
+  0.4; 0.9641; 0.4
+  0.5; 0.9820; 0.5
+  0.6; 0.9904; 0.6
+  0.7; 0.9967; 0.7
+  0.8; 0.9987; 0.8
+  0.9; 0.9992; 0.9
+  1; 1.0000; 1
+caption: 'Hình 2. Càng áp sát góc trên bên trái càng tốt. Nếu chấp nhận báo nhầm 10% nhóm ≤50K thì tìm được 69% số người trên 50K.'
+```
+
+Diện tích dưới đường này là **ROC AUC**. Nó còn một cách hiểu gần gũi hơn: bốc ngẫu nhiên một người trên 50K và một người không quá 50K, xác suất người đầu được điểm cao hơn là bao nhiêu? Mình bốc thử một triệu cặp.
+
+```python
+from sklearn.metrics import roc_auc_score
+
+rng = np.random.default_rng(seed=0)
+tren = rng.choice(p[y_test == 1], 1_000_000)
+duoi = rng.choice(p[y_test == 0], 1_000_000)
+print("người trên 50K có điểm cao hơn: "
+      f"{np.mean(tren > duoi):.3f}")
+print("roc_auc_score                 : "
+      f"{roc_auc_score(y_test, p):.3f}")
+```
+
+```text
+người trên 50K có điểm cao hơn: 0.906
+roc_auc_score                 : 0.906
+```
+
+Hai con số trùng nhau. Vậy AUC chỉ nhìn thứ tự. 0,5 là xếp hạng bừa, 1 là xếp mọi người trên 50K lên trước tất cả những người còn lại.
+
+## Khi lớp cần tìm trở nên hiếm
+
+Trong phát hiện gian lận hay chẩn đoán bệnh, lớp cần tìm có khi chỉ 1–2%. Mình giả lập bằng cách giữ nguyên mô hình và toàn bộ nhóm ≤50K, nhưng chỉ để lại 150 người trên 50K.
+
+```python
+from sklearn.metrics import average_precision_score
+
+it = rng.choice(np.flatnonzero(y_test == 1), 150, replace=False)
+hiem = np.concatenate([np.flatnonzero(y_test == 0), it])
+for ten, i in [
+    ("đủ mọi người", np.arange(10_000)), ("chỉ 150 người", hiem)]:
+    yi, pi = y_test[i], p[i]
+    print(f"{ten}: {yi.mean():.1%} dương, "
+          f"AUC {roc_auc_score(yi, pi):.3f}, "
+          f"precision {thuoc_do(yi, pi > 0.5)[0]:.2f}, "
+          f"AP {average_precision_score(yi, pi):.3f}")
+```
+
+```text
+đủ mọi người: 23.9% dương, AUC 0.906, precision 0.73, AP 0.767
+chỉ 150 người: 1.9% dương, AUC 0.916, precision 0.15, AP 0.312
+```
+
+AUC không những không giảm mà còn nhích lên một chút, do 150 người bốc trúng tình cờ dễ hơn. Còn precision thì rơi từ 0,73 xuống 0,15: cứ 100 lần báo thì 85 lần nhầm. AUC không thấy điều này, vì tỉ lệ báo nhầm được tính riêng trong nhóm ≤50K, mà nhóm đó có đổi gì đâu.
+
+```chart
+type: line
+title: Precision theo recall
+x: Recall
+y: Precision
+yMin: 0
+yMax: 1
+data: |
+  recall; 23,9% trên 50K; 1,9% trên 50K
+  0.05; 0.9836; 0.7889
+  0.1; 0.9795; 0.7500
+  0.15; 0.9625; 0.7142
+  0.2; 0.9373; 0.4688
+  0.3; 0.9031; 0.4500
+  0.4; 0.8484; 0.2553
+  0.5; 0.7895; 0.1820
+  0.6; 0.7375; 0.1528
+  0.7; 0.6738; 0.1058
+  0.8; 0.6031; 0.0978
+  0.9; 0.5145; 0.0701
+  0.95; 0.4462; 0.0526
+  1; 0.2393; 0.0193
+caption: 'Hình 3. Cùng một mô hình, hai tỉ lệ lớp khác nhau. Lớp cần tìm càng hiếm thì mỗi mức recall càng phải trả bằng nhiều lần báo nhầm hơn.'
+```
+
+Average precision (AP) tóm tắt đường này thành một con số, và nó tụt từ 0,767 xuống 0,312. Khi lớp cần tìm hiếm, mình xem đường precision–recall trước rồi mới tới ROC.
+
+## Chọn ngưỡng bằng tiền
+
+Thường thì hai kiểu sai không đắt như nhau. Giả sử mỗi người bị bỏ sót tốn 5 đồng, mỗi lần báo nhầm tốn 1 đồng. Mình thử mọi ngưỡng trên tập validation và lấy ngưỡng có tổng chi phí thấp nhất, rồi mới đem sang test.
+
+```python
+def chi_phi(y, p, nguong):
+    tp, fp, fn, tn = dem(y, p > nguong)
+    return (5 * fn + 1 * fp) / len(y)
+
+luoi = np.arange(1, 100) / 100
+tot = luoi[np.argmin([chi_phi(y_val, p_val, t) for t in luoi])]
+print(f"ngưỡng rẻ nhất trên validation: {tot:.2f}")
+for t in [0.5, tot]:
+    print(f"ngưỡng {t:.2f}: {chi_phi(y_test, p, t):.3f} mỗi "
+          "người trên test")
+```
+
+```text
+ngưỡng rẻ nhất trên validation: 0.15
+ngưỡng 0.50: 0.525 mỗi người trên test
+ngưỡng 0.15: 0.324 mỗi người trên test
+```
+
+Chi phí giảm gần 40% mà mô hình không đổi một trọng số nào.
+
+```chart
+type: line
+title: Chi phí trên validation theo ngưỡng
+x: Ngưỡng
+y: Chi phí mỗi người
+yMin: 0
+data: |
+  ngưỡng; Chi phí
+  0.02; 0.4823
+  0.06; 0.3703
+  0.10; 0.3301
+  0.14; 0.3192
+  0.18; 0.3259
+  0.22; 0.3321
+  0.26; 0.3474
+  0.30; 0.3889
+  0.34; 0.4095
+  0.38; 0.4378
+  0.42; 0.4587
+  0.46; 0.4947
+  0.50; 0.5371
+  0.54; 0.5694
+  0.58; 0.6083
+  0.62; 0.6532
+  0.66; 0.6995
+  0.70; 0.7525
+  0.74; 0.7996
+  0.78; 0.8601
+  0.82; 0.9195
+  0.86; 0.9685
+  0.90; 1.0078
+  0.94; 1.0458
+  0.98; 1.0949
+caption: 'Hình 4. Với 5 đồng cho một lần bỏ sót và 1 đồng cho một lần báo nhầm, ngưỡng rẻ nhất nằm rất xa 0,5.'
+```
+
+Ngưỡng này cũng tính tay được. Báo một người có xác suất $p$ thì chi phí kỳ vọng là $1 \times (1 - p)$, không báo thì là $5 \times p$. Báo khi vế đầu nhỏ hơn, tức là khi $p > 1/6 \approx 0{,}17$, sát với 0,15 tìm được từ dữ liệu.
+
+Công thức đó chỉ đúng khi $p$ là xác suất thật sự. Kiểm tra bằng cách gom những người có điểm gần nhau rồi xem thực tế bao nhiêu phần trên 50K:
+
+```python
+for thap in np.arange(10) / 10:
+    o = (p >= thap) & (p < thap + 0.1)
+    print(f"{thap:.1f}–{thap + 0.1:.1f}: {o.sum():4d} người, "
+          f"đoán {p[o].mean():.2f}, thật {y_test[o].mean():.2f}")
+```
+
+```text
+0.0–0.1: 5045 người, đoán 0.03, thật 0.03
+0.1–0.2: 1009 người, đoán 0.15, thật 0.16
+0.2–0.3:  811 người, đoán 0.25, thật 0.25
+0.3–0.4:  683 người, đoán 0.35, thật 0.35
+0.4–0.5:  475 người, đoán 0.45, thật 0.44
+0.5–0.6:  446 người, đoán 0.55, thật 0.55
+0.6–0.7:  411 người, đoán 0.65, thật 0.62
+0.7–0.8:  403 người, đoán 0.75, thật 0.72
+0.8–0.9:  292 người, đoán 0.85, thật 0.88
+0.9–1.0:  425 người, đoán 0.97, thật 0.95
+```
+
+Hai cột bám nhau khá sát. Mô hình như vậy gọi là **được hiệu chỉnh tốt** (calibrated). Logistic regression thường được điểm này sẵn, nhờ cross-entropy thưởng cho xác suất đúng. Nhiều mô hình khác thì không, và lúc đó điểm 0,8 của chúng không có nghĩa là 80%.
+
+## Giới hạn
+
+Một con số cho cả tập test che đi khác biệt giữa các nhóm. Mình tách theo giới tính:
+
+```python
+gioi = X_test["sex"].to_numpy()
+for g in ["Male", "Female"]:
+    i = gioi == g
+    print(f"{g}: {i.sum()} người, "
+          f"{y_test[i].mean():.0%} trên 50K, "
+          f"recall {thuoc_do(y_test[i], p[i] > 0.5)[1]:.2f}")
+```
+
+```text
+Male: 6690 người, 30% trên 50K, recall 0.62
+Female: 3310 người, 11% trên 50K, recall 0.51
+```
+
+Cùng mô hình, cùng ngưỡng, phụ nữ thu nhập trên 50K bị bỏ sót nhiều hơn. Nếu kết quả này được dùng để xét duyệt cho người thật thì đây là chuyện phải giải quyết, mà accuracy 85,3% không hề nhắc tới.
+
+Các ngưỡng và chi phí ở trên cũng gắn với một tập dữ liệu và một bảng giá mình tự đặt. Đổi nơi dùng thì phải chọn lại.
+
+Đến đây là hết các mô hình tuyến tính của chương 2. Hai bài phụ tiếp theo thử hai cách phân loại khác hẳn. Bài đầu tiên là một mô hình không hề có bước huấn luyện.

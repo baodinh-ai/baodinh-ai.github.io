@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 268" width="600" height="268" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Chỉ phần trả lời được chấm</title>
+<rect x="22" y="28" width="166.4" height="44" rx="6" fill="#cfcdbf"/>
+<text x="105.2" y="56" font-size="14.5" fill="#1b2622" text-anchor="middle" font-family="ui-monospace, 'JetBrains Mono', Menlo, monospace">&lt;|im_start|&gt;user</text>
+<rect x="198.4" y="28" width="170.2" height="44" rx="6" fill="#cfcdbf"/>
+<text x="283.5" y="56" font-size="16" fill="#1b2622" text-anchor="middle">Sông Hương ở đâu?</text>
+<rect x="378.6" y="28" width="113" height="44" rx="6" fill="#cfcdbf"/>
+<text x="435.1" y="56" font-size="14.5" fill="#1b2622" text-anchor="middle" font-family="ui-monospace, 'JetBrains Mono', Menlo, monospace">&lt;|im_end|&gt;</text>
+<rect x="22" y="120" width="210.9" height="44" rx="6" fill="#cfcdbf"/>
+<text x="127.5" y="148" font-size="14.5" fill="#1b2622" text-anchor="middle" font-family="ui-monospace, 'JetBrains Mono', Menlo, monospace">&lt;|im_start|&gt;assistant</text>
+<rect x="242.9" y="120" width="75.6" height="44" rx="6" fill="#cc4f1c" fill-opacity="0.16" stroke="#cc4f1c" stroke-width="2"/>
+<text x="280.7" y="148" font-size="16" fill="#1b2622" text-anchor="middle">Ở Huế.</text>
+<rect x="328.5" y="120" width="139.7" height="44" rx="6" fill="#cc4f1c" fill-opacity="0.16" stroke="#cc4f1c" stroke-width="2"/>
+<text x="398.4" y="148" font-size="14.5" fill="#1b2622" text-anchor="middle" font-family="ui-monospace, 'JetBrains Mono', Menlo, monospace">&lt;|endoftext|&gt;</text>
+<rect x="22" y="222" width="20" height="20" rx="4" fill="#cfcdbf"/>
+<text x="52" y="238" font-size="15.5" fill="#35423c">chỉ đọc, không chấm</text>
+<rect x="290" y="222" width="20" height="20" rx="4" fill="#cc4f1c" fill-opacity="0.16" stroke="#cc4f1c" stroke-width="2"/>
+<text x="320" y="238" font-size="15.5" fill="#35423c">phải đoán, có chấm</text>
+</svg>

@@ -1,0 +1,259 @@
+---
+title: 'Principal Component Analysis on Handwritten Digits'
+description: 'Using the SVD to find the widest directions in 1,797 digit images, rebuilding images from a handful of numbers, and seeing kNN read digits better from 10 numbers than from all 64.'
+slug: principal-component-analysis
+lang: en
+type: guide
+date: 2027-01-23
+tags: [ml, unsupervised, linear-algebra]
+draft: true
+series: ml-den-agent
+chapter: 4
+order: 32
+translationOf: principal-component-analysis
+related:
+  - eigenvectors-and-eigenvalues
+  - k-nearest-neighbors
+  - softmax-regression
+visuals:
+  - kind: image
+    id: directions
+    src: /images/posts/principal-component-analysis/directions.svg
+    srcDark: /images/posts/principal-component-analysis/directions-dark.svg
+    alt: 'Six squares of 8 by 8 pixels. The first is the mean image, a blurry oval. The other five are the first five directions, each a mix of orange and blue regions.'
+    caption: 'Figure 2. Each direction is an 8 by 8 image too. Moving along it darkens the orange pixels and lightens the blue ones.'
+  - kind: image
+    id: two-dimensions
+    src: /images/posts/principal-component-analysis/two-dimensions.svg
+    srcDark: /images/posts/principal-component-analysis/two-dimensions-dark.svg
+    alt: 'Each image is drawn as its own digit, placed by its coordinates on the first two directions. The 0s gather at the bottom, the 4s on the left, the 6s at the lower left, and the 3s on the right. The remaining digits overlap in the middle.'
+    caption: 'Figure 3. More than 600 images on the first two directions. PCA never saw the labels, yet 0, 3, 4, and 6 separate on their own.'
+  - kind: image
+    id: rebuilt
+    src: /images/posts/principal-component-analysis/rebuilt.svg
+    srcDark: /images/posts/principal-component-analysis/rebuilt-dark.svg
+    alt: 'The digits 3, 8, and 5, each rebuilt from 2, 10, 21, and 40 numbers next to the original. With 2 numbers there is only a blur. With 10 most of it is readable. With 40 it is almost indistinguishable from the original.'
+    caption: 'Figure 4. The more numbers kept, the clearer the image. Past 21, what gets added is mostly the quirks of each person’s handwriting.'
+---
+
+The digit images in the [softmax post](/en/writing/softmax-regression/) have 64 pixels, so 64 numbers each. Those numbers aren't independent. Pixels in the corners are almost always white, and two neighboring pixels tend to be dark or light together. **Principal component analysis** (PCA) uses this redundancy to describe each image with fewer numbers.
+
+## Finding the widest direction again
+
+The [eigenvectors post](/en/writing/eigenvectors-and-eigenvalues/) did this for 48 points on a plane: subtract the mean, find the direction in which the points spread the most, and keep only the coordinate along it. PCA does exactly that, except that each point is now an image in 64 dimensions.
+
+```python title="pca.py"
+import numpy as np
+from sklearn.datasets import load_digits
+
+digits = load_digits()
+# 64 numbers per image
+X, labels = digits.data, digits.target
+mean = X.mean(axis=0)
+Z = X - mean
+print(Z.shape, "total variance",
+      Z.var(axis=0, ddof=1).sum().round(1))
+```
+
+```text
+(1797, 64) total variance 1202.1
+```
+
+The SVD gives the directions already sorted from widest to narrowest. The squared singular values divided by $n - 1$ are the variances along each one.
+
+```python
+U, s, Vt = np.linalg.svd(Z, full_matrices=False)
+variances = s**2 / (len(Z) - 1)
+ratio = variances / variances.sum()
+print("first 5 directions:", ratio[:5].round(3))
+for k in [2, 10, 21, 40]:
+    print(f"{k:2d} directions keep {ratio[:k].sum():.1%} "
+          "of the variance")
+```
+
+```text
+first 5 directions: [0.149 0.136 0.118 0.084 0.058]
+ 2 directions keep 28.5% of the variance
+10 directions keep 73.8% of the variance
+21 directions keep 90.3% of the variance
+40 directions keep 98.8% of the variance
+```
+
+The first direction holds 14.9% of the variance. Ten directions hold almost three quarters, and 21 hold 90%.
+
+```chart
+type: line
+title: Variance kept by number of directions
+x: Number of directions
+y: Variance (%)
+yMin: 0
+yMax: 100
+data: |
+  k; Variance
+  0; 0.0
+  1; 14.9
+  2; 28.5
+  3; 40.3
+  5; 54.5
+  7; 63.7
+  10; 73.8
+  15; 83.5
+  20; 89.4
+  25; 93.3
+  30; 95.9
+  40; 98.8
+  50; 100.0
+  64; 100.0
+caption: 'Figure 1. The first directions are worth the most. The last twenty hold almost nothing.'
+```
+
+scikit-learn uses the SVD too, so the two agree, except that a direction may come out with its sign flipped.
+
+```python
+from sklearn.decomposition import PCA
+
+pca = PCA(n_components=10).fit(X)
+print(np.allclose(np.abs(pca.components_), np.abs(Vt[:10])),
+      np.allclose(pca.explained_variance_ratio_, ratio[:10]))
+```
+
+```text
+True True
+```
+
+Each direction is made of 64 numbers, so I can arrange it back into an image and look at it.
+
+<Visual id="directions" />
+
+To get a particular image, take the mean and add a bit of each direction. How much of each is exactly what PCA keeps.
+
+## 1,797 images on a plane
+
+With only two numbers per image, the whole dataset fits on paper.
+
+```python
+coords = Z @ Vt[:2].T
+for digit in [0, 4, 6, 8]:
+    print(digit, coords[labels == digit].mean(axis=0).round(1))
+```
+
+```text
+0 [ -2.  -21.1]
+4 [-22.3   0.6]
+6 [-16.2 -11.6]
+8 [1.3 4.8]
+```
+
+<Visual id="two-dimensions" />
+
+Two directions hold only 28.5% of the variance, so it makes sense that the 8s are mixed up with the 1s, 2s, and 5s in the middle. Even so, a single picture shows that 0 is unlike everything else and that 4 and 6 are close to each other. For a dataset with many columns, a plot like this is a very quick first look.
+
+## Rebuilding the images
+
+Going back is easy too. Take the $k$ numbers, multiply by the $k$ directions, and add the mean image.
+
+```python
+def rebuild(images, k):
+    scores = (images - mean) @ Vt[:k].T  # k numbers left
+    return mean + scores @ Vt[:k]        # back to 64
+
+for k in [2, 10, 21, 40]:
+    error = np.sum((X - rebuild(X, k)) ** 2) / (len(X) - 1)
+    print(f"k = {k:2d}: rebuild error {error:5.1f}, "
+          f"dropped variance {variances[k:].sum():5.1f}")
+```
+
+```text
+k =  2: rebuild error 859.4, dropped variance 859.4
+k = 10: rebuild error 314.7, dropped variance 314.7
+k = 21: rebuild error 116.4, dropped variance 116.4
+k = 40: rebuild error  14.2, dropped variance  14.2
+```
+
+The rebuild error equals the total variance of the dropped directions, as it did in two dimensions in the eigenvectors post. Finding the widest directions and finding the compression that loses the least are the same task.
+
+<Visual id="rebuilt" />
+
+## Fewer numbers, better reading
+
+The [kNN post](/en/writing/k-nearest-neighbors/) showed that distances mean less as the number of columns grows. PCA helps here. I train on 1,400 images and score on the other 397, with different numbers of dimensions.
+
+```python
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import make_pipeline
+
+order = np.random.default_rng(seed=0).permutation(len(X))
+train, test = order[:1400], order[1400:]
+for k in [2, 5, 10, 20, 64]:
+    m = make_pipeline(PCA(k), KNeighborsClassifier(5))
+    m.fit(X[train], labels[train])
+    print(f"{k:2d} numbers per image: "
+          f"accuracy {m.score(X[test], labels[test]):.1%}")
+```
+
+```text
+ 2 numbers per image: accuracy 64.2%
+ 5 numbers per image: accuracy 92.7%
+10 numbers per image: accuracy 98.0%
+20 numbers per image: accuracy 98.5%
+64 numbers per image: accuracy 97.7%
+```
+
+Ten numbers read digits as well as 64 do, and 20 do slightly better. Each distance is also several times cheaper to compute. PCA sits inside the pipeline, so its directions are found on the training set only. Finding them on the whole dataset would let the test set into the preparation step, like the leak in the [cross-validation post](/en/writing/cross-validation-and-regression-metrics/).
+
+## Units cause trouble again
+
+Every pixel uses the same scale from 0 to 16. Tables are rarely that kind. Here are the eight columns of California Housing:
+
+```python
+from sklearn.datasets import fetch_california_housing
+
+houses = fetch_california_housing(as_frame=True).data
+raw = PCA().fit(houses)
+scaled = PCA().fit((houses - houses.mean()) / houses.std())
+i = np.abs(raw.components_[0]).argmax()
+print(f"raw: keeps {raw.explained_variance_ratio_[0]:.2%}, "
+      f"almost entirely {houses.columns[i]}")
+print("standardized:",
+      scaled.explained_variance_ratio_[:4].round(2))
+```
+
+```text
+raw: keeps 99.98%, almost entirely Population
+standardized: [0.25 0.24 0.16 0.13]
+```
+
+Left as is, PCA claims that one direction holds 99.98% of the variance. That sounds impressive until you notice that the direction is just the population, the only column counted in thousands. After standardizing, the variance is spread fairly evenly, and these eight columns turn out not to compress much at all.
+
+## Limits
+
+PCA only knows about spread. It doesn't know what the data will be used for. I built a nasty example, with one wide column that means nothing and one narrow column that holds the entire answer.
+
+```python
+rng = np.random.default_rng(seed=0)
+label = rng.integers(0, 2, size=1000)
+wide = rng.normal(0, 5, size=1000)  # wide, meaningless
+# narrow, has the answer
+narrow = label + rng.normal(0, 0.2, size=1000)
+two_cols = np.column_stack([wide, narrow])
+pca = PCA(2).fit(two_cols)
+print("variance:", pca.explained_variance_ratio_.round(3))
+for name, A in zip(
+    ["direction 1", "direction 2"], pca.transform(two_cols).T):
+    m = KNeighborsClassifier(15).fit(
+        A[:500, None], label[:500])
+    print(f"{name}: accuracy "
+          f"{m.score(A[500:, None], label[500:]):.0%}")
+```
+
+```text
+variance: [0.988 0.012]
+direction 1: accuracy 51%
+direction 2: accuracy 100%
+```
+
+Direction 1 holds 98.8% of the variance and predicts no better than a coin toss. Direction 2 gets everything right, and it's the first thing to be thrown away. So when PCA goes in front of a model, choose the number of directions with validation. A rule like "keep 90% of the variance" isn't enough.
+
+The directions are also always straight lines. If the data lies on a curved surface, PCA can't flatten it out.
+
+The next post goes back to grouping. K-means forces every point into a single group, even one that sits right between two centers. There is a probabilistic model that can answer "80% this group, 20% that one."

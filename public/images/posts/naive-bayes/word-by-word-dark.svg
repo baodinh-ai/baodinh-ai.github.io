@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 421" width="600" height="421" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>How each word pushes a message toward spam or ham</title>
+<line x1="72" y1="58" x2="72" y2="361" stroke="#82967b" stroke-width="1.4" stroke-linecap="round"/>
+<text x="72" y="381" font-size="15" fill="#9fada4" text-anchor="middle">0</text>
+<line x1="112.7" y1="58" x2="112.7" y2="361" stroke="#35463f" stroke-width="1" stroke-linecap="round"/>
+<text x="112.7" y="381" font-size="15" fill="#9fada4" text-anchor="middle">1</text>
+<line x1="153.4" y1="58" x2="153.4" y2="361" stroke="#35463f" stroke-width="1" stroke-linecap="round"/>
+<text x="153.4" y="381" font-size="15" fill="#9fada4" text-anchor="middle">2</text>
+<line x1="194.1" y1="58" x2="194.1" y2="361" stroke="#35463f" stroke-width="1" stroke-linecap="round"/>
+<text x="194.1" y="381" font-size="15" fill="#9fada4" text-anchor="middle">3</text>
+<line x1="234.9" y1="58" x2="234.9" y2="361" stroke="#35463f" stroke-width="1" stroke-linecap="round"/>
+<text x="234.9" y="381" font-size="15" fill="#9fada4" text-anchor="middle">4</text>
+<line x1="275.6" y1="58" x2="275.6" y2="361" stroke="#35463f" stroke-width="1" stroke-linecap="round"/>
+<text x="275.6" y="381" font-size="15" fill="#9fada4" text-anchor="middle">5</text>
+<text x="12" y="24" font-size="18" fill="#e6ece4" font-weight="600">First message</text>
+<text x="12" y="46" font-size="16" fill="#9fada4">leans spam</text>
+<rect x="72" y="68" width="93.3" height="18" rx="3" fill="#d95926"/>
+<text x="62" y="84" font-size="17" fill="#e6ece4" text-anchor="end">free</text>
+<rect x="72" y="95" width="158.8" height="18" rx="3" fill="#d95926"/>
+<text x="62" y="111" font-size="17" fill="#e6ece4" text-anchor="end">entry</text>
+<rect x="72" y="122" width="17.3" height="18" rx="3" fill="#d95926"/>
+<text x="62" y="138" font-size="17" fill="#e6ece4" text-anchor="end">!</text>
+<rect x="72" y="149" width="63.3" height="18" rx="3" fill="#d95926"/>
+<text x="62" y="165" font-size="17" fill="#e6ece4" text-anchor="end">call</text>
+<rect x="72" y="176" width="25" height="18" rx="3" fill="#d95926"/>
+<text x="62" y="192" font-size="17" fill="#e6ece4" text-anchor="end">now</text>
+<rect x="72" y="203" width="5.1" height="18" rx="3" fill="#d95926"/>
+<text x="62" y="219" font-size="17" fill="#e6ece4" text-anchor="end">to</text>
+<rect x="72" y="230" width="218" height="18" rx="3" fill="#d95926"/>
+<text x="62" y="246" font-size="17" fill="#e6ece4" text-anchor="end">claim</text>
+<rect x="72" y="257" width="19.3" height="18" rx="3" fill="#d95926"/>
+<text x="62" y="273" font-size="17" fill="#e6ece4" text-anchor="end">your</text>
+<rect x="72" y="284" width="187.8" height="18" rx="3" fill="#d95926"/>
+<text x="62" y="300" font-size="17" fill="#e6ece4" text-anchor="end">£</text>
+<rect x="72" y="311" width="185.9" height="18" rx="3" fill="#d95926"/>
+<text x="62" y="327" font-size="17" fill="#e6ece4" text-anchor="end">1000</text>
+<rect x="72" y="338" width="209.2" height="18" rx="3" fill="#d95926"/>
+<text x="62" y="354" font-size="17" fill="#e6ece4" text-anchor="end">prize</text>
+<line x1="379.8" y1="58" x2="379.8" y2="361" stroke="#35463f" stroke-width="1" stroke-linecap="round"/>
+<text x="379.8" y="381" font-size="15" fill="#9fada4" text-anchor="middle">−3</text>
+<line x1="418.7" y1="58" x2="418.7" y2="361" stroke="#35463f" stroke-width="1" stroke-linecap="round"/>
+<text x="418.7" y="381" font-size="15" fill="#9fada4" text-anchor="middle">−2</text>
+<line x1="457.6" y1="58" x2="457.6" y2="361" stroke="#35463f" stroke-width="1" stroke-linecap="round"/>
+<text x="457.6" y="381" font-size="15" fill="#9fada4" text-anchor="middle">−1</text>
+<line x1="496.6" y1="58" x2="496.6" y2="361" stroke="#82967b" stroke-width="1.4" stroke-linecap="round"/>
+<text x="496.6" y="381" font-size="15" fill="#9fada4" text-anchor="middle">0</text>
+<line x1="535.5" y1="58" x2="535.5" y2="361" stroke="#35463f" stroke-width="1" stroke-linecap="round"/>
+<text x="535.5" y="381" font-size="15" fill="#9fada4" text-anchor="middle">1</text>
+<line x1="574.4" y1="58" x2="574.4" y2="361" stroke="#35463f" stroke-width="1" stroke-linecap="round"/>
+<text x="574.4" y="381" font-size="15" fill="#9fada4" text-anchor="middle">2</text>
+<text x="372" y="24" font-size="18" fill="#e6ece4" font-weight="600">Second message</text>
+<text x="372" y="46" font-size="16" fill="#9fada4">leans ham</text>
+<rect x="389.5" y="68" width="107.1" height="18" rx="3" fill="#3987e5"/>
+<text x="503.6" y="84" font-size="17" fill="#e6ece4">ok</text>
+<rect x="496.6" y="95" width="60.5" height="18" rx="3" fill="#d95926"/>
+<text x="489.6" y="111" font-size="17" fill="#e6ece4" text-anchor="end">call</text>
+<rect x="413.6" y="122" width="83" height="18" rx="3" fill="#3987e5"/>
+<text x="503.6" y="138" font-size="17" fill="#e6ece4">me</text>
+<rect x="419.3" y="149" width="77.3" height="18" rx="3" fill="#3987e5"/>
+<text x="503.6" y="165" font-size="17" fill="#e6ece4">when</text>
+<rect x="463" y="176" width="33.6" height="18" rx="3" fill="#3987e5"/>
+<text x="503.6" y="192" font-size="17" fill="#e6ece4">you</text>
+<rect x="478.2" y="203" width="18.4" height="18" rx="3" fill="#3987e5"/>
+<text x="503.6" y="219" font-size="17" fill="#e6ece4">get</text>
+<rect x="390.1" y="230" width="106.5" height="18" rx="3" fill="#3987e5"/>
+<text x="503.6" y="246" font-size="17" fill="#e6ece4">home</text>
+<text x="300" y="409" font-size="16" fill="#9fada4" text-anchor="middle">log of the frequency ratio, positive leans spam</text>
+</svg>

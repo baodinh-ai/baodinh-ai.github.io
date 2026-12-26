@@ -1,0 +1,301 @@
+---
+title: 'XGBoost: boosting với đạo hàm bậc hai và mức phạt'
+description: 'Tính tay một cây XGBoost cho sáu người: đạo hàm, gain của năm chỗ cắt, giá trị ở lá, khớp từng số với thư viện. Rồi chạy trên 28.842 người và dừng sớm ở cây 222.'
+englishTitle: 'XGBoost: Second-Order Boosting with Regularization'
+englishDescription: 'One XGBoost tree by hand for six people: gradients, the gain of five cuts, and leaf values that match the library. Then 28,842 people, with early stopping at tree 222.'
+slug: xgboost
+lang: vi
+type: guide
+date: 2027-01-17
+tags:
+  - ml
+  - ensemble
+  - optimization
+draft: true
+series: ml-den-agent
+chapter: 3
+order: 28
+related:
+  - gradient-boosting
+  - regularization-ridge-lasso-elastic-net
+visuals:
+  - kind: image
+    id: cho-cat
+    src: /images/posts/xgboost/cho-cat.svg
+    srcDark: /images/posts/xgboost/cho-cat-dark.svg
+    alt: 'Sáu người xếp theo tuổi 22, 27, 31, 38, 45, 52, trong đó người 38 và 52 tuổi có thu nhập trên 50K. Bên dưới là gain của năm chỗ cắt: −0,04; 0,13; 0,51; 0,05; 0,40. Chỗ cắt tốt nhất nằm giữa 31 và 38 tuổi.'
+    caption: 'Hình 2. Chỗ cắt 34,5 tuổi có gain cao nhất. Cột đầu tiên âm: cắt ở đó còn tệ hơn không cắt.'
+---
+
+[Gradient boosting](/vi/writing/gradient-boosting/) dùng đạo hàm bậc hai để tính giá trị ở lá, nhưng lúc chọn câu hỏi thì lại quên nó đi. **XGBoost** dùng chung một công thức cho cả hai việc, và đưa luôn mức phạt vào công thức đó. Mình tính tay một cây cho sáu người trước, rồi mới gọi thư viện.
+
+## Mỗi người góp hai con số
+
+Bài toán vẫn là thu nhập có trên 50K không. Ban đầu chưa có cây nào, ai cũng có logit 0 và xác suất 0,5. Với log loss, đạo hàm bậc nhất theo logit là $g = p - y$, bậc hai là $h = p(1 - p)$.
+
+```python title="xgboost_tay.py"
+import numpy as np
+
+tuoi = np.array([22, 27, 31, 38, 45, 52])
+y = np.array([0, 0, 0, 1, 0, 1])  # 1 là thu nhập trên 50K
+p = np.full(6, 0.5)               # chưa có cây nào, logit bằng 0
+g, h = p - y, p * (1 - p)
+print("g:", g)
+print("h:", h)
+```
+
+```text
+g: [ 0.5  0.5  0.5 -0.5  0.5 -0.5]
+h: [0.25 0.25 0.25 0.25 0.25 0.25]
+```
+
+Từ đây trở đi, cây không cần nhìn nhãn nữa. Mọi thứ nó cần nằm trong $g$ và $h$. Muốn đổi sang bài toán khác, chỉ cần đưa cho nó $g$ và $h$ của hàm mất mát mới.
+
+## Giá trị tốt nhất cho một lá
+
+Giả sử một lá cộng thêm $w$ vào logit của mọi người trong nó. Loss mới khó tính chính xác, nhưng quanh điểm hiện tại có thể thay bằng một parabol. Gọi $G$ và $H$ là tổng $g$ và tổng $h$ trong lá, rồi cộng thêm phạt Ridge $\frac{\lambda}{2}w^2$:
+
+$$
+L(w) \approx L(0) + G w + \tfrac12 (H + \lambda) w^2 .
+$$
+
+Đáy của parabol này, và phần loss $\Delta$ giảm được khi đi tới đó, tính được ngay:
+
+$$
+w^* = -\frac{G}{H + \lambda}, \qquad \Delta = \frac12 \cdot \frac{G^2}{H + \lambda} .
+$$
+
+```chart
+type: line
+title: Lá có ba người nhãn 0
+x: Giá trị w cộng vào logit
+y: Loss của lá
+data: |
+  w; Loss thật; Parabol; Parabol và phạt λ = 1
+  -3; 0.1458; 0.9544; 5.4544
+  -2.75; 0.1859; 0.7904; 4.5716
+  -2.5; 0.2367; 0.6732; 3.7982
+  -2.25; 0.3006; 0.6029; 3.1341
+  -2; 0.3808; 0.5794; 2.5794
+  -1.75; 0.4807; 0.6029; 2.1341
+  -1.5; 0.6042; 0.6732; 1.7982
+  -1.25; 0.7558; 0.7904; 1.5716
+  -1; 0.9398; 0.9544; 1.4544
+  -0.75; 1.1606; 1.1654; 1.4466
+  -0.5; 1.4222; 1.4232; 1.5482
+  -0.25; 1.7278; 1.7279; 1.7591
+  0; 2.0794; 2.0794; 2.0794
+  0.25; 2.4778; 2.4779; 2.5091
+  0.5; 2.9222; 2.9232; 3.0482
+  0.75; 3.4106; 3.4154; 3.6966
+  1; 3.9398; 3.9544; 4.4544
+caption: 'Hình 1. Không phạt thì parabol chạm đáy ở w = −2. Có phạt thì đáy lùi về −0,86, gần 0 hơn.'
+```
+
+Ba người đều nhãn 0 thì loss thật giảm mãi khi $w$ càng âm. Parabol có đáy nên có điểm dừng, và phần phạt kéo điểm dừng đó về gần 0. Mới có ba người, đừng vội chắc chắn quá.
+
+## Chấm điểm một chỗ cắt
+
+Muốn biết một câu hỏi có đáng không, so phần loss giảm được khi có hai lá với khi chỉ có một:
+
+$$
+\text{gain} = \frac12\left[\frac{G_L^2}{H_L + \lambda} + \frac{G_R^2}{H_R + \lambda} - \frac{G^2}{H + \lambda}\right] - \gamma .
+$$
+
+Số $\gamma$ là phí cho mỗi lần thêm lá. Gain không dương thì khỏi cắt. Nó thay cho Gini của [cây quyết định](/vi/writing/decision-trees/).
+
+```python
+def cham_diem(g, h, lam=1.0):
+    return g.sum() ** 2 / (h.sum() + lam)
+
+def la(g, h, lam=1.0):
+    return (-g).sum() / (h.sum() + lam)
+
+for i in range(1, 6):
+    gain = 0.5 * (
+        cham_diem(g[:i], h[:i])
+        + cham_diem(g[i:], h[i:])
+        - cham_diem(g, h))
+    nguong = (tuoi[i - 1] + tuoi[i]) / 2
+    print(f"tuổi < {nguong}: gain {gain:6.3f}, "
+          f"lá trái {la(g[:i], h[:i]):6.3f}, "
+          f"lá phải {la(g[i:], h[i:]):.3f}")
+```
+
+```text
+tuổi < 24.5: gain -0.044, lá trái -0.400, lá phải -0.222
+tuổi < 29.0: gain  0.133, lá trái -0.667, lá phải 0.000
+tuổi < 34.5: gain  0.514, lá trái -0.857, lá phải 0.286
+tuổi < 41.5: gain  0.050, lá trái -0.500, lá phải 0.000
+tuổi < 48.5: gain  0.400, lá trái -0.667, lá phải 0.400
+```
+
+<Visual id="cho-cat" />
+
+Cắt ở 34,5 tuổi tốt nhất: ba người trẻ đều nhãn 0, ba người còn lại có hai người nhãn 1. Giờ hỏi thư viện:
+
+```python
+import xgboost as xgb
+
+m = xgb.XGBClassifier(
+    n_estimators=1, max_depth=1, learning_rate=1.0,
+    reg_lambda=1.0, min_child_weight=0, base_score=0.5,
+    tree_method="exact")
+m.fit(tuoi.reshape(-1, 1), y)
+print(m.get_booster().get_dump(with_stats=True)[0])
+```
+
+```text
+0:[f0<34.5] yes=1,no=2,missing=1,gain=1.02857149,cover=1.5
+	1:leaf=-0.857142866,cover=0.75
+	2:leaf=0.285714298,cover=0.75
+```
+
+Cùng chỗ cắt, cùng hai giá trị ở lá. `gain` của XGBoost là 1,0286, đúng gấp đôi số của mình, vì nó bỏ số $\frac12$ đứng trước. `cover` là tổng $h$, tức là $H$.
+
+## Lá ít người thì bị kéo về 0
+
+Cộng $\lambda$ vào mẫu số nghĩa là ai cũng bị phạt, nhưng lá đông người thì gần như không cảm thấy.
+
+```python
+# 100 người đều nhãn 1
+g_100, h_100 = np.full(100, -0.5), np.full(100, 0.25)
+for lam in [0, 1, 10]:
+    print(f"λ = {lam:2d}: lá 1 người "
+          f"{la(g_100[:1], h_100[:1], lam):.2f}, "
+          f"lá 100 người {la(g_100, h_100, lam):.2f}")
+```
+
+```text
+λ =  0: lá 1 người 2.00, lá 100 người 2.00
+λ =  1: lá 1 người 0.40, lá 100 người 1.92
+λ = 10: lá 1 người 0.05, lá 100 người 1.43
+```
+
+Mọi người trong hai lá này đều nhãn 1. Với $\lambda = 1$, lá một người chỉ được 0,40 thay vì 2,00, còn lá 100 người vẫn được 1,92. Đây là Ridge ở [bài regularization](/vi/writing/regularization-ridge-lasso-elastic-net/), áp vào giá trị của lá.
+
+## Chạy trên Adult
+
+Vẫn cách chia ở [bài thước đo phân loại](/vi/writing/classification-metrics/). Mình đặt sẵn nhiều nhất 2.000 cây, bật `early_stopping_rounds=50`: nếu 50 cây liền mà lỗi trên validation không giảm thì dừng, và giữ lại số cây tốt nhất.
+
+```python
+from sklearn.datasets import fetch_openml
+from sklearn.metrics import log_loss, roc_auc_score
+from sklearn.model_selection import train_test_split
+
+adult = fetch_openml("adult", version=2, as_frame=True)
+X = adult.data.drop(columns=["fnlwgt", "education"])
+y = (adult.target == ">50K").astype(int).to_numpy()
+X_hoc, X_test, y_hoc, y_test = train_test_split(
+    X, y, test_size=10_000, random_state=0, stratify=y)
+X_train, X_val, y_train, y_val = train_test_split(
+    X_hoc, y_hoc, test_size=10_000, random_state=0, stratify=y_hoc)
+
+m = xgb.XGBClassifier(
+    n_estimators=2000, learning_rate=0.1, max_depth=6,
+    enable_categorical=True, early_stopping_rounds=50, n_jobs=4)
+m.fit(X_train, y_train, eval_set=[(X_val, y_val)], verbose=False)
+p = m.predict_proba(X_test)[:, 1]
+print(f"dừng ở cây {m.best_iteration + 1}, "
+      f"validation {m.best_score:.4f}")
+print(f"test: log loss {log_loss(y_test, p):.4f}, "
+      f"AUC {roc_auc_score(y_test, p):.3f}, "
+      f"đúng {np.mean((p > 0.5) == y_test):.1%}")
+```
+
+```text
+dừng ở cây 222, validation 0.2768
+test: log loss 0.2765, AUC 0.928, đúng 87.2%
+```
+
+Logistic regression trên cùng tập test có AUC 0,906 và đúng 85,3%. XGBoost lên 0,928 và 87,2%, chạy chưa tới hai giây trên máy mình.
+
+```chart
+type: line
+title: Log loss khi chạy đủ 1.000 cây
+x: Số cây
+y: Log loss
+yMin: 0.2
+data: |
+  cây; Train; Validation
+  1; 0.5081; 0.5094
+  5; 0.4131; 0.4173
+  10; 0.3554; 0.3616
+  20; 0.3079; 0.3166
+  30; 0.2906; 0.3021
+  50; 0.2735; 0.2901
+  75; 0.2620; 0.2826
+  100; 0.2563; 0.2799
+  150; 0.2493; 0.2777
+  200; 0.2445; 0.2772
+  300; 0.2357; 0.2778
+  400; 0.2280; 0.2799
+  600; 0.2160; 0.2835
+  800; 0.2086; 0.2870
+  1000; 0.2024; 0.2902
+caption: 'Hình 3. Sau khoảng 200 cây, lỗi trên train vẫn giảm còn lỗi trên validation đi lên.'
+```
+
+## Ô trống thì đi đâu?
+
+Bộ Adult có vài nghìn ô bỏ trống ở nghề nghiệp và quốc gia, mà mình đưa thẳng vào không cần điền gì. Ở mỗi câu hỏi, XGBoost thử gửi toàn bộ những người thiếu dữ liệu sang trái, rồi sang phải, và ghi lại hướng có gain cao hơn. Mình thêm hai người không rõ tuổi, cả hai nhãn 1, để xem.
+
+```python
+print("số ô trống theo cột:",
+      X.isna().sum()[lambda s: s > 0].to_dict())
+
+tuoi_2 = np.array([22, 27, 31, 38, 45, 52, np.nan, np.nan])
+y_2 = np.array([0, 0, 0, 1, 0, 1, 1, 1])
+m_2 = xgb.XGBClassifier(
+    n_estimators=1, max_depth=1, learning_rate=1.0,
+    reg_lambda=1.0, min_child_weight=0, base_score=0.5,
+    tree_method="exact")
+m_2.fit(tuoi_2.reshape(-1, 1), y_2)
+print(m_2.get_booster().get_dump()[0])
+```
+
+```text
+số ô trống theo cột: {'workclass': 2799, 'occupation': 2809, 'native-country': 857}
+0:[f0<34.5] yes=1,no=2,missing=2
+	1:leaf=-0.857142866
+	2:leaf=0.666666687
+```
+
+`missing=2` nghĩa là ai thiếu tuổi thì đi sang lá phải, cùng nhóm lớn tuổi. Thiếu dữ liệu đôi khi cũng là thông tin, và cách này để cho dữ liệu quyết định.
+
+## Chỉnh những gì?
+
+```python
+def thu(**thong_so):
+    m = xgb.XGBClassifier(**{
+        "n_estimators": 2000, "learning_rate": 0.1,
+        "max_depth": 6, "n_jobs": 4, "enable_categorical": True,
+        "early_stopping_rounds": 50, **thong_so})
+    m.fit(
+        X_train, y_train, eval_set=[(X_val, y_val)], verbose=False)
+    return m.best_iteration + 1, m.best_score
+
+for thong_so in [
+    {"max_depth": 3}, {"max_depth": 10}, {"reg_lambda": 100},
+    {"gamma": 5}, {"subsample": 0.7, "colsample_bytree": 0.5}]:
+    so_cay, loi = thu(**thong_so)
+    print(f"{thong_so}: {so_cay} cây, validation {loi:.4f}")
+```
+
+```text
+{'max_depth': 3}: 626 cây, validation 0.2770
+{'max_depth': 10}: 108 cây, validation 0.2795
+{'reg_lambda': 100}: 795 cây, validation 0.2781
+{'gamma': 5}: 72 cây, validation 0.2864
+{'subsample': 0.7, 'colsample_bytree': 0.5}: 164 cây, validation 0.2769
+```
+
+So với 0,2768 ban đầu, năm cách chỉnh này đều không khá hơn. Điều đó khá thường gặp: khi đã có dừng sớm, phần lớn thông số chỉ dịch điểm số ở chữ số thứ ba. Một cách làm gọn là giữ tốc độ học 0,05 đến 0,1, để dừng sớm lo số cây, thử vài độ sâu từ 3 đến 8, rồi mới tới `subsample` và `colsample_bytree`, vốn là ý tưởng bốc ngẫu nhiên của random forest.
+
+## Giới hạn
+
+Tập validation vừa quyết định số cây vừa dùng để so các cấu hình, nên điểm trên đó hơi lạc quan. Con số để báo cáo là 0,2765 trên tập test, thứ chưa tham gia quyết định nào.
+
+Trên dữ liệu dạng bảng, mô hình như thế này rất khó bị đánh bại. Nhưng nó vẫn không ngoại suy, và không hợp với ảnh hay văn bản, nơi từng cột riêng lẻ chẳng nói lên gì.
+
+Bản tính tay thử mọi chỗ cắt, vì chỉ có năm. Với hàng triệu hàng thì đó là phần tốn thời gian nhất. Bài sau xem LightGBM và CatBoost làm gì để khỏi phải thử hết.

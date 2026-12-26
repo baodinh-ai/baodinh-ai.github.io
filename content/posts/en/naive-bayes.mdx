@@ -1,0 +1,241 @@
+---
+title: 'Naive Bayes for Text Classification'
+description: 'Counting words in just over 4,000 text messages and applying Bayes catches 116 of 126 spam messages with 3 false alarms. An assumption that is plainly wrong still works, at a price.'
+slug: naive-bayes
+lang: en
+type: note
+date: 2027-01-08
+tags: [ml, nlp, probability]
+draft: true
+series: ml-den-agent
+chapter: 2
+order: 22
+translationOf: naive-bayes
+related:
+  - probability-and-bayes-rule
+  - classification-metrics
+visuals:
+  - kind: image
+    id: word-by-word
+    src: /images/posts/naive-bayes/word-by-word.svg
+    srcDark: /images/posts/naive-bayes/word-by-word-dark.svg
+    alt: 'Two horizontal bar charts. In the first message every word leans spam, most strongly claim, prize, the pound sign, 1000, and entry. In the second message only call leans spam, while ok, me, when, you, get, and home lean ham.'
+    caption: 'Figure 1. The two messages from the code above, word by word. Adding up the bars and the starting ratio of the two classes gives the result.'
+---
+
+The [Bayes post](/en/writing/probability-and-bayes-rule/) updated a belief after one test result. A text message contains a dozen such "tests", one per word. **Naive Bayes** multiplies them all together to decide whether the message is spam.
+
+## 5,574 messages, 403 repeats
+
+I use the SMS Spam Collection from UCI, a set of real English text messages labeled `spam` or `ham` (a normal message).
+
+```python title="naive_bayes.py"
+import re
+import zipfile
+from collections import Counter
+
+import numpy as np
+
+# download from archive.ics.uci.edu/dataset/228/sms+spam+collection
+with zipfile.ZipFile("sms+spam+collection.zip") as z:
+    lines = (
+        z.read("SMSSpamCollection").decode("utf-8").splitlines())
+print(len(lines), "messages,", len(set(lines)), "unique")
+
+labels, texts = zip(
+    *(d.split("\t", 1) for d in dict.fromkeys(lines)))
+labels = np.array(labels)
+order = np.random.default_rng(seed=0).permutation(len(texts))
+test, train = order[:1000], order[1000:]
+
+def tokenize(t):
+    return re.findall(r"[a-z']+|\d+|[£$!?]", t.lower())
+
+print(f"{np.mean(labels == 'spam'):.1%} spam")
+print(tokenize("WINNER!! You have won £900"))
+```
+
+```text
+5574 messages, 5171 unique
+12.6% spam
+['winner', '!', '!', 'you', 'have', 'won', '£', '900']
+```
+
+403 lines are exact copies of another line. If I left them in and split at random, many test messages would already be in the training set and the score would look better than it should. I remove the copies before splitting.
+
+`tokenize` cuts a message into words, runs of digits, and a few punctuation marks. The `!` and `£` are worth keeping here, because spam loves them.
+
+## Counting
+
+```python
+counts = {"ham": Counter(), "spam": Counter()}
+for i in train:
+    counts[labels[i]].update(tokenize(texts[i]))
+vocab = set(counts["ham"]) | set(counts["spam"])
+totals = {c: counts[c].total() for c in counts}
+
+print(len(vocab), "distinct words")
+for w in ["free", "£", "ok", "love"]:
+    s, h = (
+        counts[c][w] / totals[c] * 1000 for c in ["spam", "ham"])
+    print(f"{w:4s}: per 1,000 words, {s:4.1f} in spam, "
+          f"{h:4.1f} in ham")
+```
+
+```text
+7688 distinct words
+free: per 1,000 words, 10.3 in spam,  0.8 in ham
+£   : per 1,000 words, 14.6 in spam,  0.1 in ham
+ok  : per 1,000 words,  0.3 in spam,  3.9 in ham
+love: per 1,000 words,  0.5 in spam,  2.8 in ham
+```
+
+That's all the training there is. In spam, the pound sign shows up 14.6 times per 1,000 words. In normal messages it almost never does.
+
+## Multiplying with Bayes
+
+For a message made of the words $w_1, \dots, w_m$, I compare the two classes by
+
+$$
+P(\text{spam}) \prod_i P(w_i \mid \text{spam}) .
+$$
+
+Writing it as a product takes an assumption: once we know whether the message is spam, the words are independent of each other. That's obviously false, since "claim" makes "prize" much more likely to follow. It's where the "naive" in the name comes from. In return, I only have to count single words and never combinations of them.
+
+The implementation needs two more details. A product of many small numbers goes to 0, so I add logs as in the [cross-entropy post](/en/writing/cross-entropy-loss/). And every word count gets an extra 1, for a reason I'll get to below.
+
+```python
+prior = {c: np.mean(labels[train] == c) for c in counts}
+
+def score(t, c, alpha=1):
+    s = np.log(prior[c])
+    for w in tokenize(t):
+        if w in vocab:
+            s += np.log((counts[c][w] + alpha)
+                        / (totals[c] + alpha * len(vocab)))
+    return s
+
+def classify(t, alpha=1):
+    return max(counts, key=lambda c: score(t, c, alpha))
+
+for t in ["Free entry! Call now to claim your £1000 prize",
+          "Ok, call me when you get home"]:
+    print(f"spam {score(t, 'spam'):.1f}, "
+          f"ham {score(t, 'ham'):.1f} → {classify(t)}")
+```
+
+```text
+spam -59.2, ham -86.3 → spam
+spam -48.9, ham -37.6 → ham
+```
+
+The word "call" is in both messages and leans spam on its own. In the second message, the other words pull the result to the opposite side.
+
+<Visual id="word-by-word" />
+
+## Results on 1,000 messages
+
+```python
+truth = labels[test]
+pred = np.array([classify(texts[i]) for i in test])
+is_spam = truth == "spam"
+print(f"correct {np.mean(pred == truth):.1%}")
+print("caught "
+      f"{np.sum(pred[is_spam] == 'spam')}/{is_spam.sum()} spam "
+      "messages")
+print("false alarms "
+      f"{np.sum(pred[~is_spam] == 'spam')}/{(~is_spam).sum()} "
+      "ham messages")
+```
+
+```text
+correct 98.7%
+caught 116/126 spam messages
+false alarms 3/874 ham messages
+```
+
+The 98.7% should be compared with 87.4% for answering "ham" every time. The next two lines are more telling: it catches 116 of 126 spam messages and raises only 3 false alarms on 874 normal ones. In a message filter, false alarms are the scary part, because losing one important message is much worse than reading one more piece of spam.
+
+scikit-learn has `MultinomialNB`, which gives the same answer on all 1,000 messages:
+
+```python
+from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.naive_bayes import MultinomialNB
+
+vectorizer = CountVectorizer(
+    tokenizer=tokenize, token_pattern=None)
+m = MultinomialNB(alpha=1)
+m.fit(
+    vectorizer.fit_transform([texts[i] for i in train]),
+    labels[train])
+sk = m.predict(vectorizer.transform([texts[i] for i in test]))
+print(np.all(sk == pred))
+```
+
+```text
+True
+```
+
+## Why add 1
+
+Without it, a word that never appeared in spam has probability 0, and the whole product becomes 0 no matter how clear the other words are.
+
+```python
+with np.errstate(divide="ignore"):
+    s = np.array([score(texts[i], "spam", alpha=0) for i in test])
+    h = np.array([score(texts[i], "ham", alpha=0) for i in test])
+print(np.sum(np.isinf(s) & np.isinf(h)),
+      "messages have probability 0 in both classes")
+```
+
+```text
+93 messages have probability 0 in both classes
+```
+
+93 messages end up with 0 in both classes, and there is nothing left to compare. Adding 1 to every count is called Laplace smoothing. It treats a word it hasn't seen as rare instead of impossible.
+
+## The words it relies on
+
+```python
+def lean(w):
+    s, h = (
+        (counts[c][w] + 1) / (totals[c] + len(vocab))
+        for c in ["spam", "ham"])
+    return s / h
+
+ranked = sorted(vocab, key=lean)
+print("leans spam:", ", ".join(ranked[-8:][::-1]))
+print("leans ham :", ", ".join(ranked[:8]))
+```
+
+```text
+leans spam: 150, claim, www, prize, won, tone, £, 1000
+leans ham : lt, gt, he, lor, i'll, oh, too, she
+```
+
+The spam side makes sense: money, prizes, web addresses. The ham side includes "lor", a particle from Singapore English, because students there contributed most of the normal messages in this dataset. `lt` and `gt` are leftovers of `&lt;` and `&gt;` from an earlier processing step. The model is also learning how the dataset was collected.
+
+## Limits
+
+The independence assumption has a price. Every word counts as a separate piece of evidence, so words that tend to appear together make the model more certain several times over.
+
+```python
+diff = np.array([
+    score(texts[i], "spam") - score(texts[i], "ham") for i in test])
+p = 1 / (1 + np.exp(-diff))
+sure = (p > 0.99) | (p < 0.01)
+print(f"{sure.mean():.0%} of messages get a probability above "
+      "0.99 or below 0.01")
+print("wrong among those:", np.sum(sure & (pred != truth)))
+```
+
+```text
+94% of messages get a probability above 0.99 or below 0.01
+wrong among those: 6
+```
+
+The model is almost always sure of itself, and 6 of those times it's wrong. Some spam reads like a friend checking in or a bit of news, with no suspicious word anywhere, and gets a spam probability close to 0. The yes-or-no answers from Naive Bayes are usable. Its probabilities aren't, and choosing a threshold by cost as in the [metrics post](/en/writing/classification-metrics/) would require recalibrating them first.
+
+It also ignores word order. "Not happy, sad" and "not sad, happy" are the same message to it.
+
+That's the end of chapter 2. Every model so far adds, multiplies, or averages. Chapter 3 starts with one that only asks questions: older than 30, more than 12 years of school, and then it branches.

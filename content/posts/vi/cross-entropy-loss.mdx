@@ -1,0 +1,325 @@
+---
+title: 'Cross-entropy, suy ra bằng hai cách'
+description: 'Vì sao hàm mất mát của phân loại lại là log? Suy ra cùng một công thức từ likelihood và từ entropy, rồi xem nó thành inf và nan khi điểm số mới lên đến 37.'
+englishTitle: 'Cross-Entropy Loss, Derived Two Ways'
+englishDescription: 'Why is the classification loss a logarithm? The same formula derived from likelihood and from entropy, and then how it turns into inf and nan at a score of just 37.'
+slug: cross-entropy-loss
+lang: vi
+type: guide
+date: 2027-01-02
+tags:
+  - ml
+  - classification
+  - probability
+draft: true
+series: ml-den-agent
+chapter: 2
+order: 18
+related:
+  - logistic-regression
+  - entropy-cross-entropy-and-kl-divergence
+  - maximum-likelihood-estimation
+---
+
+[Bài trước](/vi/writing/logistic-regression/) dùng log loss như một món có sẵn. Giờ mình tự suy ra nó, hai lần. Lần đầu đi từ câu "chọn tham số khiến dữ liệu dễ xảy ra nhất", lần sau đi từ entropy. Cuối bài là chuyện thực dụng hơn: viết đúng công thức mà máy vẫn trả về `nan`.
+
+## Cách một: năm căn nhà cùng xảy ra
+
+Lấy năm căn nhà, nhãn 1 là vượt ngân sách. Một mô hình nào đó đã cho mỗi căn một xác suất vượt.
+
+```python title="cross_entropy.py"
+import numpy as np
+
+y = np.array([1, 0, 1, 1, 0])  # 1 là vượt ngân sách
+# xác suất vượt, do mô hình đoán
+p = np.array([0.9, 0.2, 0.6, 0.3, 0.05])
+
+p_nhan = np.where(y == 1, p, 1 - p)
+print("xác suất cho nhãn thật:", p_nhan)
+print("nhân lại:", np.prod(p_nhan).round(5))
+print("trung bình của −log:", -np.mean(np.log(p_nhan)).round(4))
+```
+
+```text
+xác suất cho nhãn thật: [0.9  0.8  0.6  0.3  0.95]
+nhân lại: 0.12312
+trung bình của −log: 0.4189
+```
+
+Với căn có nhãn 0, xác suất mô hình dành cho điều đã xảy ra là $1 - p$. Căn thứ hai có $p = 0{,}2$, vậy mô hình dành 0,8 cho nhãn đúng. Căn thứ tư tệ nhất: nó vượt ngân sách thật, mà mô hình chỉ cho 0,3.
+
+Coi các căn độc lập thì xác suất để cả năm nhãn cùng xảy ra là tích, 0,123. Mô hình tốt là mô hình làm tích này lớn. Nhưng tích của nhiều số nhỏ hơn 1 thì teo lại rất nhanh. Mới 5.000 căn, mỗi căn được hẳn 0,8:
+
+```python
+print(0.8 ** 5000)
+print(-5000 * np.log(0.8))
+```
+
+```text
+0.0
+1115.7177565710485
+```
+
+Dòng đầu in ra đúng 0 vì số thật quá nhỏ, `float64` không chứa nổi. Lấy log thì tích thành tổng và mọi thứ lại vừa vặn. Thêm dấu trừ để "càng nhỏ càng tốt", chia cho số căn để không phụ thuộc cỡ dữ liệu, vậy là có hàm mất mát.
+
+Còn một việc nhỏ là viết "lấy $p$ nếu nhãn 1, lấy $1-p$ nếu nhãn 0" thành một công thức. Vì $y$ chỉ là 0 hoặc 1, hai số hạng dưới đây luôn có một cái tự biến mất:
+
+$$
+L = -\frac{1}{n}\sum_i \bigl[y_i \log p_i + (1 - y_i) \log (1 - p_i)\bigr] .
+$$
+
+```python
+def bce(y, p):
+    return -np.mean(y * np.log(p) + (1 - y) * np.log(1 - p))
+
+print(bce(y, p).round(4))
+```
+
+```text
+0.4189
+```
+
+## Cách hai: đo khoảng cách giữa hai phân phối
+
+Bài entropy định nghĩa [cross-entropy](/vi/writing/entropy-cross-entropy-and-kl-divergence/) $H(p, q) = -\sum_k p_k \log q_k$: mức bất ngờ trung bình khi dữ liệu đến từ $p$ còn mình thì tin $q$. Ở đây $q$ là dự đoán của mô hình. Còn $p$ là gì khi mỗi căn nhà chỉ có một nhãn?
+
+Nhãn đó cũng là một phân phối, chỉ là toàn bộ xác suất dồn vào một chỗ. Căn vượt ngân sách là $[0, 1]$, căn trong ngân sách là $[1, 0]$. Kiểu viết này gọi là one-hot.
+
+```python
+def cross_entropy(p, q):
+    co = p > 0
+    return -np.sum(p[co] * np.log(q[co]))
+
+nhan = np.column_stack([1 - y, y])  # [trong ngân sách, vượt]
+doan = np.column_stack([1 - p, p])
+tung_can = [cross_entropy(a, b) for a, b in zip(nhan, doan)]
+print(nhan[0], doan[0])
+print(np.round(tung_can, 3), "trung bình",
+      np.mean(tung_can).round(4))
+```
+
+```text
+[0 1] [0.1 0.9]
+[0.105 0.223 0.511 1.204 0.051] trung bình 0.4189
+```
+
+Vẫn 0,4189. Vì $p$ chỉ có một số 1, tổng theo $k$ còn đúng một số hạng là $-\log q$ của nhãn thật, y như ở cách một.
+
+```mermaid caption="Hình 1. Hai con đường đi tới cùng một hàm mất mát."
+flowchart LR
+    A["Xác suất của<br/>các nhãn đã thấy"] --> B["Tích"]
+    B -->|"log âm, trung bình"| E["Cross-entropy loss"]
+    C["Nhãn one-hot"] --> D["Cross-entropy<br/>với dự đoán"]
+    D -->|"trung bình"| E
+```
+
+Mỗi cách cho một điều hữu ích. Từ likelihood, mình biết bước huấn luyện là tìm tham số giải thích dữ liệu tốt nhất. Từ entropy, mình biết cách đọc con số: loss của từng căn là độ bất ngờ khi thấy nhãn thật.
+
+```chart
+type: bar
+title: Loss của từng căn
+x: Xác suất dành cho nhãn thật
+y: −log
+yMin: 0
+data: |
+  p; Loss
+  0.95; 0.051
+  0.9; 0.105
+  0.8; 0.223
+  0.6; 0.511
+  0.3; 1.204
+caption: 'Hình 2. Một căn đoán sai (0,3) góp hơn nửa tổng loss của năm căn.'
+```
+
+## Đạo hàm: xác suất trừ nhãn
+
+Bài trước có dùng kết quả "đạo hàm theo điểm $z$ là $p - y$". Giờ đi qua từng bước. Với $p = \sigma(z)$, đạo hàm của sigmoid là $p(1-p)$. Nếu $y = 1$, loss là $-\log p$:
+
+$$
+\frac{d}{dz}(-\log p) = -\frac{1}{p} \cdot p(1-p) = p - 1 .
+$$
+
+Nếu $y = 0$, loss là $-\log(1-p)$ và làm tương tự ra $p$. Gộp lại là $p - y$. Phép chia cho $p$ của log triệt tiêu đúng thừa số $p$ làm sigmoid bão hòa. Đây là lý do log loss vẫn dốc khi mô hình sai nặng, còn MSE thì không.
+
+```python
+def sigmoid(z):
+    return 1 / (1 + np.exp(-z))
+
+z, h = np.linspace(-6, 6, 13), 1e-6
+for nhan_that in [0, 1]:
+    def loss(z):
+        s = sigmoid(z)
+        return -(
+            nhan_that * np.log(s)
+            + (1 - nhan_that) * np.log(1 - s))
+    tinh_so = (loss(z + h) - loss(z - h)) / (2 * h)
+    print(np.allclose(tinh_so, sigmoid(z) - nhan_that, atol=1e-6))
+```
+
+```text
+True
+True
+```
+
+Đạo hàm thêm lần nữa thì được $p(1-p)$, luôn dương. Vậy loss là hàm lồi theo $z$, và vì $z$ tuyến tính theo trọng số nên cũng lồi theo trọng số.
+
+## Loss thấp nhất là bao nhiêu?
+
+Loss 0,14 có tốt không? Khác với MSE, con số này khó cảm nhận. Mình sinh 100.000 căn từ công thức đã biết và so ba kiểu đoán: luôn trả lời tỉ lệ chung, logistic regression, và xác suất thật.
+
+```python
+from scipy.stats import norm
+from sklearn.linear_model import LogisticRegression
+
+rng = np.random.default_rng(seed=0)
+dien_tich = rng.uniform(30, 120, size=100_000)
+tuoi = rng.integers(0, 31, size=100_000)
+gia_goc = 0.05 * dien_tich - 0.03 * tuoi + 0.4
+z_that = (gia_goc - 4) / 0.35
+vuot = (rng.random(100_000) < norm.cdf(z_that)).astype(int)
+
+X = np.column_stack([dien_tich, tuoi])
+mo_hinh = LogisticRegression(alpha=0, max_iter=1000).fit(X, vuot)
+ti_le = vuot.mean()
+print(f"luôn đoán {ti_le:.3f}   : {bce(vuot, ti_le):.4f}")
+print("logistic regression: "
+      f"{bce(vuot, mo_hinh.predict_proba(X)[:, 1]):.4f}")
+
+log_p, log_1_p = norm.logcdf(z_that), norm.logcdf(-z_that)
+print("xác suất thật      : "
+      f"{-np.mean(np.where(vuot, log_p, log_1_p)):.4f}")
+```
+
+```text
+luôn đoán 0.432   : 0.6838
+logistic regression: 0.1425
+xác suất thật      : 0.1420
+```
+
+Người biết xác suất thật cũng chịu loss 0,142. Đây chính là entropy của nhãn khi đã biết diện tích và tuổi: phần may rủi không cách nào bỏ được. Bài entropy có công thức $H(p, q) = H(p) + D_{KL}(p \| q)$, và logistic regression chỉ thua mức sàn 0,0005, đó là phần KL.
+
+Mốc trên thì dễ có hơn. Luôn đoán tỉ lệ chung 43,2% cho loss 0,684. Khi huấn luyện, mình so với mốc này trước. Loss mà không thấp hơn nó thì các cột đầu vào chưa giúp được gì.
+
+## Khi máy trả về nan
+
+Công thức đúng rồi, nhưng đem chạy với một điểm số lớn thì hỏng.
+
+```python
+for z in [5.0, 37.0]:
+    s = sigmoid(z)
+    print(f"z = {z:.0f}: 1 − p = {1 - s:.4f}, "
+          f"nhãn 0 → {bce(0, s):.4f}, nhãn 1 → {bce(1, s):.4f}")
+```
+
+```text
+z = 5: 1 − p = 0.0067, nhãn 0 → 5.0067, nhãn 1 → 0.0067
+z = 37: 1 − p = 0.0000, nhãn 0 → inf, nhãn 1 → nan
+```
+
+Ở $z = 37$, $1 - p$ khoảng $10^{-16}$. `float64` không phân biệt nổi $p$ với 1 nên $1 - p$ thành đúng 0. Nhãn 0 thì loss vô cực. Nhãn 1, trường hợp mô hình đang đoán rất đúng, lại ra `nan` vì phải tính $0 \times \log 0$. Chỉ cần một `nan` là trung bình của cả bộ dữ liệu cũng thành `nan`.
+
+37 nghe có vẻ xa. Nhưng mạng nơ-ron thường chạy bằng số 32 bit hoặc 16 bit:
+
+```python
+z = np.arange(1, 60)
+for kieu in [np.float16, np.float32, np.float64]:
+    s = sigmoid(z.astype(kieu))
+    print(f"{kieu.__name__}: p tròn thành 1 từ z = "
+          f"{z[s == 1][0]}")
+```
+
+```text
+float16: p tròn thành 1 từ z = 8
+float32: p tròn thành 1 từ z = 17
+float64: p tròn thành 1 từ z = 37
+```
+
+Một cách chữa hay gặp là cắt $p$ vào khoảng $[10^{-7}, 1 - 10^{-7}]$. Hết `nan`, nhưng loss bị chặn ở khoảng 16 và từ đó trở đi đạo hàm bằng 0. Cách tốt hơn là đừng tính $p$. Thay $p = \sigma(z)$ vào công thức rồi rút gọn:
+
+$$
+L = \max(z, 0) - y z + \log\bigl(1 + e^{-|z|}\bigr) .
+$$
+
+Trong biểu thức này $e^{-|z|}$ nhiều nhất là 1, không có gì tràn, cũng không có log của 0.
+
+```python
+def bce_tu_z(y, z):
+    return np.mean(
+        np.maximum(z, 0) - y * z + np.log1p(np.exp(-np.abs(z))))
+
+for z in [5.0, 37.0, 800.0]:
+    s = np.clip(sigmoid(z), 1e-7, 1 - 1e-7)
+    print(f"z = {z:3.0f}, nhãn 0: "
+          f"tính từ z {bce_tu_z(0, z):.4f}, "
+          f"cắt xác suất {bce(0, s):.4f}")
+```
+
+```text
+z =   5, nhãn 0: tính từ z 5.0067, cắt xác suất 5.0067
+z =  37, nhãn 0: tính từ z 37.0000, cắt xác suất 16.1181
+z = 800, nhãn 0: tính từ z 800.0000, cắt xác suất 16.1181
+```
+
+```chart
+type: line
+title: Loss của một căn nhãn 0 khi điểm số tăng
+x: Điểm z
+y: Loss
+yMin: 0
+data: |
+  z; Tính từ z; Cắt xác suất
+  0; 0.6931; 0.6931
+  1; 1.3133; 1.3133
+  2; 2.1269; 2.1269
+  3; 3.0486; 3.0486
+  4; 4.0181; 4.0181
+  5; 5.0067; 5.0067
+  6; 6.0025; 6.0025
+  7; 7.0009; 7.0009
+  8; 8.0003; 8.0003
+  9; 9.0001; 9.0001
+  10; 10.0000; 10.0000
+  11; 11.0000; 11.0000
+  12; 12.0000; 12.0000
+  13; 13.0000; 13.0000
+  14; 14.0000; 14.0000
+  15; 15.0000; 15.0000
+  16; 16.0000; 16.0000
+  17; 17.0000; 16.1181
+  18; 18.0000; 16.1181
+  19; 19.0000; 16.1181
+  20; 20.0000; 16.1181
+  21; 21.0000; 16.1181
+  22; 22.0000; 16.1181
+  23; 23.0000; 16.1181
+  24; 24.0000; 16.1181
+  25; 25.0000; 16.1181
+  26; 26.0000; 16.1181
+  27; 27.0000; 16.1181
+  28; 28.0000; 16.1181
+  29; 29.0000; 16.1181
+  30; 30.0000; 16.1181
+caption: 'Hình 3. Sau z = 16, bản cắt xác suất nằm ngang: mô hình có sai thêm cũng không bị nhắc.'
+```
+
+Điểm $z$ khi chưa qua sigmoid gọi là **logit**. Đây là lý do PyTorch có `BCEWithLogitsLoss` bên cạnh `BCELoss`. Tài liệu của nó cũng ghi rằng bản nhận logit tính ổn định hơn. Lỗi mình thấy dễ mắc là đưa xác suất vào hàm đang chờ logit. Không có thông báo nào cả, mô hình chỉ học kém đi.
+
+## Giới hạn
+
+Cross-entropy phạt rất nặng khi mô hình tự tin mà sai, nên một nhãn gán nhầm cũng đủ gây chuyện.
+
+```python
+p = np.full(1000, 0.99)
+print(f"1.000 căn đúng, p = 0,99  : {bce(np.ones(1000), p):.4f}")
+p[0] = 1e-6
+print(f"một căn đổi thành 0,000001: {bce(np.ones(1000), p):.4f}")
+```
+
+```text
+1.000 căn đúng, p = 0,99  : 0.0101
+một căn đổi thành 0,000001: 0.0239
+```
+
+999 căn vẫn đúng như cũ, một căn làm loss tăng hơn gấp đôi. Nếu nhãn do người gán và có sai sót, mô hình sẽ cố uốn theo những nhãn sai đó. Thấy loss cao bất thường, mình xếp các hàng theo loss rồi đọc vài hàng đầu trước khi đổi mô hình.
+
+Công thức one-hot ở trên không đòi hỏi chỉ có hai lớp. Bài sau dùng nó cho mười lớp cùng lúc, để đọc chữ số viết tay.

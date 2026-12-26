@@ -1,0 +1,243 @@
+---
+title: 'Dạy GPT nhỏ gieo vần bằng phần thưởng'
+description: 'Không cho đáp án, chỉ chấm điểm từng câu nó tự viết. Sau 150 bước, câu tám đủ tám tiếng tăng từ 41% lên 88%, còn vần thì tùy mình giữ nó gần bản gốc tới đâu.'
+englishTitle: 'Teaching a Tiny GPT to Rhyme with Rewards'
+englishDescription: 'No right answers, only a score for each line it writes. After 150 steps, eight-syllable lines went from 41% to 88%, and the rhymes depended on how close I kept it to the original.'
+slug: reinforcement-learning-from-rewards
+lang: vi
+type: guide
+date: 2027-03-09
+tags:
+  - llm
+  - nlp
+  - deep-learning
+draft: true
+series: ml-den-agent
+chapter: 7
+order: 61
+related:
+  - tiny-gpt
+  - from-base-model-to-assistant
+  - kv-cache
+visuals:
+  - kind: image
+    id: thuong-theo-nhom
+    src: /images/posts/reinforcement-learning-from-rewards/thuong-theo-nhom.svg
+    srcDark: /images/posts/reinforcement-learning-from-rewards/thuong-theo-nhom-dark.svg
+    alt: 'Bốn câu viết thử nối sau “Trăm năm trong cõi người ta”. Câu đầu đủ tám tiếng và đúng vần được 1,0 điểm, hơn trung bình nhóm 0,25 là 0,75 nên xác suất được đẩy lên. Ba câu còn lại được 0 điểm, kém trung bình 0,25 nên bị kéo xuống.'
+    caption: 'Hình 1. Mỗi câu được so với trung bình của chính nhóm nó.'
+---
+
+[Bài trước](/vi/writing/from-base-model-to-assistant/) dạy mô hình bằng cách cho xem câu trả lời mẫu. Có những việc mình không viết nổi mẫu, nhưng nhìn kết quả là biết hay dở. Gieo vần là một việc như vậy.
+
+[GPT nhỏ](/vi/writing/tiny-gpt/) đọc hết Truyện Kiều mà viết ra câu tám đủ tám tiếng chưa tới một nửa số lần, còn vần thì gần như không có. Bài này để nó tự viết, mình chỉ chấm điểm.
+
+## Chuẩn bị
+
+Mình lấy lại mô hình cuối bài GPT nhỏ, đã lưu bằng `torch.save(m.state_dict(), "kieu_gpt.pt")`. `cache.py` là phần [KV cache](/vi/writing/kv-cache/), còn `tho.py` là mấy hàm đếm tiếng và lấy vần cũng ở bài đó.
+
+```python
+import copy
+import torch
+from torch.nn import functional as F
+from cache import tiep
+from tho import hop_van, tieng, van
+from transformer import GPT
+
+cau = open("kieu.txt").read().splitlines()
+chu = sorted(set("\n".join(cau)))
+so = {c: i for i, c in enumerate(chu)}
+m = GPT(len(chu), d=128, lop=4, dau=4, N=128, p=0.25)
+m.load_state_dict(torch.load("kieu_gpt.pt"))
+m.eval()
+goc = copy.deepcopy(m)              # bản gốc, giữ để so
+
+sau = [c for c in cau if len(tieng(c)) == 6]
+hoc, thi = sau[:-150], sau[-150:]
+print(f"{len(hoc)} câu sáu để học, {len(thi)} câu để chấm")
+```
+
+```text
+1479 câu sáu để học, 150 câu để chấm
+```
+
+Đề bài là một câu sáu thật. Mô hình phải viết câu tám đi sau nó.
+
+```python
+XD = so["\n"]
+
+@torch.no_grad()
+def viet_tam(de, dai=44):           # viết câu tám cho mỗi đề
+    rong = max(map(len, de)) + 1
+    x = torch.tensor([[so[k] for k in c.rjust(rong, "\n")]
+                      + [XD] for c in de])
+    kho, ra = [[] for _ in m.khoi], []
+    z = tiep(m, x, kho)[:, -1]
+    for _ in range(dai):
+        ra.append(torch.multinomial(z.softmax(-1), 1))
+        z = tiep(m, ra[-1], kho)[:, -1]
+    ra = torch.cat(ra, dim=1)
+    het = ra == XD                  # chỉ tính tới hết dòng
+    return x, ra, het.cumsum(1) - het.int() == 0
+```
+
+## Chấm điểm
+
+Trong thơ lục bát, câu tám có tám tiếng, và tiếng thứ sáu của nó vần với tiếng cuối câu sáu. Đủ tám tiếng được 0,4 điểm, đúng vần được 0,6 điểm.
+
+```python
+def doc(r):
+    return "".join(chu[i] for i in r).split("\n")[0]
+
+def cham(de, ra):
+    du, hop = [], []
+    for c, r in zip(de, ra.tolist()):
+        t = tieng(doc(r))
+        du.append(len(t) == 8)
+        hop.append(len(t) > 5 and
+                   van(t[5]) == van(tieng(c)[5]))
+    return torch.tensor(du).float(), torch.tensor(hop).float()
+
+torch.manual_seed(5)
+de = ["Trăm năm trong cõi người ta,"] * 4
+_, ra, _ = viet_tam(de)
+for r, a, b in zip(ra.tolist(), *cham(de, ra)):
+    print(f"{0.4 * a + 0.6 * b:.1f}  {doc(r)}")
+```
+
+```text
+1.0  Trời thầm: cất thua nhường đà là nhau.
+0.0  Nước treo thước tráng thồng nhau vàng.
+0.0  Ngày ngoài cũng đã vừa rằng:
+0.0  Đè bìm gưa trả một nơi tha.
+```
+
+Câu đầu có tám tiếng, và "đà" vần với "ta". Cách chấm này chỉ nhận vần trùng hẳn, nên chính Truyện Kiều cũng chỉ được khoảng 61%.
+
+## Câu nào hơn trung bình thì khuyến khích
+
+Mô hình không sửa được điểm số, vì không có đạo hàm nào chạy từ điểm về trọng số. Nhưng nó biết xác suất của từng câu nó vừa viết. Vậy câu nào điểm cao thì tăng xác suất câu đó lên, câu nào điểm thấp thì giảm xuống.
+
+Cao hay thấp là so với gì? Có đề dễ gieo vần, có đề khó. Mình cho nó viết 16 câu cho mỗi đề, rồi lấy điểm từng câu trừ đi trung bình của nhóm:
+
+$$
+L = -\sum_i (r_i - \bar r) \log p(\text{câu}_i)
+$$
+
+<Visual id="thuong-theo-nhom" />
+
+Ý này tên là *policy gradient*. So với trung bình của nhóm là cách [GRPO](https://arxiv.org/abs/2402.03300) làm, một trong những cách đang dùng để dạy mô hình lớn giải toán: cho nó giải một bài nhiều lần, lần nào đúng đáp số thì được thưởng.
+
+```python
+def mot_buoc(toi_uu, beta, de=8, ban=16):
+    i = torch.randint(len(hoc), (de,)).tolist()
+    de_bai = [hoc[j] for j in i for _ in range(ban)]
+    x, ra, giu = viet_tam(de_bai)
+    du, hop = cham(de_bai, ra)
+    r = (0.4 * du + 0.6 * hop).view(de, ban)
+    hon = (r - r.mean(1, keepdim=True)).view(-1, 1)
+
+    day, n = torch.cat([x, ra], dim=1)[:, :-1], x.shape[1]
+    logp = m(day)[:, n - 1:].log_softmax(-1)
+    with torch.no_grad():
+        cu = goc(day)[:, n - 1:].log_softmax(-1)
+    da_viet = logp.gather(-1, ra[..., None])[..., 0]
+    kl = (logp.exp() * (logp - cu)).sum(-1)
+    loss = ((beta * kl - hon * da_viet) * giu).sum()
+    toi_uu.zero_grad()
+    (loss / len(de_bai)).backward()
+    torch.nn.utils.clip_grad_norm_(m.parameters(), 1.0)
+    toi_uu.step()
+```
+
+Trong hàm mất mát còn một phần nữa là `kl`. Nó đo xem mô hình đã lệch khỏi bản gốc bao xa, và `beta` là mức phạt cho độ lệch đó. Phần dưới sẽ thấy vì sao cần nó.
+
+## Kết quả
+
+Mình chấm trên 150 câu sáu nó chưa được tập, đo thêm hai thứ không có trong điểm thưởng: bao nhiêu tiếng nó viết ra là tiếng có thật trong Truyện Kiều, và perplexity trên phần thơ để dành.
+
+```python
+van_thi = torch.tensor(
+    [so[c] for c in "\n".join(cau[-300:]) + "\n"])
+co_that = {t for c in cau for t in tieng(c)}
+
+def kiem_tra(ten):
+    torch.manual_seed(0)
+    _, ra, _ = viet_tam(thi * 2)
+    du, hop = cham(thi * 2, ra)
+    t = [t for r in ra.tolist() for t in tieng(doc(r))]
+    that = sum(k in co_that for k in t) / len(t)
+    k = (len(van_thi) - 1) // 128 * 128
+    with torch.no_grad():
+        z = m(van_thi[:k].view(-1, 128)).flatten(0, 1)
+    pp = F.cross_entropy(z, van_thi[1:k + 1]).exp()
+    print(f"{ten:12s} {du.mean():6.0%} {hop.mean():6.0%} "
+          f"{that:8.0%} {pp:10.2f}", flush=True)
+
+print("              8 tiếng  vần  có thật  perplexity")
+kiem_tra("bản gốc")
+```
+
+```text
+              8 tiếng  vần  có thật  perplexity
+bản gốc         41%     6%      93%       4.89
+```
+
+```python
+for beta in (0.05, 0.01, 0):
+    m.load_state_dict(goc.state_dict())
+    toi_uu = torch.optim.AdamW(m.parameters(), lr=3e-4,
+                               weight_decay=0)
+    torch.manual_seed(0)
+    for buoc in range(1, 151):
+        mot_buoc(toi_uu, beta)
+        if buoc % 75 == 0:
+            kiem_tra(f"KL {beta}, {buoc}")
+    torch.save(m.state_dict(), f"van_{beta}.pt")
+```
+
+```text
+KL 0.05, 75     62%    10%      93%       5.19
+KL 0.05, 150    88%     6%      93%       5.17
+KL 0.01, 75     77%    22%      92%       5.89
+KL 0.01, 150    74%    35%      88%       6.68
+KL 0, 75        87%    21%      78%       7.53
+KL 0, 150       95%    45%      76%       9.31
+```
+
+Với mức phạt 0,05, nó học được luật dễ. Câu đủ tám tiếng từ 41% lên 88%, còn vần vẫn là 6%, bằng với ghép bừa.
+
+Hạ mức phạt xuống năm lần thì vần lên 35%. Đổi lại, perplexity trên thơ thật tăng từ 4,89 lên 6,68, và cứ tám tiếng nó viết thì có một tiếng không có thật.
+
+Bỏ hẳn mức phạt thì hai con số được thưởng đẹp nhất bảng, 95% và 45%. Mình đọc thử nó viết gì.
+
+```python
+for beta in (0.05, 0):
+    m.load_state_dict(torch.load(f"van_{beta}.pt"))
+    torch.manual_seed(1)
+    _, ra, _ = viet_tam(thi[:14])
+    print(f"KL {beta}")
+    for i in (9, 11, 12):
+        print(f"  {thi[i]} / {doc(ra[i])}")
+```
+
+```text
+KL 0.05
+  Cơ duyên đâu bỗng lạ sao, / Nửa khuân suốt biết lầu trọng trời xuân.
+  Với nàng thân thích gần xa, / Tiểu mời mà mắt đó đôi ngoài lâu!
+  Nghe tin ngơ ngác rụng rời, / Chập thiếp hẳn tỏ cũng dài đưa thôi!
+KL 0
+  Cơ duyên đâu bỗng lạ sao, / Nửi tình một mắt mào tào xào tay!
+  Với nàng thân thích gần xa, / Tít từ cọi tót tà tà tà rà!"
+  Nghe tin ngơ ngác rụng rời, / Dệt nỗi tình tễ tời tời hời lời!
+```
+
+Nó tìm ra một mẹo. Không chắc chữ nào sẽ rơi vào vị trí thứ sáu thì cứ rải vần ra khắp nơi: "mào tào xào", "tà tà tà rà". Mình chấm số tiếng và vần, nó làm đúng hai việc đó. Câu thơ có nghĩa hay không thì mình không chấm, nên nó bỏ.
+
+Chuyện này gọi là **reward hacking**, và đó là lý do cần `kl`. Mức phạt này giữ nó lại gần thứ tiếng nó đã học, đổi lại là học chậm hơn.
+
+## Giới hạn
+
+Vần và số tiếng thì đếm được. Toán có đáp số, code có bài test. Nhưng một câu trả lời tử tế thì không có hàm nào chấm, nên người ta thường train thêm một mô hình để đoán xem người đọc thích câu nào hơn, rồi lấy nó làm giám khảo. Giám khảo đó cũng bị lách như mình vừa bị.
+
+Tới đây là hết phần dạy. Khi dùng một mô hình có sẵn, thứ duy nhất mình sửa được là prompt. [Bài sau](/vi/writing/prompting/) đo xem sửa nó thì được bao nhiêu.

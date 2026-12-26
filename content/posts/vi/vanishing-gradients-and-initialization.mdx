@@ -1,0 +1,220 @@
+---
+title: 'Vì sao mạng sâu từng rất khó train?'
+description: 'Chồng mười lớp sigmoid lên nhau thì gradient ở lớp đầu chỉ còn 4,5 phần tỉ và mạng đoán bừa đúng 10%. Đổi hàm kích hoạt và cách chọn trọng số ban đầu, nó học được tới hơn 80%.'
+englishTitle: 'Vanishing Gradients and Weight Initialization'
+englishDescription: 'Stack ten sigmoid layers and the gradient at the first one is 4.5 billionths, so the network stays at 10%. Change the activation and the starting weights, and it passes 80%.'
+slug: vanishing-gradients-and-initialization
+lang: vi
+type: guide
+date: 2027-02-04
+tags:
+  - deep-learning
+  - optimization
+  - statistics
+draft: true
+series: ml-den-agent
+chapter: 5
+order: 39
+related:
+  - backpropagation
+  - momentum-and-adam
+  - descriptive-statistics
+visuals:
+  - kind: image
+    id: gradient-tung-lop
+    src: /images/posts/vanishing-gradients-and-initialization/gradient-tung-lop.svg
+    srcDark: /images/posts/vanishing-gradients-and-initialization/gradient-tung-lop-dark.svg
+    alt: 'Độ lớn gradient ở 11 lớp, trục dọc là lũy thừa của 10. Với sigmoid, cột thấp dần từ khoảng 10⁻² ở lớp cuối xuống 10⁻⁸ ở lớp đầu. Với ReLU và khởi tạo He, các cột cao gần bằng nhau, khoảng 10⁻².'
+    caption: 'Hình 2. Mỗi vạch ngang cách nhau 100 lần. Với sigmoid, càng gần đầu vào thì gradient càng nhỏ.'
+  - kind: image
+    id: do-trai
+    src: /images/posts/vanishing-gradients-and-initialization/do-trai.svg
+    srcDark: /images/posts/vanishing-gradients-and-initialization/do-trai-dark.svg
+    alt: 'Phân phối giá trị trước ReLU ở các lớp 1, 3, 5, 7, 9, 10 với ba độ lớn trọng số. Với 0,05, phân phối co dần thành một vạch ở 0. Với 0,14, hình dạng gần như giữ nguyên qua mười lớp. Với 0,3, hầu hết giá trị văng ra ngoài khoảng từ −8 đến 8.'
+    caption: 'Hình 1. Giá trị trước ReLU ở vài lớp. Phần văng ra ngoài khung được dồn vào hai mép.'
+---
+
+Nếu một lớp ẩn đã uốn được ranh giới, thì mười lớp chắc phải làm được nhiều hơn. Trong nhiều năm chuyện này không xảy ra: mạng sâu thường học kém hơn mạng nông, hoặc không học gì cả. Bài này dựng một mạng mười lớp theo kiểu cũ, xem nó hỏng ở đâu, rồi sửa.
+
+## Mười lớp sigmoid
+
+Mình dùng 20.000 ảnh của [Fashion-MNIST](/vi/writing/pytorch-training-loop/). Hàm `dung` tạo một mạng có 10 lớp ẩn, mỗi lớp 100 nơ-ron, cho phép chọn hàm kích hoạt và cách khởi tạo trọng số.
+
+```python title="tieu_bien.py"
+import torch
+from torch import nn
+from torchvision.datasets import FashionMNIST
+
+hoc = FashionMNIST("data", train=True, download=True)
+thi = FashionMNIST("data", train=False)
+X = (
+    hoc.data[:20000].flatten(1).float() / 255 - 0.286) / 0.353
+X_test = (thi.data.flatten(1).float() / 255 - 0.286) / 0.353
+y, y_test = hoc.targets[:20000], thi.targets
+
+def dung(kich_hoat, khoi_tao, sau=10):
+    torch.manual_seed(0)
+    lop = []
+    for i in range(sau):
+        lop += [nn.Linear(784 if i == 0 else 100, 100),
+                kich_hoat()]
+    m = nn.Sequential(*lop, nn.Linear(100, 10))
+    for l in m:
+        if isinstance(l, nn.Linear):
+            khoi_tao(l.weight)
+            nn.init.zeros_(l.bias)
+    return m
+```
+
+Trước khi train, mình xem gradient ở từng lớp lớn cỡ nào.
+
+```python
+def grad_tung_lop(m):
+    loss = nn.functional.cross_entropy(m(X[:1000]), y[:1000])
+    m.zero_grad()
+    loss.backward()
+    return [l.weight.grad.abs().mean().item() for l in m
+            if isinstance(l, nn.Linear)]
+
+m_sig = dung(
+    nn.Sigmoid, lambda W: nn.init.normal_(W, std=0.1))
+for i, g in enumerate(grad_tung_lop(m_sig), 1):
+    print(f"lớp {i:2d}: {g:.1e}")
+```
+
+```text
+lớp  1: 4.5e-09
+lớp  2: 1.7e-08
+lớp  3: 6.8e-08
+lớp  4: 2.8e-07
+lớp  5: 1.2e-06
+lớp  6: 4.5e-06
+lớp  7: 2.0e-05
+lớp  8: 7.3e-05
+lớp  9: 3.0e-04
+lớp 10: 1.3e-03
+lớp 11: 1.6e-02
+```
+
+Lớp 11 là lớp cuối. Đi ngược lên đầu, cứ qua một lớp thì gradient nhỏ đi khoảng bốn lần, và tới lớp 1 thì chỉ còn 4,5 phần tỉ. Trọng số ở đó gần như đứng yên.
+
+```python
+def huan_luyen(m, so_vong=3, lr=0.05):
+    torch.manual_seed(0)
+    toi_uu = torch.optim.SGD(
+        m.parameters(), lr=lr, momentum=0.9)
+    for _ in range(so_vong):
+        for i in torch.randperm(len(y)).split(128):
+            loss = nn.functional.cross_entropy(m(X[i]), y[i])
+            toi_uu.zero_grad()
+            loss.backward()
+            toi_uu.step()
+    with torch.no_grad():
+        dung = m(X_test).argmax(1) == y_test
+    return dung.float().mean().item()
+
+print(f"sigmoid 10 lớp: {huan_luyen(m_sig):.1%}")
+```
+
+```text
+sigmoid 10 lớp: 10.0%
+```
+
+Có mười loại quần áo, nên 10% là đoán bừa.
+
+Con số bốn lần có lý do. [Lan truyền ngược](/vi/writing/backpropagation/) nhân thêm đạo hàm của hàm kích hoạt ở mỗi lớp, và đạo hàm của sigmoid lớn nhất cũng chỉ bằng 0,25. Phần còn lại là phép nhân với ma trận trọng số. Ở đây ma trận 100 × 100 với độ lệch chuẩn 0,1 giữ độ lớn gần như không đổi, nên mỗi lớp còn lại khoảng một phần tư. Hiện tượng này gọi là **gradient tiêu biến** (vanishing gradient).
+
+## Đổi hàm kích hoạt
+
+Đạo hàm của ReLU bằng 1 khi nơ-ron bật, nên phần nhân với 0,25 biến mất. Nhưng vẫn còn phép nhân với trọng số. Lần này mình nhìn chiều đi tới, xem độ trải của các giá trị thay đổi ra sao qua mười lớp:
+
+```python
+def do_trai(m):
+    H, ra = X[:1000], []
+    for l in m[:-1]:
+        H = l(H)
+        if not isinstance(l, nn.Linear):
+            ra.append(H.std().item())  # độ trải sau mỗi lớp
+    return ra
+
+for std in [0.05, 0.1414, 0.3]:
+    m = dung(nn.ReLU, lambda W: nn.init.normal_(W, std=std))
+    s = do_trai(m)
+    print(f"std {std:<6}: lớp 1 {s[0]:.1e}, "
+          f"lớp 5 {s[4]:.1e}, lớp 10 {s[9]:.1e}")
+```
+
+```text
+std 0.05  : lớp 1 8.1e-01, lớp 5 1.1e-02, lớp 10 5.5e-05
+std 0.1414: lớp 1 2.3e+00, lớp 5 2.1e+00, lớp 10 1.8e+00
+std 0.3   : lớp 1 4.8e+00, lớp 5 8.8e+01, lớp 10 3.3e+03
+```
+
+<Visual id="do-trai" />
+
+Trọng số ban đầu nhỏ một chút thì tín hiệu tắt dần, lớn một chút thì nó phình ra hàng nghìn lần. Chỉ chừng 0,14 là vừa. Có thể tính ra con số này. Một nơ-ron cộng $n$ số ngẫu nhiên, nên phương sai tăng lên $n\sigma^2$ lần. ReLU cắt mất nửa âm, tức là chia cho 2. Muốn độ lớn giữ nguyên qua mỗi lớp thì
+
+$$
+\tfrac{1}{2}\, n \sigma^2 = 1 \quad\Rightarrow\quad \sigma = \sqrt{2 / n},
+$$
+
+và với $n = 100$ thì $\sigma \approx 0{,}141$. Đây là **khởi tạo He**. Với $\tanh$, hàm gần như đường thẳng quanh 0 nên không phải chia đôi, và công thức là $\sqrt{1/n}$, gọi là **khởi tạo Xavier**. Cả hai có sẵn trong PyTorch.
+
+```python
+def nho(std):
+    return lambda W: nn.init.normal_(W, std=std)
+
+xavier = nn.init.xavier_normal_
+he = lambda W: nn.init.kaiming_normal_(
+    W, nonlinearity="relu")
+
+for ten, f, kt in [
+    ("sigmoid, std 0.1", nn.Sigmoid, nho(0.1)),
+    ("sigmoid, Xavier ", nn.Sigmoid, xavier),
+    ("tanh, std 0.01  ", nn.Tanh, nho(0.01)),
+    ("tanh, Xavier    ", nn.Tanh, xavier),
+    ("ReLU, std 0.05  ", nn.ReLU, nho(0.05)),
+    ("ReLU, He        ", nn.ReLU, he)]:
+    m = dung(f, kt)
+    print(f"{ten}: gradient lớp 1 "
+          f"{grad_tung_lop(m)[0]:.0e}, "
+          f"đúng {huan_luyen(m):.1%}")
+```
+
+```text
+sigmoid, std 0.1: gradient lớp 1 4e-09, đúng 10.0%
+sigmoid, Xavier : gradient lớp 1 9e-09, đúng 10.0%
+tanh, std 0.01  : gradient lớp 1 1e-12, đúng 10.0%
+tanh, Xavier    : gradient lớp 1 3e-03, đúng 82.6%
+ReLU, std 0.05  : gradient lớp 1 1e-07, đúng 10.0%
+ReLU, He        : gradient lớp 1 5e-03, đúng 80.9%
+```
+
+<Visual id="gradient-tung-lop" />
+
+Mạng thì vẫn vậy, vẫn mười lớp, vẫn dữ liệu đó. Đổi con số ban đầu là đủ để nó đi từ 10% lên hơn 80%. Riêng sigmoid thì khởi tạo Xavier cũng không cứu được, vì con số 0,25 vẫn còn đó.
+
+## Sao không khởi tạo bằng 0?
+
+```python
+m = dung(nn.ReLU, nn.init.zeros_, sau=1)
+print(f"toàn số 0: đúng {huan_luyen(m):.1%}")
+m = dung(
+    nn.Tanh, lambda W: nn.init.constant_(W, 0.01), sau=1)
+grad_tung_lop(m)
+g = m[0].weight.grad  # mỗi hàng một nơ-ron
+print("mọi hàng giống nhau:", torch.allclose(g, g[:1]))
+```
+
+```text
+toàn số 0: đúng 10.0%
+mọi hàng giống nhau: True
+```
+
+Toàn số 0 thì tín hiệu qua lớp ẩn bằng 0, và lớp đầu không nhận được gradient nào. Dùng một hằng số khác 0 thì vẫn có gradient, nhưng mọi nơ-ron trong lớp nhận đúng cùng một gradient, nên chúng mãi giống hệt nhau. Một trăm nơ-ron khi đó chỉ có giá trị như một. Trọng số ngẫu nhiên là để chúng bắt đầu khác nhau.
+
+## Giới hạn
+
+Công thức của He chỉ tính lúc khởi đầu. Sau vài trăm bước, trọng số đã khác đi và không còn gì bảo đảm tín hiệu giữ nguyên độ lớn. Mạng càng sâu thì khởi tạo tốt càng không đủ, và mười lớp ở đây cũng không hơn mạng một lớp ẩn trên cùng dữ liệu.
+
+[Bài sau](/vi/writing/batch-and-layer-normalization/) đưa luôn việc giữ độ lớn vào trong mạng: chuẩn hóa lại sau mỗi lớp, ở mỗi bước.

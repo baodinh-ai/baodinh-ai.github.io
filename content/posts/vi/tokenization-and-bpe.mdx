@@ -1,0 +1,261 @@
+---
+title: 'BPE: cắt câu thành token'
+description: 'Tự viết thuật toán BPE và cho nó đọc 630.000 tiếng Việt: nó tự tìm ra các phụ âm đầu rồi tới vần. Và vì sao cùng một câu, GPT-2 cần 13 token cho tiếng Anh nhưng 83 token cho tiếng Việt.'
+englishTitle: 'Tokenization and Byte Pair Encoding'
+englishDescription: 'Byte pair encoding from scratch on 670,000 English words, and why GPT-2 needs 13 tokens for a sentence in English but 83 for the same sentence in Vietnamese.'
+slug: tokenization-and-bpe
+lang: vi
+type: guide
+date: 2027-02-14
+tags:
+  - nlp
+  - llm
+  - algorithms
+draft: true
+series: ml-den-agent
+chapter: 6
+order: 46
+related:
+  - word-embeddings
+  - neural-language-models
+  - naive-bayes
+visuals:
+  - kind: image
+    id: ghep-dan
+    src: /images/posts/tokenization-and-bpe/ghep-dan.svg
+    srcDark: /images/posts/tokenization-and-bpe/ghep-dan-dark.svg
+    alt: 'Tiếng “trường” ban đầu là bảy mảnh gồm dấu đầu tiếng và sáu chữ cái. Lần lượt áp dụng các luật số 1, 2, 11, 40, 105 và 270, các mảnh ghép dần thành _tr và ường, cuối cùng thành một token _trường.'
+    caption: 'Hình 1. Các luật được áp dụng theo thứ tự đã học: luật học sớm chạy trước.'
+  - kind: image
+    id: hai-ngon-ngu
+    src: /images/posts/tokenization-and-bpe/hai-ngon-ngu.svg
+    srcDark: /images/posts/tokenization-and-bpe/hai-ngon-ngu-dark.svg
+    alt: 'Câu “All human beings are born free” được GPT-2 cắt thành 6 token, mỗi từ một token. Câu tiếng Việt cùng nghĩa bị GPT-2 cắt thành 43 mảnh, phần lớn là các byte lẻ viết bằng mã hex. Tokenizer của multilingual-e5 cắt nó thành 10 token, mỗi tiếng một token.'
+    caption: 'Hình 3. Các ô như E1, BA là những byte lẻ, chưa đủ để thành một chữ cái.'
+---
+
+Mạng nơ-ron chỉ làm việc với số. Ảnh thì sẵn là số rồi, còn chữ thì phải đổi: cắt câu thành từng mảnh, đánh số mỗi mảnh, rồi đưa dãy số đó vào mô hình. Mỗi mảnh là một **token**. Nghe như chuyện vặt, nhưng cách cắt quyết định mô hình đọc được gì, và cả hóa đơn khi gọi API.
+
+## Từ thì quá nhiều, chữ cái thì quá vụn
+
+Cách dễ nghĩ nhất là mỗi từ một số. Mình đếm thử trên một phần Wikipedia tiếng Việt, tách theo dấu cách nên mỗi mảnh là một tiếng.
+
+```python title="bpe.py"
+import re
+from collections import Counter
+
+van_ban = open("vi.txt").read().lower()
+tu = Counter(re.findall(r"[^\W\d_]+", van_ban))
+print(f"{sum(tu.values()):,} tiếng, "
+      f"{len(tu):,} tiếng khác nhau")
+print("gặp đúng một lần: "
+      f"{sum(k == 1 for k in tu.values()):,}")
+```
+
+```text
+633,978 tiếng, 20,756 tiếng khác nhau
+gặp đúng một lần: 11,328
+```
+
+Tiếng Việt chỉ có vài nghìn tiếng thường dùng, vậy mà ở đây có hơn 20.000 tiếng khác nhau, vì còn tên riêng, từ mượn và lỗi gõ. Hơn một nửa chỉ gặp đúng một lần. Danh sách này không bao giờ đủ: ngày mai có người viết một cái tên mới là mô hình bí.
+
+Cách ngược lại là mỗi chữ cái một số. Chỉ cần vài trăm số và không bao giờ bí, nhưng câu nào cũng dài gấp bốn năm lần, và mô hình phải tự học lại từ đầu rằng n, h, à đi với nhau thành "nhà".
+
+**BPE** (byte pair encoding) nằm ở giữa: những gì hay gặp thì được một token riêng, những gì hiếm thì ghép từ các mảnh nhỏ.
+
+## Ghép cặp hay gặp nhất
+
+Bắt đầu với từng chữ cái. Đếm xem hai mảnh nào đứng cạnh nhau nhiều nhất, ghép chúng lại thành một mảnh mới. Lặp lại.
+
+```python
+def dem_cap(tu):
+    cap = Counter()
+    for t, k in tu.items():
+        for a, b in zip(t, t[1:]):
+            cap[a, b] += k
+    return cap
+
+def ghep(t, a, b):
+    ra = []
+    for c in t:
+        if ra and ra[-1] == a and c == b:
+            ra[-1] = a + b
+        else:
+            ra.append(c)
+    return tuple(ra)
+```
+
+Thử với ba tiếng: "nhà" gặp 5 lần, "nhanh" 4 lần, "thanh" 3 lần.
+
+```python
+nho = {tuple("nhà"): 5, tuple("nhanh"): 4, tuple("thanh"): 3}
+for _ in range(4):
+    cap = dem_cap(nho)
+    (a, b), k = cap.most_common(1)[0]
+    nho = {ghep(t, a, b): k for t, k in nho.items()}
+    print(f"{a} + {b} ({k} lần):",
+          ", ".join(" ".join(t) for t in nho))
+```
+
+```text
+n + h (16 lần): nh à, nh a nh, t h a nh
+a + nh (7 lần): nh à, nh anh, t h anh
+nh + à (5 lần): nhà, nh anh, t h anh
+nh + anh (4 lần): nhà, nhanh, t h anh
+```
+
+Cặp n + h có mặt 16 lần nên được ghép trước. Bốn lần ghép là "nhà" và "nhanh" đã thành một mảnh, còn "thanh" vẫn là ba mảnh vì hiếm hơn.
+
+## Cho nó đọc Wikipedia
+
+```python
+def hoc_bpe(tu, so_lan):  # _ đánh dấu đầu tiếng
+    tu = {("_", *t): k for t, k in tu.items() if k >= 5}
+    luat = []
+    for _ in range(so_lan):
+        (a, b), _ = dem_cap(tu).most_common(1)[0]
+        luat.append((a, b))
+        tu = {ghep(t, a, b) if a in t else t: k
+              for t, k in tu.items()}
+    return luat
+
+luat = hoc_bpe(tu, 2000)
+ten = [a + b for a, b in luat]
+print("lần 1-16:", " ".join(ten[:16]))
+print("lần 101-112:", " ".join(ten[100:112]))
+print("lần 1991-2000:", " ".join(ten[1990:]))
+```
+
+```text
+lần 1-16: _t ng _c _đ nh _v _th _l _h _b _tr _ch _s _k _m _n
+lần 101-112: _họ ực ước _quốc ường _như ời _không ây ến ết át
+lần 1991-2000: _hỏa _trăm _press _phức _dứt _ngàn _ám _khôi _korean _dường
+```
+
+Dấu `_` cho biết mảnh đó đứng đầu một tiếng, để lúc ghép lại còn biết chỗ nào có dấu cách.
+
+Mười sáu luật đầu tiên gần như toàn phụ âm đầu: t, c, đ, v, th, l, h, b, tr, ch. Quanh luật thứ 100 thì tới các vần như "ước", "ường", "ời", "ết", cùng vài tiếng rất hay gặp. Không ai dạy nó tiếng Việt có âm đầu và vần. Nó chỉ đếm, và cấu trúc đó hiện ra vì đúng là những mảnh được dùng đi dùng lại nhiều nhất.
+
+Để cắt một tiếng mới, mình tách nó thành chữ cái rồi áp dụng các luật theo đúng thứ tự đã học.
+
+```python
+hang = {cap: i for i, cap in enumerate(luat)}
+
+def ma_hoa(tieng, so_luat=2000):
+    t = ("_", *tieng)
+    while True:
+        cap = min(zip(t, t[1:]), default=None,
+                  key=lambda c: hang.get(c, so_luat))
+        if hang.get(cap, so_luat) >= so_luat:
+            return t
+        t = ghep(t, *cap)
+
+for cau in [
+    "trường học ở hà nội", "khuya khoắt loạng choạng",
+    "tokenizer của chatgpt"]:
+    print(" ".join(" ".join(ma_hoa(t)) for t in cau.split()))
+```
+
+```text
+_trường _học _ở _hà _nội
+_kh uy a _kho ắt _lo ạng _cho ạng
+_to k en i z er _của _ch at g p t
+```
+
+<Visual id="ghep-dan" />
+
+"trường học ở hà nội" mỗi tiếng một token. "khuya khoắt" hiếm hơn nên bị cắt vụn. "tokenizer" và "chatgpt" thì chưa từng gặp, nhưng vẫn viết được từ các mảnh nhỏ, không có gì phải bí.
+
+## Bao nhiêu luật là vừa?
+
+```python
+thu = re.findall(r"[^\W\d_]+", van_ban[-200_000:])
+KQ = {}
+for so in [0, 100, 300, 1000, 2000]:
+    dai = sum(len(ma_hoa(t, so)) for t in thu)
+    KQ[so] = dai / len(thu)
+    print(f"{so:5,d} luật: {KQ[so]:.2f} token mỗi tiếng")
+```
+
+```text
+    0 luật: 4.58 token mỗi tiếng
+  100 luật: 2.57 token mỗi tiếng
+  300 luật: 1.99 token mỗi tiếng
+1,000 luật: 1.43 token mỗi tiếng
+2,000 luật: 1.23 token mỗi tiếng
+```
+
+```chart
+type: line
+title: Càng nhiều luật, câu càng ngắn
+x: Số luật
+y: Token mỗi tiếng
+yMin: 1
+yMax: 5
+data: |
+  luật; Token mỗi tiếng
+  0; 4.58
+  100; 2.57
+  300; 1.99
+  1000; 1.43
+  2000; 1.23
+caption: 'Hình 2. Vài trăm luật đầu rút ngắn nhiều nhất.'
+```
+
+Câu ngắn hơn thì mô hình chạy nhanh hơn, vì chi phí tính theo số token. Đổi lại, mỗi token mới là thêm một hàng tham số phải học, và những token hiếm thì chẳng có mấy ví dụ để học. Các mô hình lớn hiện nay dùng khoảng từ 50.000 tới 250.000 token.
+
+## Cùng một câu, 13 token hay 83 token
+
+Đây là điều đầu tiên của Tuyên ngôn Quốc tế Nhân quyền, bằng hai thứ tiếng, qua hai tokenizer thật.
+
+```python
+from transformers import AutoTokenizer
+
+cau = {"vi": "Tất cả mọi người sinh ra đều được tự do "
+             "và bình đẳng về nhân phẩm và quyền lợi.",
+       "en": "All human beings are born free and equal "
+             "in dignity and rights."}
+for ten in ["openai-community/gpt2",
+            "intfloat/multilingual-e5-small"]:
+    t = AutoTokenizer.from_pretrained(ten)
+    print(f"{ten.split('/')[1]:22s} {len(t):7,d} token,",
+          ", ".join(f"{k}: {len(t.tokenize(c))}"
+                    for k, c in cau.items()))
+```
+
+```text
+gpt2                    50,257 token, vi: 83, en: 13
+multilingual-e5-small  250,002 token, vi: 20, en: 15
+```
+
+<Visual id="hai-ngon-ngu" />
+
+Tokenizer của GPT-2 được học gần như hoàn toàn trên tiếng Anh. Mỗi từ tiếng Anh là một token. Gặp tiếng Việt, nó không có luật nào cho "ấ" hay "ườ", nên phải lùi về từng byte, và một chữ "ấ" đã mất ba byte. Câu dài gấp sáu lần, tức là trả tiền gấp sáu lần và chiếm chỗ gấp sáu lần trong ngữ cảnh. Tokenizer của multilingual-e5 học trên nhiều thứ tiếng thì chỉ cần 20 token.
+
+## Hai chữ "Việt" trông giống hệt nhau
+
+Có một cái bẫy mà người làm việc với tiếng Việt sớm muộn cũng gặp.
+
+```python
+import unicodedata
+
+a = "Tiếng Việt"
+b = unicodedata.normalize("NFD", a)
+print(a, b, a == b, len(a), len(b))
+print(len(t.tokenize(a)), len(t.tokenize(b)))
+```
+
+```text
+Tiếng Việt Tiếng Việt False 10 14
+2 5
+```
+
+In ra thì y như nhau, so sánh thì khác. Unicode cho phép viết "ế" thành một ký tự duy nhất, hoặc thành chữ e cộng dấu mũ cộng dấu sắc. Văn bản lấy từ PDF hay từ máy Mac thường ở dạng thứ hai. Tokenizer thấy hai chuỗi khác nhau, và ở đây số token tăng từ 2 lên 5. Trước khi làm gì với tiếng Việt, nên đưa hết về một dạng bằng `unicodedata.normalize("NFC", s)`.
+
+## Giới hạn
+
+BPE cắt theo tần suất nên không biết gì về nghĩa. Nó cũng khiến mô hình mù với những thứ nằm trong một token: hỏi một mô hình ngôn ngữ xem có mấy chữ r trong "strawberry" thì dễ sai, vì nó nhận được vài con số chứ không nhận được mười chữ cái.
+
+Tokenizer thật còn làm trên byte thay vì chữ cái, xử lý dấu câu, số và chữ hoa. Phần lõi thì vẫn là vòng lặp ở trên.
+
+Bây giờ mỗi token đã có một con số, nhưng số thứ tự 512 và 513 đứng cạnh nhau chẳng có nghĩa gì. [Bài sau](/vi/writing/word-embeddings/) thay mỗi con số bằng một vector, sao cho những từ gần nghĩa nằm gần nhau.

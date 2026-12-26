@@ -1,0 +1,250 @@
+---
+title: 'Tìm kiếm theo nghĩa trên chính blog này'
+description: 'Hỏi “máy đọc tới cuối câu thì quên mất đầu câu” và tìm ra bài RNN. So với tìm theo từ khóa trên 20 câu hỏi, gộp cả hai cách mới tốt nhất: đúng 18 câu trong năm kết quả đầu.'
+englishTitle: 'Semantic Search Over This Blog'
+englishDescription: 'Sentence embeddings over 1,075 paragraphs from this blog, compared with keyword search on 20 questions. They find the right post in the top three 13 times, against 8 for keywords.'
+slug: semantic-search
+lang: vi
+type: guide
+date: 2027-02-26
+tags:
+  - nlp
+  - retrieval
+  - evaluation
+draft: true
+series: ml-den-agent
+chapter: 6
+order: 54
+related:
+  - bert-and-contextual-embeddings
+  - vectors-and-dot-products
+  - word-embeddings
+visuals:
+  - kind: image
+    id: khop-cau-hoi
+    src: /images/posts/semantic-search/khop-cau-hoi.svg
+    srcDark: /images/posts/semantic-search/khop-cau-hoi-dark.svg
+    alt: 'Bảng điểm giữa năm câu hỏi và năm bài viết. Đếm từ để lọc thư rác cao nhất ở Naive Bayes, 0,91. Dạy máy làm thơ cao nhất ở GPT nhỏ, 0,88. Xét nghiệm dương tính cao nhất ở luật Bayes, 0,89. Gom khách thành nhóm cao nhất ở K-means, 0,88. Riêng câu Quên mất đầu câu được 0,85 ở RNN và 0,86 ở GPT nhỏ.'
+    caption: 'Hình 1. Lý tưởng thì mỗi hàng đậm nhất ở đường chéo. Hàng thứ ba bị lệch.'
+  - kind: image
+    id: ban-do-blog
+    src: /images/posts/semantic-search/ban-do-blog.svg
+    srcDark: /images/posts/semantic-search/ban-do-blog-dark.svg
+    alt: 'Bản đồ các đoạn văn của blog, mỗi bài là một cụm chấm nhỏ. Các bài về ngôn ngữ nằm bên trái, mạng nơ-ron ngay cạnh, toán phía trên và bên phải, cây quyết định phía dưới. Các vòng tròn đậm tập trung ở cụm RNN.'
+    caption: 'Hình 2. Mỗi chấm là một đoạn văn trong series, màu theo chương. Vòng đậm là tám đoạn gần nhất với câu hỏi “Máy đọc tới cuối câu thì quên mất đầu câu”.'
+---
+
+Blog này đã có hơn năm mươi bài, và có lúc mình không nhớ nổi mình viết chuyện gì ở đâu. Tìm theo từ khóa thì phải nhớ đúng từ. Mình muốn gõ một câu như "máy đọc tới cuối câu thì quên mất đầu câu" và được dẫn tới bài RNN, dù trong đầu chưa nhớ ra chữ RNN.
+
+## Một vector cho cả câu
+
+[BERT](/vi/writing/bert-and-contextual-embeddings/) cho mỗi chữ một vector. Muốn có vector của cả câu thì lấy trung bình lại, nhưng BERT chưa từng được dạy rằng hai câu cùng ý thì hai trung bình đó phải gần nhau. Phải train thêm cho đúng việc này.
+
+Cách train khá gọn. Lấy một loạt cặp câu hỏi và đoạn trả lời, tính điểm giống nhau giữa mọi câu hỏi $q_i$ và mọi đoạn $p_j$, rồi coi đó là bài phân loại: với câu hỏi thứ $i$, lớp đúng là đoạn thứ $i$, các đoạn khác trong cùng lượt là lớp sai.
+
+$$
+L = -\frac{1}{n}\sum_{i=1}^{n} \log \frac{e^{\,q_i \cdot p_i / T}}{\sum_{j} e^{\,q_i \cdot p_j / T}} .
+$$
+
+Vẫn là [softmax với cross-entropy](/vi/writing/softmax-regression/), có cả nhiệt độ $T$. Hình 1 là bảng điểm đó, tính bằng một mô hình đã train xong trên năm bài của blog.
+
+<Visual id="khop-cau-hoi" />
+
+## Đưa blog vào
+
+Mình cắt các bài trong series thành từng đoạn, bỏ code và công thức, ghép tựa bài vào đầu mỗi đoạn để đoạn nào cũng biết nó đang nói về chuyện gì. Kết quả là file [blog.vi.tsv](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/semantic-search/blog.vi.tsv).
+
+```python title="tim_kiem.py"
+doan = [d.split("\t")
+        for d in open("blog.vi.tsv").read().splitlines()]
+bai = [d[0] for d in doan]                   # slug của bài
+van_ban = [f"{d[2]}. {d[3]}" for d in doan]  # tựa bài + đoạn
+print(f"{len(doan):,} đoạn trong {len(set(bai))} bài")
+```
+
+```text
+1,043 đoạn trong 53 bài
+```
+
+Mô hình là `multilingual-e5-small`, một mạng kiểu BERT nhỏ với 12 lớp và vector 384 chiều, học trên cả trăm ngôn ngữ. Nó được train với chữ `query:` đặt trước câu hỏi và `passage:` trước đoạn văn, nên lúc dùng cũng phải thêm vào.
+
+```python
+import torch
+from transformers import AutoModel, AutoTokenizer
+
+TEN = "intfloat/multilingual-e5-small"
+tk = AutoTokenizer.from_pretrained(TEN)
+m = AutoModel.from_pretrained(TEN).eval()
+
+@torch.no_grad()
+def ma_hoa(cac_cau, loai):  # loai: query, passage
+    kq = []
+    for i in range(0, len(cac_cau), 32):
+        x = tk([f"{loai}: {c}" for c in cac_cau[i:i + 32]],
+               padding=True, truncation=True, max_length=256,
+               return_tensors="pt")
+        h = m(**x).last_hidden_state
+        co = x.attention_mask[..., None]  # bỏ qua phần đệm
+        # trung bình các token
+        v = (h * co).sum(1) / co.sum(1)
+        kq.append(torch.nn.functional.normalize(v, dim=1))
+    return torch.cat(kq)
+
+P = ma_hoa(van_ban, "passage")
+print(P.shape)
+```
+
+```text
+torch.Size([1043, 384])
+```
+
+Khoảng một phút trên CPU, và chỉ phải làm một lần. Mỗi vector đã được chuẩn hóa về độ dài 1, nên [tích vô hướng](/vi/writing/vectors-and-dot-products/) cũng là cosine. Tìm kiếm chỉ còn là một phép nhân ma trận.
+
+```python
+def tim(hoi, k=2):
+    diem = (ma_hoa([hoi], "query") @ P.T)[0]
+    print(f"? {hoi}")
+    for i in diem.topk(k).indices:
+        print(f"  {diem[i]:.3f} {bai[i]}: "
+              f"{doan[i][3][:30]}…")
+
+tim("Máy đọc tới cuối câu thì quên mất đầu câu")
+tim("Đếm từ trong thư để biết có phải thư rác không")
+```
+
+```text
+? Máy đọc tới cuối câu thì quên mất đầu câu
+  0.870 recurrent-neural-networks: Mình đặt LSTM vào chỗ của mạng…
+  0.867 recurrent-neural-networks: LSTM vẫn phải nhét mọi thứ đã …
+? Đếm từ trong thư để biết có phải thư rác không
+  0.879 naive-bayes: Hàm tach cắt tin thành từ, cụm…
+  0.876 naive-bayes: Phần huấn luyện chỉ có thế. Tr…
+```
+
+<Visual id="ban-do-blog" />
+
+Bản đồ trên dùng t-SNE để ép 384 chiều xuống hai. Mô hình không hề biết bài nào thuộc chương nào, vậy mà các bài cùng chủ đề vẫn tự nằm gần nhau.
+
+## So với tìm theo từ khóa
+
+Hai ví dụ đẹp thì chưa chứng minh được gì. Mình viết [20 câu hỏi](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/semantic-search/cau_hoi.tsv) theo kiểu người chưa biết thuật ngữ, ghi sẵn bài nào trả lời được, rồi đếm xem bao nhiêu câu có bài đúng trong ba đoạn đầu.
+
+Đối thủ là TF-IDF: đếm số từ trùng nhau, từ càng hiếm thì càng nặng điểm.
+
+```python
+from sklearn.feature_extraction.text import TfidfVectorizer
+
+tfidf = TfidfVectorizer(token_pattern=r"\b\w+\b",
+                        sublinear_tf=True)
+P_tu = tfidf.fit_transform(van_ban)
+
+def diem_nghia(hoi):
+    return ma_hoa(hoi, "query") @ P.T
+
+def diem_tu(hoi):
+    S = (tfidf.transform(hoi) @ P_tu.T).toarray()
+    return torch.tensor(S, dtype=torch.float32)
+```
+
+```python
+def doc_cau_hoi(ten):
+    dong = open(ten).read().splitlines()
+    d = [x.split("\t") for x in dong]
+    return [x[0].split(",") for x in d], [x[1] for x in d]
+
+def trung(S, dich, k=3):
+    dau = S.argsort(dim=1, descending=True, stable=True)
+    return sum(any(bai[i] in t for i in h)
+               for h, t in zip(dau[:, :k], dich))
+
+dich, hoi = doc_cau_hoi("cau_hoi.tsv")
+A, B = diem_nghia(hoi), diem_tu(hoi)
+print(f"theo nghĩa: {trung(A, dich)}/{len(hoi)}")
+print(f"theo từ:    {trung(B, dich)}/{len(hoi)}")
+```
+
+```text
+theo nghĩa: 13/20
+theo từ:    14/20
+```
+
+Mình cứ tưởng cách tìm theo nghĩa sẽ thắng rõ, nhưng nó thua một câu. Tiếng Việt không chia từ như *tree* với *trees*, nên khớp từng tiếng vốn đã ăn được nhiều. Còn mô hình thì hay chọn những đoạn có chủ đề na ná: hỏi về "tắt bớt vài nơ-ron", nó đưa bài mạng nơ-ron đầu tiên thay vì bài dropout.
+
+## Gộp hai cách
+
+Hai cách sai ở những câu khác nhau, nên gộp lại thì có lợi. Điểm của chúng không cùng thang, vì vậy mình chỉ dùng thứ hạng: đoạn nào đứng cao ở cả hai danh sách thì được ưu tiên. Con số 60 là mức quen dùng, để hạng nhất không át hết các hạng sau.
+
+```python
+def hang(S):                              # đứng đầu là 0
+    k = S.argsort(dim=1, descending=True, stable=True)
+    return k.argsort(dim=1)
+
+gop = 1 / (60 + hang(A)) + 1 / (60 + hang(B))
+for k in (1, 3, 5):
+    print(f"trong {k} đoạn đầu: "
+          f"theo nghĩa {trung(A, dich, k)}, "
+          f"theo từ {trung(B, dich, k)}, "
+          f"gộp {trung(gop, dich, k)}")
+```
+
+```text
+trong 1 đoạn đầu: theo nghĩa 8, theo từ 10, gộp 13
+trong 3 đoạn đầu: theo nghĩa 13, theo từ 14, gộp 15
+trong 5 đoạn đầu: theo nghĩa 14, theo từ 16, gộp 18
+```
+
+```chart
+type: line
+title: Số câu hỏi tìm được bài đúng, trên 20 câu
+x: Số đoạn đầu được xem
+y: Số câu
+yMin: 0
+yMax: 20
+data: |
+  k; Gộp; Theo từ; Theo nghĩa
+  1; 13; 10; 8
+  3; 15; 14; 13
+  5; 18; 16; 14
+caption: 'Hình 3. Gộp hai danh sách tốt hơn từng danh sách ở cả ba mức.'
+```
+
+Nhiều hệ thống tìm kiếm hiện nay cũng làm vậy, gọi là *hybrid search*. Hai mươi câu thì ít, chênh một câu chưa nói lên gì, nhưng gộp thì hơn ở cả ba mức.
+
+## Hỏi bằng tiếng Anh
+
+Có một việc mà từ khóa chịu thua. Vẫn 20 câu đó, [dịch sang tiếng Anh](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/semantic-search/questions.tsv), tìm trên các bài tiếng Việt:
+
+```python
+_, tieng_anh = doc_cau_hoi("questions.tsv")
+print(tieng_anh[13])
+print(f"theo nghĩa: {trung(diem_nghia(tieng_anh), dich)}/20")
+print(f"theo từ:    {trung(diem_tu(tieng_anh), dich)}/20")
+```
+
+```text
+By the end of the sentence the machine has forgotten the start
+theo nghĩa: 12/20
+theo từ:    1/20
+```
+
+12 câu so với 1. Câu hỏi và bài viết hầu như không chung chữ nào, chỉ chung ý.
+
+## Giới hạn
+
+Tìm kiếm theo nghĩa lúc nào cũng trả về một thứ gì đó.
+
+```python
+tim("Cách nấu phở bò", k=1)
+tim("Attention là gì?", k=1)
+```
+
+```text
+? Cách nấu phở bò
+  0.821 tokenization-and-bpe: Cách ngược lại là mỗi chữ cái …
+? Attention là gì?
+  0.899 attention: Một tra cứu kiểu này trong Pyt…
+```
+
+Blog này không có bài nào về phở, nhưng điểm vẫn được 0,821, không thấp hơn câu hỏi thật bao nhiêu. Điểm của mô hình này dồn hết vào một khoảng hẹp, nên khó đặt ra một ngưỡng để nó biết nói "không có".
+
+Và nó chỉ đưa đúng đoạn văn, còn đọc rồi rút ra câu trả lời vẫn là việc của mình. Đưa các đoạn tìm được cho một mô hình ngôn ngữ đọc rồi trả lời thì gọi là RAG. Chương 7 sẽ làm việc đó, sau khi xem một LLM được train thế nào.

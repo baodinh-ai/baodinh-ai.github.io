@@ -1,0 +1,293 @@
+---
+title: 'Giải thích dự đoán của mô hình bằng SHAP'
+description: 'Mô hình cho một người xác suất 84%. Từ đâu ra? Tính giá trị Shapley bằng tay với ba cột, khớp thư viện shap, rồi dùng cho Adult và gặp một chỗ mà lời giải thích dễ gây hiểu lầm.'
+englishTitle: 'Explaining Model Predictions with SHAP'
+englishDescription: 'A model gives one person a probability of 84%. Where does it come from? Shapley values by hand on three columns, matching the shap library, then Adult, and a case where the explanation misleads.'
+slug: shap
+lang: vi
+type: guide
+date: 2027-01-20
+tags:
+  - ml
+  - interpretability
+  - ensemble
+draft: true
+series: ml-den-agent
+chapter: 3
+order: 30
+related:
+  - xgboost
+  - random-forests
+  - logistic-regression
+visuals:
+  - kind: image
+    id: mot-nguoi
+    src: /images/posts/shap/mot-nguoi.svg
+    srcDark: /images/posts/shap/mot-nguoi-dark.svg
+    alt: 'Biểu đồ thác nước bắt đầu từ điểm nền −1,20. Học 16 năm cộng 1,27, đã kết hôn cộng 0,92, nghề chuyên môn cộng 0,54, tuổi 50 cộng 0,43, không có lãi đầu tư trừ 0,18, không có lỗ đầu tư trừ 0,09, sáu cột còn lại cộng 0,01. Kết quả là 1,69.'
+    caption: 'Hình 1. Đi từ điểm nền tới dự đoán cho một người. Màu cam đẩy lên, màu xanh kéo xuống.'
+  - kind: image
+    id: do-lon
+    src: /images/posts/shap/do-lon-trung-binh.svg
+    srcDark: /images/posts/shap/do-lon-trung-binh-dark.svg
+    alt: 'Biểu đồ cột ngang độ lớn trung bình của SHAP: marital-status 1,23; age 0,75; capital-gain 0,57; education-num 0,48; occupation 0,39; hours-per-week 0,35; relationship 0,17; capital-loss 0,17.'
+    caption: 'Hình 2. Tính trên 10.000 người của tập test.'
+---
+
+Mô hình ở [bài XGBoost](/vi/writing/xgboost/) có 222 cây, đoán đúng 87,2%, và không ai đọc nổi. [Bài random forest](/vi/writing/random-forests/) đã xếp hạng được cột nào quan trọng nói chung. Lần này câu hỏi cụ thể hơn: với đúng người này, từng cột đã đẩy dự đoán lên hay xuống bao nhiêu?
+
+## Ba cột, một khu nhà
+
+Bắt đầu nhỏ thôi: một mô hình giá nhà California chỉ có ba cột là thu nhập, số người mỗi hộ và tuổi nhà.
+
+```python title="shap_tay.py"
+import numpy as np
+import xgboost as xgb
+from sklearn.datasets import fetch_california_housing
+from sklearn.model_selection import train_test_split
+
+X, y = fetch_california_housing(return_X_y=True, as_frame=True)
+cot = ["MedInc", "AveOccup", "HouseAge"]
+X_train, X_test, y_train, y_test = train_test_split(
+    X[cot], y, test_size=0.2, random_state=0)
+m = xgb.XGBRegressor(
+    n_estimators=200, max_depth=4, learning_rate=0.1, n_jobs=4)
+m.fit(X_train, y_train)
+
+# 100 khu để so sánh
+nen = X_train.sample(100, random_state=0).to_numpy()
+khu = X_test.iloc[0].to_numpy()  # khu cần giải thích
+print(dict(zip(cot, khu.round(2).tolist())))
+print(f"mô hình đoán {m.predict([khu])[0]:.3f}, "
+      f"trung bình 100 khu {m.predict(nen).mean():.3f}")
+```
+
+```text
+{'MedInc': 4.15, 'AveOccup': 4.18, 'HouseAge': 22.0}
+mô hình đoán 1.724, trung bình 100 khu 2.026
+```
+
+Mô hình đoán khu này 1,724, thấp hơn mức trung bình 2,026 của 100 khu mình bốc ra làm nền. Cần chia khoản chênh −0,302 đó cho ba cột.
+
+## Chia công cho từng cột
+
+Thử cho mô hình "biết" từng cột một. Cột nào chưa biết thì mượn giá trị của 100 khu nền rồi lấy trung bình dự đoán.
+
+```python
+from itertools import combinations
+
+def v(S):  # chỉ cho mô hình biết các cột trong S
+    A = nen.copy()
+    A[:, list(S)] = khu[list(S)]
+    return m.predict(A).mean()
+
+for so in range(4):
+    for S in combinations(range(3), so):
+        print(
+            f"{' + '.join(cot[j] for j in S) or 'chưa biết gì':30s}"
+            f" {v(S):.3f}")
+```
+
+```text
+chưa biết gì                   2.026
+MedInc                         2.219
+AveOccup                       1.698
+HouseAge                       2.043
+MedInc + AveOccup              1.736
+MedInc + HouseAge              2.301
+AveOccup + HouseAge            1.674
+MedInc + AveOccup + HouseAge   1.724
+```
+
+Biết thu nhập trước thì dự đoán tăng từ 2,026 lên 2,219, tức thu nhập được +0,193. Nhưng nếu đã biết số người mỗi hộ rồi mới biết thu nhập, nó chỉ tăng từ 1,698 lên 1,736, tức +0,038. Cùng một cột mà công khác nhau tùy vào thứ tự.
+
+Lời giải của Lloyd Shapley cho bài toán chia tiền trong một nhóm, từ năm 1953, là lấy trung bình trên mọi thứ tự. Ba cột có 6 thứ tự.
+
+```python
+from itertools import permutations
+
+dong_gop = np.zeros(3)
+for thu_tu in permutations(range(3)):
+    biet = []
+    for j in thu_tu:
+        dong_gop[j] += v(biet + [j]) - v(biet)
+        biet.append(j)
+dong_gop /= 6
+for j in range(3):
+    print(f"{cot[j]:8s} {dong_gop[j]:+.3f}")
+print(f"cộng lại {v([]):.3f} {dong_gop.sum():+.3f} = "
+      f"{v([]) + dong_gop.sum():.3f}")
+```
+
+```text
+MedInc   +0.130
+AveOccup -0.444
+HouseAge +0.011
+cộng lại 2.026 -0.302 = 1.724
+```
+
+Thu nhập của khu này đẩy giá lên 0,130. Hộ đông người, 4,18 người một hộ, kéo giá xuống 0,444. Cộng cả ba với mức nền thì ra đúng dự đoán của mô hình. Tính chất cộng lại vừa khít này là lý do người ta chọn cách chia của Shapley.
+
+```python
+import shap
+
+giai_thich = shap.TreeExplainer(
+    m, data=nen, feature_perturbation="interventional")
+print(giai_thich.shap_values(khu.reshape(1, -1))[0].round(3))
+```
+
+```text
+[ 0.13  -0.444  0.011]
+```
+
+Thư viện `shap` cho cùng ba con số.
+
+## Từ sáu thứ tự tới hàng trăm cây
+
+Với 12 cột thì có hơn 479 triệu thứ tự. May là với cây, có một thuật toán tên **TreeSHAP** tính được kết quả chính xác bằng cách đi dọc theo các nhánh, không phải thử từng thứ tự. XGBoost có sẵn nó qua `pred_contribs=True`.
+
+```python title="shap_adult.py"
+from sklearn.datasets import fetch_openml
+
+adult = fetch_openml("adult", version=2, as_frame=True)
+A = adult.data.drop(columns=["fnlwgt", "education"])
+nhan = (adult.target == ">50K").astype(int).to_numpy()
+A_hoc, A_test, n_hoc, n_test = train_test_split(
+    A, nhan, test_size=10_000, random_state=0, stratify=nhan)
+A_train, A_val, n_train, n_val = train_test_split(
+    A_hoc, n_hoc, test_size=10_000, random_state=0, stratify=n_hoc)
+
+def hoc(bo=()):
+    cac_cot = [c for c in A.columns if c not in bo]
+    m = xgb.XGBClassifier(
+        n_estimators=2000, learning_rate=0.1, n_jobs=4,
+        enable_categorical=True, early_stopping_rounds=50)
+    m.fit(
+        A_train[cac_cot], n_train,
+        eval_set=[(A_val[cac_cot], n_val)], verbose=False)
+    bang = xgb.DMatrix(A_test[cac_cot], enable_categorical=True)
+    S = m.get_booster().predict(
+        bang, pred_contribs=True,
+        iteration_range=(0, m.best_iteration + 1))
+    return m, cac_cot, S
+
+m, cac_cot, S = hoc()
+logit = m.predict(A_test, output_margin=True)
+print(S.shape, "khớp với logit:",
+      np.allclose(S.sum(axis=1), logit, atol=1e-4))
+```
+
+```text
+(10000, 13) khớp với logit: True
+```
+
+Mỗi hàng có 13 số: 12 cột và một điểm nền. Ở bài toán phân loại, các đóng góp cộng lại thành logit, chưa phải xác suất. TreeSHAP mặc định cũng xử lý cột "chưa biết" hơi khác cách mình làm ở trên: nó dựa vào số hàng đi qua mỗi nhánh lúc train thay cho một tập nền.
+
+Đây là người đầu tiên trong tập test:
+
+```python
+i = 0
+print(f"điểm nền {S[i, -1]:.2f}")
+xep = np.argsort(-np.abs(S[i, :-1]))
+for j in xep[:6]:
+    print(f"{cac_cot[j]:15s} = {str(A_test.iloc[i, j]):20s} "
+          f"{S[i, j]:+.2f}")
+print(f"{len(xep) - 6} cột còn lại {S[i, xep[6:]].sum():+.2f}")
+print(f"tổng {logit[i]:.2f}, "
+      f"xác suất {1 / (1 + np.exp(-logit[i])):.0%}")
+```
+
+```text
+điểm nền -1.20
+education-num   = 16                   +1.27
+marital-status  = Married-civ-spouse   +0.92
+occupation      = Prof-specialty       +0.54
+age             = 50                   +0.43
+capital-gain    = 0                    -0.18
+capital-loss    = 0                    -0.09
+6 cột còn lại +0.01
+tổng 1.69, xác suất 84%
+```
+
+<Visual id="mot-nguoi" />
+
+Người này 50 tuổi, học 16 năm, đã kết hôn, làm nghề chuyên môn, và mô hình cho 84%. Học vấn đóng góp nhiều nhất, +1,27 trên thang logit. Nói như ở [bài logistic regression](/vi/writing/logistic-regression/), nó nhân tỉ lệ cược lên khoảng 3,6 lần.
+
+## Gộp 10.000 người lại
+
+Lấy trung bình độ lớn của SHAP trên cả tập test thì có bảng xếp hạng chung.
+
+<Visual id="do-lon" />
+
+SHAP còn cho thấy hình dạng của ảnh hưởng, thứ mà một bảng xếp hạng không có. Đây là cột tuổi:
+
+```chart
+type: line
+title: SHAP trung bình của tuổi
+x: Tuổi
+y: SHAP (logit)
+data: |
+  tuổi; SHAP
+  18; -3.675
+  22; -2.135
+  27; -0.740
+  32; -0.171
+  37; 0.128
+  42; 0.274
+  47; 0.475
+  52; 0.471
+  57; 0.403
+  62; 0.259
+  67; 0.169
+  74.5; 0.139
+caption: 'Hình 3. Dưới 20 tuổi bị kéo xuống rất mạnh, cao nhất ở khoảng 45 đến 55 rồi giảm nhẹ. Một đường thẳng không vẽ được hình này.'
+```
+
+Vẽ như vậy cũng giúp bắt được chuyện lạ trong dữ liệu. Mình nhìn thử cột lãi đầu tư:
+
+```python
+lai = A_test["capital-gain"].to_numpy()
+s_lai = S[:, cac_cot.index("capital-gain")]
+for tu, den in [(0, 0), (1, 3000), (3001, 5119), (5120, 99999)]:
+    k = (lai >= tu) & (lai <= den)
+    print(f"{tu:4d} đến {den:5d}: {k.sum():4d} người, "
+          f"SHAP trung bình {s_lai[k].mean():+.2f}, "
+          f"thật {n_test[k].mean():.0%} trên 50K")
+```
+
+```text
+   0 đến     0: 9154 người, SHAP trung bình -0.20, thật 20% trên 50K
+   1 đến  3000:  150 người, SHAP trung bình -2.27, thật 0% trên 50K
+3001 đến  5119:  206 người, SHAP trung bình -1.34, thật 28% trên 50K
+5120 đến 99999:  490 người, SHAP trung bình +6.07, thật 95% trên 50K
+```
+
+Có chút lãi dưới 3.000 đô lại bị kéo xuống mạnh hơn hẳn không có lãi đồng nào. Nghe ngược đời, nhưng mô hình không bịa: trong 150 người như vậy, không ai thu nhập trên 50K. Lý do có thể nằm ở cách khai báo hoặc cách bộ dữ liệu được ghép, mình không biết chắc. Nếu sắp đem mô hình ra dùng, đây là chỗ mình sẽ hỏi người hiểu dữ liệu.
+
+## Lời giải thích đổi, mô hình gần như không đổi
+
+Trong Hình 2, `marital-status` đứng đầu, còn `relationship` (vai trò trong gia đình) gần cuối bảng. Hai cột này nói gần như cùng một chuyện. Mình bỏ `marital-status` rồi train lại.
+
+```python
+m_2, cot_2, S_2 = hoc(bo=["marital-status"])
+for ten, mo, cc, s in [("đủ cột           ", m, cac_cot, S),
+                       ("bỏ marital-status", m_2, cot_2, S_2)]:
+    j = cc.index("relationship")
+    print(f"{ten}: log loss {mo.best_score:.4f}, "
+          f"SHAP của relationship {np.abs(s[:, j]).mean():.2f}")
+```
+
+```text
+đủ cột           : log loss 0.2768, SHAP của relationship 0.17
+bỏ marital-status: log loss 0.2789, SHAP của relationship 1.16
+```
+
+Log loss chỉ nhích 0,002. Vậy mà `relationship` nhảy từ 0,17 lên 1,16, từ cột không đáng chú ý thành một trong những cột mạnh nhất. Khi hai cột mang cùng thông tin, cây dùng cột nào trước gần như là ngẫu nhiên, và SHAP chỉ kể lại lựa chọn đó. Nó không nói rằng cột còn lại vô dụng.
+
+## Giới hạn
+
+Điều cần nhớ nhất: SHAP giải thích mô hình, không giải thích thế giới. "Đã kết hôn cộng 0,92" nghĩa là mô hình này dựa vào cột đó, vì trong dữ liệu năm 1994 người đã kết hôn hay có thu nhập cao hơn. Nó không có nghĩa là kết hôn thì lương tăng.
+
+Kết quả cũng phụ thuộc vào mức nền. So với 100 khu khác, ba con số ở đầu bài sẽ đổi. Đưa lời giải thích cho người khác thì nên nói luôn là đang so với ai.
+
+Chương 3 khép lại ở đây: từ một câu hỏi về số năm học, tới vài trăm cây, rồi quay lại câu hỏi vì sao cho từng người. Từ đầu tới giờ, dữ liệu nào cũng có sẵn đáp án để học theo. Chương sau bỏ đáp án đi, và bắt đầu bằng việc gom những điểm giống nhau thành nhóm.

@@ -1,0 +1,17 @@
+Blog này đã có hơn năm mươi bài, và có lúc mình không nhớ nổi mình viết chuyện gì ở đâu. Tìm theo từ khóa thì phải nhớ đúng từ. Mình muốn gõ một câu như "máy đọc tới cuối câu thì quên mất đầu câu" và được dẫn tới bài RNN, dù trong đầu chưa nhớ ra chữ RNN.
+BERT cho mỗi chữ một vector. Muốn có vector của cả câu thì lấy trung bình lại, nhưng BERT chưa từng được dạy rằng hai câu cùng ý thì hai trung bình đó phải gần nhau. Phải train thêm cho đúng việc này.
+Cách train khá gọn. Lấy một loạt cặp câu hỏi và đoạn trả lời, tính điểm giống nhau giữa mọi câu hỏi $q_i$ và mọi đoạn $p_j$, rồi coi đó là bài phân loại: với câu hỏi thứ $i$, lớp đúng là đoạn thứ $i$, các đoạn khác trong cùng lượt là lớp sai.
+Vẫn là softmax với cross-entropy, có cả nhiệt độ $T$. Hình 1 là bảng điểm đó, tính bằng một mô hình đã train xong trên năm bài của blog.
+Mình cắt các bài trong series thành từng đoạn, bỏ code và công thức, ghép tựa bài vào đầu mỗi đoạn để đoạn nào cũng biết nó đang nói về chuyện gì. Kết quả là file blog.vi.tsv.
+Mô hình là multilingual-e5-small, một mạng kiểu BERT nhỏ với 12 lớp và vector 384 chiều, học trên cả trăm ngôn ngữ. Nó được train với chữ query: đặt trước câu hỏi và passage: trước đoạn văn, nên lúc dùng cũng phải thêm vào.
+Khoảng một phút trên CPU, và chỉ phải làm một lần. Mỗi vector đã được chuẩn hóa về độ dài 1, nên tích vô hướng cũng là cosine. Tìm kiếm chỉ còn là một phép nhân ma trận.
+Bản đồ trên dùng t-SNE để ép 384 chiều xuống hai. Mô hình không hề biết bài nào thuộc chương nào, vậy mà các bài cùng chủ đề vẫn tự nằm gần nhau.
+Hai ví dụ đẹp thì chưa chứng minh được gì. Mình viết 20 câu hỏi theo kiểu người chưa biết thuật ngữ, ghi sẵn bài nào trả lời được, rồi đếm xem bao nhiêu câu có bài đúng trong ba đoạn đầu.
+Đối thủ là TF-IDF: đếm số từ trùng nhau, từ càng hiếm thì càng nặng điểm.
+Mình cứ tưởng cách tìm theo nghĩa sẽ thắng rõ, nhưng nó thua một câu. Tiếng Việt không chia từ như tree với trees, nên khớp từng tiếng vốn đã ăn được nhiều. Còn mô hình thì hay chọn những đoạn có chủ đề na ná: hỏi về "tắt bớt vài nơ-ron", nó đưa bài mạng nơ-ron đầu tiên thay vì bài dropout.
+Hai cách sai ở những câu khác nhau, nên gộp lại thì có lợi. Điểm của chúng không cùng thang, vì vậy mình chỉ dùng thứ hạng: đoạn nào đứng cao ở cả hai danh sách thì được ưu tiên. Con số 60 là mức quen dùng, để hạng nhất không át hết các hạng sau.
+Nhiều hệ thống tìm kiếm hiện nay cũng làm vậy, gọi là hybrid search. Hai mươi câu thì ít, chênh một câu chưa nói lên gì, nhưng gộp thì hơn ở cả ba mức.
+Có một việc mà từ khóa chịu thua. Vẫn 20 câu đó, dịch sang tiếng Anh, tìm trên các bài tiếng Việt:
+12 câu so với 1. Câu hỏi và bài viết hầu như không chung chữ nào, chỉ chung ý.
+Blog này không có bài nào về phở, nhưng điểm vẫn được 0,821, không thấp hơn câu hỏi thật bao nhiêu. Điểm của mô hình này dồn hết vào một khoảng hẹp, nên khó đặt ra một ngưỡng để nó biết nói "không có".
+Và nó chỉ đưa đúng đoạn văn, còn đọc rồi rút ra câu trả lời vẫn là việc của mình. Đưa các đoạn tìm được cho một mô hình ngôn ngữ đọc rồi trả lời thì gọi là RAG. Chương 7 sẽ làm việc đó, sau khi xem một LLM được train thế nào.

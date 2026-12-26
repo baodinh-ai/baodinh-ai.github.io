@@ -1,0 +1,30 @@
+pytorch-training-loop	Bộ Fashion-MNIST có bao nhiêu ảnh?	70.000
+bert-and-contextual-embeddings	BERT che đi khoảng bao nhiêu phần trăm số token khi học?	15%
+transformer	Bài báo giới thiệu Transformer có tên là gì?	Attention Is All You Need
+transfer-learning	Vệ tinh Sentinel-2 chụp bao nhiêu dải phổ?	13
+adaboost	Cây quyết định độ sâu 1 trong AdaBoost gọi là gì?	decision stump/gốc cây
+naive-bayes	Bộ tin nhắn SMS có bao nhiêu dòng trùng hệt dòng khác?	403
+naive-bayes	Cách cộng 1 vào mọi số đếm trong Naive Bayes gọi là gì?	Laplace
+k-means-clustering	Ảnh nén còn 16 màu thì mỗi điểm ảnh cần bao nhiêu bit?	4
+random-forests	Trong rừng thứ hai, trước mỗi lần chia cây bốc ngẫu nhiên mấy cột?	3/ba
+classification-metrics	Bộ dữ liệu Adult gồm bao nhiêu người?	48.842
+end-to-end-tabular-project	Bộ Bank Marketing ghi các cuộc gọi từ tháng nào năm nào?	5/2008
+gaussian-mixture-models	Sau những lần phun ngắn, mạch nước Old Faithful bắt chờ khoảng bao nhiêu phút?	54
+recurrent-neural-networks	Khi train LSTM trên Truyện Kiều, gradient đi ngược bao nhiêu bước thì cắt?	64
+word-embeddings	Bảng đếm từ đứng gần nhau có kích thước bao nhiêu?	12.000
+probability-and-bayes-rule	Trong ví dụ xét nghiệm, bao nhiêu phần trăm người dương tính thật sự mắc bệnh?	16%/16,1
+stochastic-and-mini-batch-gradient-descent	Sau một epoch, mini-batch gradient descent đã đi được bao nhiêu bước?	313
+dropout-and-weight-decay	Bài dropout cho mạng học bao nhiêu ảnh quần áo?	1.000/một nghìn
+convolutional-neural-networks	Một ô ở lớp cuối của CNN nhìn được vùng rộng bao nhiêu trên ảnh gốc?	10 × 10/10 x 10/10x10
+backpropagation	Backpropagation nhanh hơn cách tính đạo hàm số chừng bao nhiêu lần?	1.600
+tiny-gpt	GPT-3 có bao nhiêu tham số?	175
+momentum-and-adam	Mạng dùng để so SGD, momentum và Adam có bao nhiêu tham số?	101.770
+lightgbm-and-catboost	GOSS giữ bao nhiêu phần trăm số hàng mà vẫn tìm ra cùng chỗ cắt?	30%
+eigenvectors-and-eigenvalues	Trục dài chiếm bao nhiêu phần trăm tổng phương sai trong bài vector riêng?	97,13/97%
+neural-language-models	Mạng nơ-ron trong bài mô hình ngôn ngữ nhìn bao nhiêu ký tự trước đó?	12
+-	Nấu phở bò cần ninh xương bao lâu?	-
+-	Ai vô địch World Cup 2022?	-
+-	Blog này được viết bằng ngôn ngữ lập trình nào, chạy trên máy chủ nào?	-
+-	Diffusion model tạo ảnh qua bao nhiêu bước khử nhiễu?	-
+-	Tác giả nuôi mấy con mèo?	-
+-	Thủ đô của Úc là gì?	-

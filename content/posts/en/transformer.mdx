@@ -1,0 +1,241 @@
+---
+title: 'The Transformer, Built and Taken Apart'
+description: 'A GPT-style Transformer in about 60 lines of PyTorch: attention heads, positions, LayerNorm, shortcuts, and an MLP. Then each part comes out to see what breaks.'
+slug: transformer
+lang: en
+type: guide
+date: 2027-02-22
+tags: [llm, nlp, deep-learning]
+draft: true
+series: ml-den-agent
+chapter: 6
+order: 51
+translationOf: transformer
+related:
+  - attention
+  - residual-connections
+  - batch-and-layer-normalization
+visuals:
+  - kind: image
+    id: architecture
+    src: /images/posts/transformer/architecture.svg
+    srcDark: /images/posts/transformer/architecture-dark.svg
+    alt: 'On the left, the whole network: characters go into an embedding plus position, through a stack of blocks, then LayerNorm and Linear to give the next character. On the right, one block enlarged: LayerNorm, attention, a plus sign with a shortcut, then LayerNorm, MLP, and another plus sign with a shortcut.'
+    caption: 'Figure 1. Read from bottom to top. The right side is one block, enlarged. The input is the start of The Tale of Kiều.'
+  - kind: image
+    id: removing-parts
+    src: /images/posts/transformer/removing-parts.svg
+    srcDark: /images/posts/transformer/removing-parts-dark.svg
+    alt: 'Horizontal bars of perplexity: everything 6.83, no LayerNorm 6.55, no positions 7.22, no MLP 8.02, no attention 9.06, no shortcuts 36.17.'
+    caption: 'Figure 2. Perplexity on the last 300 lines of the poem. Lower is better.'
+---
+
+In 2017, a group at Google published a paper called *Attention Is All You Need*. The network in it, the **Transformer**, is at the core of GPT, Claude, Gemini, and nearly every large language model today. The series has already covered almost all of its parts. This post puts them together.
+
+## Several heads
+
+One [attention](/en/writing/attention/) layer has only one way of looking. But guessing the next character may call for several at once: the character right before, the start of the syllable, the last syllable of the previous line. **Multi-head attention** cuts each vector into smaller parts, lets each part run its own attention, and joins the results.
+
+```python title="transformer.py"
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+class MultiHead(nn.Module):
+    def __init__(self, d, heads):
+        super().__init__()
+        self.heads = heads
+        self.qkv = nn.Linear(d, 3 * d)
+        self.out = nn.Linear(d, d)
+
+    def forward(self, x):
+        b, t, d = x.shape
+        q, k, v = [
+            z.view(b, t, self.heads, -1).transpose(1, 2)
+            for z in self.qkv(x).chunk(3, dim=-1)]
+        H = F.scaled_dot_product_attention(
+            q, k, v, is_causal=True)
+        return self.out(H.transpose(1, 2).reshape(b, t, d))
+```
+
+`qkv` is the three matrices $W_q, W_k, W_v$ packed into one. With $d = 64$ and four heads, each head works on 16 numbers. `is_causal=True` is the mask that blocks looking ahead.
+
+## One block
+
+Attention only mixes information between characters. After mixing, each character needs a place to process what it received, so a small [network with one hidden layer](/en/writing/first-neural-network/) follows, applied to each character separately.
+
+```python
+class Block(nn.Module):
+    def __init__(self, d, heads, p):
+        super().__init__()
+        self.ln1, self.ln2 = nn.LayerNorm(d), nn.LayerNorm(d)
+        self.attn = MultiHead(d, heads)
+        self.mlp = nn.Sequential(
+            nn.Linear(d, 4 * d), nn.GELU(),
+            nn.Linear(4 * d, d))
+        self.drop = nn.Dropout(p)
+
+    def forward(self, x):
+        x = x + self.drop(self.attn(self.ln1(x)))
+        return x + self.drop(self.mlp(self.ln2(x)))
+```
+
+Both parts are wrapped the same way: normalize with [LayerNorm](/en/writing/batch-and-layer-normalization/), compute, then add to the [shortcut](/en/writing/residual-connections/). A block only adds and never replaces, which is why so many can be stacked.
+
+<Visual id="architecture" />
+
+## The whole network
+
+```python
+class GPT(nn.Module):
+    def __init__(self, V, d, layers, heads, N, p=0.2):
+        super().__init__()
+        self.chars = nn.Embedding(V, d)
+        self.pos = nn.Embedding(N, d)
+        self.blocks = nn.Sequential(*[Block(d, heads, p)
+                                    for _ in range(layers)])
+        self.ln = nn.LayerNorm(d)
+        self.out = nn.Linear(d, V)
+
+    def forward(self, x):
+        t = torch.arange(x.shape[1])
+        return self.out(self.ln(self.blocks(self.chars(x)
+                                         + self.pos(t))))
+```
+
+Two embedding tables are added together. One says which character this is, the other says where it stands. At the end, a `Linear` layer turns each vector into a score for every possible next character.
+
+```python
+m = GPT(V=127, d=64, layers=3, heads=4, N=64)
+x = torch.randint(127, (2, 10))
+print(m(x).shape)
+
+def count(m):
+    return sum(p.numel() for p in m.parameters())
+
+k = m.blocks[0]
+print(f"one block: attention {count(k.attn):,}, "
+      f"MLP {count(k.mlp):,}, "
+      f"LayerNorm {count(k.ln1) + count(k.ln2):,}")
+print(f"whole network: {count(m):,}")
+```
+
+```text
+torch.Size([2, 10, 127])
+one block: attention 16,640, MLP 33,088, LayerNorm 256
+whole network: 170,559
+```
+
+The MLP has twice as many parameters as attention. That's also true of large models, where most of the weights are in the MLPs.
+
+## Why add positions?
+
+The previous post said that attention doesn't know about order. That can be checked. With a single block, I reorder the first four characters and see whether the result at the last one changes.
+
+```python
+m = GPT(V=127, d=64, layers=1, heads=4, N=64).eval()
+x = torch.tensor([[5, 9, 2, 7, 1]])
+y = torch.tensor([[2, 7, 9, 5, 1]])  # first four reordered
+
+def same():
+    return torch.allclose(
+        m(x)[:, -1], m(y)[:, -1], atol=1e-5)
+
+print("with positions, same result:", same())
+m.pos.weight.data.zero_()
+print("without positions, same result:", same())
+```
+
+```text
+with positions, same result: False
+without positions, same result: True
+```
+
+Without positions, the two inputs are the same thing.
+
+## Taking parts out
+
+To find out what each part is worth, I train six small versions (3 blocks, $d = 64$) on *The Tale of Kiều*, each missing one thing. The scoring is the same as in the [language model post](/en/writing/neural-language-models/).
+
+```python
+lines = open("kieu.txt").read().splitlines()
+chars = sorted(set("\n".join(lines)))
+index = {c: i for i, c in enumerate(chars)}
+train, test = [
+    torch.tensor([index[c] for c in "\n".join(part) + "\n"])
+    for part in (lines[:-300], lines[-300:])]
+N = 64
+
+class NoShortcut(Block):  # drop both plus signs
+    def forward(self, x):
+        return self.mlp(self.ln2(self.attn(self.ln1(x))))
+
+def remove(m, what):
+    if what == "positions":
+        m.pos.weight.requires_grad_(False).zero_()
+    if what == "LayerNorm":
+        m.ln = nn.Identity()
+    for k in m.blocks:
+        if what == "shortcuts":
+            k.__class__ = NoShortcut
+        if what == "LayerNorm":
+            k.ln1 = k.ln2 = nn.Identity()
+        if what == "attention":
+            k.attn.forward = torch.zeros_like
+        if what == "MLP":
+            k.mlp.forward = torch.zeros_like
+    return m
+
+def fit(what, STEPS=500):
+    torch.manual_seed(0)
+    m = remove(
+        GPT(len(chars), d=64, layers=3, heads=4, N=N, p=0.1),
+        what)
+    optimizer = torch.optim.AdamW(m.parameters(), lr=3e-3)
+    schedule = torch.optim.lr_scheduler.OneCycleLR(
+        optimizer, 3e-3, total_steps=STEPS)
+    for _ in range(STEPS):
+        i = torch.randint(
+            len(train) - N, (32, 1)) + torch.arange(N + 1)
+        z = m(train[i[:, :-1]])
+        loss = F.cross_entropy(
+            z.flatten(0, 1), train[i[:, 1:]].flatten())
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+        schedule.step()
+    m.eval()
+    k = (len(test) - 1) // N * N
+    with torch.no_grad():
+        z = m(test[:k].view(-1, N)).flatten(0, 1)
+    return F.cross_entropy(z, test[1:k + 1]).exp().item()
+```
+
+```python
+for what in ["nothing", "positions", "LayerNorm", "MLP",
+           "attention", "shortcuts"]:
+    print(f"without {what:9s}: perplexity {fit(what):.2f}")
+```
+
+```text
+without nothing  : perplexity 6.83
+without positions: perplexity 7.22
+without LayerNorm: perplexity 6.55
+without MLP      : perplexity 8.02
+without attention: perplexity 9.06
+without shortcuts: perplexity 36.17
+```
+
+<Visual id="removing-parts" />
+
+The last two numbers are my favorites. Without attention it gets 9.06, almost the same as the table of counts that looks at a single previous character (8.9). That makes sense, because without attention each character can only see itself. Without shortcuts it gets 36.17, the same as the 36.1 you get from knowing how common each character is and looking at nothing at all. The network learned nothing beyond that.
+
+Removing positions costs less than I expected, 7.22. The reason is the mask. The fifth character sees five characters and the sixth sees six, so from the second block on, the network can partly work out the order.
+
+Removing LayerNorm even gives a slightly better result. Three blocks are too shallow to need it. It earns its place when dozens are stacked, like BatchNorm in the ten-layer network.
+
+## Limits
+
+Each version ran once for 500 steps, so don't read much into differences of around 0.3. Today's models have also changed many details. Positions are usually added by rotating the vectors (RoPE), and LayerNorm has been replaced by RMSNorm. The frame is still the one in the figure.
+
+All the parts are here. The [next post](/en/writing/tiny-gpt/) takes this same `GPT` class, trains it longer, and makes it write verse.
