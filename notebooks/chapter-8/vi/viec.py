@@ -77,7 +77,7 @@ def so_chu(so, le):            # 0,0501 có 3 chữ số có nghĩa
 
 def dung(so_viec, tin):        # chỉ nhìn đáp án, cho phép làm tròn
     _, can, mau = VIEC[so_viec]
-    ra, it = dap_an(tin), 3 if so_viec in (4, 5, 10, 11) else 2
+    ra, it = dap_an(tin), 3 if so_viec in (4, 5, 8, 10, 11) else 2
     co = lambda v: any(
         khop([c for c in cach
               if so_chu(*c) >= min(it, so_chu(v, do_le(v)))],

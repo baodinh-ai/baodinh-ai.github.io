@@ -81,7 +81,7 @@ def places(v):                 # 4.2 in TASKS means 4.20
 
 def correct(task, messages):   # looks at the answer only
     _, needed, pattern = TASKS[task]
-    text, least = answer(messages), 3 if task in (4, 5, 10, 11) else 2
+    text, least = answer(messages), 3 if task in (4, 5, 8, 10, 11) else 2
     has = lambda v: any(matches(
         [w for w in ways
          if digits(*w) >= min(least, digits(v, places(v)))],
