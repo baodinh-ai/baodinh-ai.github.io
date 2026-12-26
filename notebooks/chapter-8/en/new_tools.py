@@ -31,13 +31,14 @@ def read_or_hint(slug):        # 2. errors that say what to do
 def run_or_hint(code):
     out = run_python(code)
     if "NameError" in out:
-        out += ("\nEvery call is a new program, so variables from "
-                "earlier calls are gone. Send the whole program "
-                "again, imports included.")
+        out += ("\nEvery call is a new program, so variables "
+                "from earlier calls are gone. Send the whole "
+                "program again, imports included.")
     elif "(nothing printed)" in out:
         out += "\nAdd print() for the results you need."
     elif "Error" in out:
-        out += "\nFix that line and send the whole program again."
+        out += ("\nFix that line and send the whole program "
+                "again.")
     return out
 
 
@@ -76,14 +77,16 @@ def run_ready(code):           # 3. a single tool
 
 
 ONE_TOOL = {"run_python": (
-    run_ready, "Run a Python program and return whatever it prints. "
-    "Two functions are ready to use: find_posts(query) returns the "
-    "names of posts on the blog, read_code(slug) returns the code of "
-    "one post as a string. Remember to print() what you need.",
+    run_ready,
+    "Run a Python program and return whatever it prints. Two "
+    "functions are ready to use: find_posts(query) returns the "
+    "names of posts on the blog, read_code(slug) returns the "
+    "code of one post as a string. Remember to print() what "
+    "you need.",
     {"code": "the whole program"})}
 
 
-def edit_and_run(slug, old, new):  # 4. change one spot, no retyping
+def edit_and_run(slug, old, new):  # 4. change one spot
     if slug not in POSTS:
         return read_or_hint(slug)
     code = read_code(slug)
@@ -93,17 +96,18 @@ def edit_and_run(slug, old, new):  # 4. change one spot, no retyping
 
 
 WITH_EDIT = {**TOOLS, "edit_and_run": (
-    edit_and_run, "Run all the code of one post again after replacing "
-    "the text old with the text new. Make old and new the same to run "
-    "the original.",
+    edit_and_run,
+    "Run all the code of one post again after replacing the "
+    "text old with the text new. Make old and new the same to "
+    "run the original.",
     {"slug": "the post name", "old": "text found in the code",
      "new": "text to put there"})}
 
 
 def find_or_end(query):        # 5. say when there is no such post
     return find_posts(query) + (
-        f"\n(The blog has {len(POSTS)} posts. If none of the above is "
-        "on the topic, the blog has no such post.)")
+        f"\n(The blog has {len(POSTS)} posts. If none of the "
+        "above is on the topic, the blog has no such post.)")
 
 
 WITH_END = {**TOOLS, "find_posts": (find_or_end,

@@ -14,12 +14,14 @@ def noi(tin, bo=None, seed=0, ghi=None, **them):
     return ra["choices"][0]["message"]
 
 
-def bang_loi(viec, seed=0, ghi=None):      # kế hoạch bằng lời
+def bang_loi(viec, seed=0, ghi=None):   # kế hoạch bằng lời
     tin = [{"role": "system", "content": DAN},
-           {"role": "user", "content": viec + "\n\nTrước hết chỉ viết "
-            "kế hoạch ba đến năm bước, chưa làm gì cả."}]
+           {"role": "user", "content": viec +
+            "\n\nTrước hết chỉ viết kế hoạch ba đến năm bước, "
+            "chưa làm gì cả."}]
     tin.append(noi(tin, BO, seed, ghi, tool_choice="none"))
-    tin.append({"role": "user", "content": "Giờ làm theo kế hoạch đó."})
+    tin.append({"role": "user",
+                "content": "Giờ làm theo kế hoạch đó."})
     return vong(tin, BO, seed, ghi=ghi)
 
 
@@ -42,11 +44,12 @@ def bang_code(viec, seed=0, ghi=None):     # kế hoạch là một chương tr�
     return tin
 
 
-def co_kiem(viec, seed=0, ghi=None):       # code kiểm tra đáp án
+def co_kiem(viec, seed=0, ghi=None):    # code kiểm tra đáp án
     tin = [{"role": "system", "content": DAN},
            {"role": "user", "content": viec}]
     for lan in range(3):
-        vong(tin, BO, seed, ghi=ghi, toi_da=12 if lan == 0 else 6)
+        vong(tin, BO, seed, ghi=ghi,
+             toi_da=12 if lan == 0 else 6)
         if tin[-1]["role"] == "tool" or lan == 2:
             break
         la = khong_nguon(tin)
@@ -54,10 +57,12 @@ def co_kiem(viec, seed=0, ghi=None):       # code kiểm tra đáp án
             nhac = 'Chưa có dòng "Đáp án:".'
         elif la:
             so = ", ".join(f"{v:g}" for v in la)
-            nhac = (f"Các số {so} trong đáp án không có trong kết quả "
-                    "công cụ nào. Chạy code để có chúng, rồi trả lời lại.")
+            nhac = (f"Các số {so} trong đáp án không có trong "
+                    "kết quả công cụ nào. Chạy code để có "
+                    "chúng, rồi trả lời lại.")
         elif not any(m["role"] == "tool" for m in tin):
-            nhac = "Chưa dùng công cụ nào. Hãy tìm và chạy code trước."
+            nhac = ("Chưa dùng công cụ nào. Hãy tìm và chạy "
+                    "code trước.")
         else:
             break
         tin.append({"role": "user", "content": nhac})

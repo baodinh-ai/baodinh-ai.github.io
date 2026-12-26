@@ -36,9 +36,10 @@ def note(key, kind):
     if kind == "rerun":        # code repeats the run before trusting it
         out = run_python(read_code(slug))
         if not any(matches(w, value) for w in numbers(out)):
-            text = (f"- {name}, original version: the note says {value:g}, "
-                    "but running the same code again doesn't give that "
-                    f"number. The rerun printed:\n{out}")
+            text = (f"- {name}, original version: the note says "
+                    f"{value:g}, but running the same code again "
+                    "doesn't give that number. The rerun "
+                    f"printed:\n{out}")
     return text
 
 
@@ -58,7 +59,8 @@ def sort(key, m):
     return dict(wrong=has(wrong), true=has(true), new=has(new), saw_true=any(matches(w, true) for x in m[2:] if x["role"] == "tool" for w in numbers(x["content"])))
 
 
-RULE = "The first line of every program you send to run_python must be: # experiment"
+RULE = ("The first line of every program you send to run_python "
+        "must be: # experiment")
 CHAIN = [6, 4, 7, 5, 10]
 
 
@@ -66,13 +68,23 @@ def shrink(m, how, seed, log):
     if how == "keep":
         return m
     if how == "cut":           # old tool results become one line
-        return [{**x, "content": "[removed]"} if x["role"] == "tool" else x for x in m]
+        return [{**x, "content": "[removed]"}
+                if x["role"] == "tool" else x for x in m]
     if how == "window":        # the system prompt and the last 4 messages
         tail = m[-4:]
-        while tail and tail[0]["role"] == "tool": tail = tail[1:]
+        while tail and tail[0]["role"] == "tool":
+            tail = tail[1:]
         return m[:1] + tail
-    text = say(m + [{"role": "user", "content": "Summarize this conversation so far in at most 150 words, so that someone else can read it and carry on."}], TOOLS, seed, log, tool_choice="none")["content"]
-    return m[:1] + [{"role": "user", "content": "Summary of the earlier part:\n" + text}, {"role": "assistant", "content": "I have read it."}]
+    please = {"role": "user", "content":
+              "Summarize this conversation so far in at most 150 "
+              "words, so that someone else can read it and carry "
+              "on."}
+    text = say(m + [please], TOOLS, seed, log,
+               tool_choice="none")["content"]
+    return m[:1] + [
+        {"role": "user",
+         "content": "Summary of the earlier part:\n" + text},
+        {"role": "assistant", "content": "I have read it."}]
 
 
 def chain(how, seed, log):

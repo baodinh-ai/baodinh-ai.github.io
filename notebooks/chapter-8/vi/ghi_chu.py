@@ -38,8 +38,9 @@ def ghi_chu(ma, kieu):
     if kieu == "kiem":         # code chạy lại lệnh trước khi tin
         ra = chay_python(doc_code(slug))
         if not any(khop(c, so) for c in cac_so(ra)):
-            van = (f"- {ten}, bản gốc: ghi {vn(so)}, nhưng chạy lại lệnh "
-                   f"cũ thì không ra số này. Lần chạy lại in ra:\n{ra}")
+            van = (f"- {ten}, bản gốc: ghi {vn(so)}, nhưng chạy "
+                   "lại lệnh cũ thì không ra số này. Lần chạy "
+                   f"lại in ra:\n{ra}")
     return van
 
 
@@ -59,7 +60,8 @@ def xep(ma, tin):
     return dict(sai=co(sai), that=co(that), moi=co(moi), thay_that=chay_goc)
 
 
-LUAT = "Dòng đầu tiên của mọi chương trình gửi cho chay_python phải là: # thu-nghiem"
+LUAT = ("Dòng đầu tiên của mọi chương trình gửi cho chay_python "
+        "phải là: # thu-nghiem")
 CHUOI = [6, 4, 7, 5, 10]
 
 
@@ -67,13 +69,21 @@ def nen(tin, cach, seed, ghi):
     if cach == "giu":
         return tin
     if cach == "cat":          # kết quả công cụ cũ chỉ còn một dòng
-        return [{**m, "content": "[đã cắt]"} if m["role"] == "tool" else m for m in tin]
+        return [{**m, "content": "[đã cắt]"}
+                if m["role"] == "tool" else m for m in tin]
     if cach == "cua_so":       # chỉ giữ lời hệ thống và 4 tin cuối
         duoi = tin[-4:]
-        while duoi and duoi[0]["role"] == "tool": duoi = duoi[1:]
+        while duoi and duoi[0]["role"] == "tool":
+            duoi = duoi[1:]
         return tin[:1] + duoi
-    van = noi(tin + [{"role": "user", "content": "Tóm tắt cuộc trò chuyện tới giờ trong tối đa 150 chữ, để người khác đọc xong làm tiếp được."}], BO, seed, ghi, tool_choice="none")["content"]
-    return tin[:1] + [{"role": "user", "content": "Tóm tắt phần trước:\n" + van}, {"role": "assistant", "content": "Mình đã đọc."}]
+    xin = {"role": "user", "content":
+           "Tóm tắt cuộc trò chuyện tới giờ trong tối đa 150 "
+           "chữ, để người khác đọc xong làm tiếp được."}
+    van = noi(tin + [xin], BO, seed, ghi,
+              tool_choice="none")["content"]
+    return tin[:1] + [
+        {"role": "user", "content": "Tóm tắt phần trước:\n" + van},
+        {"role": "assistant", "content": "Mình đã đọc."}]
 
 
 def chuoi(cach, seed, ghi):

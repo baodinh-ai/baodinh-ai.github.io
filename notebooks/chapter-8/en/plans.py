@@ -14,12 +14,14 @@ def say(messages, tools=None, seed=0, log=None, **more):
     return reply["choices"][0]["message"]
 
 
-def in_words(task, seed=0, log=None):      # the plan is text
+def in_words(task, seed=0, log=None):   # the plan is text
     m = [{"role": "system", "content": SYSTEM},
-         {"role": "user", "content": task + "\n\nFirst write only a "
-          "plan of three to five steps. Don't do anything yet."}]
+         {"role": "user", "content": task +
+          "\n\nFirst write only a plan of three to five steps. "
+          "Don't do anything yet."}]
     m.append(say(m, TOOLS, seed, log, tool_choice="none"))
-    m.append({"role": "user", "content": "Now carry out that plan."})
+    m.append({"role": "user",
+              "content": "Now carry out that plan."})
     return loop(m, TOOLS, seed, log=log)
 
 
@@ -43,22 +45,25 @@ def in_code(task, seed=0, log=None):       # the plan is a program
     return m
 
 
-def checked(task, seed=0, log=None):       # code checks the answer
+def checked(task, seed=0, log=None):    # code checks the answer
     m = [{"role": "system", "content": SYSTEM},
          {"role": "user", "content": task}]
     for attempt in range(3):
-        loop(m, TOOLS, seed, 12 if attempt == 0 else 6, log)
+        loop(m, TOOLS, seed, log=log,
+             max_steps=12 if attempt == 0 else 6)
         if m[-1]["role"] == "tool" or attempt == 2:
             break
         loose = unsourced(m)
         if not answer(m):
             note = 'There is no "Answer:" line yet.'
         elif loose:
-            note = (f"No tool printed these numbers from your answer: "
-                    f"{', '.join(f'{v:g}' for v in loose)}. Run code to "
-                    "get them, then answer again.")
+            those = ", ".join(f"{v:g}" for v in loose)
+            note = ("No tool printed these numbers from your "
+                    f"answer: {those}. Run code to get them, "
+                    "then answer again.")
         elif not any(x["role"] == "tool" for x in m):
-            note = "You haven't used any tool. Find and run the code first."
+            note = ("You haven't used any tool. Find and run "
+                    "the code first.")
         else:
             break
         m.append({"role": "user", "content": note})

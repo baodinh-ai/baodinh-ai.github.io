@@ -21,19 +21,22 @@ def doc_loi(slug):             # 2. báo lỗi kèm cách sửa
     if slug not in BAI:
         gan = difflib.get_close_matches(slug, TEN, 3, 0)
         return (f"Không có bài '{slug}'. Tên gần giống: "
-                f"{', '.join(gan)}. Dùng tim_bai để tìm tên đúng.")
+                f"{', '.join(gan)}. Dùng tim_bai để tìm "
+                "tên đúng.")
     return doc_code(slug)
 
 
 def chay_loi(code):
     ra = chay_python(code)
     if "NameError" in ra:
-        ra += ("\nMỗi lần gọi là một chương trình mới, biến của lần "
-               "trước đã mất. Gửi lại toàn bộ code, kể cả import.")
+        ra += ("\nMỗi lần gọi là một chương trình mới, biến "
+               "của lần trước đã mất. Gửi lại toàn bộ code, "
+               "kể cả import.")
     elif "(không in ra gì)" in ra:
         ra += "\nThêm print() cho kết quả cần xem."
     elif "Error" in ra:
-        ra += "\nSửa dòng bị lỗi rồi gửi lại toàn bộ chương trình."
+        ra += ("\nSửa dòng bị lỗi rồi gửi lại toàn bộ "
+               "chương trình.")
     return ra
 
 
@@ -70,13 +73,15 @@ def chay_co_san(code):         # 3. chỉ một công cụ
 
 
 BO_CODE = {"chay_python": (
-    chay_co_san, "Chạy một chương trình Python và trả về những gì nó "
-    "in ra. Có sẵn hai hàm: tim_bai(tu_khoa) trả về tên các bài trên "
-    "blog, doc_code(slug) trả về code của một bài dưới dạng chuỗi. "
-    "Nhớ print() thứ cần xem.", {"code": "toàn bộ chương trình"})}
+    chay_co_san,
+    "Chạy một chương trình Python và trả về những gì nó in "
+    "ra. Có sẵn hai hàm: tim_bai(tu_khoa) trả về tên các bài "
+    "trên blog, doc_code(slug) trả về code của một bài dưới "
+    "dạng chuỗi. Nhớ print() thứ cần xem.",
+    {"code": "toàn bộ chương trình"})}
 
 
-def sua_va_chay(slug, cu, moi):   # 4. sửa một chỗ, khỏi chép lại
+def sua_va_chay(slug, cu, moi):   # 4. sửa đúng một chỗ
     code = doc_loi(slug)
     if slug not in BAI:
         return code
@@ -86,16 +91,17 @@ def sua_va_chay(slug, cu, moi):   # 4. sửa một chỗ, khỏi chép lại
 
 
 BO_SUA = {**BO, "sua_va_chay": (
-    sua_va_chay, "Chạy lại toàn bộ code của một bài sau khi thay đoạn "
-    "cu bằng đoạn moi. Để cu và moi giống nhau thì chạy bản gốc.",
+    sua_va_chay,
+    "Chạy lại toàn bộ code của một bài sau khi thay đoạn cu "
+    "bằng đoạn moi. Để cu và moi giống nhau thì chạy bản gốc.",
     {"slug": "tên bài", "cu": "đoạn code có trong bài",
      "moi": "đoạn thay vào"})}
 
 
 def tim_het(tu_khoa):          # 5. nói rõ khi không có bài
     return tim_bai(tu_khoa) + (
-        f"\n(Blog có {len(BAI)} bài. Nếu không bài nào ở trên đúng "
-        "chủ đề thì blog không có bài đó.)")
+        f"\n(Blog có {len(BAI)} bài. Nếu không bài nào ở trên "
+        "đúng chủ đề thì blog không có bài đó.)")
 
 
 BO_HET = {**BO, "tim_bai": (tim_het, *BO["tim_bai"][1:])}
