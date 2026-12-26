@@ -40,6 +40,14 @@ cost(log_2)
 agent.ask = ask
 #: ẩn
 for g in (log, log_2): print(sum(r["timings"]["prompt_ms"] for r in g), sum(r["timings"]["predicted_ms"] for r in g))
+# %% nhanh
+# the server restarted with --spec-type ngram-simple
+log_3 = []
+third = run(TASKS[4][0], seed=0, log=log_3)
+cost(log_3)
+#: ẩn
+for g in (log, log_3): print(sum(r["timings"]["prompt_ms"] for r in g), sum(r["timings"]["predicted_ms"] for r in g))
+print([t.get("content") == u.get("content") for t, u in zip(messages, third)], len(messages), len(third)); print(third[-1]["content"]); print(log_3[-1]["timings"])
 # %% dai
 #: ẩn
 for v in (10, 12):

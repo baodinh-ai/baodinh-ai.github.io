@@ -6,6 +6,6 @@ if [ ! -d llama ]; then mkdir llama
     curl -sL https://github.com/ggml-org/llama.cpp/releases/download/$BAN/$f.tar.gz | tar xz -C llama; done; fi
 S=$(find llama -name llama-server | head -1); export LD_LIBRARY_PATH=/usr/lib64-nvidia:$(find $PWD/llama -name '*.so*' -printf '%h\n' | sort -u | paste -sd:)
 pkill -x llama-server && sleep 3 || true
-nohup $S -hf unsloth/Qwen3.5-$CO-GGUF:Q4_K_M --no-mmproj -ngl 99 -c ${CTX:-196608} -np ${NP:-6} --jinja --reasoning off --cache-ram 1024 -ctxcp 6 --port 8088 > /content/may_chu.log 2>&1 &
+nohup $S -hf unsloth/Qwen3.5-$CO-GGUF:Q4_K_M --no-mmproj -ngl 99 -c ${CTX:-196608} -np ${NP:-6} --jinja --reasoning off --cache-ram 1024 -ctxcp 6 $THEM --port 8088 > /content/may_chu.log 2>&1 &
 for i in $(seq 200); do sleep 3; curl -sf localhost:8088/health > /dev/null && { echo "xong $CO"; nvidia-smi --query-gpu=name,memory.used,memory.total,driver_version --format=csv,noheader; exit; }; done
 echo HỎNG; tail -30 /content/may_chu.log; exit 1

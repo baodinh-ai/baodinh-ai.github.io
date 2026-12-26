@@ -1,6 +1,6 @@
 #!/bin/bash
 # hang_doi.sh: mọi thí nghiệm, việc quan trọng trước; chạy lại thì bỏ qua lượt đã có. Máy chủ 4B phải đang chạy
-export CTX=${CTX:-131072}; EN=../en; mkdir -p kq $EN/results; ln -sfn /content/blog $EN/blog
+export CTX=${CTX:-131072} THEM="--spec-type ngram-simple"; EN=../en; mkdir -p kq $EN/results; ln -sfn /content/blog $EN/blog
 vi() { echo "=== $(date +%T) vi $*"; timeout 7200 "$@" 2>&1; }
 en() { echo "=== $(date +%T) en $*"; (cd $EN; timeout 7200 "$@" 2>&1); }
 { export NP=8

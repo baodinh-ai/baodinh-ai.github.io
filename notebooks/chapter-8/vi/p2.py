@@ -43,6 +43,14 @@ chi_phi(ghi_2)
 tac_tu.hoi_may = hoi_may
 #: ẩn
 for g in (ghi, ghi_2): print(sum(r["timings"]["prompt_ms"] for r in g), sum(r["timings"]["predicted_ms"] for r in g))
+# %% nhanh
+# máy chủ mở lại với --spec-type ngram-simple
+ghi_3 = []
+tin_3 = chay(VIEC[4][0], seed=0, ghi=ghi_3)
+chi_phi(ghi_3)
+#: ẩn
+for g in (ghi, ghi_3): print(sum(r["timings"]["prompt_ms"] for r in g), sum(r["timings"]["predicted_ms"] for r in g))
+print([t.get("content") == u.get("content") for t, u in zip(tin, tin_3)], len(tin), len(tin_3)); print(tin_3[-1]["content"]); print(ghi_3[-1]["timings"])
 # %% dai
 # hội thoại dài hơn: việc 10 cần bốn lần chạy
 #: ẩn
