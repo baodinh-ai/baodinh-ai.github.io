@@ -16,7 +16,7 @@ GOC = {
              "người dương tính, tính bằng phần trăm", 16.10, 19.10, 27.94,
              "tỉ lệ mắc bệnh là 2% thay vì 1%"),
     "buoc": ("tu-cai-dat-gradient-descent", "bước mà gradient descent "
-             "dừng lại khi MSE gần như không giảm nữa", 73, 37, 154,
+             "tự dừng vì gradient đủ ngắn", 73, 37, 154,
              "eta là 0,05 thay vì 0,1"),
     "bac9": ("overfitting-train-validation-test", "MSE của đa thức bậc 9 "
              "trên nhà mới", 0.8356, 0.5356, 0.1453,

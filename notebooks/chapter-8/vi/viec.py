@@ -20,8 +20,8 @@ VIEC = {
     6: ("Trong bài về định lý Bayes, nếu tỉ lệ mắc bệnh là 2% thay "
         "vì 1% thì trong số người dương tính có bao nhiêu phần trăm "
         "mắc bệnh thật?", [27.94], ""),
-    7: ("Trong bài tự cài đặt gradient descent có đoạn code dừng "
-        "khi MSE gần như không giảm nữa. Nếu đổi eta thành 0,05 thì "
+    7: ("Trong bài tự cài đặt gradient descent có đoạn code tự "
+        "dừng khi gradient đủ ngắn. Nếu đổi eta ở đó thành 0,05 thì "
         "nó dừng ở bước nào?", [154], ""),
     8: ("Trong bài overfitting, nếu có 200 căn nhà thay vì số căn "
         "trong bài thì đa thức bậc 9 có MSE bao nhiêu trên nhà mới?",
