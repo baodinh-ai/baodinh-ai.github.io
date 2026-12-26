@@ -3,7 +3,7 @@
 Tài liệu nội bộ (không xuất ra site). Tiêu đề bài ghi bằng tiếng Anh theo `WRITING_STYLE.md`;
 nếu bài viết bằng tiếng Việt thì dùng làm `englishTitle`.
 
-## 1. Hiện trạng (cập nhật 24/12/2026)
+## 1. Hiện trạng (cập nhật 25/12/2026)
 
 Mọi bài đã đăng đều có bản tiếng Anh và tiếng Việt.
 
@@ -12,8 +12,9 @@ Mọi bài đã đăng đều có bản tiếng Anh và tiếng Việt.
 | 1 | Bài 0 (lộ trình), 1.1–1.9 | 0–9 |
 | 2 | 2.1 hồi quy tuyến tính, 2.3 gradient descent, 2.4 SGD và mini-batch | 10, 12, 13 |
 
-Bài đã viết, còn để nháp (`draft: true`): 2.2 phương trình chuẩn, 2.5 overfitting, 2.6 cross-validation. Bài mẫu không
-đăng: `mau-trinh-bay`, `mau-du-an`.
+Bài đã viết, còn để nháp (`draft: true`): 2.2 phương trình chuẩn, 2.5 overfitting, 2.6 cross-validation, và toàn bộ
+phần còn lại từ chương 2 tới chương 7 (2.7–2.11, 2.A, 2.B, 3.1–3.8, 4.1–4.4, 5.1–5.11, 6.1–6.9, 7.1–7.11, xem bảng ở mục 6). Bài mẫu không đăng:
+`mau-trinh-bay`, `mau-du-an`.
 
 ## 2. Thứ tự đề xuất và lý do khác với danh sách gốc
 
@@ -45,10 +46,10 @@ vì bài sau cần dùng kiến thức của bài trước:
 | 2 | Supervised learning: regression and classification | 11 (+2 bài phụ) |
 | 3 | Decision trees and ensembles | 8 |
 | 4 | Unsupervised learning | 3 (+1 bài phụ) |
-| 5 | Deep learning | giữ như cũ, chi tiết hóa sau |
-| 6 | Representing language | giữ như cũ |
-| 7 | Large language models | giữ như cũ |
-| 8 | AI Agents | giữ như cũ |
+| 5 | Deep learning | 9 (+2 bài phụ) |
+| 6 | Representing language | 9 |
+| 7 | Large language models | 9 (+2 bài phụ) |
+| 8 | AI Agents | 8 (+1 bài phụ) |
 
 Bài 0 (lộ trình) vẫn đứng đầu series.
 
@@ -247,7 +248,7 @@ Bài toán nên ngắn (6–10 phút đọc). Chỉ dạy phần toán mà các 
 #### 4.1 K-Means Clustering
 - **Mục tiêu:** gom nhóm dữ liệu khi không có nhãn.
 - **Nội dung:** hàm mục tiêu (inertia); thuật toán Lloyd; khởi tạo k-means++; chọn k (elbow, silhouette); giới hạn (cụm không tròn, nhạy với thang đo).
-- **Code:** tự cài K-means; nén màu ảnh `docs/design-review/references/study.webp` (ảnh đầu trang cũ của blog, thu về rộng 1152 px) xuống 4, 8, 16 màu.
+- **Code:** tự cài K-means; nén màu ảnh chụp `china.jpg` có sẵn trong scikit-learn (danielbuechele, CC BY 2.0) xuống 4, 8, 16 màu. Không dùng `study.webp` như dự định ban đầu vì đó là ảnh AI.
 - **Liên kết:** 1.1 (khoảng cách); 4.3.
 
 #### 4.2 Principal Component Analysis
@@ -262,14 +263,176 @@ Bài toán nên ngắn (6–10 phút đọc). Chỉ dạy phần toán mà các 
 #### 4.4 An End-to-End Tabular ML Project
 - **Mục tiêu:** ráp mọi thứ lại trên một bài toán thật, kể cả những chỗ không chạy.
 - **Nội dung:** phân tích khám phá (1.5) → baseline (2.1/2.8) → Random Forest → XGBoost/LightGBM → cross-validation (2.6) → chọn ngưỡng (2.11) → SHAP (3.8) → ghi lại các thử nghiệm không cải thiện được gì.
-- **Code:** một notebook hoặc repo riêng; có thể đăng thêm ở trang Dự án khi bật cờ `projects`.
+- **Code:** nằm trọn trong bài, dữ liệu Bank Marketing (UCI 222, CC BY 4.0). Chấm theo thời gian: 2008 để học, 2009 để so mô hình, 2010 chỉ mở một lần. Có thể đăng thêm ở trang Dự án khi bật cờ `projects`.
 
-### Chương 5–8 (giữ như cũ, chi tiết hóa sau)
+### Chương 5. Deep learning
 
-- **5. Deep learning:** từ softmax regression (2.10) thêm một lớp ẩn thành MLP; backpropagation (1.4, chain rule); các optimizer SGD, momentum, Adam (2.4); khởi tạo trọng số, dropout, batch norm; CNN.
-- **6. Representing language:** embedding (1.1 cosine, 4.2), attention, Transformer.
-- **7. Large language models:** pretraining (cross-entropy trên token, 2.9), fine-tuning, prompting, RAG.
-- **8. AI Agents:** gọi công cụ, lập kế hoạch, bộ nhớ, đánh giá agent.
+Dữ liệu chung từ 5.3 tới 5.8 là FashionMNIST, train trên CPU nên mỗi thí nghiệm chỉ dùng 20.000 ảnh hoặc ít hơn.
+
+- **5.1 A First Neural Network:** XOR bằng tay, hai vầng trăng, mạng 33 tham số học bằng đạo hàm số. Dẫn sang 5.2 vì cách tính đó quá chậm.
+- **5.2 Backpropagation from Scratch:** quy tắc dây chuyền đi ngược, kiểm tra bằng đạo hàm số, chữ số 8 × 8. Ảnh dịch một điểm thì hỏng, để dành cho 5.8.
+- **5.3 A PyTorch Training Loop:** autograd so với 5.2, năm bước của vòng lặp, quên `zero_grad` thì sao.
+- **5.4 Momentum and Adam:** thung lũng dẹt, rồi quét learning rate cho SGD, momentum, Adam.
+- **5.5 Vanishing Gradients and Initialization:** đo gradient từng lớp của mạng 10 lớp; Xavier và He.
+- **5.6 Batch and Layer Normalization** *(bài phụ)*: cùng một bảng số, chuẩn hóa theo cột hay theo hàng; quên `eval()`.
+- **5.7 Dropout and Weight Decay:** so dropout, weight decay và dịch ảnh. Accuracy gần như không đổi, loss và ảnh dịch thì đổi nhiều.
+- **5.8 Convolution:** viết tay, bộ lọc cạnh, chữ số dịch chỗ của 5.2.
+- **5.9 Convolutional Neural Networks:** so với MLP cùng cỡ, và giới hạn khi ảnh dịch xa.
+- **5.10 Residual Connections** *(bài phụ)*: mạng 42 lớp có và không có đường tắt.
+- **5.11 Transfer Learning:** ResNet-18 trên ảnh vệ tinh EuroSAT, 5 tới 100 ảnh mỗi loại.
+
+### Chương 6. Representing language
+
+Truyện Kiều là văn bản chung của 6.3, 6.4, 6.6, 6.7, luôn chấm trên 300 câu cuối để các bài so được với nhau
+(perplexity: đếm một chữ 8,9; hai chữ 6,6; MLP 5,63; LSTM 5,37; GPT 4,89).
+
+- **6.1 Tokenization and BPE:** tự viết BPE; token của GPT-2 cho tiếng Việt; NFC và NFD.
+- **6.2 Word Embeddings:** đếm từ gần nhau, PMI, SVD. Chữ "đá" (EN: "bank") chỉ có một vector.
+- **6.3 Neural Language Models:** n-gram, perplexity, MLP trên ký tự, nhiệt độ.
+- **6.4 Recurrent Neural Networks:** RNN quên sau vài chục bước, LSTM và cổng quên.
+- **6.5 Attention From Scratch:** "đá" dịch về phía chữ đứng cạnh; query, key, value; một lớp attention tự học tra danh bạ.
+- **6.6 The Transformer, Built and Taken Apart:** lắp GPT, rồi bỏ từng bộ phận.
+- **6.7 Training a Tiny GPT on Vietnamese Verse:** 842 nghìn tham số, chấm nhịp và vần bằng máy, tìm đầu attention nhìn về tiếng gieo vần.
+- **6.8 BERT and Contextual Embeddings:** vector của "đá" (EN: "bank") tách nghĩa qua từng lớp.
+- **6.9 Semantic Search Over This Blog:** multilingual-e5-small so với TF-IDF trên 20 câu hỏi, gộp hai cách, hỏi khác ngôn ngữ. Dẫn sang RAG.
+
+### Chương 7. Large language models
+
+Chương 6 dừng ở một GPT 842 nghìn tham số chỉ biết viết tiếp. Chương này lấy một mô hình cùng kiến trúc nhưng đã
+đọc rất nhiều, mổ nó ra, dạy nó trả lời, rồi cho nó trả lời câu hỏi về blog này. Câu hỏi của Bài 0 ("fine-tune hay
+RAG?") được trả lời bằng số ở bài cuối chương.
+
+**Mô hình chung:** Qwen3-0.6B, cả bản `Base` lẫn bản đã dạy trả lời (Apache 2.0). Nó là Transformer thuần như bài 6.6, có
+đủ hai bản để so trước và sau, và chạy được trên CPU. GPT nhỏ của 6.7 quay lại ở 7.1 và 7.7.
+
+#### 7.1 What a Base Model Already Knows
+- **Mục tiêu:** thấy pretraining vẫn là vòng lặp của 6.7, chỉ khác lượng dữ liệu và cỡ mô hình.
+- **Nội dung:** mở mô hình ra, chỉ từng bộ phận đã gặp ở 6.6 (và RoPE, RMSNorm); mô hình càng to, dữ liệu càng nhiều thì loss giảm theo đường gần thẳng trên thang log; bản Base chỉ viết tiếp, hỏi thì nó viết thêm câu hỏi (lời hứa cuối 6.7).
+- **Code:** đếm tham số từng phần; perplexity trên mỗi ký tự, so với GPT nhỏ; bốn cỡ GPT nhỏ trên cùng dữ liệu để vẽ đường scaling.
+- **Liên kết:** 6.6, 6.7, 2.9 (cross-entropy).
+
+#### 7.2 Choosing the Next Token
+- **Mục tiêu:** cùng một mô hình, cách bốc token quyết định nó lặp, nhạt hay nói bừa.
+- **Nội dung:** greedy và chuyện lặp vòng; nhiệt độ (đã có ở 6.3); top-k, top-p, min-p; vì sao nhiệt độ 0 chưa chắc cho cùng một câu trả lời.
+- **Code:** tự viết hàm bốc token khoảng 20 dòng; vẽ phân phối ở một chỗ mô hình chắc chắn và một chỗ nó phân vân; đo tỷ lệ cụm từ bị lặp theo từng cách.
+- **Liên kết:** 2.10 và 6.3 (nhiệt độ), 1.9 (entropy).
+
+#### 7.3 The KV Cache *(bài phụ)*
+- **Mục tiêu:** hiểu vì sao token đầu tiên lâu, các token sau nhanh, và vì sao ngữ cảnh dài tốn bộ nhớ.
+- **Nội dung:** không có cache thì mỗi token phải tính lại cả câu; key và value cũ không đổi nên giữ lại được; bộ nhớ của cache theo độ dài.
+- **Code:** thêm cache vào attention của 6.6, kiểm tra logits giống hệt; đo thời gian theo độ dài, có và không có cache.
+- **Liên kết:** 6.5, 6.6; prompt caching khi agent chạy nhiều vòng (8.2).
+
+#### 7.4 Quantization: The Same Model in a Quarter of the Memory
+- **Mục tiêu:** biết 4 bit nghĩa là gì và mất gì khi dùng nó.
+- **Nội dung:** float32, bfloat16, int8, int4; làm tròn cả bảng so với từng nhóm nhỏ; một trọng số quá lớn làm hỏng cả nhóm; GGUF.
+- **Code:** tự lượng tử hóa một ma trận rồi cả mô hình; bảng cỡ, tốc độ, perplexity ở 16, 8, 4, 3 và 2 bit.
+- **Liên kết:** 7.1 (perplexity); mô hình của chương 8 là bản 4 bit.
+
+#### 7.5 Fine-Tuning with LoRA
+- **Mục tiêu:** dạy thêm cho một mô hình lớn mà chỉ train chưa tới 1% tham số.
+- **Nội dung:** ma trận hạng thấp `W + BA`, nối với SVD ở 1.3; vì sao B bắt đầu bằng 0; hạng, learning rate; gộp LoRA vào trọng số; quên những gì đã biết.
+- **Code:** lớp LoRA khoảng 15 dòng, so với thư viện `peft`; dạy Qwen viết lục bát, chấm nhịp và vần bằng đúng hàm của 6.7 (lời hứa ở phần Giới hạn của 6.7).
+- **Liên kết:** 1.3, 5.11 (transfer learning), 6.7.
+
+#### 7.6 From Base Model to Assistant
+- **Mục tiêu:** biến bản Base thành một mô hình chịu trả lời.
+- **Nội dung:** chat template chỉ là văn bản có vài token đặc biệt; chỉ tính loss ở phần trả lời; token dừng; dữ liệu ít mà sạch.
+- **Code:** LoRA trên phần tiếng Việt của Aya (8.676 cặp hỏi đáp do người viết, Apache 2.0; bản EN dùng phần tiếng Anh); so câu trả lời trước và sau; thử bỏ phần che loss để xem hỏng gì.
+- **Liên kết:** 7.5, 7.1.
+
+#### 7.7 Teaching a Tiny GPT to Rhyme with Rewards
+- **Mục tiêu:** hiểu RLHF qua một phần thưởng chấm được bằng máy: câu tám có đủ tám tiếng và có vần không.
+- **Nội dung:** từ đáp án mẫu sang điểm thưởng; policy gradient; so với trung bình của nhóm (ý chính của GRPO); KL giữ mô hình không trôi khỏi bản gốc; ăn gian điểm thưởng; RLHF và DPO khác bài này ở đâu.
+- **Code:** lấy GPT nhỏ của 6.7, train tiếp bằng phần thưởng; đo nhịp, vần, perplexity, tỷ lệ tiếng có thật; bỏ KL rồi xem nó ăn gian kiểu gì.
+- **Liên kết:** 6.7, 1.9 (KL, đã hứa trong kế hoạch bài đó), 2.3.
+
+#### 7.8 Prompting, Measured
+- **Mục tiêu:** đo từng mẹo viết prompt thay vì tin lời khuyên.
+- **Nội dung:** zero-shot, few-shot, cho nghĩ từng bước, chế độ thinking của Qwen3; đổi thứ tự ví dụ hay đổi cách hỏi thì điểm nhảy bao nhiêu; khoảng tin cậy khi chỉ có một trăm câu.
+- **Code:** cùng một bộ câu hỏi đọc hiểu (Belebele, có cả tiếng Việt và tiếng Anh, CC BY-SA 4.0) và một bộ toán đố ngắn (GSM8K, MIT); bảng điểm và số token mỗi cách phải trả.
+- **Liên kết:** 2.6 và 2.11 (đánh giá), 7.6.
+
+#### 7.9 Making a Model Return Valid JSON *(bài phụ)*
+- **Mục tiêu:** ép đầu ra đúng khuôn, thay vì xin mô hình làm cho đúng.
+- **Nội dung:** chặn mọi token không hợp lệ trước khi bốc; đúng cú pháp chưa phải là đúng nội dung.
+- **Code:** đọc tin rao bán nhà thành diện tích, số phòng, giá; đếm số lần JSON hỏng khi chỉ dặn bằng lời và khi có chặn token.
+- **Liên kết:** 7.2; lời gọi công cụ ở 8.1 cũng là JSON.
+
+#### 7.10 Asking This Blog: Retrieval-Augmented Generation
+- **Mục tiêu:** nối ô tìm kiếm của 6.9 với một mô hình biết đọc.
+- **Nội dung:** ghép đoạn tìm được vào prompt, dẫn nguồn; tách lỗi tìm sai với lỗi đọc sai; đưa mấy đoạn thì vừa; câu không có trong blog ("cách nấu phở bò") và cách để nó nói không biết.
+- **Code:** dùng lại `blog.vi.tsv` và cách tìm gộp của 6.9; bộ câu hỏi mới có đáp án ngắn chấm được bằng máy, kèm vài câu blog không trả lời được.
+- **Liên kết:** 6.9, 2.A (kNN đã hứa quay lại ở chương 7), 7.8.
+
+#### 7.11 Fine-Tuning or Retrieval?
+- **Mục tiêu:** trả lời câu hỏi của Bài 0 bằng số.
+- **Nội dung:** bốn cách trên cùng bộ câu hỏi của 7.10: hỏi thẳng, fine-tune trên blog, RAG, cả hai; fine-tune học giọng văn dễ hơn học sự kiện; sửa một bài viết thì mỗi cách phải làm lại những gì.
+- **Code:** LoRA trên 53 bài, bảng điểm, thời gian chuẩn bị, thời gian trả lời.
+- **Liên kết:** 7.5, 7.10, Bài 0. Khép chương.
+
+### Chương 8. AI Agents
+
+Đích đến là việc đã hẹn ở Bài 0: "Chạy lại ví dụ giá nhà với 500 căn xem giá dự đoán thay đổi bao nhiêu". Mỗi bài thêm một
+phần cho cùng một agent, viết bằng Python thuần, không dùng framework.
+
+**Mô hình chung:** Qwen3.5-4B bản 4 bit (Apache 2.0, file 2,7 GB), chạy bằng `llama-server` của llama.cpp ngay trên máy. Không cần khóa API, không tốn tiền, người đọc chạy lại được. `llama-server` nói cùng kiểu API với nhiều dịch vụ, nên ai muốn dùng mô hình lớn hơn chỉ cần đổi địa chỉ. Bài nào in kết quả thì ghi `seed` và số lượt chạy.
+
+**Công cụ chung:** `tim_bai` (tìm bài), `doc_code` (đọc code của bài), `chay_python` (chạy trong tiến trình riêng, có giới hạn giờ). Code của agent chỉ được đọc các bài trên blog và ghi trong một thư mục tạm.
+
+#### 8.1 What Happens When a Model Uses a Tool?
+- **Mục tiêu:** thấy mô hình không chạy gì cả. Nó viết ra một đoạn JSON, chương trình của mình mới là thứ chạy.
+- **Nội dung:** danh sách công cụ nằm trong prompt dưới dạng chữ; mô hình viết lời gọi, mình tách ra, chạy, đưa kết quả vào hội thoại; khi nào nó gọi thừa hoặc quên gọi.
+- **Code:** in nguyên văn chuỗi token của một lượt gọi máy tính bỏ túi; phép nhân nhiều chữ số có và không có công cụ.
+- **Liên kết:** 7.6 (chat template), 7.9 (JSON).
+
+#### 8.2 The Agent Loop in Sixty Lines
+- **Mục tiêu:** từ một lần gọi công cụ thành một vòng lặp biết tự quyết bước tiếp theo.
+- **Nội dung:** vòng lặp gọi, chạy, đọc kết quả; điều kiện dừng; lỗi trả về cho mô hình thay vì làm sập chương trình; khi nào chỉ cần một chuỗi bước cố định là đủ.
+- **Code:** agent với ba công cụ chung, thử việc 500 căn nhà lần đầu; in toàn bộ quá trình, kể cả lần hỏng.
+- **Liên kết:** 8.1, 7.3 (hội thoại dài dần).
+
+#### 8.3 Evaluating an Agent
+- **Mục tiêu:** biết agent làm được việc bao nhiêu phần trăm số lần, trước khi sửa nó.
+- **Nội dung:** 12 việc có đáp án tính được bằng code; chạy mỗi việc nhiều lần vì kết quả thay đổi; chấm kết quả cuối và chấm quá trình; các kiểu hỏng; khoảng tin cậy.
+- **Code:** bộ chấm và bảng điểm dùng cho mọi bài sau; so Qwen3.5 2B với 4B; đọc nhật ký để phân loại lỗi. Lỗi đáng kể nhất đã gặp khi thử: không chạy bản gốc mà vẫn báo một con số cho nó.
+- **Liên kết:** 2.11, 7.8. Đặt sớm để 8.4–8.6 có thước đo.
+
+#### 8.4 Designing Tools for a Small Model
+- **Mục tiêu:** cùng mô hình, chỉ sửa công cụ, điểm thay đổi bao nhiêu.
+- **Nội dung:** tên và mô tả; ít tham số; kết quả ngắn; thông báo lỗi nói cách sửa; nhiều công cụ quá thì chọn nhầm.
+- **Code:** sửa từng thứ một rồi chấm lại bằng 8.3, kể cả thay đổi không giúp gì.
+- **Liên kết:** 8.3.
+
+#### 8.5 Planning, or Just the Next Step?
+- **Mục tiêu:** xem lập kế hoạch trước có giúp mô hình nhỏ không.
+- **Nội dung:** đi từng bước (ReAct), viết kế hoạch rồi làm, bắt mỗi con số trong câu trả lời phải có trong kết quả công cụ; chuỗi bước cố định do mình viết làm mốc so.
+- **Code:** bốn cách trên cùng bộ việc, so điểm, số token và thời gian.
+- **Liên kết:** 8.2, 8.3, 7.8 (nghĩ từng bước).
+
+#### 8.6 Memory for an Agent
+- **Mục tiêu:** agent nhớ được kết quả gốc để so với kết quả mới, cả khi hội thoại đã dài hay đã sang phiên khác.
+- **Nội dung:** ngữ cảnh là bộ nhớ ngắn hạn và nó đầy dần; cắt bớt, tóm tắt, ghi ra file; tìm lại ghi chú bằng cách của 6.9; ghi nhớ sai thì sai mãi.
+- **Code:** việc cần số từ bước đầu; so ba cách giữ ngữ cảnh; file ghi chú đọc lại ở phiên sau.
+- **Liên kết:** 6.4 (RNN cũng quên), 6.9, 7.3.
+
+#### 8.7 Serving Tools over MCP *(bài phụ)*
+- **Mục tiêu:** cho công cụ của blog dùng được từ chương trình khác.
+- **Nội dung:** MCP giải quyết chuyện gì; xem từng tin nhắn đi qua lại. Viết theo [bản đặc tả 2026-07-28](https://blog.modelcontextprotocol.io/posts/2026-07-28/), bản này bỏ bước bắt tay và phiên làm việc.
+- **Code:** máy chủ MCP nhỏ phục vụ `tim_bai` và `doc_code`, nối vào agent của 8.2.
+- **Liên kết:** 8.1, 8.4.
+
+#### 8.8 When a Web Page Tells the Agent What to Do
+- **Mục tiêu:** hiểu prompt injection và vì sao dặn dò trong prompt không đủ.
+- **Nội dung:** kết quả công cụ cũng là chữ nên mô hình có thể làm theo; chặn bằng quyền hạn thay vì bằng lời; tách bước đọc với bước được phép ghi; hỏi lại người trước việc không quay lại được.
+- **Code:** thử trên agent của chính mình, với một bài blog giả có câu lệnh vô hại cài sẵn (bắt nó ghi thêm một dòng vào file nháp); đo tỷ lệ dính trước và sau từng lớp chặn. Mọi thứ nằm trong thư mục tạm, không có mạng.
+- **Liên kết:** 8.2, 8.4.
+
+#### 8.9 An Agent That Reruns This Blog
+- **Mục tiêu:** ráp mọi phần lại, làm việc đã hẹn ở Bài 0, và khép series.
+- **Nội dung:** việc 500 căn nhà từ đầu tới cuối; vài việc khác trên các bài cũ; so với chính mình tự chạy; việc nào nó làm được, việc nào không, tốn bao lâu.
+- **Code:** toàn bộ agent trong repo, nhật ký đầy đủ của một lần chạy đúng và một lần hỏng.
+- **Liên kết:** Bài 0, 2.1, và cả chương 8.
 
 ## 5. Việc cần sửa trong repo khi áp dụng cấu trúc này
 
@@ -291,10 +454,126 @@ Chương 1 đã xong. Năm bài tiếp theo hoàn chỉnh phần hồi quy của
 | 2 | 2.2 Linear Regression with Many Features: The Normal Equation | 11 | Nháp, ngày đăng 26/12/2026. 2.3 đã chuyển sang order 12. Khi đăng, gắn link tới bài này ở đoạn "Giới hạn" của bài ma trận (vi và en). |
 | 3 | 2.5 Overfitting: Train, Validation, and Test Sets | 14 | Nháp, ngày đăng 27/12/2026. Đa thức bậc 0–15 trên 20 căn nhà. |
 | 4 | 2.6 Cross-Validation and Regression Metrics | 15 | Nháp, ngày đăng 28/12/2026. California Housing và scikit-learn: 200 khu để học, 20.440 khu làm dữ liệu mới. Ví dụ rò rỉ là chọn cột từ 5.000 cột ngẫu nhiên, vì chuẩn hóa trước khi chia không đổi điểm của hồi quy tuyến tính. |
-| 5 | 2.7 Regularization: Ridge, Lasso, and Elastic Net | 16 | Dùng lại đa thức bậc 15 của 2.5, chọn mức phạt bằng k-fold của 2.6. |
+| 5 | 2.7 Regularization: Ridge, Lasso, and Elastic Net | 16 | Nháp, ngày đăng 30/12/2026. Dùng lại đa thức bậc 15 của 2.5, chọn mức phạt bằng k-fold của 2.6. |
 
-Sau đó là phần phân loại 2.8–2.11 (order 17–20), rồi chương 3 và chương 4. Bài phụ 2.A (kNN) và
-2.B (Naive Bayes) viết dạng `note`, đăng xen kẽ khi cần nghỉ giữa các bài dài.
+Phần phân loại, hai bài phụ, chương 3 và chương 4 cũng đã viết xong cả hai ngôn ngữ, đang để nháp:
 
-Ảnh thu nhỏ của mỗi bài (896 × 358, WebP) nằm ở `public/images/thumbnails/posts/<slug tiếng Anh>.webp`, tạo bằng
-codex với các ảnh cũ làm mẫu phong cách. Hình có đường cong hay quỹ đạo thì nên tính ra trước rồi đưa codex làm khung.
+| Bài | slug | order | Ngày đăng | Dữ liệu |
+| --- | --- | --- | --- | --- |
+| 2.8 Logistic regression | `logistic-regression` | 17 | 01/01/2027 | 200 căn nhà, có vượt ngân sách 4 tỷ không |
+| 2.9 Cross-entropy loss | `cross-entropy-loss` | 18 | 02/01/2027 | năm căn nhà của 2.8 |
+| 2.10 Softmax regression | `softmax-regression` | 19 | 04/01/2027 | chữ số 8 × 8 của scikit-learn |
+| 2.11 Classification metrics | `classification-metrics` | 20 | 05/01/2027 | Adult (OpenML) |
+| 2.A kNN (`note`) | `k-nearest-neighbors` | 21 | 07/01/2027 | California Housing |
+| 2.B Naive Bayes (`note`) | `naive-bayes` | 22 | 08/01/2027 | SMS Spam Collection (UCI), đã bỏ tin trùng |
+| 3.1 Decision trees | `decision-trees` | 23 | 10/01/2027 | Adult |
+| 3.2 Bagging | `bagging` | 24 | 11/01/2027 | California Housing |
+| 3.3 Random forests | `random-forests` | 25 | 13/01/2027 | California Housing, Adult |
+| 3.4 AdaBoost | `adaboost` | 26 | 14/01/2027 | hai vầng trăng |
+| 3.5 Gradient boosting | `gradient-boosting` | 27 | 16/01/2027 | 20 căn nhà, California Housing |
+| 3.6 XGBoost | `xgboost` | 28 | 17/01/2027 | sáu người, rồi Adult |
+| 3.7 LightGBM và CatBoost | `lightgbm-and-catboost` | 29 | 19/01/2027 | một triệu số ngẫu nhiên, Adult |
+| 3.8 SHAP | `shap` | 30 | 20/01/2027 | California Housing, Adult |
+| 4.1 K-means | `k-means-clustering` | 31 | 22/01/2027 | 300 điểm tự sinh, ảnh `china.jpg` |
+| 4.2 PCA | `principal-component-analysis` | 32 | 23/01/2027 | chữ số 8 × 8, California Housing |
+| 4.3 Gaussian mixture (`note`) | `gaussian-mixture-models` | 33 | 25/01/2027 | Old Faithful |
+| 4.4 Dự án dữ liệu bảng | `end-to-end-tabular-project` | 34 | 27/01/2027 | Bank Marketing (UCI) |
+
+Chương 5 và chương 6 cũng đã viết xong cả hai ngôn ngữ, đang để nháp:
+
+| Bài | slug | order | Ngày đăng | Dữ liệu |
+| --- | --- | --- | --- | --- |
+| 5.1 Mạng nơ-ron đầu tiên | `first-neural-network` | 35 | 29/01/2027 | XOR, hai vầng trăng |
+| 5.2 Backpropagation | `backpropagation` | 36 | 30/01/2027 | chữ số 8 × 8 |
+| 5.3 Vòng lặp train PyTorch | `pytorch-training-loop` | 37 | 01/02/2027 | FashionMNIST |
+| 5.4 Momentum và Adam | `momentum-and-adam` | 38 | 02/02/2027 | FashionMNIST |
+| 5.5 Vanishing gradient, khởi tạo | `vanishing-gradients-and-initialization` | 39 | 04/02/2027 | FashionMNIST |
+| 5.6 Batch norm, layer norm (`note`) | `batch-and-layer-normalization` | 40 | 05/02/2027 | FashionMNIST |
+| 5.7 Dropout, weight decay | `dropout-and-weight-decay` | 41 | 07/02/2027 | FashionMNIST |
+| 5.8 Tích chập | `convolution` | 42 | 08/02/2027 | ảnh `china.jpg`, chữ số 8 × 8 |
+| 5.9 CNN | `convolutional-neural-networks` | 43 | 10/02/2027 | FashionMNIST |
+| 5.10 Residual connection (`note`) | `residual-connections` | 44 | 11/02/2027 | FashionMNIST |
+| 5.11 Transfer learning | `transfer-learning` | 45 | 13/02/2027 | EuroSAT |
+| 6.1 Tokenization, BPE | `tokenization-and-bpe` | 46 | 14/02/2027 | Wikipedia (VI và EN dùng văn bản khác nhau) |
+| 6.2 Word embedding | `word-embeddings` | 47 | 16/02/2027 | Wikipedia tiếng Việt, text8 |
+| 6.3 Mô hình ngôn ngữ | `neural-language-models` | 48 | 17/02/2027 | Truyện Kiều |
+| 6.4 RNN, LSTM | `recurrent-neural-networks` | 49 | 19/02/2027 | dãy số tự sinh, Truyện Kiều |
+| 6.5 Attention | `attention` | 50 | 20/02/2027 | ba vector tự đặt, danh bạ tự sinh |
+| 6.6 Transformer | `transformer` | 51 | 22/02/2027 | Truyện Kiều |
+| 6.7 GPT nhỏ | `tiny-gpt` | 52 | 23/02/2027 | Truyện Kiều |
+| 6.8 BERT | `bert-and-contextual-embeddings` | 53 | 25/02/2027 | câu Wikipedia có chữ "đá" / "bank" |
+| 6.9 Tìm kiếm theo nghĩa | `semantic-search` | 54 | 26/02/2027 | các bài của blog này, 20 câu hỏi tự viết |
+
+Số trong 6.9 đo trên các bài của series tại lúc viết (53 bài). Sửa bài cũ thì số có thể nhích, không cần chạy lại.
+
+Các bài nháp có link tới nhau, nên đăng theo đúng thứ tự `order`. 
+
+### Chương 7 và chương 8
+
+Chương 7 đã viết xong cả hai ngôn ngữ, đang để nháp. Bài tiếp theo là 8.1, order 66. Ngày đăng giữ nhịp của chương 5 và 6.
+
+| Bài | slug | order | Ngày đăng | Dữ liệu |
+| --- | --- | --- | --- | --- |
+| 7.1 Mô hình Base biết gì | `what-a-base-model-knows` | 55 | 28/02/2027 | Truyện Kiều, đoạn văn của blog |
+| 7.2 Chọn token tiếp theo | `choosing-the-next-token` | 56 | 01/03/2027 | câu mở đầu tự viết |
+| 7.3 KV cache (`note`) | `kv-cache` | 57 | 03/03/2027 | không cần dữ liệu |
+| 7.4 Lượng tử hóa | `quantization` | 58 | 04/03/2027 | trọng số của Qwen3-0.6B, đoạn văn của blog |
+| 7.5 LoRA | `lora-fine-tuning` | 59 | 06/03/2027 | Truyện Kiều |
+| 7.6 Từ Base thành trợ lý | `from-base-model-to-assistant` | 60 | 07/03/2027 | Aya (phần tiếng Việt; EN dùng phần tiếng Anh) |
+| 7.7 Dạy gieo vần bằng phần thưởng | `reinforcement-learning-from-rewards` | 61 | 09/03/2027 | Truyện Kiều |
+| 7.8 Prompting | `prompting` | 62 | 10/03/2027 | Belebele, 32 bài toán đố tự sinh |
+| 7.9 Đầu ra có cấu trúc (`note`) | `structured-output` | 63 | 12/03/2027 | tin rao nhà tự viết |
+| 7.10 RAG | `retrieval-augmented-generation` | 64 | 13/03/2027 | 53 bài của blog, bộ câu hỏi mới có đáp án |
+| 7.11 Fine-tune hay RAG | `fine-tuning-or-retrieval` | 65 | 15/03/2027 | như 7.10 |
+| 8.1 Gọi công cụ | `tool-calling` | 66 | 16/03/2027 | phép tính tự sinh |
+| 8.2 Vòng lặp agent | `agent-loop` | 67 | 18/03/2027 | các bài của blog |
+| 8.3 Đánh giá agent | `evaluating-agents` | 68 | 19/03/2027 | 12 việc tự viết, có đáp án |
+| 8.4 Thiết kế công cụ | `designing-tools` | 69 | 21/03/2027 | bộ việc của 8.3 |
+| 8.5 Lập kế hoạch | `agent-planning` | 70 | 22/03/2027 | bộ việc của 8.3 |
+| 8.6 Bộ nhớ | `agent-memory` | 71 | 24/03/2027 | bộ việc của 8.3, thêm việc nhiều phiên |
+| 8.7 MCP (`note`) | `model-context-protocol` | 72 | 25/03/2027 | các bài của blog |
+| 8.8 Prompt injection | `prompt-injection` | 73 | 27/03/2027 | bài blog giả, tự viết |
+| 8.9 Agent chạy lại blog | `agent-that-reruns-this-blog` | 74 | 28/03/2027 | 2.1 và các bài cũ |
+
+**Viết theo bốn đợt.** Mỗi đợt kết thúc bằng một thứ mà đợt sau dùng lại, nên không đảo thứ tự:
+
+1. **7.1–7.4, bên trong mô hình.** Xong đợt này có: cách đo perplexity trên mỗi ký tự, KV cache, bản 4 bit.
+2. **7.5–7.7, dạy thêm.** Xong có: lớp LoRA và cách train dùng lại ở 7.11.
+3. **7.8–7.11, đem ra dùng.** Xong có: bộ câu hỏi về blog, cách chấm, RAG.
+4. **8.1–8.9, agent.** Viết 8.3 (bộ chấm) trước khi đo bất cứ thứ gì ở 8.4–8.6 và 8.8.
+
+**Mỗi bài coi như xong khi** code trong bài chạy lại từ đầu ra đúng số đã in; có đủ bản VI và EN; có hình thẻ trong
+`tools/figures/build.py`; `npm run typecheck` và `INCLUDE_DRAFTS=1 npm run build` rồi `npm run check:site` đều qua.
+
+**Đã đo thử trên máy này** (Ryzen 7 PRO 250, 15 GB RAM, không GPU). Đây là số để lập kế hoạch, không phải số cho bài viết:
+
+| Việc | Kết quả | Dùng cho |
+| --- | --- | --- |
+| Qwen3-0.6B sinh chữ (transformers, bfloat16) | khoảng 12 token/giây | 7.1–7.11 |
+| 96 token, có và không có KV cache | 8,3 giây và 19,2 giây | 7.3 |
+| Hỏi bản Base "Gradient descent là gì?" | nó viết thêm một loạt câu hỏi | 7.1, 7.6 |
+| Perplexity mỗi ký tự ở phần cuối Truyện Kiều | 4,50 (GPT nhỏ của 6.7: 4,89) | 7.1, 7.5 |
+| Bản Base đọc tiếp Kiều từ ba chỗ | không thuộc, chỉ lặp lại câu vừa đọc | 7.5 vẫn chấm được trên 300 câu cuối |
+| LoRA hạng 8, mỗi bước 4 × 128 token | 3–4 giây một bước | 7.5: khoảng 15 phút; 7.6: khoảng 25 phút cho 1.000 cặp |
+| Thưởng nhịp và vần cho GPT nhỏ train đủ 3.000 bước, KL 0,01, 40 bước | đúng tám tiếng 37% lên 87%, vừa đủ tiếng vừa vần 3% lên 13%, perplexity 4,89 lên 5,66 | 7.7 |
+| Như trên, bỏ KL | tám tiếng 73%, vần 20%, perplexity 6,27, tiếng có thật 94% xuống 87% | 7.7 |
+| Như trên, KL 0,05 | tám tiếng 70%, vần 5%, perplexity 5,07 | 7.7 |
+| Qwen3.5-4B bản 4 bit (llama.cpp) | khoảng 16 token/giây, file 2,7 GB | chương 8 |
+| Việc 500 căn nhà, hai lượt, bản 4B | một lượt đúng (4,20 xuống 4,13 tỷ), một lượt không chạy bản gốc rồi bịa số của nó; gần 2 phút một lượt | 8.2, 8.3, 8.6 |
+| Cùng việc đó, bốn lượt, bản 2B | sai cả bốn: gọi công cụ đúng nhưng lần nào cũng bịa số gốc; khoảng 1 phút một lượt | 8.3, 8.4 |
+
+**Chỗ còn rủi ro:**
+
+- **7.7:** phải bắt đầu từ GPT train đủ 3.000 bước và thưởng nhịp với vần riêng. Từ bản train 900 bước, chỉ thưởng vần khi đã đủ tám tiếng, thì vần không nhúc nhích. Phải dùng KV cache của 7.3, không thì quá chậm.
+- **7.8:** 12 token/giây thì trăm câu có nghĩ từng bước mất cả giờ. Dùng bản 4 bit qua llama.cpp và chạy nhiều câu cùng lúc; chốt cỡ bộ câu hỏi sau khi đo.
+- **7.11:** mô hình 0,6 tỉ tham số fine-tune trên 53 bài nhiều khả năng học giọng văn mà không nhớ số liệu. Nếu đúng vậy thì đó là kết quả của bài, không cần chỉnh cho đẹp.
+- **8.3–8.6:** 12 việc × 3 lượt, mỗi lượt 2 phút, chạy hai lượt song song thì mỗi lần chấm vẫn mất khoảng 35 phút. Chỉ chấm lại những việc mà thay đổi có thể chạm tới; bảng cuối bài thì chấm đủ.
+- **8.7:** đặc tả và thư viện MCP đổi nhanh. Trước khi viết, đọc lại [đặc tả](https://modelcontextprotocol.io/specification/2026-07-28) và ghi rõ phiên bản đã dùng.
+
+**Việc phải làm kèm:**
+
+- Bài 0 bản tiếng Việt vẫn vẽ năm chương (mục 5, việc 3 còn treo). Nên sửa trước khi đăng 8.9, vì bài đó nhắc lại lời hẹn ở Bài 0.
+- 12 việc cho agent và bài blog giả của 8.8 phải tự viết, đặt trong `data/`, rồi thêm dòng vào `data/README.md`.
+
+Hình trên thẻ bài viết vẽ bằng `tools/figures/build.py`: mỗi bài một hàm, chạy script rồi commit file trong
+`content/figures/`.
