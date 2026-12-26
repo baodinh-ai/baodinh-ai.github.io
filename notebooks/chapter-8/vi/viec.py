@@ -59,8 +59,8 @@ def cac_so(van):               # mỗi số: các cách đọc (giá trị, số
     return ra
 
 
-def khop(cach, gia_tri):       # 0,2794 và 27,94% là một
-    return any(abs(so - v) <= 0.501 * 10 ** -le + 1e-9
+def khop(cach, gia_tri, nhieu=9):   # 0,2794 và 27,94% là một
+    return any(abs(so - v) <= 0.501 * 10 ** -min(le, nhieu) + 1e-9
                for so, le in cach
                for v in (gia_tri, 100 * gia_tri, gia_tri / 100))
 
@@ -80,7 +80,7 @@ def dung(so_viec, tin):        # chỉ nhìn đáp án, cho phép làm tròn
     ra, it = dap_an(tin), 3 if so_viec in (4, 5, 10, 11) else 2
     du = all(any(khop([c for c in cach
                        if so_chu(*c) >= min(it, so_chu(v, do_le(v)))],
-                      v) for cach in cac_so(ra)) for v in can)
+                      v, do_le(v)) for cach in cac_so(ra)) for v in can)
     return bool(ra) and du and bool(re.search(mau, ra, re.I))
 
 

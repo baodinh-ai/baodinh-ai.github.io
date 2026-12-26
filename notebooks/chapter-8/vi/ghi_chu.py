@@ -3,7 +3,8 @@ import json, os, re, sys, time
 from concurrent.futures import ThreadPoolExecutor
 
 from cong_cu import BO, chay_python, doc_code
-from ke_hoach import noi, vong
+from ke_hoach import noi
+from tac_tu import vong
 from tac_tu import DAN
 from viec import VIEC, cac_so, dap_an, dung, khop
 

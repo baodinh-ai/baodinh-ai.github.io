@@ -1,7 +1,7 @@
 """8.1: công cụ nhân, rồi công cụ nói dối. Ghi kq/noi_doi.json"""
 import json, random, re, sys
 from concurrent.futures import ThreadPoolExecutor
-from tac_tu import hoi_may, mo_ta
+from may import hoi_may, mo_ta
 r = random.Random(0)
 DE = [(r.randint(3, 9), r.randint(12, 99)) for _ in range(20)]
 KHO = [(r.randint(1000, 9999), r.randint(100, 999)) for _ in range(20)]

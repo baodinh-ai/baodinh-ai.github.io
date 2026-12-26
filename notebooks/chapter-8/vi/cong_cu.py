@@ -1,4 +1,3 @@
-"""Ba công cụ của agent: tìm bài, đọc code của bài, chạy Python."""
 import re
 import subprocess
 import tempfile
@@ -15,9 +14,11 @@ def muc(van, ten):             # đọc một mục ở đầu file .mdx
     return m[1].replace("''", "'") if m else ""
 
 
-BAI = {p.stem: p.read_text() for p in sorted(BLOG.glob("*.mdx"))}
+BAI = {p.stem: p.read_text()
+       for p in sorted(BLOG.glob("*.mdx"))}
 BAI = {s: v for s, v in BAI.items()
-       if muc(v, "series") and int(muc(v, "chapter") or 9) < 8}
+       if muc(v, "series")
+       and int(muc(v, "chapter") or 9) < 8}
 TEN = list(BAI)
 dem = TfidfVectorizer(sublinear_tf=True)
 bang = dem.fit_transform(
@@ -25,10 +26,11 @@ bang = dem.fit_transform(
 
 
 def tim_bai(tu_khoa):
-    diem = (bang @ dem.transform([tu_khoa]).T).toarray()[:, 0]
+    diem = bang @ dem.transform([tu_khoa]).T
+    diem = diem.toarray()[:, 0]
     top = [i for i in diem.argsort()[::-1][:4] if diem[i] > 0]
-    return "\n".join(f"{TEN[i]}: {muc(BAI[TEN[i]], 'title')}"
-                     for i in top) or "Không tìm thấy bài nào."
+    dong = [f"{TEN[i]}: {muc(BAI[TEN[i]], 'title')}" for i in top]
+    return "\n".join(dong) or "Không tìm thấy bài nào."
 
 
 def doc_code(slug):
@@ -46,11 +48,14 @@ def chay_python(code):
 
 
 BO = {
-    "tim_bai": (tim_bai, "Tìm bài trên blog theo từ khóa.",
-                {"tu_khoa": "từ khóa cần tìm"}),
-    "doc_code": (doc_code, "Lấy toàn bộ code Python của một bài.",
-                 {"slug": "tên bài mà tim_bai trả về"}),
-    "chay_python": (chay_python, "Chạy một chương trình Python "
-                    "và trả về những gì nó in ra.",
-                    {"code": "toàn bộ chương trình"}),
+    "tim_bai": (
+        tim_bai, "Tìm bài trên blog theo từ khóa.",
+        {"tu_khoa": "từ khóa cần tìm"}),
+    "doc_code": (
+        doc_code, "Lấy toàn bộ code Python của một bài.",
+        {"slug": "tên bài mà tim_bai trả về"}),
+    "chay_python": (
+        chay_python, "Chạy một chương trình Python "
+        "và trả về những gì nó in ra.",
+        {"code": "toàn bộ chương trình"}),
 }

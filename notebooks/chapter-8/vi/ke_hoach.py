@@ -2,27 +2,16 @@
 import re
 
 from cong_cu import BO, BAI, chay_python, doc_code, tim_bai
-from tac_tu import DAN, chay, hoi_may, lam
+from may import hoi_may
+from tac_tu import DAN, chay, vong
 from viec import dap_an, khong_nguon
 
 
 def noi(tin, bo=None, seed=0, ghi=None, **them):
-    ra = hoi_may(tin, bo, seed, **them)
+    ra = hoi_may(tin, bo, seed=seed, **them)
     if ghi is not None:
         ghi.append(ra)
     return ra["choices"][0]["message"]
-
-
-def vong(tin, bo=BO, seed=0, toi_da=12, ghi=None):
-    for _ in range(toi_da):    # như chay() nhưng đi tiếp từ tin có sẵn
-        tra = noi(tin, bo, seed, ghi)
-        tin.append(tra)
-        if not tra.get("tool_calls"):
-            break
-        for goi in tra["tool_calls"]:
-            tin.append({"role": "tool", "tool_call_id": goi["id"],
-                        "content": lam(bo, goi["function"])})
-    return tin
 
 
 def bang_loi(viec, seed=0, ghi=None):      # kế hoạch bằng lời
