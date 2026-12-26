@@ -59,13 +59,16 @@ def phien_sau(ma, kieu, seed, ghi):    # "so+": thêm câu trên
     return vong(tin, BO, seed, ghi=ghi)
 
 
+IN_RA = {                      # chạy bản gốc thì in ra chuỗi này
+    "gia": r"4\.20", "benh": r"16\.1", "buoc": r"bước 73\b|: 73\b",
+    "bac9": r"0\.83[56]", "ada": r"test.*96\.1%|0\.961"}
 KHAC = {"bac9": 0.135, "benh": 27.91}      # số cũng đúng, có sẵn trong bài
 
 
 def xep(ma, tin):
     _, _, that, sai, moi, _ = GOC[ma]
-    ds = cac_so(dap_an(tin)); co = lambda v: any(khop([c for c in cach if c[1] >= min(2, len(vn(v).split(",")[1]) if "," in vn(v) else 0)], v) for cach in ds)
-    chay_goc = any(khop(c, that) for m in tin[2:] if m["role"] == "tool" for c in cac_so(m["content"]))
+    ds = cac_so(dap_an(tin)); co = lambda v: any(khop([c for c in cach if c[1] >= min(1 if v > 10 else 2, len(vn(v).split(",")[1]) if "," in vn(v) else 0)], v) for cach in ds)
+    chay_goc = any(m["role"] == "tool" and re.search(IN_RA[ma], m["content"]) for m in tin[2:])
     return dict(sai=co(sai), that=co(that), moi=co(moi) or co(KHAC.get(ma, moi)), thay_that=chay_goc)
 
 
