@@ -10,3 +10,6 @@ if what == "8.4":
 if what == "8.5":
     from plans import WAYS
     for t in names or [t for t in WAYS if t != "steps"]: suite(t + tail, how=WAYS[t])
+if what == "8":                # task 8 alone, where errors are common, ten seeds
+    from new_tools import KITS
+    for t in ("base", "hints"): suite(t + "_8", [8], range(10), tools=KITS[t])

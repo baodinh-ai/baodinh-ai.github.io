@@ -655,6 +655,7 @@ Mỗi bài có một notebook trong `notebooks/chapter-8/`, mở thẳng từ Gi
 
 - **Máy chủ:** cổng 8088 vì Colab dùng 8080; `--cache-ram 1024 -ctxcp 6`, nếu không llama-server ăn hết 12,7 GB RAM và máy ảo treo.
 - **Tốc độ đo được trên T4:** chừng 24 token mỗi giây cho một lượt khi chạy 6–8 lượt song song, tức khoảng 3–4 lượt agent mỗi phút với bản 4B.
+- **Đoán trước bằng n-gram** (`--spec-type ngram-simple`): agent chép lại code rất nhiều nên việc này làm phần viết code nhanh hơn 5–10 lần, cả hàng đợi nhanh hơn khoảng 4 lần. Chữ viết ra không đổi. Thành một mục mới của 8.2; các lượt gốc của 8.3 và số đo thời gian đầu tiên của 8.2 chạy trước khi bật.
 - **8.4:** bỏ thay đổi "`doc_code` trả về ít chữ hơn" vì code trong các bài gần như không có gì để bỏ. Thêm hai thay đổi rút từ nhật ký của 8.3: mô hình tốn phần lớn thời gian chép lại code, và không biết bỏ cuộc khi blog không có bài.
 - **8.9:** 12 kết luận thay vì 21 bài, vì phần còn lại không có kết luận nào kiểm được gọn bằng code. Script chạy mỗi kết luận với 100 seed, agent chạy 3 seed.
 - **Hai bài cũ được sửa** nhờ 8.9: k-means (code sập khi có nhóm rỗng, silhouette chọn 3 nhóm chỉ ở 35/100 seed) và AdaBoost (200 vòng hơn 50 vòng chỉ ở 23/100 seed).

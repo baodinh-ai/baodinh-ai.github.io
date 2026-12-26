@@ -9,6 +9,7 @@ en() { echo "=== $(date +%T) en $*"; (cd $EN; timeout 7200 "$@" 2>&1); }
   [ -s kq/p7.json ] || vi python o.py p7
   vi python chay_het.py 8.3
   vi python chay_het.py 8.4
+  vi python chay_het.py 8
   vi python chay_het.py 8.5
   vi python ghi_chu.py
   vi python lua.py 4B

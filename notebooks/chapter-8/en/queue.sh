@@ -7,6 +7,7 @@ go() { echo "=== $(date +%T) $*"; timeout 7200 "$@" 2>&1; }
 [ -f results/p7.json ] || go python run_cells.py p7
 go python run_all.py 8.3
 go python run_all.py 8.4
+go python run_all.py 8
 go python run_all.py 8.5
 go python notes.py
 go python trick.py 4B
