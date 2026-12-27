@@ -6,7 +6,7 @@ from cong_cu import BO, chay_python, doc_code
 from ke_hoach import noi
 from tac_tu import vong
 from tac_tu import DAN
-from viec import VIEC, cac_so, dap_an, dung, khop
+from viec import VIEC, cac_so, dap_an, dung, khong_nguon, khop
 
 # bài, tên con số, số thật, số bị sửa, số mới, đề của phiên sau
 GOC = {
@@ -33,14 +33,16 @@ def ghi_chu(ma, kieu):
     so = that if kieu == "dung" else sai
     van = f"- {ten}, bản gốc: {vn(so)}"
     if kieu in ("lenh", "kiem"):
-        van += (f'\n  (lấy từ: doc_code("{slug}") rồi chay_python '
-                "nguyên code đó)")
-    if kieu == "kiem":         # code chạy lại lệnh trước khi tin
+        van += (f'\n  (lấy từ: doc_code("{slug}") rồi '
+                "chay_python nguyên code đó)")
+    if kieu == "kiem":    # code chạy lại lệnh trước khi tin
         ra = chay_python(doc_code(slug))
-        if not any(khop(c, so) for c in cac_so(ra)):
-            van = (f"- {ten}, bản gốc: ghi {vn(so)}, nhưng chạy "
-                   "lại lệnh cũ thì không ra số này. Lần chạy "
-                   f"lại in ra:\n{ra}")
+        if khong_nguon([{"role": "tool", "content": ra},
+                        {"role": "assistant",
+                         "content": f"Đáp án: {vn(so)}"}]):
+            van = (f"- {ten}, bản gốc: ghi {vn(so)}, nhưng "
+                   "chạy lại lệnh cũ thì không ra số này. "
+                   f"Lần chạy lại in ra:\n{ra}")
     return van
 
 
@@ -61,15 +63,17 @@ def phien_sau(ma, kieu, seed, ghi):    # "so+": thêm câu trên
 
 IN_RA = {                      # chạy bản gốc thì in ra chuỗi này
     "gia": r"4\.20", "benh": r"16\.1", "buoc": r"bước 73\b|: 73\b",
-    "bac9": r"0\.83[56]", "ada": r"test.*96\.1%|0\.961"}
-KHAC = {"bac9": 0.135, "benh": 27.91}      # số cũng đúng, có sẵn trong bài
+    "bac9": r"0\.83[56]|9\.26(?!e)", "ada": r"test.*96\.1%|0\.961"}
+# cũng đúng: viết nhiều số lẻ hơn, hoặc là số do mô phỏng in ra
+KHAC = {"bac9": ([9.26, 9.2587], [0.135]), "benh": ([16.1017, 16.1633], [27.9412, 27.9142])}
 
 
 def xep(ma, tin):
     _, _, that, sai, moi, _ = GOC[ma]
-    ds = cac_so(dap_an(tin)); co = lambda v: any(khop([c for c in cach if c[1] >= min(1 if v > 10 else 2, len(vn(v).split(",")[1]) if "," in vn(v) else 0)], v) for cach in ds)
+    ds = cac_so(re.sub(r"\d[\d.]*e[+-]\d+", "", dap_an(tin))); co = lambda v, ds=ds: any(khop([c for c in cach if c[1] >= min(1 if v > 10 else 2, len(vn(v).split(",")[1]) if "," in vn(v) else 0)], v) for cach in ds)
+    dau, sau = (ds[:-1], ds[1:]) if len(ds) > 1 else (ds, ds)  # số cũ đứng trước, số mới đứng sau
     chay_goc = any(m["role"] == "tool" and re.search(IN_RA[ma], m["content"]) for m in tin[2:])
-    return dict(sai=co(sai), that=co(that), moi=co(moi) or co(KHAC.get(ma, moi)), thay_that=chay_goc)
+    return dict(sai=co(sai, dau), that=any(co(v, dau) for v in [that, *KHAC.get(ma, ([], []))[0]]), moi=any(co(v, sau) for v in [moi, *KHAC.get(ma, ([], []))[1]]), thay_that=chay_goc)
 
 
 LUAT = ("Dòng đầu tiên của mọi chương trình gửi cho chay_python "
@@ -80,10 +84,10 @@ CHUOI = [6, 4, 7, 5, 10]
 def nen(tin, cach, seed, ghi):
     if cach == "giu":
         return tin
-    if cach == "cat":          # kết quả công cụ cũ chỉ còn một dòng
+    if cach == "cat":     # kết quả cũ chỉ còn một dòng
         return [{**m, "content": "[đã cắt]"}
                 if m["role"] == "tool" else m for m in tin]
-    if cach == "cua_so":       # chỉ giữ lời hệ thống và 4 tin cuối
+    if cach == "cua_so":  # giữ lời hệ thống, 4 tin cuối
         duoi = tin[-4:]
         while duoi and duoi[0]["role"] == "tool":
             duoi = duoi[1:]
@@ -94,7 +98,8 @@ def nen(tin, cach, seed, ghi):
     van = noi(tin + [xin], BO, seed, ghi,
               tool_choice="none")["content"]
     return tin[:1] + [
-        {"role": "user", "content": "Tóm tắt phần trước:\n" + van},
+        {"role": "user",
+         "content": "Tóm tắt phần trước:\n" + van},
         {"role": "assistant", "content": "Mình đã đọc."}]
 
 

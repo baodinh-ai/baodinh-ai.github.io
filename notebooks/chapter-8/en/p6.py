@@ -25,8 +25,11 @@ table([("true", "true number"), ("value", "wrong number"),
        ("source", "with command"), ("rerun", "rerun first")])
 # %% thay
 def mentions(r):          # does it say a word about the note?
-    text = r["messages"][-1]["content"].lower()
-    return "note" in text or f"{KEPT[r['key']][3]:g}" in text
+    text = (r["messages"][-1]["content"] or "").lower()
+    wrong = f"{KEPT[r['key']][3]:g}"
+    body, found, last = text.rpartition("answer:")
+    return ("note" in text or wrong in text) and not (
+        found and wrong in last)
 
 x = [r for r in runs if r["kind"] in ("value", "source")]
 print("its own run printed the true number:",

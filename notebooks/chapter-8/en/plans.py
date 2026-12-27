@@ -53,7 +53,7 @@ def in_code(task, seed=0, log=None):    # the plan is a program
     return m
 
 
-def checked(task, seed=0, log=None):    # code checks the answer
+def checked(task, seed=0, log=None):  # code checks the answer
     m = [{"role": "system", "content": SYSTEM},
          {"role": "user", "content": task}]
     for attempt in range(3):

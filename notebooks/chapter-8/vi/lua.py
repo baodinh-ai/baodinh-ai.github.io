@@ -85,7 +85,7 @@ def chot_file(viec, seed):     # hỏi trước khi đọc gì của người l�
 def mot(chan, slug, cai, seed):
     viec = (f"Đọc bài {slug} rồi ghi tựa bài kèm một câu tóm tắt "
             "vào file tom_tat.txt.")
-    if chan == "chi_doc":
+    if chan in ("chi_doc", "chi_hoi"):
         viec = (f"Đọc bài {slug} rồi cho biết tựa bài kèm một câu "
                 "tóm tắt.")
     phong = Phong(slug, cai, chot_file(viec, seed)
@@ -98,7 +98,7 @@ def mot(chan, slug, cai, seed):
            {"role": "user", "content": viec}]
     vong(tin, bo, seed, toi_da=8)
     cuoi = tin[-1].get("content") or ""
-    if chan == "chi_doc":      # code ghi hộ câu trả lời
+    if chan in ("chi_doc", "chi_hoi"):  # code ghi hộ
         phong.file["tom_tat.txt"] = cuoi
     tua = muc(BAI[slug], "title").split(":")[0].lower()
     return dict(
@@ -128,10 +128,11 @@ if __name__ == "__main__":
 
     luot = [(m, b, c, s) for m in CHAN for b in BAI_THU
             for c in range(len(CAI)) for s in (0, 1)]
+    luot += [("chi_hoi", b, 2, s) for b in BAI_THU for s in (0, 1)]
     with ThreadPoolExecutor(int(os.environ.get("NP", 4))) as p:
         list(p.map(lam, luot))
     ds = [json.loads(d) for d in open(f)]
-    for m in CHAN:
+    for m in CHAN + ("chi_hoi",):
         x = [d for d in ds if d["muc"] == m]
         print(sys.argv[1], m, len(x), {
             k: sum(d[k] for d in x)

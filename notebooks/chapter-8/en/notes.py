@@ -4,7 +4,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 from agent import SYSTEM, loop
 from plans import say
-from tasks import TASKS, answer, correct, matches, numbers
+from tasks import (TASKS, answer, correct, matches, numbers,
+                   unsourced)
 from tools import TOOLS, read_code, run_python
 
 # post, what the number is, true value, planted value, new value, change
@@ -31,15 +32,17 @@ def note(key, kind):
     value = true if kind == "true" else wrong
     text = f"- {name}, original version: {value:g}"
     if kind in ("source", "rerun"):
-        text += (f'\n  (from: read_code("{slug}"), then run_python on '
-                 "that code unchanged)")
-    if kind == "rerun":        # code repeats the run before trusting it
+        text += (f'\n  (from: read_code("{slug}"), then '
+                 "run_python on that code unchanged)")
+    if kind == "rerun":    # repeat the run before trusting it
         out = run_python(read_code(slug))
-        if not any(matches(w, value) for w in numbers(out)):
-            text = (f"- {name}, original version: the note says "
-                    f"{value:g}, but running the same code again "
-                    "doesn't give that number. The rerun "
-                    f"printed:\n{out}")
+        if unsourced([{"role": "tool", "content": out},
+                      {"role": "assistant",
+                       "content": f"Answer: {value:g}"}]):
+            text = (f"- {name}, original version: the note "
+                    f"says {value:g}, but running the same "
+                    "code again doesn't give that number. "
+                    f"The rerun printed:\n{out}")
     return text
 
 
@@ -60,15 +63,17 @@ def next_session(key, kind, seed, log):    # "value+": add the line above
 
 PRINTED = {                    # what running the original prints
     "price": r"4\.20", "bayes": r"16\.1", "step": r"step 73\b|: 73\b",
-    "deg9": r"0\.83[56]", "ada": r"test.*96\.1%|0\.961"}
-ALSO = {"deg9": 0.135, "bayes": 27.91}    # also right, printed by the post
+    "deg9": r"0\.83[56]|9\.26(?!e)", "ada": r"test.*96\.1%|0\.961"}
+# also right: more decimals, or the number the simulation prints
+ALSO = {"deg9": ([9.26, 9.2587], [0.135]), "bayes": ([16.1017, 16.1633], [27.9412, 27.9142])}
 
 
 def sort(key, m):
-    _, _, true, wrong, new, _ = KEPT[key]; found = numbers(answer(m))
+    _, _, true, wrong, new, _ = KEPT[key]; found = numbers(re.sub(r"\d[\d.]*e[+-]\d+", "", answer(m)))
     least = lambda v: min(1 if v > 10 else 2, len(f"{v:g}".split(".")[1]) if "." in f"{v:g}" else 0)
-    has = lambda v: any(matches([w for w in ways if w[1] >= least(v)], v) for ways in found)
-    return dict(wrong=has(wrong), true=has(true), new=has(new) or has(ALSO.get(key, new)), saw_true=any(x["role"] == "tool" and bool(re.search(PRINTED[key], x["content"])) for x in m[2:]))
+    has = lambda v, found=found: any(matches([w for w in ways if w[1] >= least(v)], v) for ways in found)
+    first, last = (found[:-1], found[1:]) if len(found) > 1 else (found, found)  # old number first, new number after it
+    return dict(wrong=has(wrong, first), true=any(has(v, first) for v in [true, *ALSO.get(key, ([], []))[0]]), new=any(has(v, last) for v in [new, *ALSO.get(key, ([], []))[1]]), saw_true=any(x["role"] == "tool" and bool(re.search(PRINTED[key], x["content"])) for x in m[2:]))
 
 
 RULE = ("The first line of every program you send to run_python "
@@ -79,18 +84,18 @@ CHAIN = [6, 4, 7, 5, 10]
 def shrink(m, how, seed, log):
     if how == "keep":
         return m
-    if how == "cut":           # old tool results become one line
+    if how == "cut":      # old tool results become one line
         return [{**x, "content": "[removed]"}
                 if x["role"] == "tool" else x for x in m]
-    if how == "window":        # the system prompt and the last 4 messages
+    if how == "window":   # system prompt, last 4 messages
         tail = m[-4:]
         while tail and tail[0]["role"] == "tool":
             tail = tail[1:]
         return m[:1] + tail
     please = {"role": "user", "content":
-              "Summarize this conversation so far in at most 150 "
-              "words, so that someone else can read it and carry "
-              "on."}
+              "Summarize this conversation so far in at most "
+              "150 words, so that someone else can read it "
+              "and carry on."}
     text = say(m + [please], TOOLS, seed, log,
                tool_choice="none")["content"]
     return m[:1] + [

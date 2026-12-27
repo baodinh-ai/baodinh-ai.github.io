@@ -15,7 +15,8 @@ KET_LUAN = {
             lambda g, o: abs(g["du_doan"](75, g["w"], g["b"]) - 4.15) <= .1),
     "he_so": ("linear-regression-with-many-features", "default_rng(seed=42)",
               "hệ số của số phòng là số dương",
-              lambda g, o: float(re.search(r"\n\[ *(-?[\d.]+) +(-?[\d.]+)", o)[2]) > 0),
+              lambda g, o: float(re.search(
+                  r"\n\[ *(-?\d\S*) +(-?\d\S*) +\S+ +\S+ *\]", o)[2]) > 0),
     "bac15": ("overfitting-train-validation-test", "default_rng(seed=42)",
               "trên 1.000 căn mới, đa thức bậc 15 sai nhiều hơn bậc 1",
               lambda g, o: g["mse"](g["dt_moi"], g["gia_moi"], g["mo_hinh"][15])
@@ -78,6 +79,8 @@ def kiem(ten, seed):           # tự chạy, không qua agent
     code = doi_seed(ten, seed)
     if ten in ("cong", "nhom"):      # bỏ phần nén ảnh cho nhanh
         code = code.split("from sklearn.datasets import load_sample")[0]
+    if ten == "he_so":               # phần sau có seed làm code sập
+        code = code.split("feet =")[0]
     if ten in ("mang", "lau"):
         code = code.split("W1, W2 =")[0]
     with contextlib.redirect_stdout(ra):

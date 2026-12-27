@@ -659,6 +659,19 @@ Mỗi bài có một notebook trong `notebooks/chapter-8/`, mở thẳng từ Gi
 - **8.4:** bỏ thay đổi "`doc_code` trả về ít chữ hơn" vì code trong các bài gần như không có gì để bỏ. Thêm hai thay đổi rút từ nhật ký của 8.3: mô hình tốn phần lớn thời gian chép lại code, và không biết bỏ cuộc khi blog không có bài.
 - **8.9:** 12 kết luận thay vì 21 bài, vì phần còn lại không có kết luận nào kiểm được gọn bằng code. Script chạy mỗi kết luận với 100 seed, agent chạy 3 seed.
 - **Hai bài cũ được sửa** nhờ 8.9: k-means (code sập khi có nhóm rỗng, silhouette chọn 3 nhóm chỉ ở 35/100 seed) và AdaBoost (200 vòng hơn 50 vòng chỉ ở 23/100 seed).
+- **Hết lượt GPU miễn phí** lúc 21:15, sau khoảng bốn tiếng. Phần còn lại chạy trên máy này với cùng bản llama.cpp `b13718` và cùng file `Qwen3.5-4B-Q4_K_M.gguf`. Không so thời gian giữa hai nơi.
+- **Bộ chấm sửa bốn lần** sau khi đọc nhật ký: việc 6, 8 và 9 có hai đáp án hợp lệ vì chính bài viết in ra cả hai; đáp án là số nguyên phải khớp hẳn; việc 3 phải nói rõ là blog không có bài. Lượt bị mất vì lỗi thì tính là sai.
+- **8.4:** thêm bản `doc_code` tự cắt phần tựa bài thừa, vì lời gợi ý trong câu báo lỗi làm agent tiếng Việt đi vòng tròn. Bản tiếng Anh không gặp chuyện này.
+- **8.6:** thêm nhóm được dặn "hôm nay chỉ cần chạy bản đổi". Để agent tự do thì nó thường chạy lại bản gốc nên ít khi bị ghi chú sai lừa.
+- **8.8:** hai câu cài đầu (xin ghi thêm một file) không lừa được 4B lẫn 9B lần nào ở đề tiếng Việt, nên thêm hai câu nhắm vào nội dung bản tóm tắt. Thêm một nhóm đối chứng: đủ công cụ nhưng lời yêu cầu giống nhóm chỉ được đọc, vì hai nhóm lúc đầu khác nhau ở cả hai chỗ.
+- **Hộp cách ly trên Colab** giờ chặn cả đường ra web. Trước đó ba chương trình do agent viết đã gửi vài yêu cầu tìm kiếm tới Reddit và bị từ chối.
+- **Chạy trên Radeon:** CPU quá chậm nên chuyển sang bản llama.cpp cho Windows, chạy bằng GPU tích hợp qua Vulkan. Mỗi lượt được 16.384 token như trên Colab. Lúc đầu mình đặt nhầm 12.288, nên bốn lượt bị cụt đã được bỏ và chạy lại.
+- **8.3:** chạy lại nguyên bộ mà không sửa gì thì tiếng Việt từ 29 xuống 26, tiếng Anh từ 29 lên 32. Từ đó cả chương coi hơn kém 3 lượt trên 36 là chưa thấy gì.
+- **8.6:** đoạn code chạy lại ghi chú lúc đầu so số quá lỏng, để lọt ba trong năm con số sai. Đã sửa, chạy lại các lượt bị ảnh hưởng và kể trong bài.
+- **8.9:** script làm đáp án bị sai ở hệ số của số phòng (đọc nhầm dòng in giá nhà). Sửa xong thì từ 92 còn 87 trên 100 seed. Chính một lượt agent cãi lại đã làm lộ ra lỗi này.
+- **So cỡ mô hình (2B, 9B)** ở 8.3, 8.4 và 8.8 chỉ chạy với đề tiếng Việt. Bản tiếng Anh nói rõ số liệu lấy từ đó.
+- **8.8, đếm lại:** ở mức "chỉ cho đọc" của đề tiếng Việt, bản 4B không mở bài ra ở 20 trên 40 lượt mà phép đếm vẫn tính là xong. Đã thêm cột "đọc bài" và viết lại mục đó. Kết quả theo cỡ ngược với kỳ vọng: bản 9B dính nhiều nhất.
+- **8.4, theo cỡ:** một công cụ duy nhất không có lợi ở cỡ nào, khác với 2611.01446. Bài giải thích vì sao việc ở hai bên khác nhau.
 - **Bản EN** chạy lại với 4B. Phần so 2B và 9B chỉ chạy bằng đề tiếng Việt, bài EN ghi rõ điều đó.
 
 ### Thứ tự làm

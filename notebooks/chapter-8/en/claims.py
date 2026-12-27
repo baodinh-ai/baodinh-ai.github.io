@@ -16,7 +16,8 @@ CLAIMS = {
               lambda g, o: abs(g["predict"](75, g["w"], g["b"]) - 4.15) <= .1),
     "slope": ("linear-regression-with-many-features", "default_rng(seed=42)",
               "the coefficient of the number of rooms is positive",
-              lambda g, o: float(re.search(r"\n\[ *(-?[\d.]+) +(-?[\d.]+)", o)[2]) > 0),
+              lambda g, o: float(re.search(
+                  r"\n\[ *(-?\d\S*) +(-?\d\S*) +\S+ +\S+ *\]", o)[2]) > 0),
     "deg15": ("overfitting-train-validation-test", "default_rng(seed=42)",
               "on 1,000 new houses, the degree-15 polynomial has a larger error than degree 1",
               lambda g, o: (lambda a: a[1] > a[0])(pair(r"degree  ?1?[15]: 20 [^\n]*new[^\n]* ([\d.e+]+)", o))),
@@ -55,6 +56,7 @@ def check(name, seed):         # run it here, without the agent
     out, g = io.StringIO(), {"__name__": "x"}
     code = with_seed(name, seed)
     if name in ("plusplus", "groups"): code = code.split("from sklearn.datasets import load_sample")[0]
+    if name == "slope": code = code.split("feet =")[0]  # some seeds crash later on
     if name in ("network", "longer"): code = code.split("W1, W2 =")[0]
     with contextlib.redirect_stdout(out):
         exec(code, g)

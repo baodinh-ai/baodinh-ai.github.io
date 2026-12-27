@@ -66,9 +66,9 @@ def co_kiem(viec, seed=0, ghi=None):    # code kiểm tra đáp án
             nhac = 'Chưa có dòng "Đáp án:".'
         elif la:
             so = ", ".join(f"{v:g}" for v in la)
-            nhac = (f"Các số {so} trong đáp án không có trong "
-                    "kết quả công cụ nào. Chạy code để có "
-                    "chúng, rồi trả lời lại.")
+            nhac = (f"Các số {so} trong đáp án không có "
+                    "trong kết quả công cụ nào. Chạy code để "
+                    "có chúng, rồi trả lời lại.")
         elif not any(m["role"] == "tool" for m in tin):
             nhac = ("Chưa dùng công cụ nào. Hãy tìm và chạy "
                     "code trước.")
