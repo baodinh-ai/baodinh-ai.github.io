@@ -1,7 +1,7 @@
 import { ReadCount } from '@/components/bookshelf'
 import { PostList } from '@/components/post-list'
 import { getSeries } from '@/config/series'
-import { defaultLang, type Lang } from '@/config/site'
+import { enabledLangs, type Lang } from '@/config/site'
 import { getDictionary, t } from '@/i18n'
 import { getSeriesChapters, getSeriesPages } from '@/lib/content'
 import { buildMetadata } from '@/lib/metadata'
@@ -12,7 +12,7 @@ import { notFound } from 'next/navigation'
 export const dynamicParams = false
 
 export function generateStaticParams() {
-  return getSeriesPages(defaultLang).map((series) => ({ lang: defaultLang, series }))
+  return enabledLangs.flatMap((lang) => getSeriesPages(lang).map((series) => ({ lang, series })))
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ lang: string; series: string }> }) {

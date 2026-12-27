@@ -6,22 +6,17 @@ export function absoluteUrl(path: string): string {
   return `${siteConfig.siteUrl}${path.startsWith('/') ? path : `/${path}`}`
 }
 
-/*
- * Trang danh sách (trang chủ, bài viết, series, chủ đề, About, RSS) chỉ có ở ngôn ngữ mặc định (/en/),
- * nên các hàm này bỏ qua tham số lang. Bài và dự án giữ URL theo ngôn ngữ của chính nó.
- */
-const site = `/${defaultLang}`
-
+/** Mọi trang đều nằm dưới tiền tố ngôn ngữ /en/ hoặc /vi/. */
 export const routes = {
-  home: (_lang?: Lang) => `${site}/`,
-  writing: (_lang?: Lang) => `${site}/writing/`,
+  home: (lang: Lang) => `/${lang}/`,
+  writing: (lang: Lang) => `/${lang}/writing/`,
   post: (lang: Lang, slug: string) => `/${lang}/writing/${slug}/`,
-  series: (_lang: Lang | undefined, slug: string) => `${site}/series/${slug}/`,
-  tag: (_lang: Lang | undefined, slug: string) => `${site}/tags/${slug}/`,
-  about: (_lang?: Lang) => `${site}/about/`,
-  projects: (_lang?: Lang) => `${site}/projects/`,
+  series: (lang: Lang, slug: string) => `/${lang}/series/${slug}/`,
+  tag: (lang: Lang, slug: string) => `/${lang}/tags/${slug}/`,
+  about: (lang: Lang) => `/${lang}/about/`,
+  projects: (lang: Lang) => `/${lang}/projects/`,
   project: (lang: Lang, slug: string) => `/${lang}/projects/${slug}/`,
-  rss: (_lang?: Lang) => `${site}/rss.xml`,
+  rss: (lang: Lang) => `/${lang}/rss.xml`,
   ogImage: (lang: Lang, name: string) => `/og/${lang}/${name}.png`,
 }
 

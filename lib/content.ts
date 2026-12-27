@@ -8,7 +8,7 @@
 import { pages as allPages, posts as allPosts, projects as allProjects } from '#site/content'
 import type { Page, Post, Project } from '#site/content'
 import { getSeries, seriesList, type SeriesDef } from '@/config/series'
-import { defaultLang, enabledLangs, siteConfig, type Lang } from '@/config/site'
+import { enabledLangs, siteConfig, type Lang } from '@/config/site'
 
 export type { Page, Post, Project }
 
@@ -36,12 +36,15 @@ function indexContent<T extends Post | Project>(items: T[], compare: (a: T, b: T
     en: sorted.filter((item) => item.lang === 'en'),
     vi: sorted.filter((item) => item.lang === 'vi'),
   }
-  // Danh sách mặc định còn hiển thị các mục chưa có bản dịch.
-  const listed = sorted.filter((item) => item.lang === defaultLang || !translations.has(item.url))
+  // Danh sách của mỗi ngôn ngữ kèm cả mục chưa có bản dịch (có ghi chú ngôn ngữ), nên hai bản luôn đủ bài như nhau.
+  const listed = {
+    en: sorted.filter((item) => item.lang === 'en' || !translations.has(item.url)),
+    vi: sorted.filter((item) => item.lang === 'vi' || !translations.has(item.url)),
+  }
   return {
     find,
     inLang: (lang: Lang) => byLang[lang],
-    list: (lang: Lang) => (lang === defaultLang ? listed : byLang[lang]),
+    list: (lang: Lang) => listed[lang],
     translation: (item: T) => translations.get(item.url),
     translations,
   }
@@ -55,7 +58,8 @@ const projects = indexContent(siteConfig.flags.projects ? allProjects : [], (a, 
 export const { find: getPost, inLang: getPostsIn, list: getPosts, translation: getPostTranslation } = posts
 export const { find: getProject, inLang: getProjectsIn, list: getProjects, translation: getProjectTranslation } = projects
 
-export const translationUrls = Object.fromEntries(
+/** Bài và dự án → bản dịch. Bản đồ của cả site (gồm trang danh sách) nằm ở lib/languages.ts. */
+export const itemTranslationUrls = Object.fromEntries(
   [...posts.translations, ...projects.translations].map(([url, other]) => [url, other.url]),
 )
 
@@ -104,12 +108,12 @@ export function getSeriesNeighbors(post: Post): { prev?: Post; next?: Post } {
 }
 
 /**
- * Series được sinh trang trong một ngôn ngữ: series có bài; riêng bản mặc định luôn có series
- * đầu tiên (để trang chủ có chỗ trỏ tới ngay cả khi chưa đăng bài nào).
+ * Series được sinh trang trong một ngôn ngữ: series có bài; chưa đăng bài nào thì lấy series
+ * đầu tiên để trang chủ có chỗ trỏ tới.
  */
 export function getSeriesPages(lang: Lang): string[] {
   const active = getActiveSeries(lang)
-  if (lang === defaultLang && active.length === 0 && seriesList.length > 0) return [seriesList[0].slug]
+  if (active.length === 0 && seriesList.length > 0) return [seriesList[0].slug]
   return active
 }
 

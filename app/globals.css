@@ -972,7 +972,7 @@ main > article {
 
 .site-nav a:hover,
 .site-nav a[aria-current='page'],
-.lang-toggle a:hover {
+.lang-toggle a:not([aria-current]):hover {
   text-decoration: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 0.4em;
@@ -988,19 +988,39 @@ main > article {
   gap: 8px;
 }
 
+/* Khung nhìn cao 32px, vùng bấm vẫn đủ 44px. */
 .lang-toggle {
+  position: relative;
   display: flex;
 }
 
+.lang-toggle::before {
+  content: '';
+  position: absolute;
+  inset: 5px -1px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  pointer-events: none;
+}
+
 .lang-toggle a {
-  min-width: 36px;
-  font-size: 0.875rem;
+  min-width: 38px;
+  border-block: 6px solid transparent;
+  border-radius: calc(var(--radius-control) + 5px);
+  background-clip: padding-box;
+  font-size: 0.8125rem;
+  font-weight: 600;
   color: var(--color-muted);
 }
 
 .lang-toggle a[aria-current='true'] {
-  color: var(--color-fg);
-  font-weight: 600;
+  color: #fdf8ec;
+  background-color: #1f6552;
+}
+
+:root:not(.dark) .lang-toggle a[aria-current='true'] {
+  color: #1b2622;
+  background-color: #dad8ca;
 }
 
 .theme-toggle {
@@ -2617,6 +2637,10 @@ input:focus-visible + .book {
   padding: 3rem 0;
 }
 
+.not-found section + section {
+  margin-top: 56px;
+}
+
 .not-found ul {
   display: flex;
   flex-wrap: wrap;
@@ -2710,6 +2734,11 @@ input:focus-visible + .book {
   .site-nav {
     order: 1;
     flex-basis: 100%;
+  }
+
+  /* Chữ menu tiếng Việt dài hơn, máy hẹp 320px vẫn phải vừa một dòng. */
+  .site-nav ul {
+    gap: clamp(12px, 8vw - 12px, 24px);
   }
 
   main > article {

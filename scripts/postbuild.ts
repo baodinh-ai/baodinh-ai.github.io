@@ -1,4 +1,4 @@
-/** Hoàn thiện bản xuất tĩnh cho GitHub Pages, bao gồm RSS, ảnh chia sẻ và URL cũ. */
+/** Hoàn thiện bản xuất tĩnh cho GitHub Pages, bao gồm RSS, ảnh chia sẻ và trang gốc. */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { parse } from 'node-html-parser'
@@ -114,7 +114,7 @@ function feedContent(post: Post): string {
   const content = root.querySelector('[data-rss-content]')
   if (!content) throw new Error(`Không tìm thấy nội dung bài trong ${file}`)
   const postUrl = absolute(post.url)
-  const seeOnSite = 'view on the site'
+  const labels = getDictionary(post.lang).rss
 
   // Nút copy, bảng dữ liệu ẩn của biểu đồ: không cần trong RSS.
   for (const node of content.querySelectorAll('.copy-button')) node.remove()
@@ -124,12 +124,12 @@ function feedContent(post: Post): string {
   for (const node of content.querySelectorAll('.diagram, .chart svg, .chart-legend')) {
     const figure = node.closest('figure')
     const caption = figure?.querySelector('figcaption')?.text.trim() || figure?.querySelector('.chart-title')?.text.trim()
-    const label = node.classList.contains('diagram') ? 'Diagram' : 'Chart'
+    const label = node.classList.contains('diagram') ? labels.diagram : labels.chart
     if (node.classList.contains('chart-legend')) {
       node.remove()
       continue
     }
-    node.replaceWith(`<p><a href="${postUrl}">[${label}${caption ? `: ${escapeXml(caption)}` : ''} — ${seeOnSite}]</a></p>`)
+    node.replaceWith(`<p><a href="${postUrl}">[${label}${caption ? `: ${escapeXml(caption)}` : ''} — ${labels.seeOnSite}]</a></p>`)
   }
   // Ảnh chỉ dành cho theme tối: bỏ để không hiện hai lần.
   for (const node of content.querySelectorAll('img.theme-dark-only')) node.remove()
@@ -198,7 +198,7 @@ async function buildOgImages(lang: Lang, posts: Post[]) {
   for (const post of posts) {
     if (post.cover) continue // Ảnh cover trong frontmatter ghi đè ảnh tự sinh.
     const series = post.series ? getSeries(post.series) : undefined
-    const eyebrow = [dict.types[post.type], series ? series.title.en : null].filter(Boolean).join(' · ')
+    const eyebrow = [dict.types[post.type], series ? series.title[lang] : null].filter(Boolean).join(' · ')
     const png = await renderOgImage({
       title: post.title.normalize('NFC'),
       eyebrow,
@@ -212,53 +212,18 @@ async function buildOgImages(lang: Lang, posts: Post[]) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 4. Trang gốc và chuyển hướng từ URL /vi/ cũ                         */
+/* 4. Trang gốc                                                        */
 /* ------------------------------------------------------------------ */
-function redirectHtml(target: string) {
-  const url = absolute(target)
-  return `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Moved — ${siteConfig.name}</title>
-    <meta name="robots" content="noindex, follow" />
-    <link rel="canonical" href="${url}" />
-    <meta http-equiv="refresh" content="0; url=${target}" />
-  </head>
-  <body>
-    <p>This page has moved to <a href="${target}">${url}</a>.</p>
-  </body>
-</html>
-`
-}
-
 /**
- * Trước đây site chạy ở /vi/: trang chủ, danh sách bài, About, series và chủ đề đều có bản /vi/.
- * Giờ các trang này chỉ còn ở /en/, nên giữ link cũ bằng trang chuyển hướng (GitHub Pages không có 301).
- * Bài tiếng Việt vẫn ở nguyên /vi/writing/<slug>/.
+ * Trang gốc / phục vụ thẳng trang chủ tiếng Anh (canonical trỏ về /en/). Ai đã bấm VI ở header thì
+ * lần sau mở / được đưa sang /vi/; link có sẵn /en/ hay /vi/ thì luôn mở đúng ngôn ngữ trong link.
  */
-function writeLegacyRedirects() {
-  const viPosts = getPostsIn('vi').filter((p) => !p.draft)
-  const paths = new Set(['/vi/', '/vi/writing/', '/vi/about/'])
-  const series = new Set(viPosts.flatMap((p) => (p.series ? [p.series] : [])))
-  for (const slug of series) if (getSeries(slug)) paths.add(`/vi/series/${slug}/`)
-  if (series.size === 0) paths.add('/vi/series/ml-den-agent/')
-  for (const post of viPosts) for (const tag of post.tags) paths.add(`/vi/tags/${tag}/`)
-
-  let count = 0
-  for (const from of paths) {
-    const to = from.replace(/^\/vi\//, `/${defaultLang}/`)
-    const target = existsSync(path.join(OUT, to, 'index.html')) ? to : `/${defaultLang}/`
-    const file = path.join(OUT, from, 'index.html')
-    if (existsSync(file)) continue
-    mkdirSync(path.dirname(file), { recursive: true })
-    writeFileSync(file, redirectHtml(target))
-    count++
-  }
-  // Trang gốc: phục vụ thẳng trang chủ tiếng Anh (canonical vẫn trỏ về /en/).
-  writeFileSync(path.join(OUT, 'index.html'), readFileSync(path.join(OUT, defaultLang, 'index.html')))
-  return count
+function writeRootPage() {
+  const html = readFileSync(path.join(OUT, defaultLang, 'index.html'), 'utf8')
+  const others = enabledLangs.filter((lang) => lang !== defaultLang)
+  const script = `<script>try{var l=localStorage.getItem('lang');if(${JSON.stringify(others)}.indexOf(l)>-1)location.replace('/'+l+'/')}catch(e){}</script>`
+  if (!html.includes('<head>')) throw new Error('Không tìm thấy <head> trong trang chủ.')
+  writeFileSync(path.join(OUT, 'index.html'), others.length ? html.replace('<head>', `<head>${script}`) : html)
 }
 
 /* ------------------------------------------------------------------ */
@@ -314,8 +279,8 @@ async function main() {
     console.log(`✓ ${images} ảnh xem trước trong /og/${lang}/`)
   }
 
-  const redirects = writeLegacyRedirects()
-  console.log(`✓ Trang gốc / và ${redirects} trang chuyển hướng /vi/ → /${defaultLang}/`)
+  writeRootPage()
+  console.log(`✓ Trang gốc / (mặc định /${defaultLang}/)`)
 
   const icon = await renderFavicon(siteConfig.name)
   writeFileSync(path.join(OUT, 'favicon.svg'), icon.svg)

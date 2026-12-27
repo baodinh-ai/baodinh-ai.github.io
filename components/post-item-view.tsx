@@ -6,7 +6,7 @@ import { chapterTone } from '@/lib/tone'
 import { PostFigure } from './post-figure'
 import { Thumbnail } from './thumbnail'
 
-/** Bài tiếng Việt liệt kê trên site /en/: dùng tiêu đề và mô tả tiếng Anh nếu có. */
+/** Bài chưa có bản dịch vẫn nằm trong danh sách của ngôn ngữ kia; bài tiếng Việt thì dùng tiêu đề và mô tả tiếng Anh nếu có. */
 export function postHeading(post: Post, lang: Lang) {
   const foreign = post.lang !== lang
   const title = (foreign && post.englishTitle) || post.title
@@ -30,7 +30,7 @@ export function PostMeta({ post, lang }: { post: Post; lang: Lang }) {
       {post.lang !== lang && (
         <>
           <span className="meta-sep" />
-          {dict.post.inVietnamese}
+          {dict.post.otherLanguage}
         </>
       )}
       {post.draft && <span className="badge badge--draft">{dict.post.draft}</span>}

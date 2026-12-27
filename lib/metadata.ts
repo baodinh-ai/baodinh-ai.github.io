@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { siteConfig, type Lang } from '@/config/site'
 import { getDictionary, t } from '@/i18n'
+import { pageTranslations } from './languages'
 import { absoluteUrl, languageAlternates, routes } from './urls'
 
 type BuildMetadataOptions = {
@@ -12,8 +13,6 @@ type BuildMetadataOptions = {
   path: string
   /** Ảnh xem trước (đường dẫn trong site); mặc định là ảnh chung của site. */
   image?: string
-  /** Đường dẫn bản dịch theo ngôn ngữ, để khai báo hreflang. */
-  translations?: Partial<Record<Lang, string>>
   article?: {
     publishedTime: string
     modifiedTime?: string
@@ -35,7 +34,6 @@ export function buildMetadata({
   description,
   path,
   image,
-  translations,
   article,
   noindex,
 }: BuildMetadataOptions): Metadata {
@@ -43,6 +41,7 @@ export function buildMetadata({
   const url = absoluteUrl(path)
   const ogImage = absoluteUrl(image ?? routes.ogImage(lang, 'site'))
   const fullTitle = title ? `${title} — ${siteConfig.name}` : dict.site.homeTitle
+  const translations = pageTranslations(lang, path)
   const languages = translations ? languageAlternates(translations) : undefined
   const xHandle = siteConfig.links.x ? `@${siteConfig.links.x}` : undefined
 
@@ -62,8 +61,8 @@ export function buildMetadata({
       title: fullTitle,
       description,
       siteName: siteConfig.name,
-      // Bài tiếng Việt giữ locale vi_VN; mọi trang khác là en_US.
-      locale: lang === 'vi' ? 'vi_VN' : dict.locale,
+      locale: dict.locale,
+      ...(translations ? { alternateLocale: getDictionary(lang === 'vi' ? 'en' : 'vi').locale } : {}),
       images: [{ url: ogImage, width: 1200, height: 630, alt: title ?? siteConfig.name }],
       ...(article
         ? {

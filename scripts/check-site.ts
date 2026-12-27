@@ -3,6 +3,7 @@
  *
  * - Link nội bộ và neo (#heading) đều trỏ tới trang/phần tử có thật.
  * - Ảnh có alt, có width/height (trang không nhảy khi tải), file ảnh tồn tại.
+ * - Nút đổi ngôn ngữ có ở mọi trang và khớp hreflang.
  * - Mỗi trang có <html lang>, <title>, meta description, canonical; ảnh xem trước tồn tại.
  * - JavaScript mỗi trang dưới 100 KB nén (SPEC: Yêu cầu phi chức năng), không còn chunk của Next.
  * - Không còn lỗi KaTeX, không còn khối ```mermaid / ```chart chưa được vẽ.
@@ -111,7 +112,10 @@ function checkHtml(file: string) {
   const isRedirect = Boolean(root.querySelector('meta[http-equiv="refresh"]'))
 
   // Thẻ trong <head>
-  if (!root.querySelector('html')?.getAttribute('lang')) fail(rel, 'thiếu <html lang>')
+  const htmlLang = root.querySelector('html')?.getAttribute('lang')
+  if (!htmlLang) fail(rel, 'thiếu <html lang>')
+  const folder = rel.split(path.sep)[0]
+  if ((enabledLangs as string[]).includes(folder) && htmlLang !== folder) fail(rel, `<html lang="${htmlLang}"> không khớp thư mục /${folder}/`)
   if (!root.querySelector('title')?.text.trim()) fail(rel, 'thiếu <title>')
   if (!isRedirect && rel !== '404.html') {
     if (!root.querySelector('meta[name="description"]')?.getAttribute('content')?.trim()) fail(rel, 'thiếu meta description')
@@ -136,7 +140,8 @@ function checkHtml(file: string) {
   for (const use of root.querySelectorAll('use[href]')) checkTarget(use.getAttribute('href')!, file, rel, 'SVG')
   const languages = root.querySelectorAll('link[hreflang]').filter((el) => el.getAttribute('hreflang') !== 'x-default')
   const toggle = root.querySelectorAll('.lang-toggle a')
-  if (toggle.length !== languages.length) fail(rel, 'số liên kết đổi ngôn ngữ không khớp hreflang')
+  // Nút đổi ngôn ngữ có ở mọi trang, kể cả trang chưa có bản dịch và trang 404.
+  if (!isRedirect && enabledLangs.length > 1 && toggle.length !== enabledLangs.length) fail(rel, 'thiếu nút đổi ngôn ngữ ở header')
   for (const lang of languages) {
     const code = lang.getAttribute('hreflang')
     const link = toggle.find((a) => a.getAttribute('hreflang') === code)

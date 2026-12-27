@@ -2,7 +2,7 @@ import './globals.css'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { SiteShell } from '@/components/site-shell'
-import { defaultLang, siteConfig } from '@/config/site'
+import { defaultLang, enabledLangs, siteConfig } from '@/config/site'
 import { getDictionary, t } from '@/i18n'
 import { absoluteUrl, routes } from '@/lib/urls'
 
@@ -26,22 +26,30 @@ export const metadata: Metadata = {
   },
 }
 
-/** Trang 404 (tiếng Anh) cho mọi đường dẫn không tồn tại (GitHub Pages phục vụ file 404.html). */
+/** GitHub Pages dùng một file 404.html cho mọi đường dẫn không tồn tại, nên trang này viết bằng cả hai ngôn ngữ. */
 export default function GlobalNotFound() {
   return (
     <SiteShell lang={defaultLang}>
       <div className="not-found">
         <p className="meta">404</p>
-        <h1 className="page-title">{dict.notFound.title}</h1>
-        <p className="muted">{dict.notFound.description}</p>
-        <ul>
-          <li>
-            <Link href={routes.home(defaultLang)}>{dict.notFound.goHome}</Link>
-          </li>
-          <li>
-            <Link href={routes.writing(defaultLang)}>{dict.notFound.goWriting}</Link>
-          </li>
-        </ul>
+        {enabledLangs.map((lang, i) => {
+          const { title, description, goHome, goWriting } = getDictionary(lang).notFound
+          const Heading = i === 0 ? 'h1' : 'h2'
+          return (
+            <section key={lang} lang={lang}>
+              <Heading className="page-title">{title}</Heading>
+              <p className="muted">{description}</p>
+              <ul>
+                <li>
+                  <Link href={routes.home(lang)}>{goHome}</Link>
+                </li>
+                <li>
+                  <Link href={routes.writing(lang)}>{goWriting}</Link>
+                </li>
+              </ul>
+            </section>
+          )
+        })}
       </div>
     </SiteShell>
   )

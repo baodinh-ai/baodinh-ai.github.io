@@ -1,6 +1,6 @@
 # Blog cá nhân về CS & AI
 
-Blog tĩnh; giao diện tiếng Anh ở `/en/` (mặc định), bài tiếng Việt giữ ở `/vi/writing/`, hiện thực hóa [`docs/SPEC — Blog cá nhân về CS & AI (v1).md`](docs/) và Proposal v2. Nội dung là file MDX trong repo; viết qua [Pages CMS](https://pagescms.org) hoặc VS Code; GitHub Actions build và deploy lên GitHub Pages.
+Blog tĩnh có đủ hai ngôn ngữ, `/en/` (mặc định) và `/vi/`, đổi bằng nút EN/VI trên header. Site hiện thực hóa [`docs/SPEC — Blog cá nhân về CS & AI (v1).md`](docs/) và Proposal v2. Nội dung là file MDX trong repo; viết qua [Pages CMS](https://pagescms.org) hoặc VS Code; GitHub Actions build và deploy lên GitHub Pages.
 
 - **Giọng văn và quy tắc viết copy (đọc trước khi viết/sửa nội dung):** [`WRITING_STYLE.md`](WRITING_STYLE.md).
 - **Viết bài có hình minh họa:** xem [`docs/huong-dan-viet-bai.md`](docs/huong-dan-viet-bai.md) — ảnh (kèm bản cho chế độ tối), bộ ảnh, biểu đồ vẽ từ số liệu, sơ đồ Mermaid, video, công thức, hộp lưu ý.
@@ -70,7 +70,7 @@ Khi push lên `main`, GitHub Actions build và kiểm tra thư mục `out/` trư
 .github/workflows/   deploy.yml (push main → build, kiểm tra, deploy), check.yml (pull request)
 .pages.yml           cấu hình Pages CMS — tự sinh, đừng sửa tay
 app/[lang]/          trang chủ, writing, writing/[slug], series/[series], tags/[tag], about, projects
-app/global-not-found.tsx  trang 404 tiếng Việt
+app/global-not-found.tsx  trang 404, viết bằng cả hai ngôn ngữ
 components/          header, footer, danh sách bài, mục lục; components/mdx/: Figure, Gallery, Video,
                      Chart, Mermaid, Callout, Cite, Steps, Visual
 config/              site.ts (tên, link, cờ), tags.ts, series.ts
@@ -88,6 +88,7 @@ velite.config.ts     schema bài viết, dự án, trang
 - **Thêm chủ đề (tag) hoặc series:** sửa `config/tags.ts` hoặc `config/series.ts`, chạy `npm run cms:sync`, commit cả `.pages.yml`. Tag không có trong `config/tags.ts` sẽ bị cảnh báo lúc build.
 - **Bật trang Dự án:** đặt `flags.projects: true` trong `config/site.ts`, chạy `npm run cms:sync`. Mẫu dự án: `content/projects/vi/mau-du-an.mdx`.
 - **Bật tiếng Anh:** đặt `flags.english: true`, chạy `npm run cms:sync`, viết `content/pages/about.en.mdx` (đã có bản nháp) và các bài trong `content/posts/en/` (trường `translationOf` trỏ tới slug bài tiếng Việt để hai bài liên kết với nhau).
+- **Hai ngôn ngữ:** mỗi trang có một bản `/en/` và một bản `/vi/`. `lib/languages.ts` ghép hai bản với nhau; nút EN/VI, hreflang và sitemap đều đọc từ đó. Bài chưa dịch vẫn nằm trong danh sách của ngôn ngữ kia kèm ghi chú, và nút EN/VI ở bài đó dẫn về trang danh sách. Thêm chữ trên giao diện thì thêm vào cả `i18n/en.json` và `i18n/vi.json`.
 - **Đổi slug bài đã đăng:** tránh nếu được. Nếu bắt buộc, tạo `public/vi/writing/<slug-cũ>/index.html` chuyển hướng sang slug mới (copy `public/index.html`, sửa cả ba chỗ `/vi/` thành `/vi/writing/<slug-mới>/`; `npm run check:site` kiểm tra đích chuyển hướng có tồn tại).
 
 ## Kiểm tra tự động
@@ -101,11 +102,11 @@ Build thất bại (site giữ bản cũ, lỗi hiện ở tab Actions) khi:
 
 ## Ghi chú kỹ thuật
 
-- **JavaScript** nằm trong `public/site.js` (khoảng 6 KB nén) cho theme, sao chép code, bộ lọc, mục lục, dấu bài đã đọc và con mèo ở trang chủ. Liên kết EN/VI được tạo sẵn trong HTML. Sau khi xuất tĩnh, `scripts/postbuild.ts` bỏ runtime Next.js và React.
+- **JavaScript** nằm trong `public/site.js` (khoảng 6 KB nén) cho theme, sao chép code, bộ lọc, mục lục, dấu bài đã đọc và con mèo ở trang chủ. Liên kết EN/VI được tạo sẵn trong HTML, `site.js` chỉ nhớ lựa chọn để trang `/` mở đúng ngôn ngữ. Sau khi xuất tĩnh, `scripts/postbuild.ts` bỏ runtime Next.js và React.
 - **Font** được tải trước theo ngôn ngữ của trang. Khi đổi font hoặc nâng cấp Next, kiểm tra `prepareFonts()` trong `scripts/postbuild.ts` và chạy `npm run check:site`.
 - **Ảnh thu nhỏ** dùng bản WebP gốc trong `public/images/thumbnails/`. Khi build, Sharp sinh thêm bản rộng 384 và 640 px trong `out/thumbs/` nếu ảnh gốc lớn hơn. Không cần commit các bản thu nhỏ.
 - **Giao diện** mô tả trong [`DESIGN.md`](DESIGN.md). Cảnh góc bàn ở trang chủ nằm trong `components/desk-scene.tsx`; ngày và đêm dùng chung màu đồ vật, chỉ khác nguồn sáng.
 - **Hình của từng bài** nằm trong `content/figures/`, vẽ từ dữ liệu của bài bằng `python tools/figures/build.py` (cần `numpy`, `scikit-learn`). Bài mới cần thêm một hàm vẽ vào file đó; chưa có hình thì trang vẫn build được.
-- **RSS** toàn văn (`/vi/rss.xml`, 20 bài mới nhất); sơ đồ và biểu đồ trong RSS được thay bằng link về bài vì chúng dùng CSS của site.
+- **RSS** toàn văn (`/en/rss.xml` và `/vi/rss.xml`, mỗi bên 20 bài mới nhất); sơ đồ và biểu đồ trong RSS được thay bằng link về bài vì chúng dùng CSS của site.
 - **Ảnh xem trước** (`/og/vi/<slug>.png`) sinh lúc build bằng font Be Vietnam Pro trong `assets/fonts/` (giấy phép OFL), hiển thị đủ dấu tiếng Việt.
 - **Sitemap** (`/sitemap.xml`) và `robots.txt` sinh bằng metadata route của Next.js; bài nháp không có trong sitemap.

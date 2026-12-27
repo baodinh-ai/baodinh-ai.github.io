@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation'
 import { PostList } from '@/components/post-list'
 import { tagLabel } from '@/config/tags'
-import { defaultLang, type Lang } from '@/config/site'
+import { enabledLangs, type Lang } from '@/config/site'
 import { getDictionary, t } from '@/i18n'
 import { getPosts, getUsedTags } from '@/lib/content'
 import { buildMetadata } from '@/lib/metadata'
@@ -10,7 +10,7 @@ import { routes } from '@/lib/urls'
 export const dynamicParams = false
 
 export function generateStaticParams() {
-  return getUsedTags(defaultLang).map(({ slug }) => ({ lang: defaultLang, tag: slug }))
+  return enabledLangs.flatMap((lang) => getUsedTags(lang).map(({ slug }) => ({ lang, tag: slug })))
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ lang: string; tag: string }> }) {

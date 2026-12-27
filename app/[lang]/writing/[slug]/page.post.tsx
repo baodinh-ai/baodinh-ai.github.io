@@ -27,14 +27,12 @@ export async function generateMetadata({ params }: { params: Promise<{ lang: str
   const { lang, slug } = (await params) as { lang: Lang; slug: string }
   const post = getPost(lang, slug)
   if (!post) return {}
-  const translation = getPostTranslation(post)
   return buildMetadata({
     lang,
     title: post.title,
     description: post.description,
     path: post.url,
     image: postImage(post),
-    translations: translation ? { [lang]: post.url, [translation.lang]: translation.url } : undefined,
     article: { publishedTime: post.date, modifiedTime: post.updated, tags: post.tags },
     noindex: post.draft,
   })
@@ -71,14 +69,14 @@ export default async function PostPage({ params }: { params: Promise<{ lang: str
           image: absoluteUrl(postImage(post)),
           keywords: post.tags.join(', '),
           author: { '@type': 'Person', name: siteConfig.author, url: absoluteUrl(routes.about(lang)) },
-          ...(series ? { isPartOf: { '@type': 'CreativeWorkSeries', name: series.title.en, url: absoluteUrl(routes.series(lang, series.slug)) } } : {}),
+          ...(series ? { isPartOf: { '@type': 'CreativeWorkSeries', name: series.title[lang], url: absoluteUrl(routes.series(lang, series.slug)) } } : {}),
         }}
       />
 
       <header className="post-header">
         {series && post.chapter && (
           <p className="post-series-line muted">
-            {dict.series.heading} <Link href={routes.series(lang, series.slug)}>{series.title.en}</Link>
+            {dict.series.heading} <Link href={routes.series(lang, series.slug)}>{series.title[lang]}</Link>
             <span className="meta-sep" />
             {t(dict.series.chapter, { n: post.chapter })}
           </p>
@@ -109,12 +107,6 @@ export default async function PostPage({ params }: { params: Promise<{ lang: str
           <span>{t(dict.post.readingTime, { n: Math.max(1, post.metadata.readingTime) })}</span>
           <span className="meta-sep" />
           <span>{dict.types[post.type]}</span>
-          {post.lang === 'vi' && (
-            <>
-              <span className="meta-sep" />
-              <span>{dict.post.inVietnamese}</span>
-            </>
-          )}
           <TagLinks tags={post.tags} lang={lang} />
         </div>
       </header>
@@ -167,8 +159,8 @@ export default async function PostPage({ params }: { params: Promise<{ lang: str
             <span className="visually-hidden"> ({dict.post.newTab})</span>
           </a>
           {translation && (
-            <Link href={translation.url} hrefLang={translation.lang} lang={translation.lang}>
-              {translation.lang === 'vi' ? dict.post.readTranslation : dict.post.readEnglish}
+            <Link href={translation.url} hrefLang={translation.lang}>
+              {dict.post.readTranslation}
             </Link>
           )}
         </div>

@@ -6,19 +6,28 @@
     "writing": "Bài viết",
     "about": "Giới thiệu",
     "projects": "Dự án",
-    "label": "Điều hướng chính"
+    "label": "Điều hướng chính",
+    "language": "Ngôn ngữ"
   },
   "skipToContent": "Bỏ qua đến nội dung",
-  "tagline": "Chào bạn, mình là Bao.",
+  "tagline": "Ghi chép từ góc bàn.",
+  "site": {
+    "homeTitle": "Bao Dinh — Ghi chép về AI và kỹ thuật",
+    "description": "Blog cá nhân của Bao Dinh về machine learning, nghiên cứu AI, kỹ thuật và các dự án."
+  },
   "home": {
-    "intro": "Mình đang tự học khoa học máy tính và AI. Học đến đâu thì mình viết lại đến đấy, nhất là mấy chỗ đọc mãi vẫn chưa hiểu, phải tự code thử mới ra.",
-    "seriesHeading": "Series đang viết",
-    "latestHeading": "Bài mới nhất",
-    "allPosts": "Xem tất cả bài viết",
-    "followHeading": "Theo dõi"
+    "desk": "Khu rừng ngoài cửa sổ được vẽ từ dữ liệu trong các bài viết.",
+    "deskBooks": "Bấm vào một cuốn sách để xem chương đó có gì.",
+    "deskLamp": "Bấm vào đèn để đổi ánh sáng. Vuốt mèo cũng được.",
+    "allProjects": "Tất cả dự án",
+    "readPost": "Đọc bài",
+    "shelf": "Chọn một cuốn để xem bên trong.",
+    "intro": "Chào bạn, mình là Bao. Mình học khoa học máy tính và làm các hệ thống AI. Ở đây mình ghi lại những gì đang học, đang đọc và đang làm.",
+    "latestHeading": "Bài mới viết",
+    "allPosts": "Tất cả bài viết"
   },
   "types": {
-    "article": "Bài",
+    "article": "Bài viết",
     "note": "Ghi chú",
     "guide": "Hướng dẫn"
   },
@@ -26,54 +35,56 @@
     "published": "Đăng ngày",
     "updated": "Cập nhật",
     "readingTime": "{n} phút đọc",
+    "read": "Đã đọc",
     "toc": "Mục lục",
     "prev": "Bài trước",
     "next": "Bài sau",
     "seriesNav": "Điều hướng trong series",
     "related": "Bài liên quan",
     "shareOnX": "Chia sẻ lên X",
-    "readTranslation": "Read in English",
+    "readTranslation": "Đọc bản tiếng Anh",
     "draft": "Nháp",
     "tags": "Chủ đề",
-    "type": "Loại",
-    "newTab": "mở tab mới"
+    "type": "Loại bài",
+    "newTab": "mở trong tab mới",
+    "otherLanguage": "Bằng tiếng Anh"
   },
   "series": {
     "chapter": "Chương {n}",
-    "comingSoon": "Mình chưa viết đến phần này.",
-    "published": "{n} bài đã đăng",
-    "viewSeries": "Xem cả series",
-    "heading": "Series",
-    "chapterCount": "{n} chương"
+    "comingSoon": "Chưa viết.",
+    "published": "{n} bài",
+    "progress": "Đã đọc {n}/{total}",
+    "heading": "Series"
   },
   "writing": {
     "title": "Bài viết",
-    "description": "Bài trong series được xếp theo chương. Bạn có thể lọc theo chủ đề ở bên dưới.",
+    "description": "Bài kỹ thuật, ghi chú nghiên cứu và những thứ mình đang tìm hiểu.",
     "otherPosts": "Bài khác",
     "moreChapters": "Còn {n} chương nữa trong kế hoạch.",
     "outline": "Xem toàn bộ dàn ý",
+    "search": "Tìm bài viết",
     "filterType": "Loại bài",
     "filterTag": "Chủ đề",
     "all": "Tất cả",
-    "showing": "Đang xem {n}/{total} bài",
-    "empty": "Chưa có bài nào phù hợp. Bạn thử bỏ bớt bộ lọc nhé.",
+    "showing": "{n}/{total} bài",
+    "empty": "Không có bài nào phù hợp.",
     "clear": "Bỏ lọc",
     "noPosts": "Chưa có bài nào."
   },
   "tags": {
     "title": "{tag}",
-    "description": "Các bài mình viết về {tag}.",
+    "description": "Các bài viết về {tag}.",
     "count": "{n} bài"
   },
   "about": {
     "title": "Giới thiệu",
-    "description": "Một chút về mình, chuyện tự học AI và lý do mình viết blog này.",
+    "description": "Vài dòng về Bao Dinh, sinh viên khoa học máy tính và kỹ sư AI ở Việt Nam.",
     "contact": "Liên hệ",
     "cv": "CV (PDF)"
   },
   "projects": {
     "title": "Dự án",
-    "description": "Những dự án mình đã làm, kèm bài toán, cách làm và kết quả.",
+    "description": "Những thứ mình đã làm, kèm bài toán, cách làm và kết quả.",
     "status": {
       "done": "Đã xong",
       "ongoing": "Đang làm",
@@ -102,9 +113,9 @@
   },
   "notFound": {
     "title": "Không tìm thấy trang",
-    "description": "Có thể bạn mở nhầm link hoặc mình đã chuyển bài sang chỗ khác.",
-    "goHome": "Về trang chủ",
-    "goWriting": "Xem các bài viết"
+    "description": "Trang này không có, hoặc đã chuyển sang chỗ khác.",
+    "goHome": "Trang chủ",
+    "goWriting": "Tất cả bài viết"
   },
   "social": {
     "x": "X",
@@ -114,11 +125,10 @@
     "rss": "RSS"
   },
   "rss": {
-    "title": "Blog của {site}",
-    "description": "Các bài mới nhất của {site}. Bạn có thể đọc trọn bài ngay trong RSS."
-  },
-  "lang": {
-    "switchTo": "Read in English",
-    "switchLabel": "Chuyển sang bản tiếng Anh"
+    "title": "{site} (tiếng Việt)",
+    "description": "Bài mới của {site}, đọc được trọn bài.",
+    "diagram": "Sơ đồ",
+    "chart": "Biểu đồ",
+    "seeOnSite": "xem trên trang"
   }
 }

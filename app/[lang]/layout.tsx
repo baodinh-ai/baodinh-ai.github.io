@@ -2,7 +2,7 @@ import '../globals.css'
 import type { Metadata, Viewport } from 'next'
 import { notFound } from 'next/navigation'
 import { SiteShell } from '@/components/site-shell'
-import { defaultLang, isLang, siteConfig } from '@/config/site'
+import { isLang, siteConfig } from '@/config/site'
 
 export const dynamicParams = false
 
@@ -37,6 +37,5 @@ export const viewport: Viewport = {
 export default async function LangLayout({ children, params }: LayoutProps<'/[lang]'>) {
   const { lang } = await params
   if (!isLang(lang)) notFound()
-  // Giao diện luôn là tiếng Anh nên <html lang="en">; trang bài tiếng Việt tự đặt lang="vi" cho phần bài.
-  return <SiteShell lang={defaultLang}>{children}</SiteShell>
+  return <SiteShell lang={lang}>{children}</SiteShell>
 }

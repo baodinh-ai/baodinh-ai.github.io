@@ -9,7 +9,7 @@ import { postHeading, PostMeta } from './post-item-view'
 
 export function Notebook({ post, chapter, lang }: { post: Post; chapter?: string; lang: Lang }) {
   const { title, description, attrs, descriptionLang } = postHeading(post, lang)
-  const caption = figureCaption(post)
+  const caption = figureCaption(post, lang)
   return (
     <article className="notebook" data-tone={chapterTone(post.chapter)} data-post={postKey(post)}>
       <div className="notebook-page">

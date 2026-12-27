@@ -25,11 +25,11 @@ export function ProjectStatus({ status, lang }: { status: Project['status']; lan
 }
 
 /** Chủ đề của dự án dạng nhãn, không phải link: trang chủ đề chỉ liệt kê bài viết. */
-export function ProjectTags({ tags }: { tags: string[] }) {
+export function ProjectTags({ tags, lang }: { tags: string[]; lang: Lang }) {
   return (
     <ul className="project-tags">
       {tags.map((tag) => (
-        <li key={tag}>{tagLabel(tag)}</li>
+        <li key={tag}>{tagLabel(tag, lang)}</li>
       ))}
     </ul>
   )
@@ -75,7 +75,7 @@ export function ProjectCard({ project, lang, featured = false }: { project: Proj
           <Link href={project.url}>{project.title}</Link>
         </h2>
         <p className="post-item-desc">{project.description}</p>
-        <ProjectTags tags={project.tags} />
+        <ProjectTags tags={project.tags} lang={lang} />
         <ProjectActions links={project.links} lang={lang} />
       </div>
     </article>

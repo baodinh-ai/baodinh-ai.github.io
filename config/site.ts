@@ -38,7 +38,7 @@ export const siteConfig = {
   flags: {
     /** Bật trang /en/projects và mục Projects trên menu. */
     projects: true,
-    /** Bật nhánh /en (mặc định của site) và mục Bài viết (EN) trong Pages CMS. */
+    /** Bật nhánh /en và nút đổi ngôn ngữ ở header và mục Bài viết (EN) trong Pages CMS. */
     english: true,
   },
   /**
@@ -58,8 +58,8 @@ export const siteConfig = {
 } as const
 
 /**
- * Ngôn ngữ của site: giao diện, trang chủ, danh sách bài, chủ đề, series, About đều ở /en/.
- * Bài tiếng Việt vẫn nằm ở /vi/writing/<slug>/ (giữ link cũ) và được liệt kê trên các trang /en/.
+ * Ngôn ngữ của trang gốc /, trang 404 và hreflang x-default. Site có đủ hai bản /en/ và /vi/;
+ * người đọc đổi bằng nút ở header.
  */
 export const defaultLang: Lang = 'en'
 

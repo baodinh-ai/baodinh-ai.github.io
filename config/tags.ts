@@ -46,7 +46,7 @@ export function getTag(slug: string): TagDef | undefined {
   return tagMap.get(slug)
 }
 
-/** Nhãn hiển thị (giao diện chỉ còn tiếng Anh); tag lạ (không có trong danh sách) hiện nguyên slug. */
-export function tagLabel(slug: string, _lang?: 'vi' | 'en'): string {
-  return tagMap.get(slug)?.label.en ?? slug
+/** Nhãn hiển thị theo ngôn ngữ của trang; tag lạ (không có trong danh sách) hiện nguyên slug. */
+export function tagLabel(slug: string, lang: 'vi' | 'en'): string {
+  return tagMap.get(slug)?.label[lang] ?? slug
 }

@@ -7,7 +7,7 @@ export type NavItem = { href: string; label: string; exact?: boolean }
 
 /** Menu chính; đánh dấu mục hiện tại bằng aria-current. */
 export function NavLinks({ items, label }: { items: NavItem[]; label: string }) {
-  const pathname = (usePathname() ?? '').replace(/^\/vi\//, '/en/')
+  const pathname = usePathname() ?? ''
   return (
     <nav aria-label={label} className="site-nav">
       <ul>

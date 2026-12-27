@@ -69,12 +69,12 @@ Mọi giá trị nằm ở đầu `app/globals.css`. Bảng dưới chỉ để 
 - **Sổ** (`notebook.tsx`): bài mới nhất, chữ bên trái, hình bên phải.
 - **Kệ sách** (`bookshelf.tsx`): chọn một cuốn thì mục lục chương đó mở ra bên dưới. Cuốn bìa trơn là chương chưa viết.
 - **Thẻ bài** (`post-item-view.tsx`): hình ở trên, chữ ở dưới, bấm được cả thẻ.
-- Bài đọc xong được đánh dấu "Read". Dấu này chỉ lưu trên máy người đọc.
+- Bài đọc xong được đánh dấu "Read" ("Đã đọc"). Dấu này chỉ lưu trên máy người đọc.
 
 ### Hình của từng bài (`content/figures`)
 
 - Mỗi bài có một hình nét mảnh, vẽ từ chính dữ liệu và seed trong bài đó.
-- Có bài mới thì thêm một hàm vẽ vào `tools/figures/build.py` rồi chạy `python tools/figures/build.py`. Tên file là slug tiếng Anh, chú thích nằm trong `captions.json`. Bài chưa có hình thì trang vẫn chạy, chỉ thiếu hình.
+- Có bài mới thì thêm một hàm vẽ vào `tools/figures/build.py` rồi chạy `python tools/figures/build.py`. Tên file là slug tiếng Anh, chú thích nằm trong `captions.json`, bản tiếng Việt viết tay trong `captions.vi.json`. Bài chưa có hình thì trang vẫn chạy, chỉ thiếu hình.
 - Chỉ dùng năm lớp `f-line`, `f-key`, `f-dot`, `f-key-dot`, `f-area`.
 
 ### Trang đọc

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import type { Lang } from '@/config/site'
 import { getPostTranslation, type Post } from '@/lib/content'
 
 const dir = path.join(process.cwd(), 'content', 'figures')
@@ -32,8 +33,9 @@ export function PostFigure({ post }: { post: Post }) {
   )
 }
 
-export function figureCaption(post: Post): string | undefined {
-  const file = path.join(dir, 'captions.json')
+/** Chú thích tiếng Anh do tools/figures/build.py ghi ra, tiếng Việt viết tay trong captions.vi.json; thiếu thì không hiện. */
+export function figureCaption(post: Post, lang: Lang): string | undefined {
+  const file = path.join(dir, lang === 'vi' ? 'captions.vi.json' : 'captions.json')
   if (!existsSync(file)) return undefined
   return (JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>)[postKey(post)]
 }

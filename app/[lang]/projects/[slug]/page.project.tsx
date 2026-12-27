@@ -6,7 +6,7 @@ import { PostList } from '@/components/post-list'
 import { ProjectActions, ProjectStatus, ProjectTags, projectCover } from '@/components/project-card'
 import { enabledLangs, type Lang } from '@/config/site'
 import { formatDate, getDictionary, isoDay } from '@/i18n'
-import { getProject, getProjectsIn, getProjectTranslation, getPostsRelatedTo } from '@/lib/content'
+import { getProject, getProjectsIn, getPostsRelatedTo } from '@/lib/content'
 import { buildMetadata } from '@/lib/metadata'
 
 export const dynamicParams = false
@@ -19,14 +19,12 @@ export async function generateMetadata({ params }: { params: Promise<{ lang: str
   const { lang, slug } = (await params) as { lang: Lang; slug: string }
   const project = getProject(lang, slug)
   if (!project) return {}
-  const translation = getProjectTranslation(project)
   return buildMetadata({
     lang,
     title: project.title,
     description: project.description,
     path: project.url,
     image: projectCover(project),
-    translations: translation ? { [lang]: project.url, [translation.lang]: translation.url } : undefined,
     noindex: project.draft,
   })
 }
@@ -52,7 +50,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ lang: 
           <span className="meta-sep" />
           <time dateTime={isoDay(project.date)}>{formatDate(project.date, lang)}</time>
         </div>
-        <ProjectTags tags={project.tags} />
+        <ProjectTags tags={project.tags} lang={lang} />
         <ProjectActions links={project.links} lang={lang} />
       </header>
       {cover && (

@@ -1,14 +1,15 @@
 import type { Lang } from '@/config/site'
 import en from './en.json'
+import vi from './vi.json'
 
 export type Dictionary = typeof en
 
-/**
- * Giao diện site chỉ còn tiếng Anh: trang của bài tiếng Việt cũng dùng chữ giao diện tiếng Anh.
- * vi.json được giữ lại để tham khảo, không còn dùng.
- */
-export function getDictionary(_lang?: Lang): Dictionary {
-  return en
+/** Hai file phải có cùng bộ khóa; thiếu khóa nào trong vi.json thì typecheck báo lỗi. */
+const dictionaries: Record<Lang, Dictionary> = { en, vi }
+
+/** Chữ trên giao diện theo ngôn ngữ của trang (/en/... hoặc /vi/...). */
+export function getDictionary(lang: Lang): Dictionary {
+  return dictionaries[lang]
 }
 
 /** Thay {key} trong chuỗi bằng giá trị tương ứng. */
@@ -18,16 +19,14 @@ export function t(template: string, values: Record<string, string | number> = {}
   )
 }
 
-const enDate = new Intl.DateTimeFormat('en-US', {
-  year: 'numeric',
-  month: 'short',
-  day: 'numeric',
-  timeZone: 'UTC',
-})
+const dates: Record<Lang, Intl.DateTimeFormat> = {
+  en: new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' }),
+  vi: new Intl.DateTimeFormat('vi-VN', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }),
+}
 
-/** Ngày kiểu Mỹ trên toàn site: "Oct 17, 2026". */
-export function formatDate(iso: string, _lang?: Lang): string {
-  return enDate.format(new Date(iso))
+/** "Oct 17, 2026" trên trang tiếng Anh, "17 tháng 10, 2026" trên trang tiếng Việt. */
+export function formatDate(iso: string, lang: Lang): string {
+  return dates[lang].format(new Date(iso))
 }
 
 /** Ngày dạng YYYY-MM-DD cho thuộc tính datetime của thẻ <time>. */

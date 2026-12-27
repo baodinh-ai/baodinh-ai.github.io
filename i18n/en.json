@@ -21,7 +21,7 @@
     "deskLamp": "Click the lamp to change the light. You can pet the cat, too.",
     "allProjects": "All projects",
     "readPost": "Read the post",
-    "shelf": "Pick a book to see what's inside. The plain ones aren't written yet.",
+    "shelf": "Pick a book to see what's inside.",
     "intro": "Hi, I'm Bao. I study computer science and work on AI systems. This is where I write about what I've been learning, reading, and building.",
     "latestHeading": "Recent writing",
     "allPosts": "All posts"
@@ -43,12 +43,11 @@
     "related": "Related posts",
     "shareOnX": "Share on X",
     "readTranslation": "Read in Vietnamese",
-    "readEnglish": "Read in English",
     "draft": "Draft",
     "tags": "Topics",
     "type": "Post type",
     "newTab": "opens in a new tab",
-    "inVietnamese": "In Vietnamese"
+    "otherLanguage": "In Vietnamese"
   },
   "series": {
     "chapter": "Chapter {n}",
@@ -127,6 +126,9 @@
   },
   "rss": {
     "title": "{site}",
-    "description": "Recent posts from {site}, in full."
+    "description": "Recent posts from {site}, in full.",
+    "diagram": "Diagram",
+    "chart": "Chart",
+    "seeOnSite": "view on the site"
   }
 }

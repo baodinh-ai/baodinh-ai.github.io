@@ -90,8 +90,8 @@ Don't write a summary that could fit any post.
 
 ## Vietnamese posts
 
-Some posts are written in Vietnamese and live at `/vi/writing/<slug>/`. They are listed on the
-English site with an "In Vietnamese" note. Give them `englishTitle` and `englishDescription` in
+The whole site exists in English (`/en/`) and Vietnamese (`/vi/`). A Vietnamese post without a
+translation is still listed on the English pages with an "In Vietnamese" note, so give it `englishTitle` and `englishDescription` in
 the frontmatter, written from the actual content. Don't machine-translate a whole post and
 publish it as finished; a translation is a new post (`content/posts/en/`, with `translationOf`).
 
@@ -109,8 +109,11 @@ publish it as finished; a translation is a new post (`content/posts/en/`, with `
   "Bao Dinh — Notes on AI and Engineering".
 - Dates: "Nov 17, 2026".
 
-UI strings live in `i18n/en.json`; series text in `config/series.ts`; topic labels in
-`config/tags.ts`; the About page in `content/pages/about.en.mdx`.
+Vietnamese interface text follows the same rules: short, "mình" and "bạn", dates like
+"17 tháng 11, 2026". Its home title is "Bao Dinh — Ghi chép về AI và kỹ thuật".
+
+UI strings live in `i18n/en.json` and `i18n/vi.json` (same keys in both); series text in `config/series.ts`; topic labels in
+`config/tags.ts`; the About page in `content/pages/about.en.mdx` and `about.vi.mdx`.
 
 ## Review checklist
 

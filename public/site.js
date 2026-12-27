@@ -59,6 +59,24 @@
     }
   }
 
+  /* ---------------- Đổi ngôn ngữ ---------------- */
+  function initLangToggle() {
+    document.querySelectorAll('.lang-toggle a').forEach(function (link) {
+      link.addEventListener('click', function () {
+        try {
+          localStorage.setItem('lang', link.getAttribute('hreflang'))
+        } catch {
+          // Không lưu được thì link vẫn mở đúng trang.
+        }
+        // Đang lọc bài thì giữ nguyên bộ lọc; ô tìm kiếm thì bỏ vì chữ thuộc ngôn ngữ cũ.
+        if (!document.querySelector('[data-writing-filter]')) return
+        var params = new URLSearchParams(location.search)
+        params.delete('q')
+        link.search = params.toString()
+      })
+    })
+  }
+
   /* ---------------- Nút sao chép code ---------------- */
   function initCopyButtons() {
     var buttons = document.querySelectorAll('[data-copy-code]')
@@ -430,6 +448,7 @@
 
   function init() {
     initThemeToggle()
+    initLangToggle()
     initCopyButtons()
     // Đếm bài đã đọc trước khi bộ lọc lấy chữ của từng thẻ để tìm.
     initReadMarks()
