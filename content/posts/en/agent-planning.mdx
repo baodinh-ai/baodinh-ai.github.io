@@ -1,0 +1,214 @@
+---
+title: 'Does an Agent Need a Plan?'
+description: 'I made the agent plan first, in words or as code, and compared that with deciding as it goes. The plan in words didn’t help, and the plan as code invented the whole blog.'
+slug: agent-planning
+lang: en
+type: guide
+date: 2027-03-22
+tags: [agents, llm, evaluation]
+draft: true
+series: ml-den-agent
+chapter: 8
+order: 70
+translationOf: agent-planning
+related:
+  - agent-loop
+  - evaluating-agents
+  - prompting
+visuals:
+  - kind: image
+    id: four-ways
+    src: /images/posts/agent-planning/four-ways.svg
+    srcDark: /images/posts/agent-planning/four-ways-dark.svg
+    alt: 'Runs right out of 36 for five ways of working: step by step 29, plan in words 32, plan as code 1, checked by code 29, fixed steps 18'
+    caption: 'Figure 1. Twelve tasks, three runs each, with each way of working. The right-hand column is how many tokens the model wrote per run'
+---
+
+I asked the agent what the [first regression post](/en/writing/machine-learning-with-linear-regression/) predicts for the 75 m² house if the seed changes from 42 to 7. This time I made it think everything through first: write one program that does all the steps, and run it exactly once. It answered:
+
+```text
+Answer: The predicted price for the 75 m² house is 2.7 billion dong.
+```
+
+The right answer is 3.96. I had told it that `find_posts` and `read_code` were ready to use for getting the post's code. Its program starts like this:
+
+```python
+from urllib.request import urlopen
+
+def find_posts(query):
+    url = "https://www.reddit.com/search/?q=" + query
+    html = urlopen(url)
+    …
+```
+
+It hadn't seen the blog yet, so it rewrote both functions and went looking on Reddit. The request failed because the address had spaces in it, and the 2.7 comes from nowhere at all.
+
+The usual advice is to make the agent plan first. I wanted to know what actually helps it: having a plan, or having something check the answer.
+
+## Five ways to do the same task
+
+The model, the tools and the [twelve tasks](/en/writing/evaluating-agents/) stay the same. Only the way the agent is driven changes. The first way is the old loop, deciding as it goes. The second makes it write a plan in words before it may do anything:
+
+```python title="plans.py"
+def in_words(task, seed=0, log=None):   # the plan is text
+    m = [{"role": "system", "content": SYSTEM},
+         {"role": "user", "content": task +
+          "\n\nFirst write only a plan of three to five steps. "
+          "Don't do anything yet."}]
+    m.append(say(m, TOOLS, seed, log, tool_choice="none"))
+    m.append({"role": "user",
+              "content": "Now carry out that plan."})
+    return loop(m, TOOLS, seed, log=log)
+```
+
+The third way drops the loop. The model writes one program that does everything from start to finish and can call `find_posts` and `read_code` directly, and I run it once. Here the plan is code.
+
+```python title="plans.py"
+def last_block(reply):         # the last ```python block
+    blocks = re.findall(r"```(?:python)?\n(.*?)```",
+                        reply["content"], re.S)
+    return blocks[-1] if blocks else None
+
+def in_code(task, seed=0, log=None):    # the plan is a program
+    from new_tools import run_ready
+    m = [{"role": "user", "content": task +
+          "\n\nWrite one Python program that does all of this in "
+          "a single run. Two functions are ready to use: "
+          "find_posts(query) returns lines of 'slug: title', "
+          "read_code(slug) returns a post's code as a string; "
+          "edit that string and run it with exec. Reply with "
+          "one ```python block only."}]
+    reply = say(m, None, seed, log)
+    m.append(reply)
+    code = last_block(reply)
+    out = run_ready(code) if code else "No code found."
+    m.append({"role": "tool", "tool_call_id": "1",
+              "content": out})
+    q = [m[0], reply, {"role": "user", "content":
+         f"The program printed:\n{out}\n\nAnswer the original "
+         'task with exactly one line that starts with "Answer:".'}]
+    m.append(say(q, None, seed, log))
+    return m
+```
+
+The fourth way has no plan at all. When the agent answers, a few lines of code use `unsourced` from the evaluation post to see whether every number appeared in some tool's output. If one didn't, the answer goes back with a note, at most twice.
+
+```python title="plans.py"
+def checked(task, seed=0, log=None):  # code checks the answer
+    m = [{"role": "system", "content": SYSTEM},
+         {"role": "user", "content": task}]
+    for attempt in range(3):
+        loop(m, TOOLS, seed, log=log,
+             max_steps=12 if attempt == 0 else 6)
+        if m[-1]["role"] == "tool" or attempt == 2:
+            break
+        loose = unsourced(m)
+        if not answer(m):
+            note = 'There is no "Answer:" line yet.'
+        elif loose:
+            those = ", ".join(f"{v:g}" for v in loose)
+            note = ("No tool printed these numbers from your "
+                    f"answer: {those}. Run code to get them, "
+                    "then answer again.")
+        elif not any(x["role"] == "tool" for x in m):
+            note = ("You haven't used any tool. Find and run "
+                    "the code first.")
+        else:
+            break
+        m.append({"role": "user", "content": note})
+    return m
+```
+
+The last one is for comparison: a [fixed series of steps](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/en/plans.py) that I wrote. Code searches for posts, the model picks one, code fetches it, the model writes a program, code runs it, the model answers. The model never gets to decide what happens next.
+
+## Results
+
+```python
+import json
+from tasks import TASKS, correct, unsourced
+
+def table(name, label):
+    runs = [json.loads(line)
+            for line in open(f"results/{name}.jsonl")]
+    good = [r for r in runs
+            if correct(r["task"], r["messages"])]
+    sourced = sum(not unsourced(r["messages"]) for r in good)
+    cost = [c for r in runs for c in r["cost"]]
+    n = len(runs)
+    written = sum(c["completion_tokens"] for c in cost) / n
+    each = "".join(
+        str(sum(r["task"] == t for r in good)) for t in TASKS)
+    print(f"{label:18s} {len(good):2d}/36  {sourced:7d}"
+          f"  {len(cost) / n:5.1f}  {written:6.0f}  {each}")
+
+print(f"{'':18s} right  sourced  steps  tokens  tasks 1–12")
+for name, label in [("base", "step by step"),
+                    ("base_again", "same, second run"),
+                    ("in_words", "plan in words"),
+                    ("in_code", "plan as code"),
+                    ("checked", "checked by code"),
+                    ("fixed", "fixed steps")]:
+    table(name, label)
+```
+
+```text
+                   right  sourced  steps  tokens  tasks 1–12
+step by step       29/36       29    6.0    1269  330333322232
+same, second run   32/36       32    5.6    1033  330333323333
+plan in words      32/36       32    6.6    1322  330333333323
+plan as code        1/36        0    2.0    1330  000000000001
+checked by code    29/36       29    5.4     990  330333312323
+fixed steps        18/36       18    3.4    1558  201213311211
+```
+
+In the last column each digit is one task, from 1 to 12, and says how many of its three runs were right.
+
+The plan in words comes out three runs ahead, and I'd like to believe it. But when I ran the plain loop a second time for [the evaluation post](/en/writing/evaluating-agents/), changing nothing, it went from 29 to 32 as well. In Vietnamese the plan in words scored 29, the same as the loop. So I see no gain.
+
+An [August paper](https://arxiv.org/abs/2608.11386) found something similar: this group gave agents a tool for jotting down their reasoning, and it did little to change how they worked. They tested larger models on fixing software. Here it's a 4B model on small jobs.
+
+Having code check the answer left the score exactly where it was. The last two ways, writing the whole program at once and following steps I had fixed in advance, are both far behind.
+
+<Visual id="four-ways" />
+
+## Where the plans go wrong
+
+Nothing is wrong with the plans in words. Here is the one for the 500 houses:
+
+```text
+1. Use find_posts to search for the first linear regression post.
+2. Use read_code to retrieve the code of that post.
+3. Modify the code to use 500 houses instead of 20 and use
+   run_python to execute the modified code …
+```
+
+Find, read, run. Without a plan it goes through the same three steps. The places where it does trip, such as copying a title along with the post name or looking for a GAN post that doesn't exist, only show up on the way, so no plan mentions them.
+
+The plans as code go wrong like the one at the top. Of the 36 programs, 31 define their own `find_posts` or `read_code` and then compute on made-up data. The house that should go from 4.20 to 4.13 billion dong went "from 1.4000 to 1.4005" in one run and "73526.69 to 75039.75" in another. The one run marked right wrote a small fake blog, printed nothing at all, and answered "2" anyway.
+
+Going step by step doesn't make the model better at thinking ahead. It makes it look at the blog before writing the next word.
+
+## What code can check
+
+In all 36 runs, the checking code never once had anything to say. That explains why the score didn't move, and it surprised me, so I went back to the seven runs the old loop got wrong. Five of them have no answer at all. The other two have a wrong answer in which every number came out of a tool.
+
+```text
+Task 8, the degree-9 error with 200 houses.
+"Answer: 0.131"
+```
+
+The agent did run code, and the code did print 0.131. On the way it had rewritten the lines that draw the 200 houses, so they were no longer the post's houses. When this agent is wrong, it has usually run the wrong thing or read the wrong line, and its numbers are perfectly well sourced.
+
+The plan written as code shows the same thing more plainly: 17 of its wrong answers would pass this check, since the made-up program printed those numbers itself.
+
+## My own steps did worse
+
+I expected the last way to win, since all these tasks follow the same find, read, run that I had written down. The search did its part: apart from the GAN task, which has no post, the right one was in the list every time. But in 9 of 33 runs the model picked a different post, and in 2 it said the blog has none.
+
+With the right post it got 17 of 22. With the wrong one it got none, because after that step my code has no way back to the search. In the loop, opening the wrong post costs one extra step.
+
+## Limits
+
+These tasks are short, mostly four to six steps. On something dozens of steps long, a plan written down so nothing gets forgotten may well earn its keep, and I haven't tried that. I also wrote the fixed steps once and left them alone. Letting it pick again after a failed run would surely help, but add a few of those ways back and what you have is a loop.
+
+All five ways can be rerun in the [notebook for this post](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/en/8-5.ipynb).

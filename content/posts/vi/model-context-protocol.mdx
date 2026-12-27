@@ -1,0 +1,266 @@
+---
+title: 'Từng tin nhắn đi qua dây trong MCP'
+description: 'Một máy chủ MCP viết tay dài 56 dòng, không dùng thư viện. In ra từng tin nhắn đi và về theo bản đặc tả 2026-07-28, bản đã bỏ bước bắt tay mà nhiều hướng dẫn vẫn còn dạy.'
+englishTitle: 'What Goes over the Wire in MCP'
+englishDescription: 'An MCP server written by hand in 57 lines, no library. Every message in and out is printed, following the 2026-07-28 spec, which dropped the handshake that many tutorials still teach.'
+slug: model-context-protocol
+lang: vi
+type: note
+date: 2027-03-25
+tags:
+  - agents
+  - llm
+draft: true
+series: ml-den-agent
+chapter: 8
+order: 72
+related:
+  - tool-calling
+  - designing-tools
+  - agent-loop
+visuals:
+  - kind: image
+    id: bo-bat-tay
+    src: /images/posts/model-context-protocol/bo-bat-tay.svg
+    srcDark: /images/posts/model-context-protocol/bo-bat-tay-dark.svg
+    alt: 'Hai cột so sánh. Bản 2025-11-25: máy khách gửi initialize, nhận trả lời, gửi thông báo initialized, rồi mới gọi được công cụ. Bản 2026-07-28: gọi công cụ ngay, mỗi tin nhắn tự mang theo phiên bản.'
+    caption: 'Hình 1. Bên trái là những gì phải đi qua dây trước lần gọi công cụ đầu tiên theo bản cũ, bên phải là bản mới.'
+---
+
+Ba công cụ của agent trong chương này là ba hàm Python nằm chung một chương trình. Muốn dùng chúng ở một ứng dụng khác thì phải chép code sang. **MCP** (Model Context Protocol) là quy ước chung để khỏi phải chép: công cụ nằm ở một chương trình riêng, ai nói đúng quy ước thì gọi được.
+
+Các hướng dẫn mình đọc đều bắt đầu bằng `pip install` một thư viện, và sau đó thì không thấy gì đi qua dây nữa. Mình viết tay một máy chủ để xem.
+
+## Một lần gọi
+
+Trên cùng một máy, máy chủ MCP là một chương trình con. Máy khách ghi JSON vào đầu vào của nó, mỗi tin nhắn một dòng, rồi đọc câu trả lời ở đầu ra. Đây là một lần gọi `tim_bai`, dòng đi và dòng về:
+
+```text
+→ {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "tim_bai", "arguments": {"tu_khoa": "AdaBoost"}, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"name": "agent", "version": "1.0"}, "io.modelcontextprotocol/clientCapabilities": {}}}} 
+← {"jsonrpc": "2.0", "id": 3, "result": {"resultType": "complete", "content": [{"type": "text", "text": "adaboost: AdaBoost: học từ những chỗ đã sai\ngradient-boosting: Gradient boosting từ con số không"}], "isError": false, "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "blog", "version": "1.0"}}}}
+
+adaboost: AdaBoost: học từ những chỗ đã sai
+gradient-boosting: Gradient boosting từ con số không
+```
+
+Dòng đi là một yêu cầu theo [JSON-RPC 2.0](https://www.jsonrpc.org/specification): số thứ tự, tên việc, tham số. Dòng về mang cùng số thứ tự đó, nên gửi nhiều yêu cầu một lúc vẫn biết câu nào trả lời câu nào. Phần chữ mà mô hình sẽ đọc nằm trong `content`.
+
+Phần `_meta` dài nhất lại không liên quan tới tìm bài. Nó nói máy khách là ai, dùng bản đặc tả nào, và làm được thêm những gì. Tin nhắn nào cũng phải mang theo phần này.
+
+## Máy chủ
+
+```python title="may_mcp.py"
+import json
+import sys
+
+from cong_cu import BO
+from tac_tu import mo_ta
+
+BAN = "2026-07-28"
+META = "io.modelcontextprotocol/"
+BO = {t: BO[t] for t in ("tim_bai", "doc_code")}
+
+def xu_ly(cach, p):
+    m = p.get("_meta", {})
+    ban = m.get(META + "protocolVersion")
+    if not ban or META + "clientCapabilities" not in m:
+        return -32602, "Invalid params: _meta"
+    if ban != BAN:
+        return -32022, "Unsupported protocol version", {
+            "supported": [BAN], "requested": ban}
+    if cach == "server/discover":
+        return {"supportedVersions": [BAN],
+                "capabilities": {"tools": {}},
+                "ttlMs": 3_600_000, "cacheScope": "public"}
+    if cach == "tools/list":
+        ds = [t["function"] for t in mo_ta(BO)]
+        return {"tools": [{"name": t["name"],
+                           "description": t["description"],
+                           "inputSchema": t["parameters"]}
+                          for t in ds],
+                "ttlMs": 3_600_000, "cacheScope": "public"}
+    if cach == "tools/call":
+        try:
+            chu = BO[p["name"]][0](**p.get("arguments", {}))
+            loi = False
+        except Exception as e:
+            chu, loi = f"Lỗi {type(e).__name__}: {e}", True
+        return {"content": [{"type": "text", "text": chu}],
+                "isError": loi}
+    return -32601, "Method not found"
+
+for dong in sys.stdin:
+    tin = json.loads(dong)
+    if "id" not in tin:        # thông báo thì không trả lời
+        continue
+    kq = xu_ly(tin["method"], tin.get("params", {}))
+    ra = {"jsonrpc": "2.0", "id": tin["id"]}
+    if isinstance(kq, tuple):
+        ra["error"] = dict(
+            zip(("code", "message", "data"), kq))
+    else:
+        ra["result"] = {
+            "resultType": "complete", **kq, "_meta": {
+                META + "serverInfo": {"name": "blog",
+                                      "version": "1.0"}}}
+    print(json.dumps(ra, ensure_ascii=False), flush=True)
+```
+
+Có ba việc. `server/discover` nói máy chủ hiểu những bản nào. `tools/list` đưa ra danh sách công cụ, và phần `inputSchema` chính là mẩu JSON mà `mo_ta` đã viết cho mô hình ở [bài gọi công cụ](/vi/writing/tool-calling/). `tools/call` chạy một công cụ. Còn lại là đọc và ghi từng dòng.
+
+`ttlMs` cho máy khách biết danh sách này dùng lại được trong bao lâu, ở đây là một giờ. `cacheScope` là `public` vì danh sách giống nhau với mọi người.
+
+```text
+→ {"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"name": "agent", "version": "1.0"}, "io.modelcontextprotocol/clientCapabilities": {}}}} 
+← {"jsonrpc": "2.0", "id": 1, "result": {"resultType": "complete", "supportedVersions": ["2026-07-28"], "capabilities": {"tools": {}}, "ttlMs": 3600000, "cacheScope": "public", "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "blog", "version": "1.0"}}}}
+```
+
+## Hai loại lỗi
+
+Gọi đúng cách nhưng công cụ hỏng thì khác với gọi sai cách. Đây là khi hỏi một bài không tồn tại:
+
+```text
+→ {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "doc_code", "arguments": {"slug": "khong-co-bai-nay"}, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"name": "agent", "version": "1.0"}, "io.modelcontextprotocol/clientCapabilities": {}}}} 
+← {"jsonrpc": "2.0", "id": 4, "result": {"resultType": "complete", "content": [{"type": "text", "text": "Lỗi KeyError: 'khong-co-bai-nay'"}], "isError": true, "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "blog", "version": "1.0"}}}}
+```
+
+Đây vẫn là một `result` bình thường, có thêm `isError: true`. Dòng lỗi được đưa cho mô hình đọc, để nó thử tên bài khác, giống cách [vòng lặp agent](/vi/writing/agent-loop/) xử lý lỗi. Còn nếu bản thân yêu cầu sai quy ước thì máy chủ trả về `error`, và đó là việc của người viết máy khách.
+
+Có thể thử loại thứ hai bằng cách gửi đúng tin nhắn mở đầu trong các hướng dẫn cũ:
+
+```python
+# máy khách theo bản cũ: bắt tay trước
+import json
+
+k.p.stdin.write(json.dumps({
+    "jsonrpc": "2.0", "id": 99, "method": "initialize",
+    "params": {"protocolVersion": "2025-11-25"}}) + "\n")
+k.p.stdin.flush()
+print(k.p.stdout.readline() or "(không trả lời)")
+```
+
+```text
+{"jsonrpc": "2.0", "id": 99, "error": {"code": -32602, "message": "Invalid params: _meta"}}
+```
+
+## Vì sao hướng dẫn cũ không chạy nữa
+
+Trước đây phải bắt tay: máy khách gửi `initialize`, đợi trả lời, gửi thêm một thông báo là đã xong, rồi mới được gọi công cụ. Hai bên nhớ kết quả của lần bắt tay đó trong cả phiên.
+
+[Bản 2026-07-28](https://blog.modelcontextprotocol.io/posts/2026-07-28/) bỏ cả bắt tay lẫn phiên. Đổi lại, tin nhắn nào cũng tự mang đủ thông tin, và đó là lý do `_meta` lặp đi lặp lại. Với hai chương trình trên cùng một máy thì khác biệt không đáng kể. Với một máy chủ trên mạng thì có: yêu cầu nào rơi vào máy nào cũng trả lời được, không cần máy nào nhớ ai đang nói chuyện với mình.
+
+<Visual id="bo-bat-tay" />
+
+Máy khách muốn nói chuyện được với cả hai đời thì gửi `server/discover` trước. Máy chủ cũ không hiểu câu này, và đó là dấu hiệu để quay về `initialize`.
+
+## Nối vào agent
+
+Máy khách cũng viết tay, thêm bốn mươi dòng nữa.
+
+```python title="khach_mcp.py"
+class Khach:
+    def __init__(self, lenh, xem=False):
+        self.p = subprocess.Popen(
+            lenh, text=True, stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE)
+        self.so, self.xem = 0, xem
+
+    def gui(self, cach, **p):
+        self.so += 1
+        p["_meta"] = {META + "protocolVersion": "2026-07-28",
+                      META + "clientInfo": {"name": "agent",
+                                            "version": "1.0"},
+                      META + "clientCapabilities": {}}
+        tin = json.dumps({"jsonrpc": "2.0", "id": self.so,
+                          "method": cach, "params": p},
+                         ensure_ascii=False)
+        self.p.stdin.write(tin + "\n")
+        self.p.stdin.flush()
+        ra = self.p.stdout.readline()
+        if self.xem:
+            print("→", tin, "\n←", ra)
+        ra = json.loads(ra)
+        if "error" in ra:
+            raise RuntimeError(ra["error"]["message"])
+        return ra["result"]
+
+    def goi(self, ten, **doi_so):
+        kq = self.gui("tools/call", name=ten,
+                      arguments=doi_so)
+        return "".join(c["text"] for c in kq["content"])
+
+    def bo(self):              # đúng dạng mà agent nhận
+        ra = {}
+        for t in self.gui("tools/list")["tools"]:
+            can = {k: v["description"] for k, v in
+                   t["inputSchema"]["properties"].items()}
+            ham = (lambda ten: lambda **d: self.goi(ten, **d))
+            ra[t["name"]] = (ham(t["name"]), t["description"],
+                             can)
+        return ra
+```
+
+Hàm `bo` đổi danh sách từ máy chủ về đúng dạng mà vòng lặp của agent đang dùng. Vì vậy agent không cần sửa gì, và nó cũng không biết hai trong ba công cụ của mình đang nằm ở một chương trình khác.
+
+```python
+from cong_cu import BO
+from tac_tu import chay
+from viec import VIEC
+
+k.xem = False
+bo["chay_python"] = BO["chay_python"]
+tin = chay(VIEC[4][0], bo)
+print([goi["function"]["name"] for t in tin
+       for goi in t.get("tool_calls") or []])
+print(tin[-1]["content"])
+```
+
+```text
+['tim_bai', 'doc_code', 'chay_python', 'chay_python']
+Với 20 căn nhà, giá dự đoán của căn 75 m² là khoảng **4.20 tỷ
+  đồng**.
+
+Với 500 căn nhà, giá dự đoán của căn 75 m² là khoảng **4.13 tỷ
+  đồng**.
+
+Đáp án: Giá dự đoán đổi từ 4.20 tỷ thành 4.13 tỷ.
+```
+
+## Danh sách công cụ cũng tốn chỗ
+
+MCP làm cho việc cắm thêm công cụ rất dễ. Mỗi công cụ cắm vào lại là một đoạn mô tả mà mô hình phải đọc ở mọi lượt, dù có dùng tới hay không.
+
+```python
+from may import hoi_may
+
+def token(bo):
+    ra = hoi_may([{"role": "user", "content": "Chào"}], bo,
+                 max_tokens=1)
+    return ra["usage"]["prompt_tokens"]
+
+khong = token(None)
+print("không có công cụ:", khong, "token")
+for n in (1, 2, 3):
+    phan = dict(list(bo.items())[:n])
+    print(f"{n} công cụ: thêm {token(phan) - khong} token")
+nhieu = {f"cong_cu_{i}": bo["doc_code"] for i in range(50)}
+print(f"50 công cụ: thêm {token(nhieu) - khong} token")
+```
+
+```text
+không có công cụ: 14 token
+1 công cụ: thêm 272 token
+2 công cụ: thêm 345 token
+3 công cụ: thêm 420 token
+50 công cụ: thêm 3991 token
+```
+
+Khoảng 200 token đầu là lời dặn cách gọi công cụ, chỉ tốn một lần. Sau đó mỗi công cụ thêm chừng 75 token, dù mô tả của mình chỉ dài một câu. Cắm vài máy chủ có tổng cộng 50 công cụ thì mô hình phải đọc gần 4.000 token trước khi tới câu hỏi, dài gần gấp đôi cả cuộc trò chuyện của [việc 500 căn nhà](/vi/writing/agent-loop/).
+
+## Giới hạn
+
+Máy chủ này chỉ có công cụ. MCP còn định nghĩa tài liệu để đọc, mẫu prompt, và một lối chạy qua HTTP có đăng nhập. Đó là những chỗ nên dùng [thư viện chính thức](https://github.com/modelcontextprotocol/python-sdk), nhất là phần đăng nhập.
+
+Máy chủ cũng tin mọi thứ nó nhận được, vì ở đây chính mình viết máy khách. Chiều ngược lại đáng lo hơn: chữ mà công cụ trả về đi thẳng vào hội thoại của mô hình, và chữ đó có thể do người lạ viết. [Bài sau](/vi/writing/prompt-injection/) thử chuyện đó.
+
+Máy chủ và máy khách nằm trong [notebook của bài](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/vi/8-7.ipynb).

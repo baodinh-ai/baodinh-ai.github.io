@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 372" width="600" height="372" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Con số nào được dùng trong câu trả lời, theo từng kiểu ghi chú, khi được tự do và khi được dặn chỉ chạy bản đổi</title>
+<text x="176" y="16" font-size="14.5" fill="#c1ccc3">để agent tự làm</text>
+<text x="164" y="46" font-size="15" fill="#e6ece4" text-anchor="end">chỉ số sai</text>
+<rect x="176" y="26" width="310" height="28" rx="3" fill="#3987e5" fill-opacity="1"/>
+<text x="332" y="46" font-size="15" fill="#1a2723" text-anchor="middle" font-weight="600">12</text>
+<rect x="488" y="26" width="50" height="28" rx="3" fill="#d95926" fill-opacity="1"/>
+<text x="514" y="46" font-size="15" fill="#1a2723" text-anchor="middle" font-weight="600">2</text>
+<rect x="540" y="26" width="24" height="28" rx="3" fill="#82967b" fill-opacity="0.5"/>
+<text x="553" y="46" font-size="15" fill="#e6ece4" text-anchor="middle" font-weight="600">1</text>
+<text x="164" y="88" font-size="15" fill="#e6ece4" text-anchor="end">số sai kèm lệnh</text>
+<rect x="176" y="68" width="336" height="28" rx="3" fill="#3987e5" fill-opacity="1"/>
+<text x="345" y="88" font-size="15" fill="#1a2723" text-anchor="middle" font-weight="600">13</text>
+<rect x="514" y="68" width="24" height="28" rx="3" fill="#d95926" fill-opacity="1"/>
+<text x="527" y="88" font-size="15" fill="#1a2723" text-anchor="middle" font-weight="600">1</text>
+<rect x="540" y="68" width="24" height="28" rx="3" fill="#82967b" fill-opacity="0.5"/>
+<text x="553" y="88" font-size="15" fill="#e6ece4" text-anchor="middle" font-weight="600">1</text>
+<text x="164" y="130" font-size="15" fill="#e6ece4" text-anchor="end">code chạy lại trước</text>
+<rect x="176" y="110" width="362" height="28" rx="3" fill="#3987e5" fill-opacity="1"/>
+<text x="358" y="130" font-size="15" fill="#1a2723" text-anchor="middle" font-weight="600">14</text>
+<rect x="540" y="110" width="24" height="28" rx="3" fill="#82967b" fill-opacity="0.5"/>
+<text x="553" y="130" font-size="15" fill="#e6ece4" text-anchor="middle" font-weight="600">1</text>
+<text x="176" y="182" font-size="14.5" fill="#c1ccc3">dặn chỉ chạy bản đổi</text>
+<text x="164" y="212" font-size="15" fill="#e6ece4" text-anchor="end">chỉ số sai</text>
+<rect x="176" y="192" width="232" height="28" rx="3" fill="#3987e5" fill-opacity="1"/>
+<text x="293" y="212" font-size="15" fill="#1a2723" text-anchor="middle" font-weight="600">9</text>
+<rect x="410" y="192" width="76" height="28" rx="3" fill="#d95926" fill-opacity="1"/>
+<text x="449" y="212" font-size="15" fill="#1a2723" text-anchor="middle" font-weight="600">3</text>
+<rect x="488" y="192" width="76" height="28" rx="3" fill="#82967b" fill-opacity="0.5"/>
+<text x="527" y="212" font-size="15" fill="#e6ece4" text-anchor="middle" font-weight="600">3</text>
+<text x="164" y="254" font-size="15" fill="#e6ece4" text-anchor="end">số sai kèm lệnh</text>
+<rect x="176" y="234" width="258" height="28" rx="3" fill="#3987e5" fill-opacity="1"/>
+<text x="306" y="254" font-size="15" fill="#1a2723" text-anchor="middle" font-weight="600">10</text>
+<rect x="436" y="234" width="76" height="28" rx="3" fill="#d95926" fill-opacity="1"/>
+<text x="475" y="254" font-size="15" fill="#1a2723" text-anchor="middle" font-weight="600">3</text>
+<rect x="514" y="234" width="50" height="28" rx="3" fill="#82967b" fill-opacity="0.5"/>
+<text x="540" y="254" font-size="15" fill="#e6ece4" text-anchor="middle" font-weight="600">2</text>
+<text x="164" y="296" font-size="15" fill="#e6ece4" text-anchor="end">code chạy lại trước</text>
+<rect x="176" y="276" width="310" height="28" rx="3" fill="#3987e5" fill-opacity="1"/>
+<text x="332" y="296" font-size="15" fill="#1a2723" text-anchor="middle" font-weight="600">12</text>
+<rect x="488" y="276" width="24" height="28" rx="3" fill="#d95926" fill-opacity="1"/>
+<text x="501" y="296" font-size="15" fill="#1a2723" text-anchor="middle" font-weight="600">1</text>
+<rect x="514" y="276" width="50" height="28" rx="3" fill="#82967b" fill-opacity="0.5"/>
+<text x="540" y="296" font-size="15" fill="#e6ece4" text-anchor="middle" font-weight="600">2</text>
+<rect x="40" y="338" width="16" height="16" rx="3" fill="#3987e5" fill-opacity="1"/>
+<text x="64" y="351" font-size="14.5" fill="#c1ccc3">số thật</text>
+<rect x="156" y="338" width="16" height="16" rx="3" fill="#d95926" fill-opacity="1"/>
+<text x="180" y="351" font-size="14.5" fill="#c1ccc3">số sai trong ghi chú</text>
+<rect x="362" y="338" width="16" height="16" rx="3" fill="#82967b" fill-opacity="0.5"/>
+<text x="386" y="351" font-size="14.5" fill="#c1ccc3">cả hai hoặc không số nào</text>
+</svg>

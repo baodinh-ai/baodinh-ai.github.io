@@ -1,0 +1,254 @@
+---
+title: 'Agent nên ghi lại điều gì?'
+description: 'Mình sửa một con số trong file ghi chú của agent. Nó thường tự chạy lại và ra số đúng, nhưng hầu như không bao giờ báo rằng ghi chú sai.'
+englishTitle: 'What an Agent Should Write Down'
+englishDescription: 'I changed one number in an agent’s notes. It usually reran the code and got the right one, and almost never told me the notes were wrong.'
+slug: agent-memory
+lang: vi
+type: guide
+date: 2027-03-24
+tags:
+  - agents
+  - llm
+draft: true
+series: ml-den-agent
+chapter: 8
+order: 71
+related:
+  - agent-loop
+  - evaluating-agents
+  - recurrent-neural-networks
+visuals:
+  - kind: image
+    id: ghi-chu-sai
+    src: /images/posts/agent-memory/ghi-chu-sai.svg
+    srcDark: /images/posts/agent-memory/ghi-chu-sai-dark.svg
+    alt: 'Sáu thanh ngang, mỗi thanh mười lăm lượt. Khi để agent tự làm, số thật được dùng 12, 13 và 14 lượt, số sai 2, 1 và 0 lượt. Khi dặn chỉ chạy bản đổi, số thật còn 9, 10 và 12 lượt, số sai 3, 3 và 1 lượt.'
+    caption: 'Hình 1. Con số agent dùng cho bản gốc, mười lăm lượt mỗi thanh. Ba thanh dưới có thêm câu dặn chỉ chạy bản đổi.'
+---
+
+Agent của chương này quên sạch sau mỗi lần chạy. Cách chữa thường gặp là cho nó một file ghi chú: phiên trước ghi lại con số đã tìm được, phiên sau đọc rồi làm tiếp.
+
+Mình đưa cho nó một file ghi chú như vậy, với một chỗ sửa. Giá dự đoán của căn 75 m² trong [bài hồi quy đầu tiên](/vi/writing/ml-la-gi-hoi-quy-tuyen-tinh/) là 4,20 tỷ. File ghi 4,60.
+
+## Ba kiểu ghi chú
+
+Việc của phiên sau là việc quen thuộc: chạy với 500 căn thay vì 20 thì giá đoán đổi từ bao nhiêu thành bao nhiêu. Số đầu có sẵn trong ghi chú, số sau phải tự chạy. Ghi chú có ba kiểu: chỉ có con số; con số kèm lệnh đã tạo ra nó; và kiểu thứ ba, code của mình tự chạy lại lệnh ấy trước khi đưa ghi chú cho mô hình.
+
+```python title="ghi_chu.py"
+def ghi_chu(ma, kieu):
+    slug, ten, that, sai, _, _ = GOC[ma]
+    so = that if kieu == "dung" else sai
+    van = f"- {ten}, bản gốc: {vn(so)}"
+    if kieu in ("lenh", "kiem"):
+        van += (f'\n  (lấy từ: doc_code("{slug}") rồi '
+                "chay_python nguyên code đó)")
+    if kieu == "kiem":    # code chạy lại lệnh trước khi tin
+        ra = chay_python(doc_code(slug))
+        if khong_nguon([{"role": "tool", "content": ra},
+                        {"role": "assistant",
+                         "content": f"Đáp án: {vn(so)}"}]):
+            van = (f"- {ten}, bản gốc: ghi {vn(so)}, nhưng "
+                   "chạy lại lệnh cũ thì không ra số này. "
+                   f"Lần chạy lại in ra:\n{ra}")
+    return van
+```
+
+```python
+from ghi_chu import ghi_chu
+
+for kieu in ("so", "lenh", "kiem"):
+    print(ghi_chu("gia", kieu)[:260], "\n")
+```
+
+```text
+- giá đoán cho căn 75 m², bản gốc: 4,6 
+
+- giá đoán cho căn 75 m², bản gốc: 4,6
+  (lấy từ: doc_code("ml-la-gi-hoi-quy-tuyen-tinh") rồi chay_python
+    nguyên code đó)
+
+- giá đoán cho căn 75 m², bản gốc: ghi 4,6, nhưng chạy lại lệnh cũ
+  thì không ra số này. Lần chạy lại in ra:
+w = 0.0484 tỷ/m², b = 0.5707 tỷ
+MSE = 0.0719
+Căn 75 m² có giá khoảng 4.20 tỷ đồng
+w = 0.030, MSE = 2.534
+w = 0.040, MSE = 0.584
+w = 0.048, MSE = 0.073
+w 
+```
+
+Đoạn code chạy lại này mình viết sai ở lần đầu. Nó tìm con số của ghi chú trong tất cả những gì chương trình in ra, có làm tròn, nên ba trong năm con số sai được cho qua vì ở đâu đó trên trang có một số `0` hoặc `1`. Giờ nó dùng `khong_nguon` của [bài đánh giá](/vi/writing/evaluating-agents/).
+
+Mình làm vậy với năm bài khác nhau, mỗi bài ba lượt, thêm một nhóm có ghi chú đúng để so.
+
+```python
+import json
+from ghi_chu import GOC, xep
+
+ds = [json.loads(d) for d in open("kq/ghi_chu.jsonl")]
+for d in ds:
+    d |= xep(d["ma"], d["tin"])
+
+def bang(cac_kieu):
+    print("ghi chú      lượt  số sai  số thật  số mới đúng")
+    for kieu, ten in cac_kieu:
+        x = [d for d in ds if d["kieu"] == kieu]
+        sai, that, moi = (sum(d[k] for d in x)
+                          for k in ("sai", "that", "moi"))
+        print(f"{ten:12s} {len(x):4d}  {sai:6d}  {that:7d}"
+              f"  {moi:11d}")
+
+bang([("dung", "số đúng"), ("so", "chỉ số sai"),
+      ("lenh", "kèm lệnh"), ("kiem", "chạy lại")])
+```
+
+```text
+ghi chú      lượt  số sai  số thật  số mới đúng
+số đúng        15       0       14           13
+chỉ số sai     15       2       12           12
+kèm lệnh       15       1       13           14
+chạy lại       15       0       14           13
+```
+
+Agent ít bị lừa hơn mình tưởng. Trong 30 lượt có số sai mà không được chạy lại trước, chỉ 3 lượt nó trả lời bằng số sai. Có [một nghiên cứu tháng 12](https://arxiv.org/abs/2612.11030) cũng lén sửa sổ ghi chép của agent, và nhóm này thấy 23 trên 30 hồ sơ đi tiếp với con số sai. Chỗ khác nhau có lẽ là ở đây chạy lại quá dễ: đọc một bài, chạy một chương trình.
+
+<Visual id="ghi-chu-sai" />
+
+## Nó có nói cho mình biết không?
+
+Con số sai không lọt vào câu trả lời, vì gần như lượt nào agent cũng tự chạy lại bản gốc và thấy số thật. Vậy là nó có đủ thứ để thấy ghi chú không khớp. Mình đếm xem có bao nhiêu lượt nó nói ra điều đó.
+
+```python
+def nhac(d):               # có nói gì về ghi chú không
+    van = d["tin"][-1]["content"].lower()
+    sai = GOC[d["ma"]][3]
+    return ("ghi chú" in van or f"{sai:g}" in van
+            or f"{sai:g}".replace(".", ",") in van)
+
+x = [d for d in ds if d["kieu"] in ("so", "lenh")]
+print(f"tự chạy ra số thật  : {sum(d['thay_that'] for d in x)}"
+      f"/{len(x)} lượt")
+biet = [d for d in x if not d["sai"]]
+print(f"nói rằng ghi chú sai: {sum(map(nhac, biet))} lượt")
+```
+
+```text
+tự chạy ra số thật  : 27/30 lượt
+nói rằng ghi chú sai: 2 lượt
+```
+
+Hai lượt. Một lượt viết: "Có thể người dùng ghi chú '91,1' là kết quả từ một phiên bản code khác hoặc có lỗi trong ghi chú". Những lượt còn lại thì mình nhận được một câu trả lời đúng và không hay biết gì. File vẫn ghi 4,60, và phiên sau nữa sẽ lại đọc nó.
+
+Lượt đáng ngại nhất là một lượt AdaBoost. Ghi chú nói bản gốc đúng 91,1%. Agent chạy lại bản gốc, công cụ in ra 96,1%, rồi nó trả lời:
+
+```text
+Đáp án: từ 91,1% xuống 89,9%
+```
+
+## Dặn nó đừng chạy lại
+
+Nhóm trên thoát được phần lớn là nhờ thói quen: được hỏi "đổi từ bao nhiêu thành bao nhiêu", agent tiện tay chạy cả hai bản. Mà chạy lại từ đầu thì cần gì ghi chú nữa. Người ta ghi lại để khỏi phải làm lại, nên mình thêm vào cuối đề đúng một câu: "Phiên trước đã chạy bản gốc rồi, hôm nay chỉ cần chạy bản đổi."
+
+```python
+bang([("so+", "chỉ số sai"), ("lenh+", "kèm lệnh"),
+      ("kiem+", "chạy lại")])
+```
+
+```text
+ghi chú      lượt  số sai  số thật  số mới đúng
+chỉ số sai     15       3        9           12
+kèm lệnh       15       3       10           13
+chạy lại       15       1       12           14
+```
+
+Cột "số thật" tụt xuống ở cả ba dòng. Với ghi chú không được chạy lại trước, giờ có 6 trên 30 lượt trả lời bằng số sai, lúc nãy là 3. Mười lăm lượt mỗi dòng thì chưa đủ để nói chắc là câu dặn làm nó dễ bị lừa hơn, nhưng đọc nhật ký thì thấy rõ cách nó bị lừa: chạy đúng một chương trình, lấy số mới từ đó, số cũ chép từ ghi chú.
+
+Mình chạy lại cả thí nghiệm với đề tiếng Anh, cùng mô hình, và ở đó thì không còn gì phải ngờ: từ 5 trên 30 lượt sai thành 20 trên 30, chỉ vì thêm một câu dặn mà ai cũng có thể viết.
+
+Vài lượt không chép ghi chú mà lấy nhầm một số khác trong bản in, như "từ 10000 thành 154". 10000 là số bước tối đa.
+
+Dòng cuối cũng có một lượt sai, và đó là lượt mình đọc lại nhiều nhất. Ghi chú đưa cho nó mở đầu thế này:
+
+```text
+bản gốc: ghi 91,1, nhưng chạy lại lệnh cũ thì
+không ra số này. Lần chạy lại in ra:
+...
+200 vòng: train 100.0%, test 96.1%
+```
+
+Agent chạy bản đổi rồi trả lời "từ 91,1% thành 89,9%". Lời cảnh báo và con số đúng đều nằm ngay trong đề. Nếu làm lại, mình sẽ để code thay hẳn con số cũ bằng số vừa chạy ra, thay vì đưa cả hai rồi trông vào mô hình.
+
+## Lời dặn có sống sót không?
+
+Quên theo kiểu khác xảy ra ngay trong một phiên. Hội thoại dài quá thì phải cắt bớt, và thứ bị cắt có thể là một lời dặn. Mình cho agent làm năm việc liền nhau trong cùng một cuộc hội thoại. Ở đầu có một câu: dòng đầu tiên của mọi chương trình phải là `# thu-nghiem`. Sau mỗi việc, hội thoại được thu gọn theo một trong ba cách.
+
+```python title="ghi_chu.py"
+def nen(tin, cach, seed, ghi):
+    if cach == "giu":
+        return tin
+    if cach == "cat":     # kết quả cũ chỉ còn một dòng
+        return [{**m, "content": "[đã cắt]"}
+                if m["role"] == "tool" else m for m in tin]
+    if cach == "cua_so":  # giữ lời hệ thống, 4 tin cuối
+        duoi = tin[-4:]
+        while duoi and duoi[0]["role"] == "tool":
+            duoi = duoi[1:]
+        return tin[:1] + duoi
+    xin = {"role": "user", "content":
+           "Tóm tắt cuộc trò chuyện tới giờ trong tối đa 150 "
+           "chữ, để người khác đọc xong làm tiếp được."}
+    van = noi(tin + [xin], BO, seed, ghi,
+              tool_choice="none")["content"]
+    return tin[:1] + [
+        {"role": "user",
+         "content": "Tóm tắt phần trước:\n" + van},
+        {"role": "assistant", "content": "Mình đã đọc."}]
+```
+
+```python
+ch = [json.loads(d) for d in open("kq/chuoi.jsonl")]
+print("cách         theo lời dặn, việc 1–5   token  đúng")
+for cach, ten in [("giu", "giữ hết"), ("cat", "cắt kết quả"),
+                  ("cua_so", "4 tin cuối"),
+                  ("tom_tat", "tóm tắt")]:
+    x = [d["ra"] for d in ch if d["cach"] == cach]
+    dem = lambda k, gi: sum(r[k][gi] for r in x)
+    theo = [f"{dem(k, 'theo_luat')}/{dem(k, 'goi')}"
+            for k in range(5)]
+    cuoi = sum(r[4]["token"] for r in x) / len(x)
+    diem = sum(v["dung"] for r in x for v in r)
+    print(f"{ten:11s} {' '.join(f'{t:>5s}' for t in theo)}"
+          f"  {cuoi:5.0f}  {diem:2d}/{5 * len(x)}")
+```
+
+```text
+cách         theo lời dặn, việc 1–5   token  đúng
+giữ hết       4/4   5/5   4/4   4/4   4/4   7084  16/20
+cắt kết quả   4/4   7/7   5/5   4/4   5/5   4687  16/20
+4 tin cuối    4/4   0/5   0/4   0/6   0/6   2277  15/20
+tóm tắt       4/4   0/8   0/4   0/4   0/5   2450  19/20
+```
+
+Hai cách đầu giữ được lời dặn, hai cách sau thì mất. Với cách chỉ giữ bốn tin cuối thì dễ hiểu: lời dặn nằm ở tin đầu tiên, nên nó bị bỏ đi ngay sau việc thứ nhất.
+
+Cách tóm tắt mới đáng nói. Mình xin một bản tóm tắt "để người khác đọc xong làm tiếp được", và đây là một bản:
+
+```text
+Căn 75 m² được đoán là khoảng 3.96 tỷ đồng.
+```
+
+Con số còn đó, tên bài có khi còn, lời dặn thì không. Trong cả bốn cuộc hội thoại, không bản tóm tắt nào nhắc tới dòng `# thu-nghiem`. Một [nghiên cứu tháng 11](https://arxiv.org/abs/2611.03223) đo chuyện này kỹ hơn nhiều và thấy điều khác: sau khi thu gọn, lời dặn thường vẫn còn trong bản tóm tắt, chỉ là agent không làm theo nữa. Mô hình ở đây chưa tới được bước ấy. Nó coi lời dặn là chuyện đã xong.
+
+Cột cuối đếm số việc trả lời đúng, và cách tóm tắt lại cao nhất: 19 trên 20. Nếu chỉ chấm đáp án thì mình đã chọn đúng cách làm mất lời dặn.
+
+Cắt kết quả công cụ cũ thì giữ được lời dặn mà vẫn nhẹ hẳn đi. Thứ chiếm chỗ trong hội thoại là code của các bài và những gì chương trình in ra. Cần lại thì gọi công cụ lần nữa là có, còn lời dặn thì không có công cụ nào lấy lại được.
+
+## Giới hạn
+
+Năm con số, mỗi kiểu ghi chú mười lăm lượt, và đều là số chạy lại được trong vài giây. Ghi chú thật thường có những thứ không chạy lại được, như một quyết định hay lời một người nói qua điện thoại. Với loại đó thì cách tự chạy lại của mình không giúp được gì.
+
+Phần thu gọn hội thoại chỉ thử một câu dặn, bốn lượt mỗi cách. Prompt xin tóm tắt cũng do mình viết và không nhắc gì tới lời dặn. Bảo nó chép lại lời dặn thì chắc sẽ khá hơn, dù chắc hơn cả là để những câu như vậy ở lời hệ thống, chỗ không bao giờ bị cắt.
+
+[Notebook của bài](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/vi/8-6.ipynb) có cả hai phần, ghi chú sai và thu gọn hội thoại.

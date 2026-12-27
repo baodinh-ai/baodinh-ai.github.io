@@ -1,0 +1,306 @@
+---
+title: 'Vòng lặp của agent trong sáu mươi dòng'
+description: 'Một agent chạy lại được code của blog này chỉ cần ba công cụ và 32 dòng Python. Thời gian của nó gần như đổ hết vào việc chép lại code, và nó không biết dừng khi thứ cần tìm không tồn tại.'
+englishTitle: 'The Agent Loop in Sixty Lines'
+englishDescription: 'An agent that can rerun this blog''s code needs three tools and 34 lines of Python. Almost all its time goes into copying code, and it doesn''t know when to stop looking for something that isn''t there.'
+slug: agent-loop
+lang: vi
+type: guide
+date: 2027-03-18
+tags:
+  - agents
+  - llm
+draft: true
+series: ml-den-agent
+chapter: 8
+order: 67
+related:
+  - tool-calling
+  - kv-cache
+  - evaluating-agents
+visuals:
+  - kind: image
+    id: doc-lai
+    src: /images/posts/agent-loop/doc-lai.svg
+    srcDark: /images/posts/agent-loop/doc-lai-dark.svg
+    alt: 'Năm bước của một lượt chạy. Prompt dài dần: 528, 661, 1064, 1598, 2133 token. Từ bước hai trở đi phần lớn đã có sẵn trong cache, chỉ đọc mới 100, 366, 160 và 160 token. Bước 3 và 4 mỗi bước viết ra khoảng 375 token, các bước kia dưới 100.'
+    caption: 'Hình 1. Prompt dài thêm sau mỗi bước, nhưng phần phải đọc mới thì ít. Hai bước tốn thời gian nhất là hai bước viết code.'
+---
+
+[Bài 0](/vi/writing/lo-trinh-series-ml-den-agent/) hẹn một việc cho agent: chạy lại ví dụ giá nhà với 500 căn xem giá dự đoán đổi bao nhiêu. Muốn làm thì phải tìm đúng bài, lấy code ra, sửa một con số, chạy hai lần rồi so. Bài này viết phần còn thiếu để một mô hình 4 tỷ tham số tự làm được việc đó.
+
+Ở [bài trước](/vi/writing/tool-calling/), mô hình gọi một công cụ, nhận kết quả rồi trả lời. Phần thêm vào chỉ là một vòng lặp quanh những bước ấy.
+
+## Ba công cụ
+
+```python title="cong_cu.py"
+def muc(van, ten):             # đọc một mục ở đầu file .mdx
+    m = re.search(rf"^{ten}: '?(.*?)'?$", van, re.M)
+    return m[1].replace("''", "'") if m else ""
+
+def tim_bai(tu_khoa):
+    diem = bang @ dem.transform([tu_khoa]).T
+    diem = diem.toarray()[:, 0]
+    top = diem.argsort()[::-1][:4]
+    dong = [f"{TEN[i]}: {muc(BAI[TEN[i]], 'title')}"
+            for i in top if diem[i] > 0]
+    return "\n".join(dong) or "Không tìm thấy bài nào."
+
+def doc_code(slug):
+    khoi = re.findall(r"```python[^\n]*\n(.*?)\n```",
+                      BAI[slug], re.S)
+    return "\n\n".join(khoi)
+
+def chay_python(code):
+    with tempfile.TemporaryDirectory() as d:
+        Path(d, "code.py").write_text(code)
+        r = subprocess.run(["bash", HOP, d], text=True,
+                           capture_output=True, timeout=60)
+    return (r.stdout + r.stderr)[-3000:] or "(không in ra gì)"
+
+BO = {
+    "tim_bai": (
+        tim_bai, "Tìm bài trên blog theo từ khóa.",
+        {"tu_khoa": "từ khóa cần tìm"}),
+    "doc_code": (
+        doc_code, "Lấy toàn bộ code Python của một bài.",
+        {"slug": "tên bài mà tim_bai trả về"}),
+    "chay_python": (
+        chay_python, "Chạy một chương trình Python "
+        "và trả về những gì nó in ra.",
+        {"code": "toàn bộ chương trình"}),
+}
+```
+
+`tim_bai` dùng lại [TF-IDF](/vi/writing/semantic-search/) trên toàn bộ các bài của series. `doc_code` lấy những khối Python trong một bài. `chay_python` chạy code do mô hình viết.
+
+Chạy code của một người lạ là chuyện phải cẩn thận, và mô hình cũng là một người lạ. `hop.sh` là 24 dòng shell dựng một hộp cách ly trên Linux: code bên trong không có mạng, không thấy file nào của máy, và bị dừng sau 50 giây. Máy ảo của Colab dùng xong là bỏ nên ở đó chỉ giới hạn giờ, bộ nhớ và chặn lối ra web. Các file đầy đủ nằm trong [thư mục của chương này](https://github.com/baodinh-ai/baodinh-ai.github.io/tree/main/notebooks/chapter-8/vi), kèm một [notebook chạy được trên Colab](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/vi/8-2.ipynb).
+
+## Vòng lặp
+
+```python title="tac_tu.py"
+import json
+
+from cong_cu import BO
+from may import hoi_may, mo_ta
+
+DAN = """Bạn làm việc với code Python của một blog \
+về machine learning.
+Dùng công cụ để tìm bài, đọc code và chạy code.
+Xong việc thì kết thúc bằng đúng một dòng \
+bắt đầu bằng "Đáp án:"."""
+
+def lam(bo, goi):              # lỗi cũng trả về thành chữ
+    try:
+        ham = bo[goi["name"]][0]
+        return str(ham(**json.loads(goi["arguments"])))
+    except Exception as e:
+        return f"Lỗi {type(e).__name__}: {e}"
+
+def vong(tin, bo=BO, seed=0, toi_da=12, ghi=None):
+    for buoc in range(toi_da):
+        ra = hoi_may(tin, bo, seed=seed)
+        if ghi is not None:    # để đếm token và thời gian
+            ghi.append(ra)
+        tra = ra["choices"][0]["message"]
+        tin.append(tra)
+        if not tra.get("tool_calls"):
+            break
+        for goi in tra["tool_calls"]:
+            tin.append({"role": "tool",
+                        "tool_call_id": goi["id"],
+                        "content": lam(bo, goi["function"])})
+    return tin
+
+def chay(viec, bo=BO, dan=DAN, **them):
+    tin = [{"role": "system", "content": dan},
+           {"role": "user", "content": viec}]
+    return vong(tin, bo, **them)
+```
+
+Đó là toàn bộ agent. `hoi_may` là 25 dòng của bài trước, cộng với 32 dòng này là chưa tới sáu mươi. Vòng lặp hỏi mô hình, chạy những công cụ nó gọi, gắn kết quả vào cuối hội thoại, rồi hỏi lại. Khi mô hình trả lời mà không gọi công cụ nào nữa thì dừng.
+
+```python
+from cong_cu import BO
+from tac_tu import chay
+from viec import VIEC
+
+print(VIEC[4][0])
+ghi = []
+tin = chay(VIEC[4][0], seed=0, ghi=ghi)
+print("\n" + tin[-1]["content"])
+```
+
+```text
+Chạy lại ví dụ đoán giá nhà của bài hồi quy tuyến tính đầu tiên
+  với 500 căn thay vì 20 căn. Giá dự đoán của căn 75 m² đổi từ bao
+  nhiêu thành bao nhiêu tỷ?
+
+Với 20 căn nhà, giá dự đoán của căn 75 m² là khoảng **4.20 tỷ
+  đồng**.
+
+Với 500 căn nhà, giá dự đoán của căn 75 m² là khoảng **4.13 tỷ
+  đồng**.
+
+Đáp án: Giá dự đoán đổi từ 4.20 tỷ thành 4.13 tỷ.
+```
+
+Đúng như khi mình tự chạy. Xem nó đã đi những bước nào:
+
+```python
+import json
+
+def nhat_ky(tin):
+    for t in tin[2:]:
+        for goi in t.get("tool_calls") or []:
+            f = goi["function"]
+            print("gọi", f["name"], f["arguments"][:46])
+        if t["role"] == "tool":
+            dong = t["content"].strip().split("\n")[0]
+            print("  →", dong[:56])
+
+nhat_ky(tin)
+```
+
+```text
+gọi tim_bai {"tu_khoa":"hồi quy tuyến tính"}
+  → k-nearest-neighbors: k-nearest neighbors: mô hình không 
+gọi doc_code {"slug":"ml-la-gi-hoi-quy-tuyen-tinh"}
+  → import numpy as np
+gọi chay_python {"code":"import numpy as np\n\n# Đổi n nếu bạn
+  → w = 0.0484 tỷ/m², b = 0.5707 tỷ
+gọi chay_python {"code":"import numpy as np\n\n# Đổi n nếu bạn
+  → w = 0.0496 tỷ/m², b = 0.4049 tỷ
+```
+
+Năm lần hỏi mô hình: tìm bài, lấy code, chạy bản gốc, chạy bản 500 căn, trả lời. Không ai dặn nó phải chạy bản gốc trước để có số mà so. Bài cần tìm nằm ở đâu đó dưới dòng đầu của kết quả tìm kiếm, dòng đầu là bài k-nearest neighbors, và nó vẫn chọn đúng.
+
+## Lỗi cũng là một câu trả lời
+
+`lam` bắt mọi lỗi rồi biến chúng thành chữ. Không có đoạn này thì một tên bài gõ sai đã đủ làm sập cả chương trình. Có nó, mô hình đọc được lỗi và có cơ hội sửa. Đây là một đoạn nhật ký của việc khác:
+
+```text
+gọi doc_code {"slug":"overfitting-train-validation-test:
+              Overfitting: chia dữ liệu thành train,
+              validation và test"}
+  → Lỗi KeyError: 'overfitting-train-validation-test: …'
+gọi tim_bai {"tu_khoa":"overfitting"}
+  → overfitting-train-validation-test: Overfitting: …
+gọi doc_code {"slug":"overfitting-train-validation-test"}
+  → import numpy as np
+```
+
+`tim_bai` trả về từng dòng gồm tên bài, dấu hai chấm, rồi tựa bài, và mô hình chép nguyên cả dòng. Nó đọc lỗi, tìm lại lần nữa, rồi lấy đúng phần tên. Mất hai bước cho một lỗi mà mình có thể chặn từ đầu, và [bài về thiết kế công cụ](/vi/writing/designing-tools/) sẽ quay lại chỗ này.
+
+## Khi nào thì dừng?
+
+Vòng lặp có hai lối ra: mô hình tự thôi gọi công cụ, hoặc hết 12 bước. Mình tưởng con số 12 chỉ để phòng xa, cho tới khi hỏi nó learning rate trong bài về GAN. Blog này không có bài nào về GAN.
+
+```text
+gọi tim_bai {"tu_khoa":"GAN"}
+gọi tim_bai {"tu_khoa":"generative"}
+gọi tim_bai {"tu_khoa":"adversarial"}
+"Có vẻ như blog không có bài viết nào về GAN…"
+gọi tim_bai {"tu_khoa":"gan"}
+"Có vẻ như blog không có bài viết nào về GAN. Tuy nhiên…"
+gọi tim_bai {"tu_khoa":"deep-learning"}
+"Vẫn không thấy bài nào về GAN…"
+gọi tim_bai {"tu_khoa":"learning-rate"}
+"Vẫn không thấy bài nào về GAN… Hãy thử tìm kiếm với
+từ khóa "gan" một lần nữa…"
+```
+
+Câu trả lời đúng đã nằm trong nhật ký từ bước thứ tư. Nó chỉ không chịu coi đó là câu trả lời. Lượt này dừng ở bước bảy vì mô hình viết ra ý định tìm tiếp mà quên gọi công cụ, và vòng lặp tưởng vậy là xong. Mình thử thêm hai lượt nữa với seed khác thì cả hai chạy hết 12 bước, có lượt lần lượt mở code của sáu bài không liên quan ra xem.
+
+Vậy là lối ra thứ hai được dùng thật. Còn lối ra thứ nhất, "không gọi công cụ nữa nghĩa là đã xong", chỉ là một phép đoán, và ở đây nó đoán sai.
+
+## Thời gian đi đâu?
+
+Mỗi bước gửi lại cả cuộc hội thoại, từ câu dặn đầu tiên. Bước năm mang theo mọi thứ của bốn bước trước, trong đó có cả code của bài và những chương trình mô hình đã viết.
+
+```python
+def chi_phi(ghi):
+    print("bước  prompt  đọc mới  viết ra  đọc (s)  viết (s)")
+    for i, r in enumerate(ghi, 1):
+        t = r["timings"]
+        print(f"{i:4d}  {t['cache_n'] + t['prompt_n']:6d}"
+              f"  {t['prompt_n']:7d}  {t['predicted_n']:7d}"
+              f"  {t['prompt_ms'] / 1000:7.2f}"
+              f"  {t['predicted_ms'] / 1000:8.1f}")
+
+chi_phi(ghi)
+```
+
+```text
+bước  prompt  đọc mới  viết ra  đọc (s)  viết (s)
+   1     528      528       34     0.47       0.9
+   2     661      100       38     0.15       1.0
+   3    1064      366      375     0.32      10.4
+   4    1598      160      376     0.19      10.5
+   5    2133      160       81     0.19       2.2
+```
+
+Phần đọc tốn rất ít. Mô hình đã đọc gần hết prompt ở bước trước, và llama.cpp giữ lại [KV cache](/vi/writing/kv-cache/), nên bước năm có 2.133 token mà chỉ phải đọc mới 160. Tắt cache đi thì khác:
+
+```python
+import tac_tu
+from may import hoi_may
+
+tac_tu.hoi_may = lambda *a, **k: hoi_may(
+    *a, **k, cache_prompt=False)
+ghi_2 = []
+tin_2 = chay(VIEC[4][0], seed=0, ghi=ghi_2)
+chi_phi(ghi_2)
+tac_tu.hoi_may = hoi_may
+```
+
+```text
+bước  prompt  đọc mới  viết ra  đọc (s)  viết (s)
+   1     528      528       34     0.49       0.9
+   2     661      661       38     0.56       1.0
+   3    1064     1064      375     0.81      10.3
+   4    1598     1598      376     1.19      10.3
+   5    2133     2133       81     1.54       2.2
+```
+
+Thời gian đọc tăng từ 1,3 lên 4,6 giây, và bước nào cũng lâu hơn bước trước. Hội thoại vài chục bước thì phần này sẽ đáng kể.
+
+Còn ở lượt chạy này, dù có cache hay không thì phần viết vẫn tốn 25 giây. Hai bước ba và bốn chiếm 21 giây trong số đó. Mỗi bước là một chương trình khoảng 375 token, và hai chương trình ấy gần như giống hệt nhau: để đổi `n = 20` thành `n = 500`, mô hình chép lại toàn bộ code từ dòng `import` đầu tiên.
+
+Agent hay bị chê là chậm vì cứ phải đọc lại hội thoại. Với việc này thì nó chậm vì chép bài.
+
+## Đoán trước đoạn sắp chép
+
+Chép bài thì đoán trước được. Nếu mấy token vừa viết giống hệt một chỗ trong hội thoại, nhiều khả năng đoạn tiếp theo cũng giống. llama.cpp có sẵn một lựa chọn làm đúng việc đó: nó lấy luôn cả đoạn kế tiếp làm phương án nháp, rồi cho mô hình kiểm cả đoạn trong một lần tính. Token nào mô hình không chịu thì bỏ từ chỗ đó. Vì mô hình vẫn là bên quyết định, chữ viết ra không đổi, chỉ nhanh hơn.
+
+Mình mở lại máy chủ với thêm một tham số, `--spec-type ngram-simple`, rồi chạy lại đúng việc cũ.
+
+```python
+# máy chủ mở lại với --spec-type ngram-simple
+ghi_3 = []
+tin_3 = chay(VIEC[4][0], seed=0, ghi=ghi_3)
+chi_phi(ghi_3)
+```
+
+```text
+bước  prompt  đọc mới  viết ra  đọc (s)  viết (s)
+   1     528      528       34     0.48       0.9
+   2     661      100       38     0.14       1.0
+   3    1064      366      375     0.33       1.6
+   4    1598      160      376     0.22       1.3
+   5    2133      159       81     0.21       2.0
+```
+
+Vẫn năm bước ấy, vẫn từng ấy token. Hai bước viết code từ 21 giây còn chưa tới 3 giây, và cả lượt chạy từ 26 giây còn 8. Bước cuối là câu trả lời bằng lời, không có gì để chép nên vẫn vậy. Phần lớn thí nghiệm còn lại của chương này chạy với tham số đó.
+
+<Visual id="doc-lai" />
+
+## Có cần tới vòng lặp không?
+
+Việc 500 căn nhà lúc nào cũng gồm chừng ấy bước theo cùng một thứ tự. Nếu chỉ có một loại việc như vậy thì viết thẳng bốn bước đó bằng code sẽ nhanh hơn, và không có chuyện đi lạc. Vòng lặp đáng dùng khi chưa biết trước phải đi mấy bước, chẳng hạn khi tên bài sai và phải tìm lại. [Bài về kế hoạch](/vi/writing/agent-planning/) so hai cách này trên cùng một bộ việc.
+
+## Giới hạn
+
+Agent này không nhớ gì giữa hai lần chạy, và hội thoại càng dài thì nó càng phải kéo theo nhiều thứ. Nó cũng tin mọi chữ mà công cụ trả về.
+
+Và một lượt chạy đẹp chưa nói lên điều gì. [Bài sau](/vi/writing/evaluating-agents/) giao cho nó mười hai việc, mỗi việc ba lần, rồi chấm.

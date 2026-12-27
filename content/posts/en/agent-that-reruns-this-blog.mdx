@@ -1,0 +1,185 @@
+---
+title: 'An Agent That Reruns This Blog'
+description: 'I had an agent rerun twelve claims from this blog with new seeds. Four don’t hold up, and once the agent was right and my answer key was wrong.'
+slug: agent-that-reruns-this-blog
+lang: en
+type: guide
+date: 2027-03-28
+tags: [agents, evaluation, statistics]
+draft: true
+series: ml-den-agent
+chapter: 8
+order: 74
+translationOf: agent-that-reruns-this-blog
+related:
+  - agent-loop
+  - evaluating-agents
+  - machine-learning-with-linear-regression
+visuals:
+  - kind: image
+    id: claims-that-hold
+    src: /images/posts/agent-that-reruns-this-blog/claims-that-hold.svg
+    srcDark: /images/posts/agent-that-reruns-this-blog/claims-that-hold-dark.svg
+    alt: 'Twelve bars, the number of seeds out of 100 for which each claim holds. Degree 15 loses to degree 1, the neural net beats logistic, k-means++ beats random starts: 100. Lasso and logistic: 95. Validation picks a low degree: 94. The room coefficient: 87. The price: 80. Training longer hurts: 47. Bad labels: 44. Silhouette picks 3 groups: 35. AdaBoost, 200 rounds beat 50: 23.'
+    caption: 'Figure 1. How many of 100 new seeds each claim holds for. The four orange bars are the ones that don’t stand.'
+---
+
+Most posts on this blog end with something like "this works better than that", drawn from one run with one seed. Change the seed, and is it still true?
+
+The last post of the series hands that job to the agent. To know whether the agent gets it right, though, I need the answers first, so I did it once myself.
+
+## Twelve claims
+
+I picked claims that code can check, from posts that run without downloading data. Each comes with the place where the seed is set and a test. [`claims.py`](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/en/claims.py) takes the post's code, changes that one seed, runs it, and sees whether the claim still holds. Every claim ran with 100 new seeds.
+
+```python
+import json
+from textwrap import fill
+from claims import CLAIMS
+
+truth = {(name, seed): v for name, seed, v in
+         json.load(open("truth.json"))}
+for name, (slug, _, claim, _) in CLAIMS.items():
+    n = sum(truth[name, s] is True for s in range(100, 200))
+    print(f"{n:3d}/100  {slug}")
+    print(fill(claim, 62, initial_indent=" " * 9,
+               subsequent_indent=" " * 9))
+```
+
+```text
+ 80/100  machine-learning-with-linear-regression
+         the predicted price of the 75 m² house is within 0.1
+         billion dong of 4.15 billion, the price given by the
+         formula
+ 87/100  linear-regression-with-many-features
+         the coefficient of the number of rooms is positive
+100/100  overfitting-train-validation-test
+         on 1,000 new houses, the degree-15 polynomial has a
+         larger error than degree 1
+ 94/100  overfitting-train-validation-test
+         the 20-house validation set picks a polynomial of
+         degree 3 or lower
+ 95/100  regularization-ridge-lasso-elastic-net
+         with λ = 0.01, Lasso has a smaller error than Ridge
+         on new houses
+ 95/100  logistic-regression
+         on 10,000 new houses, the model is less than 1
+         percentage point behind knowing the formula in
+         advance
+ 23/100  adaboost
+         200 rounds beat 50 rounds on the test set
+ 44/100  adaboost
+         when about 10% of the labels are flipped, 200 rounds
+         are no better than 50 rounds on the test set
+100/100  k-means-clustering
+         k-means++ reaches the best result more often than
+         random starting centers
+ 35/100  k-means-clustering
+         the silhouette score is highest at k = 3
+100/100  first-neural-network
+         at step 1,500, the neural network beats logistic
+         regression by at least 5 percentage points on the
+         test set
+ 47/100  first-neural-network
+         training to step 1,500 gives a lower test accuracy
+         than stopping at step 500
+```
+
+<Visual id="claims-that-hold" />
+
+Eight claims hold for at least 80 of the 100 seeds. The other four don't.
+
+## Posts I had to correct
+
+**[AdaBoost](/en/writing/adaboost/)** shows the test score going from 95.1% to 96.1% between 50 and 200 rounds, and said that running on does no harm. Over 100 other seeds, 200 rounds came out ahead 23 times, and on average 50 rounds is slightly better. The same post said that with wrong labels the extra rounds don't help, and that one held for 44 seeds. I've corrected both places.
+
+**[K-means](/en/writing/k-means-clustering/)** shows silhouette peaking at 3 groups and then explains why that makes sense too. On 100 other datasets it picked 3 groups 35 times and 5 groups 64 times, and five is the number I had generated. My explanation was an explanation of an accident. The post now has a sentence about this.
+
+That post had something worse in it. The first time I ran the check, 32 of the 100 seeds crashed the code. When a group has no points left, it took the mean of an empty array and got `nan`. With the seed in the post no group is ever empty, so I had no idea. The code now keeps the old center.
+
+The last claim isn't something any post says, only something a reader could easily take from a table. In the [first neural network post](/en/writing/first-neural-network/), step 1,500 gets 96.5% and step 500 gets 96.8%, which makes it tempting to say that training too long hurts. With other seeds that happened 47 times out of 100, about as often as a coin lands heads.
+
+## The agent's turn
+
+Each run gets the post, the claim, the place where the seed goes, and one question: does the claim still hold with the new seed? It's the same agent as in [the loop post](/en/writing/agent-loop/), with three tools and twelve steps. Twelve claims and three seeds make thirty-six runs.
+
+I didn't expect much. A [December paper](https://arxiv.org/abs/2612.03381) asked nine agent setups, on far larger models, to rerun published AI papers, and only 23.9% of the runs did the whole job. The job here is small, though. The code is there, and one number changes.
+
+```python
+runs = [json.loads(line)
+        for line in open("results/self_base.jsonl")]
+agree = [r for r in runs if r["said"] == r["truth"]]
+print(f"{len(agree)}/{len(runs)} agree with the script")
+print("no answer:", sum(r["said"] is None for r in runs))
+broken = [r for r in runs if r["truth"] is False]
+print(f"broken claims: {len(broken)} runs, the agent caught "
+      f"{sum(r['said'] is False for r in broken)}")
+```
+
+```text
+29/36 agree with the script
+no answer: 2
+broken claims: 10 runs, the agent caught 6
+```
+
+Twenty-nine runs agree with the script. Two never answered, because they were still fixing their own code at step twelve.
+
+```python
+for name in CLAIMS:
+    x = [r for r in runs if r["name"] == name]
+    print(f"{name:9s}",
+          [f"{r['truth']}/{r['said']}" for r in x])
+```
+
+```text
+price     ['False/False', 'True/True', 'True/True']
+slope     ['True/True', 'True/True', 'False/True']
+deg15     ['True/True', 'True/True', 'True/True']
+pick      ['True/True', 'True/True', 'True/True']
+lasso     ['True/False', 'False/True', 'True/True']
+logistic  ['True/True', 'True/None', 'True/True']
+rounds    ['False/False', 'False/False', 'False/False']
+flipped   ['True/True', 'False/True', 'False/True']
+plusplus  ['True/True', 'True/None', 'True/True']
+groups    ['False/False', 'True/True', 'False/False']
+network   ['True/True', 'True/True', 'True/True']
+longer    ['True/True', 'True/True', 'True/True']
+```
+
+I read the five that disagree. Two are about Lasso, and both fell into the same hole: the claim is about λ = 0.01, the program also prints Ridge with a λ picked by cross-validation, and the agent compared against that one.
+
+Two more are about flipped labels, and the numbers in them are right. It's the reading that goes wrong:
+
+```text
+200 rounds (91.5%) is indeed no better than 50 rounds
+(90.9%) - the difference is only 0.6 percentage points,
+which is negligible. So the claim still holds.
+```
+
+Both times the gap was small, and both times the agent decided that small means none. My script just compares two numbers. The agent went with the claim it had been given.
+
+The fifth is the coefficient of the number of rooms with seed 102, and it needs its own section.
+
+## My answer key was wrong
+
+I ran all of this in Vietnamese first. There the agent disagreed with my script on that same run. The script said the claim holds. The agent had computed the coefficient separately, printed −0.1516, and said it doesn't.
+
+I opened the script to see where the agent had slipped, and the slip was mine. The script finds the coefficient with a regular expression, and the expression matched the line above it, which prints house prices. House prices are always positive. So it had reported that this claim holds for 92 of 100 seeds, and the other 8 were seeds where the program crashed further down. The real count is 87, and that's the number in the table at the top.
+
+In English the agent got this run wrong too. It read a different wrong line, the average over 5,000 simulated datasets, and answered "true". With my old script, that would have counted as a match. Two mistakes, on two different lines, and the score would have gone up.
+
+## The 500 houses
+
+[The opening post](/en/writing/where-to-start-with-ai/) promised the agent a job: rerun the house price example with 500 houses and see how far the prediction moves. That's task 4 of [the twelve tasks](/en/writing/evaluating-agents/) in this chapter. It got all three runs right, in five or six steps: from 4.20 to 4.13 billion dong.
+
+So it can do what was promised. Checking someone else's claims is harder, and I wouldn't let it edit this blog by itself. I would let it run, and then read closely wherever it argues with me. Across both languages it did that twelve times after I fixed the script, and by my reading all twelve were its mistake. The one before the fix was mine, and I wouldn't have found it alone.
+
+## Limits
+
+Three runs per claim, so 29 of 36 describes the whole set and says nothing about which claims are harder. In Vietnamese the same model agreed in 20 of 35 runs, mostly because eight of them ran out of steps.
+
+I wrote the script that does the grading, and this post shows that it can be wrong. I compared the other eleven checks with the programs' output by hand, for one seed each.
+
+A hundred seeds only change the randomly generated data. A claim that survives all of them can still be wrong about real houses.
+
+The [notebook for this post](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/en/8-9.ipynb) has both parts, my rerun of the twelve claims and the agent's.

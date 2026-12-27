@@ -1,0 +1,251 @@
+---
+title: 'Designing Tools for a Small Model'
+description: 'Five changes to an agent’s three tools, scored on the same tasks. Merging them into one tool went badly, and a kind error message sent the agent in circles in one language only.'
+slug: designing-tools
+lang: en
+type: guide
+date: 2027-03-21
+tags: [agents, llm, evaluation]
+draft: true
+series: ml-den-agent
+chapter: 8
+order: 69
+translationOf: designing-tools
+related:
+  - evaluating-agents
+  - tool-calling
+  - agent-planning
+visuals:
+  - kind: image
+    id: five-changes
+    src: /images/posts/designing-tools/five-changes.svg
+    srcDark: /images/posts/designing-tools/five-changes-dark.svg
+    alt: 'Runs right out of 18 for six sets of tools: five sets fall between 12 and 15, and the single tool gets 3'
+    caption: 'Figure 1. Six tasks, three runs each, with each set of tools. The right-hand column is how many tokens the model wrote per run'
+---
+
+Reading the logs of the [twelve tasks](/en/writing/evaluating-agents/), I found three places where the agent keeps stumbling, and all three come from tools I wrote.
+
+`find_posts` returns lines like `adaboost: AdaBoost: Learning from Mistakes`, and in eight of the thirty-six runs the agent copied a whole line as the post name. All `read_code` gave back was a bare `KeyError`. To change one number in a post, it had to copy out the entire program, and most of a run's time went into that. And when the blog has no post on a topic, a slightly different keyword still brings up a few unrelated ones, so the agent keeps searching.
+
+This post keeps the model and the instructions as they are and changes only the tools, one thing at a time.
+
+## Five changes
+
+**Show a sample result.** Each tool's description gains one example call and what it returned. A [November study](https://arxiv.org/abs/2611.36974) found that this helps models, which otherwise have no idea what a result looks like until after their first call.
+
+```python title="new_tools.py"
+SAMPLE = {                     # 1. show one sample result
+    "find_posts": "\nExample: find_posts(\"decision trees\") returns:\n"
+                  + find_posts("decision trees"),
+    "read_code": "\nExample: read_code(\"decision-trees\") returns:\n"
+                 + read_code("decision-trees")[:300] + "\n...",
+    "run_python": "\nExample: run_python(\"x = 6\\nprint(x * 7)\") "
+                  "returns:\n42"}
+```
+
+**Errors that say what to do.** `KeyError` says that something is wrong and stops there. The new version suggests names that are close, and points out that every run is a new program.
+
+```python title="new_tools.py"
+def read_or_hint(slug):        # 2. errors that say what to do
+    if slug not in POSTS:
+        near = difflib.get_close_matches(slug, NAMES, 3, 0)
+        return (f"There is no post '{slug}'. Similar names: "
+                f"{', '.join(near)}. Use find_posts to get the "
+                "exact name.")
+    return read_code(slug)
+
+def run_or_hint(code):
+    out = run_python(code)
+    if "NameError" in out:
+        out += ("\nEvery call is a new program, so variables "
+                "from earlier calls are gone. Send the whole "
+                "program again, imports included.")
+    elif "(nothing printed)" in out:
+        out += "\nAdd print() for the results you need."
+    elif "Error" in out:
+        out += ("\nFix that line and send the whole program "
+                "again.")
+    return out
+```
+
+**A single tool.** `find_posts` and `read_code` leave the list and become two functions that are ready to use inside Python. The model can find a post, fetch its code, edit it and run it in one program.
+
+**Add `edit_and_run`.** Instead of sending a whole program, the model only says which piece of text to replace with what.
+
+```python title="new_tools.py"
+def edit_and_run(slug, old, new):  # 4. change one spot
+    if slug not in POSTS:
+        return read_or_hint(slug)
+    code = read_code(slug)
+    if code.count(old) == 0:
+        return f"The text '{old}' is not in this post's code."
+    return run_python(code.replace(old, new))
+```
+
+**Say so when there's nothing.** `find_posts` adds a sentence at the end: how many posts the blog has, and that if none of the ones above is on the topic, the blog has no such post.
+
+## Results
+
+Each set of tools does six of the tasks, three times each.
+
+```python
+import json
+from tasks import SIX, correct
+
+def read(name):
+    runs = [json.loads(line)
+            for line in open(f"results/{name}.jsonl")]
+    return [r for r in runs if r["task"] in SIX]
+
+def tokens(runs):              # tokens the model had to write
+    return sum(c["completion_tokens"]
+               for r in runs for c in r["cost"]) / len(runs)
+
+def table(name, label):
+    runs = read(name)
+    each = [sum(correct(t, r["messages"]) for r in runs
+                if r["task"] == t) for t in SIX]
+    print(f"{label:22s} {sum(each):2d}/18  {each}"
+          f"  {tokens(runs):5.0f} tokens")
+
+print(f"{'':22s} right  by task: 3 4 6 7 9 11")
+for name, label in [("base", "original"),
+                    ("sample", "with a sample result"),
+                    ("hints", "errors with a fix"),
+                    ("code", "a single tool"),
+                    ("edit", "plus edit_and_run"),
+                    ("end", "search says the end")]:
+    table(name, label)
+```
+
+```text
+                       right  by task: 3 4 6 7 9 11
+original               14/18  [0, 3, 3, 3, 2, 3]   1113 tokens
+with a sample result   15/18  [0, 3, 3, 3, 3, 3]    917 tokens
+errors with a fix      14/18  [0, 3, 3, 3, 3, 2]    964 tokens
+a single tool           3/18  [0, 0, 1, 1, 1, 0]   1254 tokens
+plus edit_and_run      12/18  [0, 3, 2, 3, 2, 2]    833 tokens
+search says the end    14/18  [0, 3, 3, 3, 2, 3]   1270 tokens
+```
+
+One row stands out. With everything folded into a single tool, the agent drops from 14 right to 3. I can't tell the others apart. A gap of one or two runs means very little at this size: in the row for errors with a fix, the new messages showed up in only two of the eighteen runs.
+
+## Why is one tool so much worse?
+
+There are two ways it goes wrong. The first is forgetting `print`. This is from a run of the 500-house task:
+
+```text
+find_posts("linear regression")        →  (nothing printed)
+find_posts("linear")                   →  (nothing printed)
+find_posts("house price")              →  (nothing printed)
+find_posts("first linear regression")  →  (nothing printed)
+```
+
+It used up all twelve steps this way and never saw a single result. As a tool of its own, `find_posts` hands its result back by itself. Inside a program, the result has to be printed. The tool's description said so.
+
+The second is not believing that a function is simply there. The model wrote `import find_posts`, `from blog import find_posts`, `from read_code import read_code`, and spent step after step on `ModuleNotFoundError`. In one run it didn't try the real one at all, and its first program began like this:
+
+```python
+def find_posts(query):
+    # This is a placeholder to simulate finding posts.
+    …
+    return ['bayes_rule']
+```
+
+A tool in the list can't be imported wrongly and can't be replaced. It has one way to be used, and for a model this small that turns out to be worth a lot.
+
+## A hint that backfired in one language
+
+The hints only appear when something goes wrong, and these six tasks rarely go wrong. So I ran task 8 by itself, ten times per version.
+
+```python
+for name, label in [("base_8", "original"),
+                    ("hints_8", "errors with a fix"),
+                    ("forgiving_8", "takes the line")]:
+    runs = [json.loads(line)
+            for line in open(f"results/{name}.jsonl")]
+    out = sum(len(r["cost"]) == 12 for r in runs)
+    right = sum(correct(8, r["messages"]) for r in runs)
+    print(f"{label:17s} {right}/10 right, "
+          f"{out}/10 ran out of steps")
+```
+
+```text
+original          7/10 right, 0/10 ran out of steps
+errors with a fix 5/10 right, 1/10 ran out of steps
+takes the line    6/10 right, 1/10 ran out of steps
+```
+
+No real difference, because the agent copied the whole title line in only one run out of ten and got out of it by itself.
+
+I run everything in this chapter twice, since the blog also exists in Vietnamese: same model, same tools, with the posts and the instructions in Vietnamese. There the agent copies the title line far more often, and the same hint made things worse. With the original tools three of ten runs hit the twelve-step limit. With the hint it was seven, and six of those went round this loop the whole way:
+
+```text
+read_code("overfitting-train-…: Overfitting: <title>")
+  → There is no post '…'. Similar names: overfitting-train-
+    validation-test, … Use find_posts to get the exact name.
+find_posts("overfitting-train-validation-test")
+  → overfitting-train-validation-test: Overfitting: <title>
+read_code("overfitting-train-…: Overfitting: <title>")
+  → There is no post '…'. Similar names: …
+```
+
+The right name is there in the error message. But the last sentence says to use `find_posts`, so the agent did, got back a line with the name and the title together, and copied the line again. I wrote that sentence to help, and the agent took my advice.
+
+The cure was to say less. The version in the last row reports no error at all: `read_code` drops the title and returns the code. In Vietnamese no run got stuck after that.
+
+```python title="new_tools.py"
+def read_any(slug):            # takes the whole line
+    return read_code(slug.split(":")[0].strip())
+```
+
+## The other two changes
+
+`edit_and_run` was used in ten of the eighteen runs, and it does save writing. One of the AdaBoost runs took 288 tokens with it, where the same run with the original tools took 1,334. That run was also wrong. Asked for noise of 0.3 in place of 0.2, the agent sent a single edit:
+
+```text
+old: X, y = make_moons(n_samples=300, noise=0.2, random_state=0)
+new: X, y = make_moons(n_samples=300, noise=0.3, random_state=0)
+```
+
+The line right after it makes the test set, also with noise 0.2, and that one stayed as it was. The agent read 95.5% and 95.8% off the output and concluded that 200 rounds still win. With both lines changed they don't: 90.2% against 89.9%. When it has to copy out the whole program, it at least passes the second line on the way.
+
+The sentence "if none of the above is on the topic, the blog has no such post" did nothing for the GAN task, still 0 of 3. In one run the agent received it after every search and went on to try "Gaussian" and "NICE".
+
+<Visual id="five-changes" />
+
+## Does the size of the model change the answer?
+
+Perhaps a single tool is only too much for the 4B model. [A paper from November](https://arxiv.org/abs/2611.01446) tested this same Qwen3.5 family and found that writing code instead of calling tools does slightly worse at 2B, starts to pay off at 4B, and clearly helps at 9B. I ran three of the tool sets on three sizes, with the Vietnamese tasks:
+
+```text
+right out of 18       2B     4B     9B
+original tools         3     14     14
+one tool               0      5      7
+with edit_and_run      2     15     10
+```
+
+No size gains anything from the single tool here. The 9B model gets half of what it manages with three tools, and in four of its runs, eleven of the twelve programs printed nothing.
+
+I think the tasks explain the difference. Theirs need many API calls whose results are filtered and joined, which is what a `for` loop is good at. Mine are search, read, run, and there's nothing to fold together.
+
+The number that surprised me is the 10 in the last row. The 9B model likes `edit_and_run`, used it in 15 of 18 runs, and wrote the fewest tokens of all with it. Here is one of those runs, on the task about the stopping rule:
+
+```text
+edit_and_run(old="eta = 0.1", new="eta = 0.05")
+  → … stopped at step 73, gradient length = 9.86e-07
+"Answer: 73"
+```
+
+The line `eta = 0.1` is in the post, but it belongs to another block. The stopping code never changed, and 73 is the original number. It's the AdaBoost mistake again, from a larger model. Four runs in 18 isn't enough for me to be sure, but if I keep this tool, it will report which line it replaced and which lines of output changed.
+
+## Limits
+
+Six tasks at three runs each will show a big change, like folding the tools into one, and won't rank the small ones. I don't know whether the sample output helps: 15 against 14 doesn't say.
+
+The places where the agent trips are this model's own, too. What should carry over to another model is the way of finding them, which is reading the logs. Going by the scores alone I'd have kept the hints.
+
+To try tools of your own, edit `new_tools.py` in the [notebook for this post](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/en/8-4.ipynb) and run the six tasks again.
+
+[The next post](/en/writing/agent-planning/) keeps the tools as they are and changes how the agent works: with a plan, without one, and with something checking its answer.

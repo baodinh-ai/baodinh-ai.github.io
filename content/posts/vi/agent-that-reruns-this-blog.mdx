@@ -1,0 +1,170 @@
+---
+title: 'Một agent chạy lại chính blog này'
+description: 'Mình giao cho agent chạy lại mười hai kết luận trên blog với seed khác. Bốn kết luận không đứng vững, và có một lần agent đúng còn đáp án của mình sai.'
+englishTitle: 'An Agent That Reruns This Blog'
+englishDescription: 'I had an agent rerun twelve claims from this blog with new seeds. Four don’t hold up, and once the agent was right and my answer key was wrong.'
+slug: agent-that-reruns-this-blog
+lang: vi
+type: guide
+date: 2027-03-28
+tags:
+  - agents
+  - evaluation
+  - statistics
+draft: true
+series: ml-den-agent
+chapter: 8
+order: 74
+related:
+  - agent-loop
+  - evaluating-agents
+  - ml-la-gi-hoi-quy-tuyen-tinh
+visuals:
+  - kind: image
+    id: ket-luan-con-dung
+    src: /images/posts/agent-that-reruns-this-blog/ket-luan-con-dung.svg
+    srcDark: /images/posts/agent-that-reruns-this-blog/ket-luan-con-dung-dark.svg
+    alt: 'Mười hai thanh ngang, số seed trên 100 mà kết luận còn đúng. Bậc 15 thua bậc 1, mạng nơ-ron hơn logistic, k-means++ hơn bốc tâm bừa: 100. Lasso và logistic: 95. Validation chọn bậc thấp: 94. Hệ số của số phòng: 87. Giá đoán: 80. Học lâu hơn thì kém: 47. Nhãn sai: 44. Silhouette chọn 3 nhóm: 35. AdaBoost 200 vòng hơn 50: 23.'
+    caption: 'Hình 1. Mười hai kết luận còn đúng ở bao nhiêu trên 100 seed mới. Bốn thanh màu cam là những kết luận không đứng vững.'
+---
+
+Hầu hết các bài trên blog này kết thúc bằng một câu kiểu "cách này tốt hơn cách kia", rút ra từ một lần chạy với một seed. Đổi seed thì câu đó còn đúng không?
+
+Bài cuối của series giao việc ấy cho agent. Nhưng muốn biết agent nói đúng hay sai thì phải có đáp án trước, nên mình tự làm một lần đã.
+
+## Mười hai kết luận
+
+Mình chọn những kết luận kiểm được bằng code, từ các bài chạy được mà không cần tải dữ liệu. Mỗi kết luận đi kèm chỗ cần đổi seed và một phép kiểm. [`ket_luan.py`](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/vi/ket_luan.py) lấy code của bài, thay đúng một con số seed, chạy, rồi xem kết luận còn đứng không. Mỗi kết luận chạy với 100 seed mới.
+
+```python
+import json
+from textwrap import fill
+from ket_luan import KET_LUAN
+
+that = {(ten, seed): v for ten, seed, v in
+        json.load(open("su_that.json"))}
+for ten, (slug, _, cau, _) in KET_LUAN.items():
+    dem = sum(that[ten, s] is True for s in range(100, 200))
+    print(f"{dem:3d}/100  {slug}")
+    print(fill(cau, 62, initial_indent=" " * 9,
+               subsequent_indent=" " * 9))
+```
+
+```text
+ 80/100  ml-la-gi-hoi-quy-tuyen-tinh
+         giá đoán cho căn 75 m² lệch không quá 0,1 tỷ so với
+         giá theo công thức là 4,15 tỷ
+ 87/100  linear-regression-with-many-features
+         hệ số của số phòng là số dương
+100/100  overfitting-train-validation-test
+         trên 1.000 căn mới, đa thức bậc 15 sai nhiều hơn bậc
+         1
+ 94/100  overfitting-train-validation-test
+         tập validation 20 căn chọn đa thức bậc 3 trở xuống
+ 95/100  regularization-ridge-lasso-elastic-net
+         với λ = 0,01, Lasso sai ít hơn Ridge trên nhà mới
+ 95/100  logistic-regression
+         trên 10.000 căn mới, mô hình thua cách biết trước
+         công thức chưa tới 1 điểm phần trăm
+ 23/100  adaboost
+         200 vòng đúng hơn 50 vòng trên tập test
+ 44/100  adaboost
+         khi khoảng 10% nhãn bị lật, 200 vòng không đúng hơn
+         50 vòng trên tập test
+100/100  k-means-clustering
+         k-means++ về được kết quả tốt nhất nhiều lần hơn chọn
+         tâm ngẫu nhiên
+ 35/100  k-means-clustering
+         điểm silhouette cao nhất ở k = 3
+100/100  first-neural-network
+         ở bước 1.500, mạng nơ-ron đúng hơn logistic ít nhất 5
+         điểm phần trăm trên test
+ 47/100  first-neural-network
+         học tới bước 1.500 thì đúng trên test không bằng dừng
+         ở bước 500
+```
+
+<Visual id="ket-luan-con-dung" />
+
+Tám kết luận đứng vững ở ít nhất 80 trên 100 seed. Bốn cái còn lại thì không.
+
+## Những bài phải sửa
+
+**[AdaBoost](/vi/writing/adaboost/)** cho thấy đi từ 50 lên 200 vòng thì tập test tăng từ 95,1% lên 96,1%, và viết rằng chạy tiếp "vẫn không hại gì". Trong 100 seed khác, 200 vòng chỉ hơn ở 23 lần, và tính trung bình thì 50 vòng nhỉnh hơn một chút. Cũng bài đó nói khi có nhãn sai thì chạy thêm "cũng không khá hơn", và câu này đứng được ở 44 seed. Mình đã sửa cả hai chỗ.
+
+**[K-means](/vi/writing/k-means-clustering/)** cho thấy silhouette cao nhất ở 3 nhóm, rồi giải thích vì sao như vậy cũng hợp lý. Với 100 bộ dữ liệu khác, nó chọn 3 nhóm được 35 lần, còn 64 lần chọn 5, đúng số nhóm mà mình đã sinh ra. Lời giải thích của mình là giải thích cho một lần tình cờ. Bài đó giờ có thêm một câu về chuyện này.
+
+Bài này còn lộ ra một chuyện tệ hơn: ở lần kiểm đầu tiên, 32 trên 100 seed làm code sập. Khi một nhóm không còn điểm nào, code lấy trung bình của một mảng rỗng và ra `nan`. Ở seed của bài thì không bao giờ có nhóm rỗng nên mình không hề biết. Giờ code giữ lại tâm cũ.
+
+Kết luận cuối cùng không phải là lời của bài nào, chỉ là thứ người ta dễ rút ra khi nhìn bảng số. Trong [bài mạng nơ-ron đầu tiên](/vi/writing/first-neural-network/), bước 1.500 đúng 96,5% còn bước 500 đúng 96,8%, nhìn vào là muốn nói học lâu quá thì hại. Đổi seed thì chuyện đó xảy ra 47 trên 100 lần, ngang tung đồng xu.
+
+## Giờ tới lượt agent
+
+Agent nhận một câu cho mỗi lượt: tên bài, kết luận, chỗ cần đổi seed, và câu hỏi "với seed mới, kết luận đó còn đúng không?". Nó vẫn là agent của [bài vòng lặp](/vi/writing/agent-loop/), với ba công cụ và mười hai bước. Mười hai kết luận, ba seed, thành ba mươi sáu lượt. Có một lượt mất hẳn vì mô hình viết lời gọi công cụ sai định dạng.
+
+Mình không trông mong nhiều. Một [nghiên cứu tháng 12](https://arxiv.org/abs/2612.03381) giao cho chín cấu hình agent, dùng những mô hình lớn hơn nhiều, chạy lại các bài báo AI, và chỉ 23,9% số lượt làm trọn việc. Việc ở đây thì nhỏ: code có sẵn, chỉ đổi một con số.
+
+```python
+ds = [json.loads(d) for d in open("kq/soi_goc.jsonl")]
+khop = [d for d in ds if d["noi"] == d["that"]]
+print(f"{len(khop)}/{len(ds)} khớp với script")
+print("không trả lời:", sum(d["noi"] is None for d in ds))
+sai = [d for d in ds if d["that"] is False]
+print(f"kết luận hỏng: {len(sai)} lượt, agent nhận ra "
+      f"{sum(d['noi'] is False for d in sai)}")
+```
+
+```text
+21/36 khớp với script
+không trả lời: 8
+kết luận hỏng: 10 lượt, agent nhận ra 6
+```
+
+Hai mươi lượt khớp với script. Tám lượt không trả lời, và cả tám đều vì hết mười hai bước. Có lượt chỉ còn thiếu đúng một câu: ở bước cuối cùng, chương trình do nó viết in ra "200 vòng tốt hơn 50 vòng: False", rồi hết.
+
+```python
+for ten in KET_LUAN:
+    x = [d for d in ds if d["ten"] == ten]
+    print(f"{ten:9s}", [f"{d['that']}/{d['noi']}" for d in x])
+```
+
+```text
+gia       ['False/True', 'True/True', 'True/True']
+he_so     ['True/None', 'True/True', 'False/False']
+bac15     ['True/False', 'True/None', 'True/None']
+chon      ['True/True', 'True/True', 'True/True']
+lasso     ['True/False', 'False/False', 'True/True']
+logistic  ['True/True', 'True/True', 'True/False']
+vong      ['False/None', 'False/None', 'False/None']
+lat       ['True/False', 'False/False', 'False/False']
+cong      ['True/True', 'True/True', 'True/None']
+nhom      ['False/False', 'True/False', 'False/False']
+mang      ['True/None', 'True/True', 'True/True']
+lau       ['True/False', 'True/True', 'True/True']
+```
+
+Bảy lượt còn lại nói ngược với script, nên mình đọc từng cái. Hai lượt chỉ viết "Đáp án: sai", dù số nó vừa in ra nói điều ngược lại. Một lượt lập luận đúng rồi kết luận ngược: "200 vòng đạt 93.5% còn 50 vòng đạt 93.7%, nên 200 vòng không đúng hơn 50 vòng", trong khi đó chính là kết luận cần kiểm. Một lượt đổi nhầm chỗ seed. Một lượt so hai con số không cùng λ. Một lượt làm tròn trước khi trừ, ra 0,0994 thay vì 0,1004, và 0,1 là ranh giới.
+
+Lượt thứ bảy thì cãi chữ. Kết luận nói mô hình "thua cách biết trước công thức chưa tới 1 điểm phần trăm". Với seed mới, hai bên cùng đúng 93,8%, và agent bảo vậy là đâu có thua. Mình vẫn chấm nó sai, nhưng câu ấy đúng là viết dở.
+
+## Lượt mà nó đúng còn mình sai
+
+Lúc đầu có tới tám lượt nói ngược với script. Lượt thứ tám là hệ số của số phòng, seed 102. Script của mình nói kết luận còn đứng. Agent chạy riêng phần tính hệ số, in ra −0,1516, và trả lời là sai.
+
+Mình mở script ra để xem agent nhầm ở đâu. Chỗ nhầm nằm trong script: nó tìm hệ số bằng một biểu thức chính quy, và biểu thức ấy vớ phải dòng in giá nhà ở ngay phía trên. Giá nhà thì lúc nào cũng dương. Nó đã báo kết luận này đứng vững ở 92 trên 100 seed, và 8 seed còn lại chỉ là những lần chương trình sập ở đoạn sau. Sửa xong thì con số là 87. Bảng ở đầu bài đã dùng số mới.
+
+Mình viết script ấy để có đáp án mà chấm agent. Nếu chỉ đếm số lượt khớp rồi thôi, mình đã ghi cho nó một lỗi và giữ lại lỗi của mình. Khi mình chạy cả bộ bằng đề tiếng Anh thì chuyện còn lạ hơn: ở đúng lượt này agent đọc nhầm một dòng khác và trả lời sai, và script cũ chấm nó đúng.
+
+## Việc 500 căn nhà
+
+[Bài 0](/vi/writing/lo-trinh-series-ml-den-agent/) hẹn một việc cho agent: chạy lại ví dụ giá nhà với 500 căn xem giá dự đoán đổi bao nhiêu. Đó là việc số 4 trong [bộ mười hai việc](/vi/writing/evaluating-agents/) của chương này. Nó làm đúng cả ba lượt, mỗi lượt năm bước: từ 4,20 xuống 4,13 tỷ.
+
+Vậy nó làm được việc đã hẹn. Còn việc của bài này, soi lại lời người khác viết, thì nó đúng hơn một nửa số lượt. Mình sẽ không để nó tự sửa blog. Nhưng cho nó chạy, rồi đọc kỹ những lượt nó cãi lại mình, thì đáng: trong tám lần cãi có một lần nó đúng, và đó là lỗi mình không tự tìm ra.
+
+## Giới hạn
+
+Mỗi kết luận chỉ có ba lượt, nên con số 20 trên 35 nói về cả bộ, không nói được kết luận nào khó hơn. Script chấm cũng do mình viết, và bài này vừa cho thấy nó sai được. Mười một phép kiểm còn lại mình đã so tay với bản in của chương trình ở một seed.
+
+Mười hai bước là giới hạn mình đặt từ [bài vòng lặp](/vi/writing/agent-loop/). Tám lượt chết vì nó, nên nới ra chắc sẽ có thêm câu trả lời, đúng lẫn sai. Và một trăm seed chỉ đổi dữ liệu sinh ngẫu nhiên. Một kết luận đứng vững ở cả trăm seed vẫn có thể sai trên nhà thật.
+
+[Notebook của bài](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/vi/8-9.ipynb) có phần chạy lại mười hai kết luận và phần giao cho agent.

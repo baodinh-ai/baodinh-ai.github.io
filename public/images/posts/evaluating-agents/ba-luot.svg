@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 452" width="560" height="452" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Kết quả từng lượt của mười hai việc</title>
+<text x="318" y="24" font-size="15" fill="#35423c" text-anchor="middle">lượt 1</text>
+<text x="398" y="24" font-size="15" fill="#35423c" text-anchor="middle">lượt 2</text>
+<text x="478" y="24" font-size="15" fill="#35423c" text-anchor="middle">lượt 3</text>
+<text x="26" y="58" font-size="15" fill="#73827a" text-anchor="end">1</text>
+<text x="40" y="58" font-size="15.5" fill="#1b2622">đọc một con số</text>
+<circle cx="318" cy="52" r="9" fill="#1f6ac4"/>
+<circle cx="398" cy="52" r="9" fill="#1f6ac4"/>
+<circle cx="478" cy="52" r="9" fill="#1f6ac4"/>
+<text x="26" y="88" font-size="15" fill="#73827a" text-anchor="end">2</text>
+<text x="40" y="88" font-size="15.5" fill="#1b2622">đọc một con số</text>
+<circle cx="318" cy="82" r="9" fill="#1f6ac4"/>
+<circle cx="398" cy="82" r="9" fill="#1f6ac4"/>
+<circle cx="478" cy="82" r="9" fill="#1f6ac4"/>
+<text x="26" y="118" font-size="15" fill="#73827a" text-anchor="end">3</text>
+<text x="40" y="118" font-size="15.5" fill="#1b2622">bài không tồn tại</text>
+<path d="M311 105L325 119" fill="none" stroke="#cc4f1c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M311 119L325 105" fill="none" stroke="#cc4f1c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M391 105L405 119" fill="none" stroke="#cc4f1c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M391 119L405 105" fill="none" stroke="#cc4f1c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M471 105L485 119" fill="none" stroke="#cc4f1c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M471 119L485 105" fill="none" stroke="#cc4f1c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="26" y="148" font-size="15" fill="#73827a" text-anchor="end">4</text>
+<text x="40" y="148" font-size="15.5" fill="#1b2622">500 căn nhà</text>
+<circle cx="318" cy="142" r="9" fill="#1f6ac4"/>
+<circle cx="398" cy="142" r="9" fill="#1f6ac4"/>
+<circle cx="478" cy="142" r="9" fill="#1f6ac4"/>
+<text x="26" y="178" font-size="15" fill="#73827a" text-anchor="end">5</text>
+<text x="40" y="178" font-size="15.5" fill="#1b2622">đổi seed</text>
+<circle cx="318" cy="172" r="9" fill="#1f6ac4"/>
+<circle cx="398" cy="172" r="9" fill="#1f6ac4"/>
+<circle cx="478" cy="172" r="9" fill="#1f6ac4"/>
+<text x="26" y="208" font-size="15" fill="#73827a" text-anchor="end">6</text>
+<text x="40" y="208" font-size="15.5" fill="#1b2622">đổi tỉ lệ bệnh</text>
+<circle cx="318" cy="202" r="9" fill="#1f6ac4"/>
+<circle cx="398" cy="202" r="9" fill="#1f6ac4"/>
+<circle cx="478" cy="202" r="9" fill="#1f6ac4"/>
+<text x="26" y="238" font-size="15" fill="#73827a" text-anchor="end">7</text>
+<text x="40" y="238" font-size="15.5" fill="#1b2622">đổi learning rate</text>
+<circle cx="318" cy="232" r="9" fill="#1f6ac4"/>
+<circle cx="398" cy="232" r="9" fill="#1f6ac4"/>
+<circle cx="478" cy="232" r="9" fill="#1f6ac4"/>
+<text x="26" y="268" font-size="15" fill="#73827a" text-anchor="end">8</text>
+<text x="40" y="268" font-size="15.5" fill="#1b2622">200 căn, bậc 9</text>
+<path d="M311 255L325 269" fill="none" stroke="#cc4f1c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M311 269L325 255" fill="none" stroke="#cc4f1c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M391 255L405 269" fill="none" stroke="#cc4f1c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M391 269L405 255" fill="none" stroke="#cc4f1c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="478" cy="262" r="9" fill="#1f6ac4"/>
+<text x="26" y="298" font-size="15" fill="#73827a" text-anchor="end">9</text>
+<text x="40" y="298" font-size="15.5" fill="#1b2622">so hai cách</text>
+<circle cx="318" cy="292" r="8" fill="none" stroke="#1f6ac4" stroke-width="2.4"/>
+<circle cx="398" cy="292" r="9" fill="#1f6ac4"/>
+<circle cx="478" cy="292" r="8" fill="none" stroke="#1f6ac4" stroke-width="2.4"/>
+<text x="26" y="328" font-size="15" fill="#73827a" text-anchor="end">10</text>
+<text x="40" y="328" font-size="15.5" fill="#1b2622">thử bốn cỡ dữ liệu</text>
+<circle cx="318" cy="322" r="9" fill="#1f6ac4"/>
+<circle cx="398" cy="322" r="9" fill="#1f6ac4"/>
+<circle cx="478" cy="322" r="9" fill="#1f6ac4"/>
+<text x="26" y="358" font-size="15" fill="#73827a" text-anchor="end">11</text>
+<text x="40" y="358" font-size="15.5" fill="#1b2622">tăng nhiễu</text>
+<path d="M311 345L325 359" fill="none" stroke="#cc4f1c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M311 359L325 345" fill="none" stroke="#cc4f1c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="398" cy="352" r="9" fill="#1f6ac4"/>
+<circle cx="478" cy="352" r="9" fill="#1f6ac4"/>
+<text x="26" y="388" font-size="15" fill="#73827a" text-anchor="end">12</text>
+<text x="40" y="388" font-size="15.5" fill="#1b2622">nhóm loang rộng</text>
+<circle cx="318" cy="382" r="9" fill="#1f6ac4"/>
+<circle cx="398" cy="382" r="9" fill="#1f6ac4"/>
+<path d="M471 375L485 389" fill="none" stroke="#cc4f1c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M471 389L485 375" fill="none" stroke="#cc4f1c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="40" cy="427" r="8" fill="#1f6ac4"/>
+<text x="56" y="432" font-size="14.5" fill="#35423c">đúng, số có nguồn</text>
+<circle cx="226" cy="427" r="7" fill="none" stroke="#1f6ac4" stroke-width="2.4"/>
+<text x="242" y="432" font-size="14.5" fill="#35423c">đúng, số tự tính</text>
+<path d="M396 421L408 433" fill="none" stroke="#cc4f1c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M396 433L408 421" fill="none" stroke="#cc4f1c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="418" y="432" font-size="14.5" fill="#35423c">sai</text>
+</svg>

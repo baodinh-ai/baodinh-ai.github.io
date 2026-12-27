@@ -1,0 +1,261 @@
+---
+title: 'What Goes over the Wire in MCP'
+description: 'An MCP server written by hand in 57 lines, no library. Every message in and out is printed, following the 2026-07-28 spec, which dropped the handshake that many tutorials still teach.'
+slug: model-context-protocol
+lang: en
+type: note
+date: 2027-03-25
+tags: [agents, llm]
+draft: true
+series: ml-den-agent
+chapter: 8
+order: 72
+translationOf: model-context-protocol
+related:
+  - tool-calling
+  - designing-tools
+  - agent-loop
+visuals:
+  - kind: image
+    id: no-handshake
+    src: /images/posts/model-context-protocol/no-handshake.svg
+    srcDark: /images/posts/model-context-protocol/no-handshake-dark.svg
+    alt: 'Two columns. In the 2025-11-25 version the client sends initialize, waits for a reply, sends an initialized notification, and only then can call a tool. In the 2026-07-28 version it calls the tool right away, and every message carries its own version.'
+    caption: 'Figure 1. On the left, everything that had to cross the wire before the first tool call in the old version. On the right, the new one.'
+---
+
+The agent in this chapter has three tools, and they are three Python functions living in the same program. To use them from another app I'd have to copy the code over. **MCP** (Model Context Protocol) is a shared convention that saves the copying: the tools live in a program of their own, and anything that speaks the convention can call them.
+
+The tutorials I read all start by installing a library, and from then on nothing on the wire is visible. I wrote a server by hand to look at it.
+
+## One call
+
+On a single machine, an MCP server is a child process. The client writes JSON to its standard input, one message per line, and reads the replies from its standard output. Here is one call to `find_posts`, the line out and the line back:
+
+```text
+→ {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "find_posts", "arguments": {"query": "AdaBoost"}, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"name": "agent", "version": "1.0"}, "io.modelcontextprotocol/clientCapabilities": {}}}} 
+← {"jsonrpc": "2.0", "id": 3, "result": {"resultType": "complete", "content": [{"type": "text", "text": "adaboost: AdaBoost: Learning from Mistakes\ngradient-boosting: Gradient Boosting from Scratch"}], "isError": false, "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "blog", "version": "1.0"}}}}
+
+adaboost: AdaBoost: Learning from Mistakes
+gradient-boosting: Gradient Boosting from Scratch
+```
+
+The line out is a [JSON-RPC 2.0](https://www.jsonrpc.org/specification) request: a number, a method name, and parameters. The line back carries the same number, so several requests can be in flight and each reply still finds its question. The text the model will read is in `content`.
+
+The longest part, `_meta`, has nothing to do with finding posts. It says who the client is, which version of the spec it speaks, and what else it can handle. Every message has to carry it.
+
+## The server
+
+```python title="mcp_server.py"
+import json
+import sys
+
+from llm import describe
+from tools import TOOLS
+
+VERSION = "2026-07-28"
+META = "io.modelcontextprotocol/"
+TOOLS = {t: TOOLS[t] for t in ("find_posts", "read_code")}
+
+def handle(method, p):
+    meta = p.get("_meta", {})
+    asked = meta.get(META + "protocolVersion")
+    if not asked or META + "clientCapabilities" not in meta:
+        return -32602, "Invalid params: _meta"
+    if asked != VERSION:
+        return -32022, "Unsupported protocol version", {
+            "supported": [VERSION], "requested": asked}
+    if method == "server/discover":
+        return {"supportedVersions": [VERSION],
+                "capabilities": {"tools": {}},
+                "ttlMs": 3_600_000, "cacheScope": "public"}
+    if method == "tools/list":
+        tools = [t["function"] for t in describe(TOOLS)]
+        return {"tools": [{"name": t["name"],
+                           "description": t["description"],
+                           "inputSchema": t["parameters"]}
+                          for t in tools],
+                "ttlMs": 3_600_000, "cacheScope": "public"}
+    if method == "tools/call":
+        try:
+            use = TOOLS[p["name"]][0]
+            text, bad = use(**p.get("arguments", {})), False
+        except Exception as e:
+            text, bad = f"Error {type(e).__name__}: {e}", True
+        return {"content": [{"type": "text", "text": text}],
+                "isError": bad}
+    return -32601, "Method not found"
+
+for line in sys.stdin:
+    message = json.loads(line)
+    if "id" not in message:    # notifications get no reply
+        continue
+    result = handle(message["method"],
+                    message.get("params", {}))
+    reply = {"jsonrpc": "2.0", "id": message["id"]}
+    if isinstance(result, tuple):
+        reply["error"] = dict(
+            zip(("code", "message", "data"), result))
+    else:
+        reply["result"] = {
+            "resultType": "complete", **result, "_meta": {
+                META + "serverInfo": {"name": "blog",
+                                      "version": "1.0"}}}
+    print(json.dumps(reply, ensure_ascii=False), flush=True)
+```
+
+It does three things. `server/discover` says which versions the server understands. `tools/list` hands out the list of tools, and `inputSchema` is the same piece of JSON that `describe` wrote for the model in the [tool calling post](/en/writing/tool-calling/). `tools/call` runs one. The rest is reading and writing lines.
+
+`ttlMs` tells the client how long it may reuse the list, one hour here. `cacheScope` is `public` because the list is the same for everybody.
+
+```text
+→ {"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"name": "agent", "version": "1.0"}, "io.modelcontextprotocol/clientCapabilities": {}}}} 
+← {"jsonrpc": "2.0", "id": 1, "result": {"resultType": "complete", "supportedVersions": ["2026-07-28"], "capabilities": {"tools": {}}, "ttlMs": 3600000, "cacheScope": "public", "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "blog", "version": "1.0"}}}}
+```
+
+## Two kinds of errors
+
+A proper call to a tool that fails is different from an improper call. This is what comes back for a post that doesn't exist:
+
+```text
+→ {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "read_code", "arguments": {"slug": "no-such-post"}, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"name": "agent", "version": "1.0"}, "io.modelcontextprotocol/clientCapabilities": {}}}} 
+← {"jsonrpc": "2.0", "id": 4, "result": {"resultType": "complete", "content": [{"type": "text", "text": "Error KeyError: 'no-such-post'"}], "isError": true, "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "blog", "version": "1.0"}}}}
+```
+
+That's still an ordinary `result`, with `isError: true` added. The error text goes to the model, which can try another name, the same way the [agent loop](/en/writing/agent-loop/) treats errors. If the request itself breaks the rules, the server sends back an `error` instead, and that one is for whoever wrote the client.
+
+The second kind is easy to trigger. I sent the opening message from the older tutorials:
+
+```python
+import json
+
+c.p.stdin.write(json.dumps({
+    "jsonrpc": "2.0", "id": 99, "method": "initialize",
+    "params": {"protocolVersion": "2025-11-25"}}) + "\n")
+c.p.stdin.flush()
+print(c.p.stdout.readline() or "(no reply)")
+```
+
+```text
+{"jsonrpc": "2.0", "id": 99, "error": {"code": -32602, "message": "Invalid params: _meta"}}
+```
+
+## Why the old tutorials stopped working
+
+There used to be a handshake. The client sent `initialize`, waited for the reply, sent a notification that it was done, and could only then call a tool. Both sides remembered the outcome for the whole session.
+
+[Version 2026-07-28](https://blog.modelcontextprotocol.io/posts/2026-07-28/) removed both the handshake and the session. In exchange, every message carries everything needed to understand it, which is why `_meta` keeps repeating. Between two programs on one machine this hardly matters. For a server on the network it does: any request can land on any machine, and none of them has to remember who it was talking to.
+
+<Visual id="no-handshake" />
+
+A client that wants to talk to both generations sends `server/discover` first. An old server doesn't know that method, and that is the sign to fall back to `initialize`.
+
+## Plugging it into the agent
+
+The client is written by hand too, another forty lines.
+
+```python title="mcp_client.py"
+class Client:
+    def __init__(self, command, show=False):
+        self.p = subprocess.Popen(
+            command, text=True, stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE)
+        self.count, self.show = 0, show
+
+    def send(self, method, **p):
+        self.count += 1
+        p["_meta"] = {META + "protocolVersion": "2026-07-28",
+                      META + "clientInfo": {"name": "agent",
+                                            "version": "1.0"},
+                      META + "clientCapabilities": {}}
+        message = json.dumps(
+            {"jsonrpc": "2.0", "id": self.count,
+             "method": method, "params": p},
+            ensure_ascii=False)
+        self.p.stdin.write(message + "\n")
+        self.p.stdin.flush()
+        reply = self.p.stdout.readline()
+        if self.show:
+            print("→", message, "\n←", reply)
+        reply = json.loads(reply)
+        if "error" in reply:
+            raise RuntimeError(reply["error"]["message"])
+        return reply["result"]
+
+    def call(self, name, **given):
+        result = self.send("tools/call", name=name,
+                           arguments=given)
+        return "".join(c["text"] for c in result["content"])
+
+    def tools(self):           # the shape the agent expects
+        out = {}
+        for t in self.send("tools/list")["tools"]:
+            needs = {k: v["description"] for k, v in
+                     t["inputSchema"]["properties"].items()}
+            use = (lambda n: lambda **d: self.call(n, **d))
+            out[t["name"]] = (use(t["name"]),
+                              t["description"], needs)
+        return out
+```
+
+Its `tools` method turns the server's list back into the shape the agent loop already uses. So the agent doesn't change at all, and it can't tell that two of its three tools now live in another program.
+
+```python
+from agent import run
+from tasks import TASKS
+from tools import TOOLS
+
+c.show = False
+tools["run_python"] = TOOLS["run_python"]
+messages = run(TASKS[4][0], tools)
+print([call["function"]["name"] for m in messages
+       for call in m.get("tool_calls") or []])
+print(messages[-1]["content"])
+```
+
+```text
+['find_posts', 'read_code', 'run_python']
+The predicted price of the 75 m² house goes from 4.20 billion dong
+  to 4.13 billion dong.
+
+Answer: 4.20 to 4.13
+```
+
+## The list of tools takes up room
+
+MCP makes it very easy to plug in more tools. Each one adds a description that the model has to read on every turn, whether it uses the tool or not.
+
+```python
+from llm import ask
+
+def tokens(tools):
+    reply = ask([{"role": "user", "content": "Hello"}], tools,
+                max_tokens=1)
+    return reply["usage"]["prompt_tokens"]
+
+bare = tokens(None)
+print("no tools:", bare, "tokens")
+for n in (1, 2, 3):
+    some = dict(list(tools.items())[:n])
+    print(f"{n} tools: {tokens(some) - bare} more tokens")
+many = {f"tool_{i}": tools["read_code"] for i in range(50)}
+print(f"50 tools: {tokens(many) - bare} more tokens")
+```
+
+```text
+no tools: 13 tokens
+1 tools: 267 more tokens
+2 tools: 337 more tokens
+3 tools: 404 more tokens
+50 tools: 3791 more tokens
+```
+
+The first 200 tokens or so explain how to call a tool, and that's paid once. After that every tool adds about 70 tokens, even though my descriptions are one sentence long. Plug in a few servers with 50 tools between them and the model reads almost 3,800 tokens before it gets to the question, more than twice the whole conversation for the [500-house task](/en/writing/agent-loop/).
+
+## Limits
+
+This server only has tools. MCP also defines documents to read, prompt templates, and a way to run over HTTP with a login. Those are good reasons to use the [official library](https://github.com/modelcontextprotocol/python-sdk), the login part above all.
+
+The server also trusts whatever it receives, because I wrote the client. The other direction worries me more: whatever a tool returns goes straight into the model's conversation, and that text may have been written by a stranger. The [next post](/en/writing/prompt-injection/) tries exactly that.
+
+The server and the client are in the [notebook for this post](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/en/8-7.ipynb).

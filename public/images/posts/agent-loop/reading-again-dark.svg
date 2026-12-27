@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 318" width="640" height="318" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Tokens cached, newly read and written at each step</title>
+<text x="134" y="30" font-size="15" fill="#e6ece4" text-anchor="end">1. find the post</text>
+<rect x="146" y="10" width="0" height="30" rx="0" fill="#82967b" fill-opacity="0.55"/>
+<rect x="146" y="10" width="145.7" height="30" rx="0" fill="#3987e5" fill-opacity="1"/>
+<rect x="291.7" y="10" width="8" height="30" rx="0" fill="#d95926" fill-opacity="1"/>
+<text x="309.7" y="30" font-size="15" fill="#e6ece4" font-weight="600">0.7 s</text>
+<text x="134" y="89" font-size="15" fill="#e6ece4" text-anchor="end">2. get the code</text>
+<rect x="146" y="69" width="153.5" height="30" rx="0" fill="#82967b" fill-opacity="0.55"/>
+<rect x="299.5" y="69" width="22.6" height="30" rx="0" fill="#3987e5" fill-opacity="1"/>
+<rect x="322.1" y="69" width="8.9" height="30" rx="0" fill="#d95926" fill-opacity="1"/>
+<text x="340.9" y="89" font-size="15" fill="#e6ece4" font-weight="600">0.8 s</text>
+<text x="134" y="148" font-size="15" fill="#e6ece4" text-anchor="end">3. run the code</text>
+<rect x="146" y="128" width="184.7" height="30" rx="0" fill="#82967b" fill-opacity="0.55"/>
+<rect x="330.7" y="128" width="97.9" height="30" rx="0" fill="#3987e5" fill-opacity="1"/>
+<rect x="428.6" y="128" width="113.9" height="30" rx="0" fill="#d95926" fill-opacity="1"/>
+<text x="552.5" y="148" font-size="15" fill="#e6ece4" font-weight="600">11.0 s</text>
+<text x="134" y="207" font-size="15" fill="#e6ece4" text-anchor="end">4. answer</text>
+<rect x="146" y="187" width="396.2" height="30" rx="0" fill="#82967b" fill-opacity="0.55"/>
+<rect x="542.2" y="187" width="11.2" height="30" rx="0" fill="#3987e5" fill-opacity="1"/>
+<rect x="553.4" y="187" width="12.6" height="30" rx="0" fill="#d95926" fill-opacity="1"/>
+<text x="576" y="207" font-size="15" fill="#e6ece4" font-weight="600">1.2 s</text>
+<rect x="30" y="270" width="16" height="16" rx="3" fill="#82967b" fill-opacity="0.55"/>
+<text x="54" y="283" font-size="14.5" fill="#c1ccc3">already cached</text>
+<rect x="208" y="270" width="16" height="16" rx="3" fill="#3987e5" fill-opacity="1"/>
+<text x="232" y="283" font-size="14.5" fill="#c1ccc3">newly read</text>
+<rect x="336" y="270" width="16" height="16" rx="3" fill="#d95926" fill-opacity="1"/>
+<text x="360" y="283" font-size="14.5" fill="#c1ccc3">written</text>
+<text x="576" y="283" font-size="14" fill="#e6ece4"></text>
+<text x="30" y="308" font-size="14.5" fill="#c1ccc3">The number after each bar is the time spent writing.</text>
+</svg>

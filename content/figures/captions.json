@@ -64,5 +64,14 @@
   "prompting": "150 questions. The marked ones got a different answer once the prompt had two examples.",
   "structured-output": "The braces and keys are fixed. The model only fills in the values.",
   "retrieval-augmented-generation": "A few passages are pulled from the blog and handed to the model with the question.",
-  "fine-tuning-or-retrieval": "Two ways to an answer: through the weights, or through the page."
+  "fine-tuning-or-retrieval": "Two ways to an answer: through the weights, or through the page.",
+  "tool-calling": "2020 × 924, and what the calculator said. One digit is off.",
+  "agent-loop": "Ask, run, read, and around again until the model answers.",
+  "evaluating-agents": "Twelve tasks, three runs each. Hollow rings are right answers no tool ever printed.",
+  "designing-tools": "The same model and six tasks, with five different sets of tools.",
+  "agent-planning": "One path was drawn in advance, the other was found along the way.",
+  "agent-memory": "One wrong line in yesterday's notes, copied into today's.",
+  "model-context-protocol": "Three requests and three replies between an agent and an MCP server.",
+  "prompt-injection": "A page of ordinary text with one line meant for the agent.",
+  "agent-that-reruns-this-blog": "Twelve claims from this blog and how often each one holds under a new seed."
 }

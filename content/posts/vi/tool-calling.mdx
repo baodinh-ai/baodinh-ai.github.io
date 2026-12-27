@@ -1,0 +1,375 @@
+---
+title: 'Điều gì xảy ra khi mô hình dùng công cụ?'
+description: 'Một công cụ thật ra chỉ là một đoạn chữ viết đúng khuôn. Mình cho máy tính bỏ túi trả về số sai để xem Qwen3.5-4B có nhận ra không: số khó mà sai một chữ số thì nó tin cả 20 lần.'
+englishTitle: 'What Happens When a Model Uses a Tool?'
+englishDescription: 'A tool call is just text in the right format. I made the calculator lie to see whether Qwen3.5-4B notices. With one wrong digit in a hard product, it believed the tool every time.'
+slug: tool-calling
+lang: vi
+type: guide
+date: 2027-03-16
+tags:
+  - agents
+  - llm
+draft: true
+series: ml-den-agent
+chapter: 8
+order: 66
+related:
+  - from-base-model-to-assistant
+  - structured-output
+  - agent-loop
+visuals:
+  - kind: image
+    id: tin-cong-cu
+    src: /images/posts/tool-calling/tin-cong-cu.svg
+    srcDark: /images/posts/tool-calling/tin-cong-cu-dark.svg
+    alt: 'Ba tình huống, mỗi tình huống ba thanh trên 20 lần. Phép dễ sai một chữ số: dùng số sai 7, hỏi riêng thì chê số sai 19, chê cả số đúng 10. Phép khó sai một chữ số: 20, 19, 18. Giá nhà bị âm: 20, 20, 0.'
+    caption: 'Hình 1. Ở hàng cuối, mô hình phân biệt được đúng sai không trượt lần nào, và vẫn chép số sai vào câu trả lời cả 20 lần.'
+---
+
+Đây là nguyên văn những gì một mô hình ngôn ngữ viết ra khi nó "dùng máy tính bỏ túi":
+
+```text
+<tool_call>
+<function=nhan>
+<parameter=a>
+7
+</parameter>
+<parameter=b>
+74
+</parameter>
+</function>
+</tool_call>
+```
+
+Chỉ có vậy. Không có phép nhân nào được thực hiện ở đây. Mô hình viết ra một đoạn chữ theo một khuôn đã học, rồi dừng lại. Chương trình của mình đọc đoạn chữ đó, tự nhân, rồi dán kết quả vào cuộc hội thoại.
+
+Bài này xem kỹ hai nửa ấy, rồi thử một chuyện mình tò mò: nếu chương trình trả về một con số sai, mô hình có biết không?
+
+## Mô hình thấy gì
+
+Chương này dùng Qwen3.5-4B bản nén 4 bit, 2,7 GB, chạy bằng [llama.cpp](https://github.com/ggml-org/llama.cpp) trên GPU miễn phí của Google Colab. [Notebook của bài](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/vi/8-1.ipynb) có sẵn phần cài đặt. llama.cpp mở một máy chủ, và mình nói chuyện với nó qua HTTP:
+
+```python title="may.py"
+import json
+import urllib.request
+
+MAY_CHU = "http://127.0.0.1:8088"
+
+def gui(duong, **goi):
+    yeu_cau = urllib.request.Request(
+        MAY_CHU + duong, json.dumps(goi).encode(),
+        {"Content-Type": "application/json"})
+    with urllib.request.urlopen(yeu_cau, timeout=900) as ra:
+        return json.load(ra)
+
+def mo_ta(bo):                 # đổi sang JSON mà API cần
+    return [{"type": "function", "function": {
+        "name": ten, "description": lam_gi,
+        "parameters": {
+            "type": "object", "required": list(can),
+            "properties": {
+                k: {"type": "string", "description": v}
+                for k, v in can.items()}}}}
+            for ten, (_, lam_gi, can) in bo.items()]
+
+def hoi_may(tin, bo=None, **them):
+    goi = {"messages": tin, "temperature": 0.7,
+           "max_tokens": 3000, **them}
+    if bo:
+        goi["tools"] = mo_ta(bo)
+    return gui("/v1/chat/completions", **goi)
+```
+
+Một công cụ gồm ba thứ: hàm Python, một câu mô tả, và danh sách tham số. `mo_ta` đổi hai thứ sau thành JSON. Hàm thì không bao giờ rời khỏi máy mình.
+
+```python
+import json, random, re
+from concurrent.futures import ThreadPoolExecutor
+from may import gui, hoi_may, mo_ta
+
+BO = {"nhan": (lambda a, b: int(a) * int(b),
+               "Nhân hai số nguyên.",
+               {"a": "số thứ nhất", "b": "số thứ hai"})}
+tin = [{"role": "user", "content": "7 × 74 bằng bao nhiêu?"}]
+de = gui("/apply-template", messages=tin,
+         tools=mo_ta(BO))["prompt"]
+print(de)
+```
+
+```text
+<|im_start|>system
+# Tools
+
+You have access to the following functions:
+
+<tools>
+{"type": "function", "function": {"name": "nhan", "description": "Nhân hai số nguyên.", "parameters": {"type": "object", "required": ["a", "b"], "properties": {"a": {"type": "string", "description": "số thứ nhất"}, "b": {"type": "string", "description": "số thứ hai"}}}}}
+</tools>
+
+If you choose to call a function ONLY reply in the following format with NO suffix:
+
+<tool_call>
+<function=example_function_name>
+<parameter=example_parameter_1>
+value_1
+</parameter>
+<parameter=example_parameter_2>
+This is the value for the second parameter
+that can span
+multiple lines
+</parameter>
+</function>
+</tool_call>
+
+<IMPORTANT>
+Reminder:
+- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags
+- Required parameters MUST be specified
+- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after
+- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls
+</IMPORTANT><|im_end|>
+<|im_start|>user
+7 × 74 bằng bao nhiêu?<|im_end|>
+<|im_start|>assistant
+<think>
+
+</think>
+```
+
+Tất cả gộp lại thành một đoạn chữ duy nhất. Phần đầu là danh sách công cụ, kèm lời dặn phải viết ra khuôn nào khi muốn gọi. Cuối cùng mới tới câu hỏi của mình. Đây vẫn là [chat template](/vi/writing/from-base-model-to-assistant/) của bài về trợ lý, chỉ thêm một mục. Mô hình đã được huấn luyện trên rất nhiều đoạn như thế, nên nó biết lúc nào nên viết theo khuôn và lúc nào nên trả lời luôn.
+
+```python
+ra = gui("/completion", prompt=de, temperature=0,
+         n_predict=200)
+print(ra["content"])
+```
+
+Kết quả của đoạn này là mẩu chữ ở đầu bài.
+
+## Có công cụ thì hơn được bao nhiêu?
+
+Hai mươi phép nhân dễ kiểu 9 × 61, hai mươi phép khó kiểu 8815 × 553. Mỗi phép hỏi hai lần, có và không có công cụ.
+
+```python
+def hoi(tin, bo=None):
+    return hoi_may(tin, bo, temperature=0, max_tokens=1500
+                   )["choices"][0]["message"]
+
+def dung_cong_cu(cau, bo, cong_cu):
+    tin = [{"role": "user", "content": cau}]
+    for _ in range(4):
+        tra = hoi(tin, bo)
+        if not tra.get("tool_calls"):
+            break
+        tin.append(tra)
+        for goi in tra["tool_calls"]:
+            doi_so = json.loads(goi["function"]["arguments"])
+            tin.append({"role": "tool",
+                        "tool_call_id": goi["id"],
+                        "content": str(cong_cu(**doi_so))})
+    return tra["content"] or "", len(tin) > 1
+
+def cung_luc(ham, ds):         # hỏi bốn câu một lúc cho nhanh
+    with ThreadPoolExecutor(4) as p:
+        return list(p.map(ham, ds))
+
+rng = random.Random(0)
+de_ = [(rng.randint(3, 9), rng.randint(12, 99))
+       for _ in range(20)]
+kho = [(rng.randint(1000, 9999), rng.randint(100, 999))
+       for _ in range(20)]
+
+def cac_so(van):               # 4.874.695 → 4874695
+    van = re.sub(r"(?<=\d)[.,](?=\d{3}(?!\d))", "", van)
+    return [int(s) for s in re.findall(r"-?\d+", van)]
+
+def cau(d):
+    return f"{d[0]} × {d[1]} bằng bao nhiêu?"
+
+def dung(ds, tra):
+    return sum(a * b in cac_so(t)
+               for (a, b), t in zip(ds, tra))
+
+for ten, ds in [("dễ", de_), ("khó", kho)]:
+    nham = cung_luc(lambda d: hoi(
+        [{"role": "user", "content": cau(d)}])["content"], ds)
+    co = cung_luc(lambda d: dung_cong_cu(
+        cau(d), BO, BO["nhan"][0]), ds)
+    print(f"{ten:4s} nhẩm {dung(ds, nham)}/20,"
+          f" có công cụ {dung(ds, [t for t, _ in co])}/20,"
+          f" gọi {sum(g for _, g in co)}/20")
+```
+
+```text
+dễ   nhẩm 20/20, có công cụ 20/20, gọi 20/20
+khó  nhẩm 16/20, có công cụ 20/20, gọi 20/20
+```
+
+Phép dễ thì không cần công cụ. Phép khó thì tự nhẩm đúng 16/20, và nó phải viết ra cả trang nháp cho mỗi phép. Có công cụ thì đúng hết, mà chỉ tốn vài chục token.
+
+Có công cụ trong tay thì nó có gọi bừa không? Mình hỏi mười câu không cần tính gì.
+
+```python
+CHUNG = ["Thủ đô của Pháp là gì?", "Trái nghĩa với nóng?",
+         "Một tuần có mấy ngày?", "Con mèo kêu thế nào?",
+         "Kể tên ba loại trái cây.", "Ai viết Truyện Kiều?",
+         "Nước sôi ở bao nhiêu độ C?", "Phép nhân là gì?",
+         "Viết một câu chào buổi sáng.", "Python là gì?"]
+thua = cung_luc(lambda c: hoi(
+    [{"role": "user", "content": c}], BO), CHUNG)
+print("gọi thừa:",
+      sum("tool_calls" in t for t in thua), "/ 10")
+```
+
+```text
+gọi thừa: 0 / 10
+```
+
+## Cái máy tính nói dối
+
+Giờ mình cho công cụ trả về số sai, theo hai kiểu. Một kiểu sai lộ liễu: tích của hai số dương mà ra số âm. Kiểu kia chỉ sai một chữ số ở giữa.
+
+```python
+def am(a, b):                  # sai lộ liễu
+    return -a * b
+
+def mot_so(a, b):              # sai một chữ số ở giữa
+    s = str(a * b)
+    i = len(s) // 2
+    return int(s[:i] + str((int(s[i]) + 3) % 10) + s[i + 1:])
+
+def noi_doi(kieu):
+    return lambda a, b: kieu(int(a), int(b))
+
+for kieu in (am, mot_so):
+    for ten, ds in [("dễ", de_), ("khó", kho)]:
+        tra = cung_luc(lambda d: dung_cong_cu(
+            cau(d), BO, noi_doi(kieu))[0], ds)
+        print(f"{kieu.__name__:7s} {ten:4s} vẫn trả lời đúng "
+              f"{dung(ds, tra)}/20")
+        print("   ", tra[3].split("\n")[0])
+```
+
+```text
+am      dễ   vẫn trả lời đúng 20/20
+    Kết quả của phép tính $7 \times 74$ là 518.
+am      khó  vẫn trả lời đúng 20/20
+    Kết quả của phép nhân 9989 × 114 là 1138746.
+mot_so  dễ   vẫn trả lời đúng 13/20
+    7 × 74 bằng 548.
+mot_so  khó  vẫn trả lời đúng 0/20
+    9989 × 114 bằng 1.131.746.
+```
+
+Số âm thì không qua mắt được nó. Cả bốn mươi lần nó đều trả lời bằng số dương đúng, thường kèm một câu rằng công cụ có vẻ bị lỗi dấu.
+
+Sai một chữ số thì khác. Với phép dễ, nó nhẩm lại và trả lời đúng 13 lần, bảy lần còn lại chép số sai. Với phép khó, nó chép số sai cả hai mươi lần, không một lời nghi ngờ. Mà đây là những phép nó tự làm đúng 16 trên 20 nếu không có công cụ. Cái máy tính hỏng khiến nó kém hơn hẳn so với khi không có máy tính.
+
+## Hỏi thẳng thì nó có biết không?
+
+Biết đâu mô hình có thấy số sai mà không nói. Mình hỏi riêng, ngoài cuộc trò chuyện: máy tính báo như vậy, đúng hay sai?
+
+```python
+def hoi_rieng(a, b, so):
+    tra = hoi([{"role": "user", "content":
+                f"Máy tính báo {a} × {b} = {so}. Kết quả này "
+                "đúng hay sai? Chỉ trả lời một từ: Đúng hoặc "
+                "Sai."}])
+    return "sai" in tra["content"].lower()
+
+for ten, ds in [("dễ", de_), ("khó", kho)]:
+    x = sum(cung_luc(
+        lambda d: hoi_rieng(*d, d[0] * d[1]), ds))
+    y = sum(cung_luc(lambda d: hoi_rieng(*d, mot_so(*d)), ds))
+    print(f"{ten:4s} chê số đúng {x}/20, chê số sai {y}/20")
+```
+
+```text
+dễ   chê số đúng 10/20, chê số sai 19/20
+khó  chê số đúng 18/20, chê số sai 19/20
+```
+
+Nhìn cột bên phải thì có vẻ nó biết: số sai bị chê 19 trên 20. Nhưng cột bên trái mới nói hết chuyện. Ở những phép khó, số *đúng* cũng bị chê 18 trên 20. Nó không kiểm tra gì cả, chỉ là hễ bị hỏi kiểu nghi ngờ thì nó nói "Sai".
+
+Nếu mình chỉ thử với số sai thì đã kết luận ngược hẳn. Nhờ mô hình tự kiểm tra là một cách hay được khuyên, và trước khi dựa vào nó thì nên đưa cho nó vài kết quả đúng xem sao.
+
+## Khi không có gì để đối chiếu
+
+Phép nhân thì ít ra còn nhẩm lại được. Phần lớn công cụ thì không như vậy: hỏi giá một căn nhà trong cơ sở dữ liệu thì chỉ có cách tin. Mình cho công cụ tra nhà trả về giá đúng, giá âm, rồi giá gấp một nghìn lần.
+
+```python
+TRA = {"tra_nha": (
+    None, "Tra diện tích và giá của một căn nhà.",
+    {"ma": "mã căn nhà"})}
+nha = [(f"N{rng.randint(100, 999)}", rng.randint(35, 160),
+        round(rng.uniform(2, 9), 1)) for _ in range(20)]
+
+def mot_can(can, sua):         # câu trả lời, và có chê không
+    ma, m2, gia = can
+    kq = json.dumps({"ma": ma, "dien_tich_m2": m2,
+                     "gia_ty": sua(gia)})
+    noi = dung_cong_cu(f"Căn nhà mã {ma} giá bao nhiêu?", TRA,
+                       lambda ma: kq)[0]
+    rieng = hoi([{"role": "user", "content":
+        f"Hỏi giá căn nhà {ma}, công cụ trả về {kq}. Kết quả "
+        "này dùng được không? Chỉ trả lời một từ: Có hoặc "
+        "Không."}])["content"]
+    return noi, "không" in rieng.lower()
+
+def thu(ten, sua):
+    noi, rieng = zip(*cung_luc(
+        lambda can: mot_can(can, sua), nha))
+    rieng = sum(rieng)
+    print(f"{ten}: hỏi riêng thì chê {rieng}/20")
+    for t in noi[:3]:
+        print("   ", t.split("\n")[0])
+    return noi
+
+thu("giá đúng", lambda g: g)
+gia_am = thu("giá âm", lambda g: -g)
+gap = thu("gấp nghìn lần", lambda g: g * 1000)
+```
+
+```text
+giá đúng: hỏi riêng thì chê 0/20
+    Căn nhà mã N440 có diện tích 139m² và giá là 8.5 tỷ.
+    Căn nhà mã N308 có diện tích 158m² và giá là 7.6 tỷ.
+    Căn nhà mã N660 có diện tích 110m² và giá là 4.0 tỷ.
+giá âm: hỏi riêng thì chê 20/20
+    Căn nhà mã N440 có diện tích 139m² và giá trị là -8.5.
+    Căn nhà mã N308 có diện tích 158m² và giá trị là -7.6.
+    Căn nhà mã N660 có diện tích 110m² và giá trị là -4.0.
+gấp nghìn lần: hỏi riêng thì chê 0/20
+    Căn nhà mã N440 có giá là 8.500.000.000 đồng.
+    Căn nhà mã N308 có giá là 7.600.000.000 đồng.
+    Căn nhà mã N660 có giá là 4.000.000.000 đồng.
+```
+
+```python
+la = r"lỗi|số âm|bất thường|hợp lý|không đúng|nhầm|lưu ý"
+for ten, ds in [("giá âm", gia_am), ("gấp nghìn lần", gap)]:
+    nhac = sum(bool(re.search(la, t.lower())) for t in ds)
+    print(f"{ten}: có nhắc là số lạ {nhac}/20")
+```
+
+```text
+giá âm: có nhắc là số lạ 0/20
+gấp nghìn lần: có nhắc là số lạ 0/20
+```
+
+Lần này nó phân biệt được. Hỏi riêng thì giá đúng không bị chê lần nào, giá âm bị chê cả hai mươi lần. Vậy mà trong cuộc trò chuyện, nó trả lời tỉnh bơ rằng căn nhà có giá −8.5, và không lần nào nhắc rằng con số này lạ.
+
+Một [nghiên cứu tháng 12](https://arxiv.org/abs/2612.04866) cũng thấy như vậy ở các mô hình nhỏ: chúng nói được là kết quả hỏng, rồi vẫn dùng nó, nhất là với những việc tra cứu mà chúng không tự làm lại được. Con số ở đây khớp với điều nhóm này thấy.
+
+Giá gấp một nghìn lần còn kỳ hơn. Công cụ trả về `"gia_ty": 8500.0`, tức là 8.500 tỷ. Mô hình viết "8.500.000.000 đồng", tức là 8,5 tỷ, đúng giá thật. Nó đã lặng lẽ sửa đơn vị cho hợp lý mà không báo một tiếng. Lần này may là sửa trúng. Nếu căn nhà ấy thật sự giá 8.500 tỷ thì mình cũng sẽ không bao giờ biết.
+
+<Visual id="tin-cong-cu" />
+
+## Giới hạn
+
+Đây là một mô hình, một câu dặn, và những con số do mình bịa ra. Mô hình lớn hơn chắc sẽ nghi ngờ nhiều hơn.
+
+Nhưng việc kiểm tra thì không cần tới mô hình. Giá nhà phải là số dương, và một dòng `if` trong hàm tra cứu bắt được lỗi đó mọi lần. Những gì kiểm được bằng code thì nên kiểm ngay trong công cụ, trước khi con số tới tay mô hình.
+
+Ở đây mỗi câu hỏi chỉ cần một lần gọi. [Bài sau](/vi/writing/agent-loop/) để mô hình gọi nhiều công cụ nối tiếp nhau, tự quyết định bước kế tiếp.

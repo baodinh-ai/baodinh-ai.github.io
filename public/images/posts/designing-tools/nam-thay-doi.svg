@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 264" width="640" height="264" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Số lượt đúng và số token viết ra với từng bộ công cụ</title>
+<text x="186" y="20" font-size="14.5" fill="#35423c">lượt đúng</text>
+<text x="456" y="20" font-size="14.5" fill="#35423c">token viết ra</text>
+<text x="174" y="52" font-size="15" fill="#1b2622" text-anchor="end">ban đầu</text>
+<rect x="186" y="34" width="200" height="25" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="186" y="34" width="155.6" height="25" rx="4" fill="#73827a"/>
+<text x="396" y="52" font-size="15" fill="#1b2622" font-weight="600">14/18</text>
+<rect x="456" y="39" width="95.3" height="15" rx="3" fill="#73827a"/>
+<text x="559.3" y="52" font-size="14.5" fill="#35423c">1.385</text>
+<text x="174" y="90" font-size="15" fill="#1b2622" text-anchor="end">có kết quả mẫu</text>
+<rect x="186" y="72" width="200" height="25" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="186" y="72" width="166.7" height="25" rx="4" fill="#1f6ac4"/>
+<text x="396" y="90" font-size="15" fill="#1b2622" font-weight="600">15/18</text>
+<rect x="456" y="77" width="96" height="15" rx="3" fill="#73827a"/>
+<text x="560" y="90" font-size="14.5" fill="#35423c">1.395</text>
+<text x="174" y="128" font-size="15" fill="#1b2622" text-anchor="end">lỗi kèm cách sửa</text>
+<rect x="186" y="110" width="200" height="25" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="186" y="110" width="133.3" height="25" rx="4" fill="#1f6ac4"/>
+<text x="396" y="128" font-size="15" fill="#1b2622" font-weight="600">12/18</text>
+<rect x="456" y="115" width="83.6" height="15" rx="3" fill="#73827a"/>
+<text x="547.6" y="128" font-size="14.5" fill="#35423c">1.215</text>
+<text x="174" y="166" font-size="15" fill="#1b2622" text-anchor="end">một công cụ</text>
+<rect x="186" y="148" width="200" height="25" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="186" y="148" width="55.6" height="25" rx="4" fill="#cc4f1c"/>
+<text x="396" y="166" font-size="15" fill="#1b2622" font-weight="600">5/18</text>
+<rect x="456" y="153" width="72.1" height="15" rx="3" fill="#73827a"/>
+<text x="536.1" y="166" font-size="14.5" fill="#35423c">1.047</text>
+<text x="174" y="204" font-size="15" fill="#1b2622" text-anchor="end">thêm sua_va_chay</text>
+<rect x="186" y="186" width="200" height="25" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="186" y="186" width="166.7" height="25" rx="4" fill="#1f6ac4"/>
+<text x="396" y="204" font-size="15" fill="#1b2622" font-weight="600">15/18</text>
+<rect x="456" y="191" width="82.5" height="15" rx="3" fill="#73827a"/>
+<text x="546.5" y="204" font-size="14.5" fill="#35423c">1.199</text>
+<text x="174" y="242" font-size="15" fill="#1b2622" text-anchor="end">nói khi không có</text>
+<rect x="186" y="224" width="200" height="25" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="186" y="224" width="133.3" height="25" rx="4" fill="#1f6ac4"/>
+<text x="396" y="242" font-size="15" fill="#1b2622" font-weight="600">12/18</text>
+<rect x="456" y="229" width="92.9" height="15" rx="3" fill="#73827a"/>
+<text x="556.9" y="242" font-size="14.5" fill="#35423c">1.349</text>
+</svg>

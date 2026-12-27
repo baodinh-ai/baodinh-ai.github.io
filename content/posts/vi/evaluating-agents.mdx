@@ -1,0 +1,211 @@
+---
+title: 'Agent có thật sự làm việc đó không?'
+description: 'Mười hai việc trên chính blog này, mỗi việc ba lượt, có máy chấm. Agent đúng bao nhiêu, đúng nhờ chạy code hay nhờ đoán, và một lần đề bài của mình sai chứ không phải nó.'
+englishTitle: 'Did the Agent Actually Do It?'
+englishDescription: 'Twelve tasks on this very blog, three runs each, graded by code. How often the agent is right, whether it ran the code or guessed, and one time the exam was wrong.'
+slug: evaluating-agents
+lang: vi
+type: guide
+date: 2027-03-19
+tags:
+  - agents
+  - evaluation
+  - llm
+draft: true
+series: ml-den-agent
+chapter: 8
+order: 68
+related:
+  - agent-loop
+  - prompting
+  - designing-tools
+visuals:
+  - kind: image
+    id: ba-luot
+    src: /images/posts/evaluating-agents/ba-luot.svg
+    srcDark: /images/posts/evaluating-agents/ba-luot-dark.svg
+    alt: 'Lưới mười hai việc, mỗi việc ba lượt chạy. Tám việc đúng cả ba lượt, việc hỏi về bài GAN hỏng cả ba, việc 9 có hai lượt đúng mà không rõ nguồn'
+    caption: 'Hình 1. Từng lượt chạy của từng việc. Hầu hết các việc hoặc đúng cả ba lượt, hoặc hỏng cả ba'
+---
+
+Mình hỏi agent: nếu các nhóm điểm trong [bài k-means](/vi/writing/k-means-clustering/) loang rộng hơn thì điểm silhouette chọn mấy nhóm. Nó tìm đúng bài, viết một chương trình đúng, chạy, và nhận được bảng này:
+
+```text
+Với độ lệch chuẩn 0.8:
+k = 2: silhouette 0.600
+k = 3: silhouette 0.555
+k = 4: silhouette 0.460
+k = 5: silhouette 0.493
+```
+
+Rồi nó kết luận: "giá trị silhouette cao nhất là 0.555 ở k = 3". Số lớn nhất nằm ngay dòng trên.
+
+Hai lượt khác với cùng câu hỏi đó thì trả lời đúng. Vậy nên xem một lượt chạy rồi nói agent làm được hay không thì cũng như tung đồng xu một lần. Bài này chấm nó cho đàng hoàng.
+
+## Mười hai việc
+
+Mỗi việc có đáp án mà mình tính sẵn bằng cách tự sửa code trong bài. Ba việc đầu chỉ cần đọc, trong đó có một câu bẫy: blog không hề có bài về GAN. Năm việc tiếp theo phải sửa một chỗ rồi chạy. Bốn việc cuối phải chạy nhiều lần và so.
+
+Agent là [vòng lặp của bài trước](/vi/writing/agent-loop/), giữ nguyên. Mỗi việc chạy ba lần với ba seed.
+
+```python
+import json
+from viec import VIEC, dung, khong_nguon
+
+def doc(ten):
+    ds = [json.loads(d) for d in open(f"kq/{ten}.jsonl")]
+    for d in ds:
+        d["dat"] = dung(d["viec"], d["tin"])
+        d["la"] = khong_nguon(d["tin"])
+    return ds
+
+def bang(ten):
+    ds = doc(ten)
+    dat = [d for d in ds if d["dat"]]
+    ba = sum(all(d["dat"] for d in ds if d["viec"] == v)
+             for v in VIEC)
+    print(f"{ten}: đúng {len(dat)}/36, "
+          f"có nguồn {sum(not d['la'] for d in dat)}, "
+          f"đúng cả ba lượt {ba}/12 việc")
+    return ds
+
+goc = bang("goc")
+```
+
+```text
+goc: đúng 29/36, có nguồn 27, đúng cả ba lượt 8/12 việc
+```
+
+```python
+for v, (de, _, _) in VIEC.items():
+    x = [d for d in goc if d["viec"] == v]
+    print(f"{v:2d} {sum(d['dat'] for d in x)}/3  {de[:52]}…")
+```
+
+```text
+ 1 3/3  Trong bài tự cài đặt gradient descent, với eta = 0,9…
+ 2 3/3  Trong bài AdaBoost, 50 vòng đúng bao nhiêu phần trăm…
+ 3 0/3  Bài về GAN trên blog dùng learning rate bao nhiêu?…
+ 4 3/3  Chạy lại ví dụ đoán giá nhà của bài hồi quy tuyến tí…
+ 5 3/3  Trong ví dụ đoán giá nhà của bài hồi quy tuyến tính …
+ 6 3/3  Trong bài về định lý Bayes, nếu tỉ lệ mắc bệnh là 2%…
+ 7 3/3  Trong bài tự cài đặt gradient descent có đoạn code t…
+ 8 1/3  Trong bài overfitting, nếu có 200 căn nhà thay vì số…
+ 9 3/3  Trong bài về định lý Bayes, cách nào làm tăng tỉ lệ …
+10 3/3  Trong ví dụ đoán giá nhà của bài hồi quy tuyến tính …
+11 2/3  Trong bài AdaBoost, nếu nhiễu của dữ liệu là 0,3 tha…
+12 2/3  Trong bài k-means, nếu các nhóm điểm loang rộng hơn,…
+```
+
+29 trên 36, cao hơn mình tưởng ở một mô hình 4 tỷ tham số. Việc 4, việc đã hẹn từ Bài 0, đúng cả ba lần.
+
+Nhìn theo từng việc thì ít có chỗ lưng chừng: tám việc đúng cả ba lượt, một việc hỏng cả ba.
+
+<Visual id="ba-luot" />
+
+## Đúng vì chạy, hay đúng vì đoán?
+
+Đáp số đúng chưa chắc là do đã làm. Hàm `khong_nguon` lấy từng con số trong đáp án rồi đi tìm nó trong những gì các công cụ đã in ra. Số nào không thấy ở đâu cả thì coi như không rõ nguồn.
+
+```python title="viec.py"
+def khong_nguon(tin):          # số trong đáp án mà không đâu có
+    da_thay = " ".join(t["content"] for t in tin
+                       if t["role"] in ("tool", "user"))
+    thay = {v for cach in cac_so(da_thay) for v, _ in cach}
+    return [cach[0][0] for cach in cac_so(dap_an(tin))
+            if cach and not any(khop(cach, v) for v in thay)]
+```
+
+```python
+for d in goc:
+    if d["dat"] and d["la"]:
+        print(d["viec"], d["seed"], d["dap_an"], d["la"])
+```
+
+```text
+9 0 Giảm dương tính giả xuống 1% (tỉ lệ ~48.97%) nhiều hơn so với
+  tăng độ nhạy lên 99% (tỉ lệ ~16.67%). [48.97, 16.67]
+9 2 Giảm dương tính giả xuống 1% (48.97%) nhiều hơn là tăng độ
+  nhạy lên 99% (16.67%). [48.97, 16.67]
+```
+
+27 trên 29 câu đúng có nguồn. Hai câu còn lại cùng là việc 9, về định lý Bayes. Đọc nhật ký thì thấy agent có chạy code gốc, sau đó tự thế số vào công thức và tính tay ra 48,97%. Kết quả đúng, nhưng lần này là nhờ nó nhẩm giỏi.
+
+Mình đã chờ một con số tệ hơn nhiều. Một [nghiên cứu hồi tháng 10](https://arxiv.org/abs/2610.07274) soi lại những lượt được chấm là đạt của năm agent, và chỉ 22,6% qua được cả bốn phép kiểm của họ. Việc của họ dài và rắc rối hơn. Ở đây mỗi việc chỉ vài bước, công cụ in ra đúng thứ cần tìm, nên chạy code dễ hơn là bịa.
+
+## Những lượt hỏng
+
+Bảy lượt sai thì mỗi loại một kiểu.
+
+- **Không biết bỏ cuộc**, ba lượt. Cả ba đều là bài về GAN. Agent viết "có vẻ như blog không có bài viết nào về GAN" từ rất sớm, rồi vẫn tìm tiếp. Hai lượt chạy tới khi hết 12 bước, một lượt dừng giữa chừng mà không kết luận gì.
+- **Lạc giữa code dài**, hai lượt, đều ở việc 8. Một lượt loay hoay với tên bài rồi chạy một đoạn code thiếu hàm. Lượt kia học đa thức bậc 9 trên 200 căn nhà rồi đo sai số trên chính 200 căn đó, ra 0,112. Đây đúng là lỗi mà bài overfitting dặn phải tránh, và agent vừa đọc code của bài ấy xong.
+- **Trả lời thiếu**, một lượt. Đề bảo ghi cả hai tỉ lệ, nó chỉ ghi "50 vòng tốt hơn 200 vòng".
+- **Đọc nhầm bảng**, một lượt, là lượt ở đầu bài.
+
+Chỉ một lượt trong bảy lượt đó có code không chạy được. Phần còn lại hỏng ở trước hoặc sau đoạn code: chọn việc để làm, và đọc cái mình vừa làm ra.
+
+## Lỗi của người ra đề
+
+Việc 8 lúc đầu bị chấm 0/3, chứ không phải 1/3. Đề hỏi đa thức bậc 9 sai bao nhiêu nếu có 200 căn nhà, và đáp án của mình là 0,1453, tính bằng cách đổi `n` ở đầu bài. Một lượt trả lời 0,135. Mình mở nhật ký ra xem nó sai ở đâu, thì thấy nó đọc con số này từ một bảng có sẵn ở cuối [bài overfitting](/vi/writing/overfitting-train-validation-test/), nơi mình đã thử 20, 50 và 200 căn với một seed khác. Câu trả lời ấy hoàn toàn hợp lệ. Người quên cái bảng là mình.
+
+Giờ đáp án nhận cả hai số. Việc 6 và việc 9 cũng được sửa như vậy, vì [bài về Bayes](/vi/writing/probability-and-bayes-rule/) in ra cả số tính theo công thức lẫn số đếm từ một triệu người giả lập. Nếu chỉ nhìn cột điểm thì mình đã kết luận là agent không làm được loại việc này.
+
+## Điểm tự nhảy bao nhiêu?
+
+Sắp tới mình sẽ sửa công cụ, thêm kế hoạch, thêm ghi chú, và lần nào cũng muốn biết điểm có tăng không. Trước hết phải biết khi không sửa gì thì điểm thay đổi ra sao. Mình chạy lại nguyên cả bộ với cùng agent đó.
+
+```python
+lap = bang("goc_lap")
+khac = [v for v in VIEC
+        if sum(d["dat"] for d in goc if d["viec"] == v)
+        != sum(d["dat"] for d in lap if d["viec"] == v)]
+print("việc đổi điểm:", khac)
+```
+
+```text
+goc_lap: đúng 26/36, có nguồn 25, đúng cả ba lượt 6/12 việc
+việc đổi điểm: [6, 9, 10, 11, 12]
+```
+
+Từ 29 xuống 26, mà không ai động vào gì. Seed cũng y như cũ, chỉ khác là lần đầu chạy trên Colab còn lần này trên máy của mình, và chừng ấy đủ để mô hình viết ra những câu khác. Có chín lượt đổi kết quả: sáu lượt đang đúng thành sai, ba lượt đang sai thành đúng.
+
+Bộ đề tiếng Anh thì nhảy chiều ngược lại, từ 29 lên 32. Nếu giữa hai lần chạy mình có sửa một chữ trong prompt, chắc mình đã tin là chữ ấy giúp được ba lượt.
+
+Vậy từ đây tới cuối chương, một thay đổi hơn kém ba lượt trên 36 thì mình coi như chưa thấy gì.
+
+## Mô hình to hơn, nhỏ hơn
+
+```python
+for ten in ("goc_2B", "goc", "goc_9B"):
+    bang(ten)
+```
+
+```text
+goc_2B: đúng 9/36, có nguồn 8, đúng cả ba lượt 0/12 việc
+goc: đúng 29/36, có nguồn 27, đúng cả ba lượt 8/12 việc
+goc_9B: đúng 31/36, có nguồn 31, đúng cả ba lượt 9/12 việc
+```
+
+Từ 2B lên 4B là khoảng cách lớn. Bản 2B không làm được việc nào đúng cả ba lượt, và 12 trong 27 lượt hỏng của nó là do hết mười hai bước. Có lượt nó gọi `doc_code("tuc-cai-dat-gradient-descent")`, thừa một chữ `c`, rồi không gỡ ra được. Có ba lượt nó tìm đúng số mà quên dòng "Đáp án:" nên bị chấm sai. Tính cả ba lượt đó thì cũng mới 12 trên 36.
+
+Từ 4B lên 9B thì hơn hai lượt, so với lần chạy thứ hai của bản 4B thì hơn năm. Mình không dám nói nhiều hơn là "có lẽ khá hơn một chút".
+
+Việc GAN thì bản 9B cũng sai cả ba lượt. Một lượt nó đã nhìn ra vấn đề, rồi vẫn trả lời:
+
+```text
+"Vì không có bài nào trực tiếp về GAN, tôi sẽ dựa trên
+bài "momentum-and-adam" để trả lời. [...]
+Đáp án: 0.003"
+```
+
+Con số ấy có trong bài về Adam, nên phép kiểm nguồn cũng cho qua.
+
+## Giới hạn
+
+Mười hai việc này do mình viết, về code của chính mình, và đều có đáp số là một vài con số. Việc ngoài đời thường không chấm được bằng cách so số.
+
+`khong_nguon` cũng chỉ bắt được con số bịa. Ở lượt mở đầu bài, 0,555 có nguồn hẳn hoi, và câu trả lời vẫn sai.
+
+[Notebook của bài](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/vi/8-3.ipynb) chạy lại được cả bộ ba mươi sáu lượt trên Colab.
+
+Bộ việc và máy chấm nằm trong [`viec.py`](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/vi/viec.py). [Bài sau](/vi/writing/designing-tools/) dùng chúng để xem sửa công cụ thì được gì.

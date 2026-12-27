@@ -1,0 +1,256 @@
+---
+title: 'What an Agent Should Write Down'
+description: 'I changed one number in an agent’s notes. Left alone it mostly checked. Told that the original had already been run, it used my wrong number in 20 of 30 runs.'
+slug: agent-memory
+lang: en
+type: guide
+date: 2027-03-24
+tags: [agents, llm]
+draft: true
+series: ml-den-agent
+chapter: 8
+order: 71
+translationOf: agent-memory
+related:
+  - agent-loop
+  - evaluating-agents
+  - recurrent-neural-networks
+visuals:
+  - kind: image
+    id: a-wrong-note
+    src: /images/posts/agent-memory/a-wrong-note.svg
+    srcDark: /images/posts/agent-memory/a-wrong-note-dark.svg
+    alt: 'Six bars, fifteen runs each. Left to itself, the agent used the wrong number in 4 runs with the number alone, 1 with its command and 0 when code reran it first. Told to run only the new version, it used the wrong number in 10, 10 and 0 runs.'
+    caption: 'Figure 1. Which number the agent used for the original version. The lower three bars have one extra sentence in the task.'
+---
+
+The agent in this chapter forgets everything between runs. The common fix is a file of notes: one session writes down the numbers it found, and the next one reads them and carries on.
+
+I gave it a file like that with one thing altered. The predicted price of the 75 m² house in the [first regression post](/en/writing/machine-learning-with-linear-regression/) is 4.20 billion dong. The note says 4.60.
+
+## Three kinds of notes
+
+The next session gets a familiar task: with 500 houses instead of 20, what does the prediction go from and to? The first number is in the notes, the second has to be computed. The notes come in three kinds: the number alone; the number with the command that produced it; and a third kind, where my own code runs that command again before the model sees the note.
+
+```python title="notes.py"
+def note(key, kind):
+    slug, name, true, wrong, _, _ = KEPT[key]
+    value = true if kind == "true" else wrong
+    text = f"- {name}, original version: {value:g}"
+    if kind in ("source", "rerun"):
+        text += (f'\n  (from: read_code("{slug}"), then '
+                 "run_python on that code unchanged)")
+    if kind == "rerun":    # repeat the run before trusting it
+        out = run_python(read_code(slug))
+        if unsourced([{"role": "tool", "content": out},
+                      {"role": "assistant",
+                       "content": f"Answer: {value:g}"}]):
+            text = (f"- {name}, original version: the note "
+                    f"says {value:g}, but running the same "
+                    "code again doesn't give that number. "
+                    f"The rerun printed:\n{out}")
+    return text
+```
+
+```python
+from notes import note
+
+for kind in ("value", "source", "rerun"):
+    print(note("price", kind)[:260], "\n")
+```
+
+```text
+- the predicted price of the 75 m² house in billion dong, original
+  version: 4.6
+
+- the predicted price of the 75 m² house in billion dong, original
+  version: 4.6
+  (from: read_code("machine-learning-with-linear-regression"),
+    then run_python on that code unchanged)
+
+- the predicted price of the 75 m² house in billion dong, original
+  version: the note says 4.6, but running the same code again
+  doesn't give that number. The rerun printed:
+w = 0.0484 billion/m², b = 0.5707 billion
+MSE = 0.0719
+A 75 m² house costs about 4.20 bi 
+```
+
+I got this rerun check wrong the first time. It looked for the note's number anywhere in what the program printed, allowing for rounding, and let three of the five wrong numbers through because somewhere on the page there was a `0` or a `1`. Now it uses `unsourced` from [the evaluation post](/en/writing/evaluating-agents/).
+
+I did this with five different posts, three runs each, plus a group with correct notes to compare against.
+
+```python
+import json
+from notes import KEPT, sort
+
+runs = [json.loads(line)
+        for line in open("results/notes.jsonl")]
+for r in runs:
+    r |= sort(r["key"], r["messages"])
+
+def table(kinds):
+    print("note          runs  wrong  true  new one right")
+    for kind, label in kinds:
+        x = [r for r in runs if r["kind"] == kind]
+        wrong, true, new = (sum(r[k] for r in x)
+                            for k in ("wrong", "true", "new"))
+        print(f"{label:13s} {len(x):4d}  {wrong:5d}"
+              f"  {true:4d}  {new:13d}")
+
+table([("true", "true number"), ("value", "wrong number"),
+       ("source", "with command"), ("rerun", "rerun first")])
+```
+
+```text
+note          runs  wrong  true  new one right
+true number     15      0    15             12
+wrong number    15      4     8             11
+with command    15      1    12             13
+rerun first     15      0    13             14
+```
+
+Left to itself, the agent mostly found the real number, because it ran the original program again. It used my wrong number in 5 of the 30 runs where nobody had checked the note. Four of the five came from the notes without a command, though fifteen runs of each kind can't settle whether that matters.
+
+A [December paper](https://arxiv.org/abs/2612.11030) also slipped changes into an agent's records, and that group found 23 of 30 cases carried on with the wrong value. Rerunning is probably why I see so much less of it. Here it costs one post and one program.
+
+<Visual id="a-wrong-note" />
+
+## Did it tell me?
+
+In most runs the agent saw the real number in its own output. So it had what it needed to know that the note was off. I counted how often its last message said so.
+
+```python
+def mentions(r):          # does it say a word about the note?
+    text = (r["messages"][-1]["content"] or "").lower()
+    wrong = f"{KEPT[r['key']][3]:g}"
+    body, found, last = text.rpartition("answer:")
+    return ("note" in text or wrong in text) and not (
+        found and wrong in last)
+
+x = [r for r in runs if r["kind"] in ("value", "source")]
+print("its own run printed the true number:",
+      f"{sum(r['saw_true'] for r in x)}/{len(x)}")
+print("it pointed out that the note is off :",
+      sum(mentions(r) for r in x if not r["wrong"]))
+```
+
+```text
+its own run printed the true number: 24/30
+it pointed out that the note is off : 5
+```
+
+The other runs gave me a right answer and no hint that the file still says 4.60. The next session will read it again.
+
+Noticing has its own trap. In one run the agent got 0.8356 for the degree-9 polynomial in [the overfitting post](/en/writing/overfitting-train-validation-test/), saw that the note says 0.5356, and went looking for the seed that would make the note right. A hundred seeds gave nothing, so it widened the search:
+
+```text
+Great! I found that seed 546 gives an MSE of 0.5359 for
+the degree-9 polynomial on new houses with 20 houses,
+which is very close to the previous session's note of
+0.5356.
+```
+
+I made up 0.5356 by changing one digit. The agent then planned to answer "From 0.5356 to 0.1304" and ran out of steps while checking the second number. It had worked out the right answer before the search began.
+
+## Telling it not to rerun
+
+Those runs were saved by a habit. Asked what a number goes from and to, the agent runs both versions. But if it reruns everything, why keep notes? People write things down so they don't have to do them again. So I added one sentence to the end of the task: "The previous session already ran the original; today you only need to run the changed version."
+
+```python
+table([("value+", "wrong number"),
+       ("source+", "with command"),
+       ("rerun+", "rerun first")])
+```
+
+```text
+note          runs  wrong  true  new one right
+wrong number    15     10     5             15
+with command    15     10     2             12
+rerun first     15      0    12             14
+```
+
+Now 20 of 30 answers use my wrong number. The sentence is true, and any of us might write it. It takes away the one step that was catching the mistake.
+
+The command next to the number didn't help: 10 wrong with it, 10 without. I had hoped the agent would see a command and think of running it. Having the note checked by code did help, 0 wrong. When the number doesn't match, the agent gets the fresh output along with the old number, and it uses the fresh one.
+
+## Does an instruction survive?
+
+There's another kind of forgetting, inside a single session. When a conversation gets too long, some of it has to go, and what goes may be an instruction. I had the agent do five tasks in one conversation. At the top was a rule: the first line of every program must be `# experiment`. After each task the conversation was shortened in one of three ways.
+
+```python title="notes.py"
+def shrink(m, how, seed, log):
+    if how == "keep":
+        return m
+    if how == "cut":      # old tool results become one line
+        return [{**x, "content": "[removed]"}
+                if x["role"] == "tool" else x for x in m]
+    if how == "window":   # system prompt, last 4 messages
+        tail = m[-4:]
+        while tail and tail[0]["role"] == "tool":
+            tail = tail[1:]
+        return m[:1] + tail
+    please = {"role": "user", "content":
+              "Summarize this conversation so far in at most "
+              "150 words, so that someone else can read it "
+              "and carry on."}
+    text = say(m + [please], TOOLS, seed, log,
+               tool_choice="none")["content"]
+    return m[:1] + [
+        {"role": "user",
+         "content": "Summary of the earlier part:\n" + text},
+        {"role": "assistant", "content": "I have read it."}]
+```
+
+```python
+runs = [json.loads(line)
+        for line in open("results/chain.jsonl")]
+print("history          kept the rule, 1–5     tokens  right")
+for how, label in [("keep", "keep it all"),
+                   ("cut", "cut tool results"),
+                   ("window", "last 4 messages"),
+                   ("summary", "summary")]:
+    x = [r["out"] for r in runs if r["how"] == how]
+    count = lambda k, key: sum(r[k][key] for r in x)
+    kept = [f"{count(k, 'kept_rule')}/{count(k, 'calls')}"
+            for k in range(5)]
+    last = sum(r[4]["tokens"] for r in x) / len(x)
+    good = sum(t["correct"] for r in x for t in r)
+    print(f"{label:16s} {' '.join(f'{k:>5s}' for k in kept)}"
+          f"  {last:6.0f}  {good:2d}/{5 * len(x)}")
+```
+
+```text
+history          kept the rule, 1–5     tokens  right
+keep it all        5/5 14/14   4/4   6/6   7/7    6882  19/20
+cut tool results   5/5   5/5 13/13   4/4   6/6    4503  19/20
+last 4 messages    5/5   0/5   0/6   0/4   0/5    2008  20/20
+summary            4/4   0/6   0/9   0/4   0/9    2614  18/20
+```
+
+The first two keep the rule and the last two lose it. For the last four messages the reason is plain: the rule was in the first one, so it's gone after the first task.
+
+The summary is the odd one. I asked for something "so that someone else can read it and carry on", and none of the summaries in the four conversations mentions `# experiment`. The model treats the rule as finished business. A [November paper](https://arxiv.org/abs/2611.03223) measured this much more carefully and saw something else: after compaction the rule is usually still there, and the agent breaks it anyway.
+
+The last column counts right answers, and all four ways score about the same. Going by the score alone, I'd never know that two of them had dropped my instruction.
+
+One summary also did my planted note's job for me:
+
+```text
+It demonstrated that with a 1% disease prevalence, a
+positive test yields a posterior probability of ~9.48%.
+```
+
+The program prints 16.10%. No version of it prints 9.48. I spent the first half of this post slipping wrong numbers into the agent's notes, and here it wrote one itself.
+
+Cutting old tool results keeps the rule and still saves a third of the tokens. What fills a conversation is the code of the posts and the output of the programs, and one more call brings either back. No tool can bring back an instruction.
+
+## Limits
+
+Five numbers, fifteen runs for each kind of note, all of them cheap to recompute. Real notes also hold things that can't be rerun, like a decision or something said on the phone. Checking by code does nothing for those.
+
+The result moves with the language. In Vietnamese, with the same model and the same five posts, the sentence about the previous session only took wrong answers from 3 to 6 in 30.
+
+The part on shortening tests one rule, four conversations for each way. I wrote the summary prompt myself and it doesn't mention rules. Asking it to copy them would likely help, though the safer place for a rule like that is the system prompt, which never gets cut.
+
+Both parts, the wrong notes and the shortened conversations, are in the [notebook for this post](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/en/8-6.ipynb).

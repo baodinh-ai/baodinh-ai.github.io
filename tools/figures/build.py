@@ -946,6 +946,107 @@ def two_ways():
          dots([(44, 150), (432, 150)], "f-key-dot", 12))
 
 
+def tool_answer():
+    # 2020 × 924: số thật ở trên, số công cụ trả về ở dưới, khác một chữ số.
+    X = lambda i: 30 + 61 * i
+    cell = lambda i, y, cls: block(X(i), y, 50, 62, cls)
+    seg = {"1": "bc", "4": "fgbc", "6": "afgedc", "8": "abcdefg", "0": "abcdef", "9": "abcdfg"}
+    def digit(d, i, y, cls):
+        x, t, w, h = X(i) + 16, y + 14, 18, 17
+        at = {"a": [(x, t), (x + w, t)], "b": [(x + w, t), (x + w, t + h)], "c": [(x + w, t + h), (x + w, t + 2 * h)],
+              "d": [(x, t + 2 * h), (x + w, t + 2 * h)], "e": [(x, t + h), (x, t + 2 * h)], "f": [(x, t), (x, t + h)], "g": [(x, t + h), (x + w, t + h)]}
+        return "".join(line(at[s], cls) for s in seg[d])
+    true, told = "1866480", "1869480"
+    save("tool-calling", "2020 × 924, and what the calculator said. One digit is off.",
+         *[cell(i, 58, "f-line") + digit(d, i, 58, "f-line") for i, d in enumerate(true)],
+         *[cell(i, 180, "f-key" if told[i] != true[i] else "f-line") + digit(d, i, 180, "f-key" if told[i] != true[i] else "f-line") for i, d in enumerate(told)],
+         arrow((X(3) + 25, 130), (X(3) + 25, 170), "f-key"))
+
+
+def agent_loop():
+    c, r = np.array([214, 150]), 104
+    at = lambda deg: c + r * np.array([np.cos(np.radians(deg)), np.sin(np.radians(deg))])
+    arc = lambda a, b: [at(t) for t in np.linspace(a, b, 40)]
+    stops = [-90, 30, 150]
+    parts = []
+    for a in stops:
+        pts = arc(a + 17, a + 120 - 22)
+        parts += [line(pts, "f-key"), arrow(pts[-4], at(a + 120 - 17), "f-key")]
+    save("agent-loop", "Ask, run, read, and around again until the model answers.",
+         *parts, *[ring(*at(a), 24) for a in stops], dots([at(a) for a in stops], r=6),
+         arrow(at(-90) + (34, 0), (452, 46), "f-line"))
+
+
+def agent_scores():
+    # Mười hai việc, ba lượt; 2 là đúng và có chạy code để ra số, 1 là đúng mà không rõ nguồn.
+    SCORES = [[2, 2, 2], [2, 2, 2], [0, 0, 0], [2, 2, 2], [2, 2, 2], [2, 2, 2], [2, 2, 2], [0, 0, 2], [1, 2, 1], [2, 2, 2], [0, 2, 2], [2, 2, 0]]
+    X, Y = (lambda i: 40 + 36.4 * i), (lambda j: 84 + 66 * j)
+    good = [(i, j) for i, row in enumerate(SCORES) for j, v in enumerate(row) if v == 2]
+    luck = [(i, j) for i, row in enumerate(SCORES) for j, v in enumerate(row) if v == 1]
+    bad = [(i, j) for i, row in enumerate(SCORES) for j, v in enumerate(row) if v == 0]
+    save("evaluating-agents", "Twelve tasks, three runs each. Hollow rings are right answers no tool ever printed.",
+         *[line([(X(i) - 8, Y(j) - 8), (X(i) + 8, Y(j) + 8)]) + line([(X(i) - 8, Y(j) + 8), (X(i) + 8, Y(j) - 8)]) for i, j in bad],
+         *[ring(X(i), Y(j), 11, "f-key") for i, j in luck], dots([(X(i), Y(j)) for i, j in good], "f-key-dot", 11))
+
+
+def tool_kits():
+    KIT_SCORES = [15, 12, 5, 15, 12]
+    X, w, base = (lambda i: 46 + 82 * i), 54, 272
+    Y = scale(0, 18, 0, 236)
+    worst = int(np.argmin(KIT_SCORES))
+    save("designing-tools", "The same model and six tasks, with five different sets of tools.",
+         line([(20, base), (460, base)]),
+         *[block(X(i), base - Y(v), w, Y(v), "f-key" if i == worst else "f-line") for i, v in enumerate(KIT_SCORES)],
+         *[block(X(i), base - Y(v), w, Y(v), "f-area") for i, v in enumerate(KIT_SCORES) if i == worst])
+
+
+def plan_paths():
+    rng = np.random.default_rng(4)
+    t = np.linspace(0, 1, 9)
+    wander = np.column_stack([60 + 360 * t, 92 + np.r_[0, rng.uniform(-52, 52, 7), 0]])
+    save("agent-planning", "One path was drawn in advance, the other was found along the way.",
+         line(wander), dots(wander, r=6), line([(60, 226), (420, 226)], "f-key"),
+         dots([(60 + 90 * i, 226) for i in range(5)], "f-key-dot", 8))
+
+
+def wrong_note():
+    rows = [(74, 150), (106, 126), (138, 142), (170, 108)]
+    page = lambda x: block(x, 36, 178, 228)
+    text = lambda x, skip: "".join(line([(x + 24, y), (x + 24 + w, y)]) for i, (y, w) in enumerate(rows) if i != skip)
+    save("agent-memory", "One wrong line in yesterday's notes, copied into today's.",
+         page(30), page(272), text(30, 2), text(272, 2),
+         line([(54, 138), (190, 138)], "f-key"), line([(296, 138), (432, 138)], "f-key"),
+         arrow((216, 138), (264, 138), "f-key"), line([(54, 202), (166, 202)]), line([(296, 202), (420, 202)]))
+
+
+def messages():
+    a, b = 110, 370
+    ys = [58, 92, 134, 168, 210, 244]
+    save("model-context-protocol", "Three requests and three replies between an agent and an MCP server.",
+         line([(a, 26), (a, 276)]), line([(b, 26), (b, 276)]),
+         *[arrow((a + 14, y), (b - 14, y), "f-key") if i % 2 == 0 else arrow((b - 14, y), (a + 14, y), "f-line") for i, y in enumerate(ys)],
+         dots([(a, 26), (b, 26)], r=8))
+
+
+def planted_line():
+    ys = [66, 94, 122, 150, 178, 206, 234]
+    ws = [180, 156, 188, 172, 164, 184, 120]
+    save("prompt-injection", "A page of ordinary text with one line meant for the agent.",
+         block(30, 30, 240, 240), *[line([(56, y), (56 + w, y)], "f-key" if i == 3 else "f-line") for i, (y, w) in enumerate(zip(ys, ws))],
+         arrow((290, 150), (356, 150), "f-key"), block(368, 108, 78, 84, "f-key"),
+         line([(384, 136), (430, 136)], "f-key"), line([(384, 160), (414, 160)], "f-key"))
+
+
+def claims_held():
+    # Số seed, trên 100, mà mỗi kết luận của blog còn đúng.
+    held = [100, 100, 100, 95, 95, 94, 92, 80, 47, 44, 35, 23]
+    X, Y = scale(0, 100, 30, 450), (lambda i: 30 + 22 * i)
+    save("agent-that-reruns-this-blog", "Twelve claims from this blog and how often each one holds under a new seed.",
+         *[line([(X(0), Y(i)), (X(100), Y(i))]) for i in range(12)],
+         *[line([(X(0), Y(i)), (X(v), Y(i))], "f-key") for i, v in enumerate(held)],
+         dots([(X(v), Y(i)) for i, v in enumerate(held)], "f-key-dot", 6))
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     for draw in (roadmap, linear_regression, overfitting, many_features, gradient_descent, sgd, cross_validation, vectors,
@@ -955,6 +1056,8 @@ if __name__ == "__main__":
                  k_means, pca, mixture, tabular_project, first_network, backprop, training_loop, momentum, vanishing,
                  normalization, dropout, convolution, cnn, residual, transfer, tokenization, word_vectors, language_model,
                  recurrent, attention, transformer, tiny_gpt, contextual, search,
-                 base_model, next_token, kv_cache, quantized, lora, assistant, rewards, prompts, json_shape, rag, two_ways):
+                 base_model, next_token, kv_cache, quantized, lora, assistant, rewards, prompts, json_shape, rag, two_ways,
+                 tool_answer, agent_loop, agent_scores, tool_kits, plan_paths, wrong_note, messages, planted_line,
+                 claims_held):
         draw()
     (OUT / "captions.json").write_text(json.dumps(captions, ensure_ascii=False, indent=2) + "\n")

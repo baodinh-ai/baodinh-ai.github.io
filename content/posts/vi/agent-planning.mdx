@@ -1,0 +1,221 @@
+---
+title: 'Agent có cần lập kế hoạch không?'
+description: 'Bắt agent lập kế hoạch trước, bằng lời hoặc bằng code, rồi so với việc vừa đi vừa nghĩ. Kế hoạch bằng lời không giúp gì, còn kế hoạch bằng code thì bịa ra cả blog.'
+englishTitle: 'Does an Agent Need a Plan?'
+englishDescription: 'I made the agent plan first, in words or as code, and compared that with deciding as it goes. The plan in words didn’t help, and the plan as code invented the whole blog.'
+slug: agent-planning
+lang: vi
+type: guide
+date: 2027-03-22
+tags:
+  - agents
+  - llm
+  - evaluation
+draft: true
+series: ml-den-agent
+chapter: 8
+order: 70
+related:
+  - agent-loop
+  - evaluating-agents
+  - prompting
+visuals:
+  - kind: image
+    id: bon-duong
+    src: /images/posts/agent-planning/bon-duong.svg
+    srcDark: /images/posts/agent-planning/bon-duong-dark.svg
+    alt: 'Số lượt đúng trên 36 của năm cách làm: từng bước 29, kế hoạch bằng lời 29, kế hoạch là code 2, có code kiểm tra 31, bước cố định 15'
+    caption: 'Hình 1. Mười hai việc, mỗi việc ba lượt, với từng cách làm. Cột bên phải là số token mô hình phải viết trong một lượt'
+---
+
+Mình hỏi agent: đổi seed trong [bài hồi quy đầu tiên](/vi/writing/ml-la-gi-hoi-quy-tuyen-tinh/) từ 42 thành 7 thì căn 75 m² được đoán bao nhiêu tỷ. Lần này mình bắt nó nghĩ hết trước, viết một chương trình làm mọi bước rồi chạy đúng một lần. Nó trả lời:
+
+```text
+Đáp án: Căn 75 m² được đoán là -1474.7843749999993 tỷ.
+```
+
+Đáp án là 3,96 tỷ. Mình đã nói là có sẵn hàm `tim_bai` và `doc_code` để lấy code trong bài, còn chương trình của nó bắt đầu thế này:
+
+```python
+def tim_bai(tu_khoa):
+    return "https://docs.python.vn/api/42/"
+
+def doc_code(slug):
+    return """
+import numpy as np
+…
+data = np.array([[75, 6.5], [50, 4.2], [100, 9.0], [30, 2.1]])
+```
+
+Chưa được nhìn blog, nó tự viết lại hai hàm đó và bịa luôn cả blog.
+
+Lập kế hoạch trước rồi hãy làm là một trong những lời khuyên hay gặp nhất về agent. Mình muốn biết với một mô hình nhỏ thì nó giúp được gì, và so với việc có ai đó kiểm lại câu trả lời thì bên nào hơn.
+
+## Năm cách làm cùng một việc
+
+Mô hình, công cụ và [mười hai việc](/vi/writing/evaluating-agents/) đều giữ nguyên, chỉ đổi cách điều khiển. Cách đầu tiên là vòng lặp cũ, vừa đi vừa quyết định. Cách thứ hai bắt viết kế hoạch bằng lời rồi mới được làm:
+
+```python title="ke_hoach.py"
+def bang_loi(viec, seed=0, ghi=None):   # kế hoạch bằng lời
+    tin = [{"role": "system", "content": DAN},
+           {"role": "user", "content": viec +
+            "\n\nTrước hết chỉ viết kế hoạch ba đến năm bước, "
+            "chưa làm gì cả."}]
+    tin.append(noi(tin, BO, seed, ghi, tool_choice="none"))
+    tin.append({"role": "user",
+                "content": "Giờ làm theo kế hoạch đó."})
+    return vong(tin, BO, seed, ghi=ghi)
+```
+
+Cách thứ ba bỏ hẳn vòng lặp. Mô hình viết một chương trình làm từ đầu tới cuối, trong đó gọi thẳng được `tim_bai` và `doc_code`, rồi mình chạy nó một lần. Kế hoạch lúc này là code.
+
+```python title="ke_hoach.py"
+def tach_code(tra):            # khối ```python cuối cùng
+    khoi = re.findall(r"```(?:python)?\n(.*?)```",
+                      tra["content"], re.S)
+    return khoi[-1] if khoi else None
+
+def bang_code(viec, seed=0, ghi=None):  # kế hoạch là code
+    from cong_cu_moi import chay_co_san
+    tin = [{"role": "user", "content": viec +
+            "\n\nViết một chương trình Python làm hết việc này "
+            "trong một lần chạy. Có sẵn hai hàm: "
+            "tim_bai(tu_khoa) trả về các dòng 'slug: tựa bài', "
+            "doc_code(slug) trả về code của bài dưới dạng "
+            "chuỗi; sửa chuỗi đó rồi dùng exec để chạy. Chỉ "
+            "trả về một khối ```python."}]
+    tra = noi(tin, None, seed, ghi)
+    tin.append(tra)
+    code = tach_code(tra)
+    ra = chay_co_san(code) if code else "Không thấy code."
+    tin.append({"role": "tool", "tool_call_id": "1",
+                "content": ra})
+    hoi = [tin[0], tra, {"role": "user", "content":
+           f"Chương trình in ra:\n{ra}\n\nTrả lời việc ban đầu "
+           'bằng đúng một dòng bắt đầu bằng "Đáp án:".'}]
+    tin.append(noi(hoi, None, seed, ghi))
+    return tin
+```
+
+Cách thứ tư không có kế hoạch nào. Khi agent trả lời xong, một đoạn code dùng lại hàm `khong_nguon` của bài đánh giá để xem mọi con số có xuất hiện trong kết quả công cụ không. Thiếu số nào thì trả lại bảo làm tiếp, tối đa hai lần.
+
+```python title="ke_hoach.py"
+def co_kiem(viec, seed=0, ghi=None):    # code kiểm tra đáp án
+    tin = [{"role": "system", "content": DAN},
+           {"role": "user", "content": viec}]
+    for lan in range(3):
+        vong(tin, BO, seed, ghi=ghi,
+             toi_da=12 if lan == 0 else 6)
+        if tin[-1]["role"] == "tool" or lan == 2:
+            break
+        la = khong_nguon(tin)
+        if not dap_an(tin):
+            nhac = 'Chưa có dòng "Đáp án:".'
+        elif la:
+            so = ", ".join(f"{v:g}" for v in la)
+            nhac = (f"Các số {so} trong đáp án không có "
+                    "trong kết quả công cụ nào. Chạy code để "
+                    "có chúng, rồi trả lời lại.")
+        elif not any(m["role"] == "tool" for m in tin):
+            nhac = ("Chưa dùng công cụ nào. Hãy tìm và chạy "
+                    "code trước.")
+        else:
+            break
+        tin.append({"role": "user", "content": nhac})
+    return tin
+```
+
+Cuối cùng là mốc để so: [chuỗi bước cố định](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/vi/ke_hoach.py) do chính mình viết. Code tìm bài, mô hình chọn một bài, code lấy bài đó ra, mô hình viết chương trình, code chạy, mô hình trả lời. Mô hình không được tự quyết bước nào kế tiếp.
+
+## Kết quả
+
+```python
+import json
+from viec import VIEC, dung, khong_nguon
+
+def bang(ten, ghi):
+    ds = [json.loads(d) for d in open(f"kq/{ten}.jsonl")]
+    dat = [d for d in ds if dung(d["viec"], d["tin"])]
+    co = sum(not khong_nguon(d["tin"]) for d in dat)
+    do = [r for d in ds for r in d["do"]]
+    viet = sum(r["completion_tokens"] for r in do) / len(ds)
+    tung = "".join(
+        str(sum(d["viec"] == v for d in dat)) for v in VIEC)
+    print(f"{ghi:18s} {len(dat):2d}/36  {co:2d}"
+          f"  {len(do) / len(ds):4.1f}  {viet:5.0f}  {tung}")
+
+print(f"{'':18s} đúng  nguồn  bước  token  việc 1–12")
+for ten, ghi in [("goc", "từng bước"),
+                 ("goc_lap", "từng bước, lần 2"),
+                 ("bang_loi", "kế hoạch bằng lời"),
+                 ("bang_code", "kế hoạch là code"),
+                 ("co_kiem", "có code kiểm tra"),
+                 ("co_dinh", "bước cố định")]:
+    bang(ten, ghi)
+```
+
+```text
+                   đúng  nguồn  bước  token  việc 1–12
+từng bước          29/36  27   5.4   1364  330333313322
+từng bước, lần 2   26/36  25   5.3   1140  330332312213
+kế hoạch bằng lời  29/36  29   5.9   1778  330333323222
+kế hoạch là code    2/36   2   2.0   1230  000000000002
+có code kiểm tra   31/36  31   5.6   1315  331333313332
+bước cố định       15/36  15   3.3   1940  220132201200
+```
+
+Ở cột cuối, mỗi chữ số là một việc, từ việc 1 tới việc 12, và cho biết việc đó đúng mấy trên ba lượt.
+
+Lập kế hoạch bằng lời không làm agent đúng hơn, chỉ làm nó viết thêm khoảng 30% token. Kết quả này giống với [một nghiên cứu hồi tháng Tám](https://arxiv.org/abs/2608.11386): nhóm này đưa cho agent một công cụ để ghi nháp suy nghĩ và thấy cách nó làm việc không đổi mấy. Họ thử với mô hình lớn đi sửa lỗi phần mềm, còn ở đây là mô hình 4B với việc nhỏ.
+
+Có code kiểm tra thì hơn hai lượt. Nhưng ở [bài đánh giá](/vi/writing/evaluating-agents/), chạy lại vòng lặp cũ mà không sửa gì thì điểm đã tự đi từ 29 xuống 26, nên hai lượt này chưa nói lên điều gì.
+
+Hai cách còn lại, viết cả chương trình một lần và đi theo các bước do mình định sẵn, đều kém hẳn.
+
+<Visual id="bon-duong" />
+
+## Kế hoạch hỏng ở đâu
+
+Bản kế hoạch bằng lời không sai chỗ nào. Đây là kế hoạch cho việc 500 căn nhà, bỏ bớt chữ:
+
+```text
+1. Tìm bài viết về "hồi quy tuyến tính" … bằng tim_bai
+2. Lấy toàn bộ đoạn mã Python của bài đó bằng doc_code
+3. Chạy đoạn mã … bằng chay_python (có thể cần chỉnh sửa số
+   lượng dữ liệu từ 20 lên 500 nếu cần…)
+```
+
+Tìm, đọc, chạy. Không có kế hoạch thì nó cũng làm đúng ba bước đó. Những chỗ hay vấp như tên bài bị chép thừa hay bài về GAN không tồn tại thì chỉ gặp mới biết, nên không có trong kế hoạch nào cả. Có một lượt nó còn trả lời luôn trong phần kế hoạch, rằng "không có một con số cố định". Tới khi mình bảo "giờ làm theo kế hoạch đó", nó chép lại ý ấy mà không gọi công cụ nào.
+
+Kế hoạch bằng code thì hỏng theo kiểu ở đầu bài. Trong 36 chương trình, 26 cái tự định nghĩa lại `tim_bai` hoặc `doc_code`, rồi tính trên dữ liệu tự nghĩ ra. Căn 75 m² ở một lượt khác đổi "từ 133.24 tỷ thành 132.51 tỷ". Có lượt còn giải thích rằng "API của HackerRank không cho phép lấy code bài tự cài đặt". Hai lượt được chấm đúng đều là câu hỏi chọn mấy nhóm, và đúng do may. Một trong hai viết thẳng ra luật: độ lệch chuẩn trên 0,8 thì một nhóm, còn lại hai nhóm.
+
+Vòng lặp từng bước không giỏi hơn ở khoản nghĩ trước. Nó chỉ bắt mô hình nhìn vào blog trước khi viết chữ tiếp theo.
+
+## Code kiểm được gì
+
+Đoạn code kiểm tra chỉ lên tiếng ở 3 trong 36 lượt. Hai lần là việc 9, định lý Bayes, nơi agent hay thế số vào công thức rồi nhẩm:
+
+```text
+"Đáp án: Giảm dương tính giả xuống 1% (tỉ lệ 48.97%) nhiều
+hơn là tăng độ nhạy lên 99% (tỉ lệ 16.67%)."
+Code: Các số 48.97, 16.67 trong đáp án không có trong kết
+      quả công cụ nào. Chạy code để có chúng, rồi trả lời lại.
+gọi chay_python …
+"Đáp án: … (48.9691%) … (16.6667%)."
+```
+
+Hai số vốn đã đúng, giờ thêm nguồn. Lần thứ ba thì bắt được một con số bịa ở việc 8, nhưng agent chạy lại và ra một số sai khác.
+
+Nó ít việc như vậy là vì câu sai của agent hiếm khi bịa. Trong bảy lượt hỏng của vòng lặp cũ, bốn lượt không có câu trả lời, ba lượt còn lại có câu trả lời sai mà số nào cũng do công cụ in ra. Đọc nhầm dòng hay chạy nhầm thứ thì phép kiểm này đều cho qua. Ở cách viết kế hoạch bằng code, 17 câu trả lời sai cũng qua hết, vì chính chương trình bịa đã in ra những con số đó.
+
+## Chuỗi bước do mình viết còn tệ hơn
+
+Mình tưởng cách cuối sẽ thắng, vì mười hai việc này đều đi đúng ba bước tìm, đọc, chạy mà mình đã viết sẵn. Lần nào kết quả tìm kiếm cũng có bài cần tìm, trừ việc về GAN vốn không có bài. Vậy mà 10 trên 33 lượt mô hình chọn nhầm bài, và 4 lượt nó bảo blog không có. Một lần như thế là khi được hỏi về AdaBoost, trong khi dòng đầu tiên của danh sách là `adaboost: AdaBoost: học từ những chỗ đã sai`.
+
+Chọn đúng bài thì nó làm đúng 15 trên 19 lượt. Chọn sai thì không cứu được lượt nào, vì sau bước đó code của mình không cho nó quay lại tìm tiếp. Trong vòng lặp, đọc nhầm bài chỉ mất thêm một bước.
+
+## Giới hạn
+
+Mười hai việc ở đây ngắn, thường ba tới sáu bước là xong. Với việc dài hàng chục bước, một bản kế hoạch ghi ra để khỏi quên có thể đáng giá hơn, và mình chưa thử. Chuỗi bước cố định cũng do mình viết một lần rồi để nguyên. Cho nó chọn lại bài khi chạy hỏng thì chắc sẽ khá hơn, nhưng thêm vài chỗ quay lại như vậy là nó thành vòng lặp.
+
+Cả năm cách làm đều chạy lại được trong [notebook của bài](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/vi/8-5.ipynb).

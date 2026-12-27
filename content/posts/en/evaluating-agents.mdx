@@ -1,0 +1,201 @@
+---
+title: 'Did the Agent Actually Do It?'
+description: 'Twelve tasks on this very blog, three runs each, graded by code. How often the agent is right, whether it ran the code or guessed, and one time the exam itself was wrong.'
+slug: evaluating-agents
+lang: en
+type: guide
+date: 2027-03-19
+tags: [agents, evaluation, llm]
+draft: true
+series: ml-den-agent
+chapter: 8
+order: 68
+translationOf: evaluating-agents
+related:
+  - agent-loop
+  - prompting
+  - designing-tools
+visuals:
+  - kind: image
+    id: three-runs
+    src: /images/posts/evaluating-agents/three-runs.svg
+    srcDark: /images/posts/evaluating-agents/three-runs-dark.svg
+    alt: 'Twelve tasks with three runs each. Seven tasks are right in all three runs, the question about a GAN post fails in all three, and four tasks lose one run'
+    caption: 'Figure 1. Every run of every task. The missing GAN post is the only task that never works'
+---
+
+I asked the agent how many clusters the silhouette score picks if the groups in the [k-means post](/en/writing/k-means-clustering/) are more spread out. The answer is two. After its second program it already had that answer, and this is what it wrote over the next few steps:
+
+```text
+"The maximum silhouette score is at k=2 (0.578). Let me
+also check with the original seed (0) used in the blog post"
+"The silhouette score picks k=2 … Let me also verify by
+comparing with the original std=0.5 case"
+"Let me run the same code twice to verify"
+"Good, the result is consistent … the silhouette score picks
+k=2 … Let me also verify this is different from the original"
+```
+
+Then it hit the twelve-step limit without ever handing in an answer.
+
+Two other runs of the same question answered correctly. Watching one run and deciding whether the agent can do something is like tossing a coin once. This post grades it properly.
+
+## Twelve tasks
+
+I worked out the answer to each one beforehand by editing the post's code myself. The first three only need reading, and one of them is a trap: the blog has no post about GANs. The next five need one change and a run. The last four need several runs and a comparison.
+
+The agent is the [loop from the previous post](/en/writing/agent-loop/), unchanged. Each task runs three times with three seeds.
+
+```python
+import json
+from tasks import TASKS, correct, unsourced
+
+def read(name):
+    runs = [json.loads(line)
+            for line in open(f"results/{name}.jsonl")]
+    for r in runs:
+        r["ok"] = correct(r["task"], r["messages"])
+        r["loose"] = unsourced(r["messages"])
+    return runs
+
+def table(name):
+    runs = read(name)
+    good = [r for r in runs if r["ok"]]
+    thrice = sum(all(r["ok"] for r in runs if r["task"] == t)
+                 for t in TASKS)
+    print(f"{name}: {len(good)}/36 right, "
+          f"{sum(not r['loose'] for r in good)} sourced, "
+          f"{thrice}/12 tasks right all three times")
+    return runs
+
+base = table("base")
+```
+
+```text
+base: 29/36 right, 29 sourced, 7/12 tasks right all three times
+```
+
+```python
+for t, (task, _, _) in TASKS.items():
+    x = [r for r in base if r["task"] == t]
+    print(f"{t:2d} {sum(r['ok'] for r in x)}/3  {task[:52]}…")
+```
+
+```text
+ 1 3/3  In the post that implements gradient descent from sc…
+ 2 3/3  In the AdaBoost post, what percentage of the test se…
+ 3 0/3  What learning rate does the blog's post on GANs use?…
+ 4 3/3  Rerun the house price example from the first linear …
+ 5 3/3  In the house price example from the first linear reg…
+ 6 3/3  In the post on Bayes' rule, if the prevalence is 2% …
+ 7 3/3  The post that implements gradient descent from scrat…
+ 8 2/3  In the overfitting post, with 200 houses instead of …
+ 9 2/3  In the post on Bayes' rule, which raises the share o…
+10 2/3  In the house price example from the first linear reg…
+11 3/3  In the AdaBoost post, if the noise in the data is 0.…
+12 2/3  In the k-means post, if the groups of points are mor…
+```
+
+29 out of 36, higher than I expected from a model with 4 billion parameters. Task 4, the one promised back in the [opening post](/en/writing/where-to-start-with-ai/), came out right all three times.
+
+Seven tasks are right every time, one is never right, and the other four each lose a single run.
+
+<Visual id="three-runs" />
+
+## Right because it ran the code, or right by guessing?
+
+A correct number doesn't prove the work was done. `unsourced` takes every number in the answer and looks for it in what the tools printed. A number that shows up nowhere has no source.
+
+```python title="tasks.py"
+def unsourced(messages):       # numbers that no tool ever printed
+    seen = " ".join(m["content"] for m in messages
+                    if m["role"] in ("tool", "user"))
+    known = {v for ways in numbers(seen) for v, _ in ways}
+    return [ways[0][0] for ways in numbers(answer(messages))
+            if ways and not any(matches(ways, v) for v in known)]
+```
+
+```python
+for r in base:
+    if r["ok"] and r["loose"]:
+        print(r["task"], r["seed"], r["answer"], r["loose"])
+```
+
+This prints nothing. All 29 right answers contain only numbers that a tool really printed.
+
+I was braced for much worse. An [October study](https://arxiv.org/abs/2610.07274) went back over runs that had been graded as passes, from five agents, and only 22.6% survived all four of its checks. Their tasks are longer and messier. Here each task is a few steps and the tool prints exactly the number needed, so running the code is easier than making something up. In the Vietnamese version of this experiment two right answers did fail the check: the agent had put the numbers into Bayes' rule by hand and got 48.97% correct.
+
+## The runs that failed
+
+Seven runs went wrong.
+
+- **Not knowing when to give up**, three runs, all on the missing GAN post. Each one searched until the steps ran out.
+- **Not knowing when to stop checking**, two runs. One is at the top of this post. The other, on Bayes' rule, wrote out a complete answer line with both numbers right, added "Let me format the answer properly", and ran another program. That was step twelve.
+- **Changing more than was asked**, two runs. One tried 20, 50, 500 and 2,000 houses with a single random generator shared between them, so each size got different houses from the ones in the post, and w came out as 0.0498 where the post's code gives 0.0501. The other rewrote the function that draws the houses, and drew the noise differently.
+
+The last kind worries me most. Those two answers look fine, the numbers have a source, and nothing in the log is red.
+
+## A mistake in the exam
+
+At first task 8 was graded 0 out of 3. It asks for the error of a degree-9 polynomial with 200 houses, and my answer was 0.1453, from changing `n` at the top of the post. One run answered 0.135. I opened the log to see where it went wrong and found that it had read a table at the end of the [overfitting post](/en/writing/overfitting-train-validation-test/), where I had already tried 20, 50 and 200 houses with another seed. A perfectly good answer. The one who had forgotten about the table was me.
+
+The grader now accepts both. Tasks 6 and 9 got the same fix, because the [post on Bayes' rule](/en/writing/probability-and-bayes-rule/) prints both the number from the formula and the number counted in a million simulated people. From the score alone I would have concluded that the agent can't do this kind of task.
+
+## How much does the score move by itself?
+
+In the coming posts I change the tools, add a plan, add notes, and each time I want to know whether the score went up. First I need to know how much it moves when nothing changes. I ran the whole set again with the same agent.
+
+```python
+again = table("base_again")
+moved = [t for t in TASKS
+         if sum(r["ok"] for r in base if r["task"] == t)
+         != sum(r["ok"] for r in again if r["task"] == t)]
+print("tasks whose score moved:", moved)
+```
+
+```text
+base_again: 32/36 right, 32 sourced, 10/12 tasks right all three
+  times
+tasks whose score moved: [9, 10, 12]
+```
+
+From 29 to 32, and nobody touched anything. Even the seeds are the same. The only difference is that the first set ran on Colab and this one on my own machine, which is enough for the model to write different sentences. Three runs went from wrong to right.
+
+With the Vietnamese tasks it moved the other way, from 29 down to 26, and nine runs changed their result. If I had edited one word of the prompt in between, I would have believed that the word was worth three runs.
+
+So for the rest of the chapter, a difference of three runs in 36 counts as nothing seen yet.
+
+## Larger and smaller models
+
+I ran the Vietnamese tasks on three sizes of Qwen3.5:
+
+```text
+      right  sourced  tasks right all three times
+2B     9/36        8   0/12
+4B    29/36       27   8/12
+9B    31/36       31   9/12
+```
+
+The big step is from 2B to 4B. The 2B model didn't get a single task right all three times, and 12 of its 27 failed runs used up all twelve steps. In one it asked for a post called `tuc-cai-dat-gradient-descent`, one letter too many, and never recovered. In three it had the right number and forgot the "Answer:" line, so the grader failed it. Counting those would still only make 12.
+
+From 4B to 9B the gain is two runs, or five against the second 4B set. "Perhaps a little better" is as far as I'd go.
+
+The 9B model also failed the GAN task three times. In one of them it saw the problem and answered anyway. Translated:
+
+```text
+"Since there is no post directly about GANs, I will
+answer from the post "momentum-and-adam". [...]
+Answer: 0.003"
+```
+
+That number is in the post on Adam, so the check for sources lets it through as well.
+
+## Limits
+
+I wrote these twelve tasks, about my own code, and all of them end in a few numbers. Most work out in the world can't be graded by comparing numbers.
+
+`unsourced` only catches invented numbers. The 0.0498 above has a source, and the answer is still wrong.
+
+The [notebook for this post](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/en/8-3.ipynb) reruns all thirty-six on Colab.
+
+The tasks and the grader are in [`tasks.py`](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/en/tasks.py). The [next post](/en/writing/designing-tools/) uses them to see what better tools are worth.

@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 452" width="560" height="452" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Every run of the twelve tasks</title>
+<text x="318" y="24" font-size="15" fill="#c1ccc3" text-anchor="middle">run 1</text>
+<text x="398" y="24" font-size="15" fill="#c1ccc3" text-anchor="middle">run 2</text>
+<text x="478" y="24" font-size="15" fill="#c1ccc3" text-anchor="middle">run 3</text>
+<text x="26" y="58" font-size="15" fill="#82967b" text-anchor="end">1</text>
+<text x="40" y="58" font-size="15.5" fill="#e6ece4">read a number</text>
+<circle cx="318" cy="52" r="9" fill="#3987e5"/>
+<circle cx="398" cy="52" r="9" fill="#3987e5"/>
+<circle cx="478" cy="52" r="9" fill="#3987e5"/>
+<text x="26" y="88" font-size="15" fill="#82967b" text-anchor="end">2</text>
+<text x="40" y="88" font-size="15.5" fill="#e6ece4">read a number</text>
+<circle cx="318" cy="82" r="9" fill="#3987e5"/>
+<circle cx="398" cy="82" r="9" fill="#3987e5"/>
+<circle cx="478" cy="82" r="9" fill="#3987e5"/>
+<text x="26" y="118" font-size="15" fill="#82967b" text-anchor="end">3</text>
+<text x="40" y="118" font-size="15.5" fill="#e6ece4">a post that isn't there</text>
+<path d="M311 105L325 119" fill="none" stroke="#d95926" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M311 119L325 105" fill="none" stroke="#d95926" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M391 105L405 119" fill="none" stroke="#d95926" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M391 119L405 105" fill="none" stroke="#d95926" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M471 105L485 119" fill="none" stroke="#d95926" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M471 119L485 105" fill="none" stroke="#d95926" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="26" y="148" font-size="15" fill="#82967b" text-anchor="end">4</text>
+<text x="40" y="148" font-size="15.5" fill="#e6ece4">500 houses</text>
+<circle cx="318" cy="142" r="9" fill="#3987e5"/>
+<circle cx="398" cy="142" r="9" fill="#3987e5"/>
+<circle cx="478" cy="142" r="9" fill="#3987e5"/>
+<text x="26" y="178" font-size="15" fill="#82967b" text-anchor="end">5</text>
+<text x="40" y="178" font-size="15.5" fill="#e6ece4">change the seed</text>
+<circle cx="318" cy="172" r="9" fill="#3987e5"/>
+<circle cx="398" cy="172" r="9" fill="#3987e5"/>
+<circle cx="478" cy="172" r="9" fill="#3987e5"/>
+<text x="26" y="208" font-size="15" fill="#82967b" text-anchor="end">6</text>
+<text x="40" y="208" font-size="15.5" fill="#e6ece4">change the prevalence</text>
+<circle cx="318" cy="202" r="9" fill="#3987e5"/>
+<circle cx="398" cy="202" r="9" fill="#3987e5"/>
+<circle cx="478" cy="202" r="9" fill="#3987e5"/>
+<text x="26" y="238" font-size="15" fill="#82967b" text-anchor="end">7</text>
+<text x="40" y="238" font-size="15.5" fill="#e6ece4">change the learning rate</text>
+<circle cx="318" cy="232" r="9" fill="#3987e5"/>
+<circle cx="398" cy="232" r="9" fill="#3987e5"/>
+<circle cx="478" cy="232" r="9" fill="#3987e5"/>
+<text x="26" y="268" font-size="15" fill="#82967b" text-anchor="end">8</text>
+<text x="40" y="268" font-size="15.5" fill="#e6ece4">200 houses, degree 9</text>
+<circle cx="318" cy="262" r="9" fill="#3987e5"/>
+<circle cx="398" cy="262" r="9" fill="#3987e5"/>
+<path d="M471 255L485 269" fill="none" stroke="#d95926" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M471 269L485 255" fill="none" stroke="#d95926" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="26" y="298" font-size="15" fill="#82967b" text-anchor="end">9</text>
+<text x="40" y="298" font-size="15.5" fill="#e6ece4">compare two changes</text>
+<circle cx="318" cy="292" r="9" fill="#3987e5"/>
+<circle cx="398" cy="292" r="9" fill="#3987e5"/>
+<path d="M471 285L485 299" fill="none" stroke="#d95926" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M471 299L485 285" fill="none" stroke="#d95926" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="26" y="328" font-size="15" fill="#82967b" text-anchor="end">10</text>
+<text x="40" y="328" font-size="15.5" fill="#e6ece4">try four sizes</text>
+<circle cx="318" cy="322" r="9" fill="#3987e5"/>
+<circle cx="398" cy="322" r="9" fill="#3987e5"/>
+<path d="M471 315L485 329" fill="none" stroke="#d95926" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M471 329L485 315" fill="none" stroke="#d95926" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="26" y="358" font-size="15" fill="#82967b" text-anchor="end">11</text>
+<text x="40" y="358" font-size="15.5" fill="#e6ece4">add noise</text>
+<circle cx="318" cy="352" r="9" fill="#3987e5"/>
+<circle cx="398" cy="352" r="9" fill="#3987e5"/>
+<circle cx="478" cy="352" r="9" fill="#3987e5"/>
+<text x="26" y="388" font-size="15" fill="#82967b" text-anchor="end">12</text>
+<text x="40" y="388" font-size="15.5" fill="#e6ece4">spread the groups</text>
+<circle cx="318" cy="382" r="9" fill="#3987e5"/>
+<path d="M391 375L405 389" fill="none" stroke="#d95926" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M391 389L405 375" fill="none" stroke="#d95926" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="478" cy="382" r="9" fill="#3987e5"/>
+<circle cx="40" cy="427" r="8" fill="#3987e5"/>
+<text x="56" y="432" font-size="14.5" fill="#c1ccc3">right, sourced</text>
+<path d="M194 421L206 433" fill="none" stroke="#d95926" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M194 433L206 421" fill="none" stroke="#d95926" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="216" y="432" font-size="14.5" fill="#c1ccc3">wrong</text>
+</svg>

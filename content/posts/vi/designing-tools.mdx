@@ -1,0 +1,249 @@
+---
+title: 'Thiết kế công cụ cho một mô hình nhỏ'
+description: 'Năm thay đổi trên ba công cụ của agent, chấm bằng cùng một bộ việc. Gom thành một công cụ thì hỏng nặng, còn một câu báo lỗi tử tế lại đẩy agent vào vòng lặp.'
+englishTitle: 'Designing Tools for a Small Model'
+englishDescription: 'Five changes to an agent’s three tools, scored on the same tasks. Merging them into one tool went badly, and a kind error message sent the agent in circles.'
+slug: designing-tools
+lang: vi
+type: guide
+date: 2027-03-21
+tags:
+  - agents
+  - llm
+  - evaluation
+draft: true
+series: ml-den-agent
+chapter: 8
+order: 69
+related:
+  - evaluating-agents
+  - tool-calling
+  - agent-planning
+visuals:
+  - kind: image
+    id: nam-thay-doi
+    src: /images/posts/designing-tools/nam-thay-doi.svg
+    srcDark: /images/posts/designing-tools/nam-thay-doi-dark.svg
+    alt: 'Số lượt đúng trên 18 của sáu bộ công cụ: năm bộ nằm trong khoảng 12 đến 15, riêng bản chỉ có một công cụ được 5'
+    caption: 'Hình 1. Sáu việc, mỗi việc ba lượt, với từng bộ công cụ. Cột bên phải là số token mô hình phải viết trong một lượt'
+---
+
+Đọc nhật ký của [mười hai việc bài trước](/vi/writing/evaluating-agents/), mình thấy ba chỗ agent vấp đi vấp lại, và cả ba đều do công cụ mình viết.
+
+`tim_bai` trả về từng dòng kiểu `overfitting-train-validation-test: Overfitting: chia dữ liệu…`, nên có lúc nó chép nguyên cả dòng làm tên bài. Công cụ `doc_code` thì đáp lại bằng một dòng `KeyError` cụt lủn. Muốn đổi một con số trong bài, nó phải chép lại cả chương trình, và hầu hết thời gian của một lượt là để chép. Còn khi blog không có bài nào hợp, `tim_bai` vẫn đưa ra vài bài gần giống nhất, và nó cứ thế tìm mãi.
+
+Bài này giữ nguyên mô hình và câu dặn, chỉ sửa công cụ, mỗi lần một thứ.
+
+## Năm thay đổi
+
+**Cho xem kết quả mẫu.** Mô tả của mỗi công cụ có thêm một lần gọi thử và thứ nó trả về. Một [nghiên cứu tháng 11](https://arxiv.org/abs/2611.36974) thấy cách này giúp các mô hình khá lên, vì trước khi gọi lần đầu chúng không biết kết quả trông ra sao.
+
+```python title="cong_cu_moi.py"
+MAU = {                        # 1. cho xem trước một kết quả mẫu
+    "tim_bai": "\nVí dụ tim_bai(\"cây quyết định\") trả về:\n"
+               + tim_bai("cây quyết định"),
+    "doc_code": "\nVí dụ doc_code(\"decision-trees\") trả về:\n"
+                + doc_code("decision-trees")[:300] + "\n...",
+    "chay_python": "\nVí dụ chay_python(\"x = 6\\nprint(x * 7)\") "
+                   "trả về:\n42"}
+```
+
+**Lỗi kèm cách sửa.** `KeyError` nói rằng có gì đó sai mà không nói phải làm gì. Bản mới gợi ý mấy tên gần giống, và nhắc rằng mỗi lần chạy là một chương trình mới.
+
+```python title="cong_cu_moi.py"
+def doc_loi(slug):             # 2. báo lỗi kèm cách sửa
+    if slug not in BAI:
+        gan = difflib.get_close_matches(slug, TEN, 3, 0)
+        return (f"Không có bài '{slug}'. Tên gần giống: "
+                f"{', '.join(gan)}. Dùng tim_bai để tìm "
+                "tên đúng.")
+    return doc_code(slug)
+
+def chay_loi(code):
+    ra = chay_python(code)
+    if "NameError" in ra:
+        ra += ("\nMỗi lần gọi là một chương trình mới, biến "
+               "của lần trước đã mất. Gửi lại toàn bộ code, "
+               "kể cả import.")
+    elif "(không in ra gì)" in ra:
+        ra += "\nThêm print() cho kết quả cần xem."
+    elif "Error" in ra:
+        ra += ("\nSửa dòng bị lỗi rồi gửi lại toàn bộ "
+               "chương trình.")
+    return ra
+```
+
+**Chỉ một công cụ.** Bỏ `tim_bai` và `doc_code` khỏi danh sách, biến chúng thành hai hàm có sẵn trong Python. Mô hình có thể tìm bài, lấy code, sửa rồi chạy trong cùng một chương trình.
+
+**Thêm `sua_va_chay`.** Thay vì gửi cả chương trình, mô hình chỉ nói đổi đoạn nào thành đoạn nào.
+
+```python title="cong_cu_moi.py"
+def sua_va_chay(slug, cu, moi):   # 4. sửa đúng một chỗ
+    code = doc_loi(slug)
+    if slug not in BAI:
+        return code
+    if code.count(cu) == 0:
+        return f"Không thấy đoạn '{cu}' trong code của bài."
+    return chay_python(code.replace(cu, moi))
+```
+
+**Nói rõ khi không có.** `tim_bai` kèm thêm một câu ở cuối: blog có bao nhiêu bài, và nếu không bài nào ở trên đúng chủ đề thì blog không có bài đó.
+
+## Kết quả
+
+Mỗi bộ công cụ chạy sáu việc, mỗi việc ba lượt.
+
+```python
+import json
+from viec import SAU_VIEC, dung
+
+def doc(ten):
+    ds = [json.loads(d) for d in open(f"kq/{ten}.jsonl")]
+    return [d for d in ds if d["viec"] in SAU_VIEC]
+
+def token(ds):                 # token mô hình phải viết
+    return sum(r["completion_tokens"]
+               for d in ds for r in d["do"]) / len(ds)
+
+def bang(ten, ghi):
+    ds = doc(ten)
+    tung = [sum(dung(v, d["tin"]) for d in ds
+                if d["viec"] == v) for v in SAU_VIEC]
+    print(f"{ghi:22s} {sum(tung):2d}/18  {tung}"
+          f"  {token(ds):5.0f} token")
+
+print("                      đúng   từng việc 3 4 6 7 9 11")
+for ten, ghi in [("goc", "ban đầu"),
+                 ("mau", "có kết quả mẫu"),
+                 ("loi", "lỗi kèm cách sửa"),
+                 ("code", "một công cụ"),
+                 ("sua", "thêm sua_va_chay"),
+                 ("het", "tim_bai nói khi hết")]:
+    bang(ten, ghi)
+```
+
+```text
+                      đúng   từng việc 3 4 6 7 9 11
+ban đầu                14/18  [0, 3, 3, 3, 3, 2]   1385 token
+có kết quả mẫu         15/18  [0, 3, 3, 3, 3, 3]   1395 token
+lỗi kèm cách sửa       12/18  [0, 3, 3, 2, 2, 2]   1215 token
+một công cụ             5/18  [1, 0, 3, 0, 1, 0]   1047 token
+thêm sua_va_chay       15/18  [1, 3, 3, 3, 3, 2]   1199 token
+tim_bai nói khi hết    12/18  [0, 2, 3, 2, 2, 3]   1349 token
+```
+
+Trừ một dòng, các số này gần như không phân biệt được với nhau. Nhìn dòng "lỗi kèm cách sửa": nó thấp hơn bản đầu hai lượt, vậy mà khi mở nhật ký ra thì trong cả mười tám lượt đó lời gợi ý chưa hiện lên lần nào. Agent nhìn thấy đúng những chữ như ở bản đầu, và điểm vẫn lệch hai. Với cỡ thử nghiệm này thì lệch một, hai lượt không nói lên điều gì.
+
+Dòng còn lại thì rõ. Gom hết vào một công cụ, agent từ 14 lượt đúng còn 5.
+
+## Vì sao một công cụ lại tệ đến vậy?
+
+Có hai kiểu hỏng. Kiểu thứ nhất là quên `print`. Đây là một lượt của việc 500 căn nhà:
+
+```text
+tim_bai("")             →  (không in ra gì)
+tim_bai("huy")          →  (không in ra gì)
+tim_bai("hồi quy")      →  (không in ra gì)
+tim_bai("regression")   →  (không in ra gì)
+```
+
+Nó gọi như vậy đủ mười hai lần. Khi là một công cụ riêng thì `tim_bai` tự đưa kết quả về, còn trong một chương trình thì phải in ra mới thấy. Mô tả công cụ đã dặn "nhớ print() thứ cần xem".
+
+Kiểu thứ hai khó thấy hơn. Ở việc hỏi về bài AdaBoost, hai trong ba lượt agent không hề mở blog. Nó tự sinh một bộ dữ liệu khác, dùng một AdaBoost khác, rồi trả lời rất gọn gàng rằng 200 vòng đạt 0,4000 còn 50 vòng đạt 0,3500. Có chạy code, số có nguồn, và không liên quan gì tới câu hỏi. Khi `tim_bai` và `doc_code` nằm riêng trong danh sách, chuyện này chưa xảy ra lần nào. Hai cái tên đó còn làm việc nhắc agent rằng có một blog để đọc.
+
+## Lời gợi ý phản tác dụng
+
+Gợi ý chỉ hiện khi có lỗi, mà sáu việc trên ít gặp lỗi. Mình chạy riêng việc 8, việc mà agent hay chép cả dòng làm tên bài, mười lượt cho mỗi bản.
+
+```python
+for ten, ghi in [("goc_8", "ban đầu"),
+                 ("loi_8", "lỗi kèm cách sửa"),
+                 ("rong_8", "nhận cả dòng")]:
+    ds = [json.loads(d) for d in open(f"kq/{ten}.jsonl")]
+    het = sum(len(d["do"]) == 12 for d in ds)
+    print(f"{ghi:17s} đúng {sum(dung(8, d['tin']) for d in ds)}"
+          f"/10, hết 12 bước mà chưa xong {het}/10")
+```
+
+```text
+ban đầu           đúng 3/10, hết 12 bước mà chưa xong 3/10
+lỗi kèm cách sửa  đúng 2/10, hết 12 bước mà chưa xong 7/10
+nhận cả dòng      đúng 5/10, hết 12 bước mà chưa xong 0/10
+```
+
+Có gợi ý thì agent kẹt nhiều hơn hẳn. Bảy lượt chạy hết mười hai bước mà chưa xong, và sáu trong số đó đi đúng một vòng này từ đầu tới cuối:
+
+```text
+doc_code("overfitting-train-…: Overfitting: chia dữ liệu…")
+  → Không có bài '…'. Tên gần giống: overfitting-train-
+    validation-test, … Dùng tim_bai để tìm tên đúng.
+tim_bai("overfitting-train-validation-test")
+  → overfitting-train-validation-test: Overfitting: chia…
+doc_code("overfitting-train-…: Overfitting: chia dữ liệu…")
+  → Không có bài '…'. Tên gần giống: …
+```
+
+Tên đúng nằm ngay trong câu báo lỗi. Nhưng câu cuối cùng lại bảo dùng `tim_bai`, nên agent làm y như vậy, nhận về một dòng có cả tên lẫn tựa bài, và lại chép nguyên dòng. Mình viết câu đó để giúp nó, và nó đã nghe lời mình.
+
+Cách chữa là bớt nói đi. Bản cuối trong bảng không báo lỗi gì cả: `doc_code` tự cắt phần tựa bài thừa rồi trả về code. Không còn lượt nào kẹt. Điểm lên 5 trên 10 chứ không lên hơn, vì qua được chỗ này thì gặp chỗ hỏng kế tiếp. Code trong bài in ra `200 căn: ['0.13', '0.135', '0.141']` mà không ghi số nào là của bậc nào, và ba lượt đã lấy nhầm số bên cạnh. Dòng `print` ấy cũng là của mình.
+
+Mình chạy cả bộ này bằng tiếng Anh nữa, cùng mô hình, cùng công cụ, chỉ khác ngôn ngữ của bài viết và lời dặn. Bên đó agent hiếm khi chép cả dòng, nên câu gợi ý ấy chẳng hại ai. Nếu chỉ thử một thứ tiếng thì mình đã không biết.
+
+```python title="cong_cu_moi.py"
+def doc_rong(slug):            # nhận luôn cả dòng tim_bai in ra
+    return doc_code(slug.split(":")[0].strip())
+```
+
+## Hai thay đổi kia
+
+`sua_va_chay` được dùng ở 7 trên 18 lượt, những lượt còn lại agent vẫn thích tự viết cả chương trình. Khi dùng thì phải viết ít hơn: ở việc 500 căn nhà, hai lượt chỉ tốn hơn 500 token thay vì khoảng 900. Có một lượt nó đổi `n = 20` thành `n = 500`, chạy xong thì muốn quay về bản gốc nên gửi tiếp "đổi `n = 500` thành `n = 20`" và bị báo không thấy đoạn đó. Nó tưởng file đã được sửa. Mô tả của mình không hề nói rằng mỗi lần gọi đều bắt đầu lại từ bản gốc.
+
+Còn câu "nếu không bài nào ở trên đúng chủ đề thì blog không có bài đó" thì không giúp được gì cho việc GAN: vẫn 0 trên 3. Agent đọc câu ấy, rồi viết "hãy thử tìm kiếm với từ khóa gan một lần nữa".
+
+<Visual id="nam-thay-doi" />
+
+## Cỡ mô hình có đổi câu trả lời không?
+
+Có thể việc gom hết vào một công cụ chỉ quá sức với bản 4B. [Một nghiên cứu tháng 11](https://arxiv.org/abs/2611.01446) thử đúng họ Qwen3.5 và thấy viết code thay cho gọi từng công cụ thì kém đi một chút ở bản 2B, bắt đầu có lợi từ 4B, và ở 9B thì lợi rõ. Mình chạy lại ba bản công cụ với cả ba cỡ.
+
+```python
+for co in ("_2B", "", "_9B"):
+    for ten in ("goc", "code", "sua"):
+        bang(ten + co, f"{ten} {co[1:] or '4B'}")
+```
+
+```text
+goc 2B                  3/18  [0, 0, 2, 1, 0, 0]   2034 token
+code 2B                 0/18  [0, 0, 0, 0, 0, 0]   2244 token
+sua 2B                  2/18  [0, 0, 2, 0, 0, 0]   1677 token
+goc 4B                 14/18  [0, 3, 3, 3, 3, 2]   1385 token
+code 4B                 5/18  [1, 0, 3, 0, 1, 0]   1047 token
+sua 4B                 15/18  [1, 3, 3, 3, 3, 2]   1199 token
+goc 9B                 14/18  [0, 3, 3, 3, 3, 2]    788 token
+code 9B                 7/18  [0, 1, 1, 2, 2, 1]    936 token
+sua 9B                 10/18  [0, 2, 2, 2, 1, 3]    573 token
+```
+
+Ở đây thì không cỡ nào được lợi. Bản 2B không đúng lượt nào khi chỉ có một công cụ, bản 9B được 7, bằng nửa số lượt nó làm được với ba công cụ. Bốn lượt của bản 9B cũng nhận về "(không in ra gì)" tới mười một lần trong mười hai lần chạy.
+
+Mình nghĩ hai kết quả khác nhau vì việc khác nhau. Việc trong nghiên cứu kia cần gọi rất nhiều API rồi lọc và ghép kết quả, đúng thứ mà một vòng `for` làm gọn. Việc ở đây chỉ có tìm, đọc, chạy, nên không có gì để gom.
+
+Dòng làm mình ngạc nhiên là `sua` với bản 9B: 10 lượt đúng, trong khi ba công cụ ban đầu được 14. Khác với bản 4B, nó rất thích công cụ này, dùng ở 15 trên 18 lượt, và viết ít token nhất bảng. Nhưng xem một lượt của việc 7:
+
+```text
+sua_va_chay(cu="eta = 0.1", moi="eta = 0.05")
+  → … dừng ở bước 73, độ dài gradient = 9.86e-07
+"Đáp án: 73"
+```
+
+Dòng `eta = 0.1` có trong bài thật, nhưng là của đoạn code khác. Đoạn tự dừng không hề đổi, và 73 là con số của bản gốc. Phải tự chép lại chương trình thì mô hình còn đi ngang qua từng dòng. Chỉ sửa một dòng thì nó tin là đã sửa đúng chỗ. Kém bốn lượt trên 18 thì mình chưa dám chắc, nhưng nếu giữ công cụ này, mình sẽ cho nó báo lại đã thay ở dòng nào và dòng nào in ra khác đi.
+
+## Giới hạn
+
+Sáu việc, ba lượt mỗi việc, đủ để thấy một thay đổi lớn như gom công cụ, không đủ để xếp hạng những thay đổi nhỏ. Mình không biết cho xem kết quả mẫu có giúp gì không, 15 so với 14 thì chưa nói được.
+
+Những chỗ vấp ở đây cũng là của riêng mô hình này. Thứ chắc sẽ còn đúng với mô hình khác là cách tìm ra chúng: đọc nhật ký, vì chỉ nhìn cột điểm thì mình đã tin rằng câu báo lỗi mới tốt hơn.
+
+Muốn thử công cụ của riêng bạn thì sửa `cong_cu_moi.py` trong [notebook của bài](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/vi/8-4.ipynb) rồi chạy lại sáu việc.
+
+[Bài sau](/vi/writing/agent-planning/) giữ nguyên công cụ và đổi cách làm: có kế hoạch, không có kế hoạch, và có người kiểm lại.

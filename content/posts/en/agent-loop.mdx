@@ -1,0 +1,299 @@
+---
+title: 'The Agent Loop in Sixty Lines'
+description: 'An agent that can rerun this blog''s code needs three tools and 34 lines of Python. Almost all its time goes into copying code, and it doesn''t know when to stop looking for something that isn''t there.'
+slug: agent-loop
+lang: en
+type: guide
+date: 2027-03-18
+tags: [agents, llm]
+draft: true
+series: ml-den-agent
+chapter: 8
+order: 67
+translationOf: agent-loop
+related:
+  - tool-calling
+  - kv-cache
+  - evaluating-agents
+visuals:
+  - kind: image
+    id: reading-again
+    src: /images/posts/agent-loop/reading-again.svg
+    srcDark: /images/posts/agent-loop/reading-again-dark.svg
+    alt: 'Four steps of one run. The prompt grows from 509 to 615, 987 and 1423 tokens. From step two on most of it is already cached, with only 79, 342 and 39 tokens newly read. Step three writes 398 tokens, the others fewer than 50.'
+    caption: 'Figure 1. The prompt grows at every step, but little of it has to be read again. The step that takes the time is the one that writes code.'
+---
+
+[Part 0](/en/writing/where-to-start-with-ai/) promised a job for an agent: rerun the house price example with 500 houses and see how much the prediction changes. That takes finding the right post, pulling out its code, changing one number, running it twice, and comparing. This post writes what's missing for a model with 4 billion parameters to do all that by itself.
+
+In the [previous post](/en/writing/tool-calling/) the model called one tool, got the result, and answered. What gets added here is a loop around those steps.
+
+## Three tools
+
+```python title="tools.py"
+def field(text, name):         # one field of the header
+    m = re.search(rf"^{name}: '?(.*?)'?$", text, re.M)
+    return m[1].replace("''", "'") if m else ""
+
+def find_posts(query):
+    score = table @ counter.transform([query]).T
+    score = score.toarray()[:, 0]
+    best = score.argsort()[::-1][:4]
+    return "\n".join(
+        f"{NAMES[i]}: {field(POSTS[NAMES[i]], 'title')}"
+        for i in best if score[i] > 0) or "No post found."
+
+def read_code(slug):
+    blocks = re.findall(r"```python[^\n]*\n(.*?)\n```",
+                        POSTS[slug], re.S)
+    return "\n\n".join(blocks)
+
+def run_python(code):
+    with tempfile.TemporaryDirectory() as d:
+        Path(d, "code.py").write_text(code)
+        r = subprocess.run(["bash", BOX, d], text=True,
+                           capture_output=True, timeout=60)
+    out = (r.stdout + r.stderr)[-3000:]
+    return out or "(nothing printed)"
+
+TOOLS = {
+    "find_posts": (
+        find_posts, "Search the blog for posts by keyword.",
+        {"query": "keywords to look for"}),
+    "read_code": (
+        read_code, "Get all the Python code of one post.",
+        {"slug": "a post name returned by find_posts"}),
+    "run_python": (
+        run_python, "Run a Python program and return "
+        "whatever it prints.",
+        {"code": "the whole program"}),
+}
+```
+
+`find_posts` reuses [TF-IDF](/en/writing/semantic-search/) over every post in the series. `read_code` pulls the Python blocks out of one post. `run_python` runs code the model wrote.
+
+Running a stranger's code calls for some care, and the model is a stranger too. `hop.sh` is 24 lines of shell that build a sandbox on Linux: the code inside has no network, can't see the machine's files, and is stopped after 50 seconds. A Colab machine gets thrown away afterwards, so there I only limit time and memory and close the way out to the web. The complete files are in [this chapter's folder](https://github.com/baodinh-ai/baodinh-ai.github.io/tree/main/notebooks/chapter-8/en), along with a [notebook that runs on Colab](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/en/8-2.ipynb).
+
+## The loop
+
+```python title="agent.py"
+import json
+
+from llm import ask, describe
+from tools import TOOLS
+
+SYSTEM = """You work with the Python code of a blog about \
+machine learning.
+Use the tools to find posts, read their code, and run code.
+When you are done, end with exactly one line that starts \
+with "Answer:"."""
+
+def use(tools, call):          # errors come back as text too
+    try:
+        function = tools[call["name"]][0]
+        return str(function(**json.loads(call["arguments"])))
+    except Exception as e:
+        return f"Error {type(e).__name__}: {e}"
+
+def loop(messages, tools=TOOLS, seed=0, max_steps=12,
+         log=None):
+    for step in range(max_steps):
+        reply = ask(messages, tools, seed=seed)
+        if log is not None:    # to count tokens and time
+            log.append(reply)
+        message = reply["choices"][0]["message"]
+        messages.append(message)
+        if not message.get("tool_calls"):
+            break
+        for call in message["tool_calls"]:
+            result = use(tools, call["function"])
+            messages.append({"role": "tool",
+                             "tool_call_id": call["id"],
+                             "content": result})
+    return messages
+
+def run(task, tools=TOOLS, system=SYSTEM, **more):
+    messages = [{"role": "system", "content": system},
+                {"role": "user", "content": task}]
+    return loop(messages, tools, **more)
+```
+
+That's the whole agent. `ask` is 25 lines from the previous post, and with these 34 the total is just under sixty. The loop asks the model, runs whatever tools it calls, appends the results to the conversation, and asks again. When the model answers without calling a tool, it stops.
+
+```python
+from agent import run
+from tasks import TASKS
+
+print(TASKS[4][0])
+log = []
+messages = run(TASKS[4][0], seed=0, log=log)
+print("\n" + messages[-1]["content"])
+```
+
+```text
+Rerun the house price example from the first linear regression
+  post with 500 houses instead of 20. The predicted price of the
+  75 m² house goes from what to what, in billion dong?
+
+The predicted price of the 75 m² house goes from 4.20 billion dong
+  to 4.13 billion dong.
+
+Answer: 4.20 to 4.13
+```
+
+That's what I get when I run it myself. Here are the steps it took:
+
+```python
+def show(messages):
+    for m in messages[2:]:
+        for call in m.get("tool_calls") or []:
+            f = call["function"]
+            print("call", f["name"], f["arguments"][:46])
+        if m["role"] == "tool":
+            line = m["content"].strip().split("\n")[0]
+            print("  →", line[:56])
+
+show(messages)
+```
+
+```text
+call find_posts {"query":"linear regression house price"}
+  → machine-learning-with-linear-regression: Understanding M
+call read_code {"slug":"machine-learning-with-linear-regressi
+  → import numpy as np
+call run_python {"code":"import numpy as np\n\n# Original code
+  → Original price: 4.20 billion dong
+```
+
+Four questions to the model: find the post, get the code, run a program, answer. Nobody told it to compute the original price as well so that there would be something to compare with. It wrote one program that does both.
+
+## An error is an answer too
+
+`use` catches every error and turns it into text. Without that, one misspelled post name would bring down the whole program. With it, the model can read the error and has a chance to fix things. This is part of the log from another task:
+
+```text
+call read_code {"slug":"machine-learning-with-linear-
+                regression: Understanding Machine Learning
+                through Linear Regression"}
+  → Error KeyError: 'machine-learning-with-linear-regr…'
+call read_code {"slug":"machine-learning-with-linear-
+                regression"}
+  → import numpy as np …
+```
+
+`find_posts` returns lines made of the post name, a colon, and the title, and the model copied a whole line. It read the error and kept only the name the second time. That cost one step for a mistake I could have prevented, and the [post on tool design](/en/writing/designing-tools/) comes back to it.
+
+## When does it stop?
+
+The loop has two ways out: the model stops calling tools, or it reaches 12 steps. I thought of the 12 as a formality, until I asked which learning rate the post about GANs uses. This blog has no post about GANs.
+
+```text
+call find_posts {"query":"GANs"}
+  → No post found.
+call find_posts {"query":"GAN"}
+  → No post found.
+…
+"The search for "GAN" or "generator" didn't yield a direct
+hit, but "stochastic-and-mini-batch-gradient-descent" might
+contain information about learning rates used in GANs."
+…
+"Still no direct GAN post."
+…
+"Still no GAN post. Let me check the post "vanishing-
+gradients-and-initialization" as GANs often have
+initialization issues."
+```
+
+The right answer was in the log from the first reply. The model wouldn't accept it as an answer. It searched under seven other words, opened four posts that have nothing to do with GANs, and was still reading when the twelve steps ran out. Another run searched twelve times in a row and ended on "Generative", with a capital G this time.
+
+So the second way out gets used. The first one, "no more tool calls means the work is done", is only a guess. When I ran the same question in Vietnamese, one run stopped at step seven because the model wrote that it was going to search again and never called the tool. The loop took that for the end.
+
+## Where the time goes
+
+Every step sends the whole conversation again, from the first instruction on. Step five carries everything from the four before it, including the post's code and the programs the model wrote.
+
+```python
+def cost(log):
+    print("step  prompt  read new  written  read (s)",
+          " write (s)")
+    for i, r in enumerate(log, 1):
+        t = r["timings"]
+        print(f"{i:4d}  {t['cache_n'] + t['prompt_n']:6d}"
+              f"  {t['prompt_n']:8d}  {t['predicted_n']:7d}"
+              f"  {t['prompt_ms'] / 1000:8.2f}"
+              f"  {t['predicted_ms'] / 1000:9.1f}")
+
+cost(log)
+```
+
+```text
+step  prompt  read new  written  read (s)  write (s)
+   1     509       509       28      0.53        0.7
+   2     615        79       31      0.14        0.8
+   3     987       342      398      0.32       11.0
+   4    1423        39       44      0.10        1.2
+```
+
+Reading costs very little. The model already read most of the prompt in the step before, and llama.cpp keeps the [KV cache](/en/writing/kv-cache/), so step four has 1,423 tokens and only 39 of them are new. With the cache turned off:
+
+```python
+import agent
+from llm import ask
+
+agent.ask = lambda *a, **k: ask(*a, **k, cache_prompt=False)
+log_2 = []
+again = run(TASKS[4][0], seed=0, log=log_2)
+cost(log_2)
+agent.ask = ask
+```
+
+```text
+step  prompt  read new  written  read (s)  write (s)
+   1     509       509       28      0.45        0.7
+   2     615       615       31      0.54        0.8
+   3     987       987      271      0.79        7.6
+   4    1326      1326      273      1.01        7.6
+   5    1667      1667       44      1.25        1.2
+```
+
+The answer is the same, though the model took a different route and wrote two programs instead of one. Most likely the rounding comes out a little differently without the cache, and one changed word is enough to send it down another path.
+
+Look at the reading column. It grows with every step, from half a second to 1.25, and in a conversation of several dozen steps that would add up. In a run this short it hardly matters: writing took 14 seconds with the cache and 18 without, against 1 and 4 for reading. Most of that writing is the model copying out the post's whole program, from the first `import` on, in order to change `n = 20` to `n = 500`.
+
+Agents have a reputation for being slow because they keep rereading the conversation. This one is slow because it copies.
+
+## Guessing what gets copied next
+
+Copying is predictable. If the last few tokens match some earlier spot in the conversation, whatever came next there will probably come next here too. llama.cpp has an option that does exactly this: it takes the following stretch as a draft and has the model check all of it in one pass. From the first token the model disagrees with, the draft is thrown away. The model still decides every token, so this saves time without lowering the quality of what gets written.
+
+I restarted the server with one more flag, `--spec-type ngram-simple`, and ran the same task.
+
+```python
+# the server restarted with --spec-type ngram-simple
+log_3 = []
+third = run(TASKS[4][0], seed=0, log=log_3)
+cost(log_3)
+```
+
+```text
+step  prompt  read new  written  read (s)  write (s)
+   1     509       509       28      0.46        0.8
+   2     615        79       31      0.15        0.9
+   3     987       342      271      0.34        1.9
+   4    1326        69      273      0.13        1.4
+   5    1667        68       44      0.12        1.3
+```
+
+This happens to be the same route as the run without the cache, two programs of about 270 tokens each. There they took 7.6 seconds apiece, and here 1.9 and 1.4. The last step is an answer in words with nothing to copy, so it takes as long as before. Most of the other experiments in this chapter run with this flag.
+
+<Visual id="reading-again" />
+
+## Does this need a loop at all?
+
+The 500-house task always takes about the same steps in the same order. If that were the only kind of task, writing those four steps straight into code would be faster, and nothing could wander off. The loop earns its place when the number of steps isn't known in advance, for example when a post name turns out wrong and has to be looked up again. The [post on planning](/en/writing/agent-planning/) compares both approaches on the same set of tasks.
+
+## Limits
+
+This agent remembers nothing between two runs, and the longer the conversation gets, the more it has to drag along. It also believes every word a tool returns.
+
+And one good run doesn't say much. The [next post](/en/writing/evaluating-agents/) gives it twelve tasks, three times each, and grades them.
