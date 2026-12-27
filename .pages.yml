@@ -136,8 +136,6 @@ content:
               label: Xử lý ngôn ngữ
             - name: llm
               label: LLM
-            - name: agents
-              label: Agent
             - name: ai-agent
               label: AI Agent
             - name: math
@@ -559,8 +557,6 @@ content:
               label: Xử lý ngôn ngữ
             - name: llm
               label: LLM
-            - name: agents
-              label: Agent
             - name: ai-agent
               label: AI Agent
             - name: math
@@ -990,8 +986,6 @@ content:
               label: Xử lý ngôn ngữ
             - name: llm
               label: LLM
-            - name: agents
-              label: Agent
             - name: ai-agent
               label: AI Agent
             - name: math

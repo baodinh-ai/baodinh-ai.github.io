@@ -18,7 +18,6 @@ export const tags: TagDef[] = [
   { slug: 'deep-learning', label: { vi: 'Deep learning', en: 'Deep Learning' } },
   { slug: 'nlp', label: { vi: 'Xử lý ngôn ngữ', en: 'NLP' } },
   { slug: 'llm', label: { vi: 'LLM', en: 'LLM' } },
-  { slug: 'agents', label: { vi: 'Agent', en: 'Agents' } },
   { slug: 'ai-agent', label: { vi: 'AI Agent', en: 'AI Agents' } },
   { slug: 'math', label: { vi: 'Toán cho ML', en: 'Mathematics for ML' } },
   { slug: 'linear-algebra', label: { vi: 'Đại số tuyến tính', en: 'Linear algebra' } },

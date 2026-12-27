@@ -669,6 +669,7 @@ Mỗi bài có một notebook trong `notebooks/chapter-8/`, mở thẳng từ Gi
 - **8.3:** chạy lại nguyên bộ mà không sửa gì thì tiếng Việt từ 29 xuống 26, tiếng Anh từ 29 lên 32. Từ đó cả chương coi hơn kém 3 lượt trên 36 là chưa thấy gì.
 - **8.6:** đoạn code chạy lại ghi chú lúc đầu so số quá lỏng, để lọt ba trong năm con số sai. Đã sửa, chạy lại các lượt bị ảnh hưởng và kể trong bài.
 - **8.9:** script làm đáp án bị sai ở hệ số của số phòng (đọc nhầm dòng in giá nhà). Sửa xong thì từ 92 còn 87 trên 100 seed. Chính một lượt agent cãi lại đã làm lộ ra lỗi này.
+- **Ngày đăng (27/12/2026):** đăng cả series một lượt. Ngày của 75 bài được rải lại từ 07/09 tới 27/12/2026, cách nhau xen kẽ một và hai ngày, thay cho các ngày trong bảng ở trên.
 - **So cỡ mô hình (2B, 9B)** ở 8.3, 8.4 và 8.8 chỉ chạy với đề tiếng Việt. Bản tiếng Anh nói rõ số liệu lấy từ đó.
 - **8.8, đếm lại:** ở mức "chỉ cho đọc" của đề tiếng Việt, bản 4B không mở bài ra ở 20 trên 40 lượt mà phép đếm vẫn tính là xong. Đã thêm cột "đọc bài" và viết lại mục đó. Kết quả theo cỡ ngược với kỳ vọng: bản 9B dính nhiều nhất.
 - **8.4, theo cỡ:** một công cụ duy nhất không có lợi ở cỡ nào, khác với 2611.01446. Bài giải thích vì sao việc ở hai bên khác nhau.
