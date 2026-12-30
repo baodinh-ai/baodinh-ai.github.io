@@ -51,6 +51,7 @@
   },
   "series": {
     "chapter": "Chapter {n}",
+    "post": "Post {n}",
     "comingSoon": "Not written yet.",
     "published": "{n} posts so far",
     "progress": "{n} of {total} read",

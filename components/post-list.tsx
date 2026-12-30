@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { tagLabel } from '@/config/tags'
 import type { Lang } from '@/config/site'
-import type { Post } from '@/lib/content'
+import { chapterPostNumber, type Post } from '@/lib/content'
 import { routes } from '@/lib/urls'
 import { postKey } from './post-figure'
 import { PostItemView } from './post-item-view'
@@ -43,7 +43,7 @@ export function PostList({
           data-tags={filterable ? post.tags.join(' ') : undefined}
           data-search={filterable ? post.tags.map((tag) => tagLabel(tag, lang)).join(' ') : undefined}
         >
-          <PostItemView post={post} lang={lang} headingLevel={headingLevel} number={numbered ? i + 1 : undefined} />
+          <PostItemView post={post} lang={lang} headingLevel={headingLevel} number={numbered ? chapterPostNumber(posts, i) : undefined} />
         </li>
       ))}
     </ul>

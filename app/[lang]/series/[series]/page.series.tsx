@@ -5,6 +5,7 @@ import { enabledLangs, type Lang } from '@/config/site'
 import { getDictionary, t } from '@/i18n'
 import { getSeriesChapters, getSeriesPages } from '@/lib/content'
 import { buildMetadata } from '@/lib/metadata'
+import { roman } from '@/lib/roman'
 import { chapterTone } from '@/lib/tone'
 import { routes } from '@/lib/urls'
 import { notFound } from 'next/navigation'
@@ -47,7 +48,7 @@ export default async function SeriesPage({ params }: { params: Promise<{ lang: s
         <section key={chapter.number} className="chapter" data-tone={chapterTone(chapter.number)} data-read-group aria-labelledby={`chapter-${chapter.number}`}>
           <header className="chapter-head">
             <h2 id={`chapter-${chapter.number}`}>
-              {t(dict.series.chapter, { n: chapter.number })}: {chapter.title[lang]}
+              {t(dict.series.chapter, { n: roman(chapter.number) })}: {chapter.title[lang]}
             </h2>
             <p>{chapter.description[lang]}</p>
             <p className="meta">

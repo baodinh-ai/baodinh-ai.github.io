@@ -8,9 +8,10 @@ import { projectCover } from '@/components/project-card'
 import { getSeries } from '@/config/series'
 import { siteConfig, type Lang } from '@/config/site'
 import { getDictionary, t } from '@/i18n'
-import { getPosts, getProjects, getSeriesChapters, getSeriesPages } from '@/lib/content'
+import { getPostNumber, getPosts, getProjects, getSeriesChapters, getSeriesPages } from '@/lib/content'
 import { thumbnailProps } from '@/lib/images'
 import { buildMetadata } from '@/lib/metadata'
+import { roman } from '@/lib/roman'
 import { langParams } from '@/lib/static-params'
 import { routes } from '@/lib/urls'
 
@@ -60,7 +61,8 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
         {newest && (
           <Notebook
             post={newest}
-            chapter={chapter && `${t(dict.series.chapter, { n: chapter.number })}: ${chapter.title[lang]}`}
+            chapter={chapter && `${t(dict.series.chapter, { n: roman(chapter.number) })}: ${chapter.title[lang]}`}
+            number={getPostNumber(newest)}
             lang={lang}
           />
         )}

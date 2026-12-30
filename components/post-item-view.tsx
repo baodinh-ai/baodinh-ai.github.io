@@ -70,7 +70,7 @@ export function PostItemView({
     <article className="card" data-tone={chapterTone(post.chapter)}>
       <div className="card-figure">
         {post.cover ? <Thumbnail slug={post.slug} cover={post.cover} /> : <PostFigure post={post} />}
-        {number && (
+        {number !== undefined && (
           <span className="card-number" aria-hidden="true">
             {number}
           </span>

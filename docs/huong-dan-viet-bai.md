@@ -52,7 +52,7 @@ Vào **Bài viết** rồi bấm **Viết bài mới**.
 | Ngày đăng, Ngày cập nhật | Chọn ngày đăng. Có thể để trống ngày cập nhật. Cả hai lưu theo dạng `yyyy-MM-dd` |
 | Chủ đề | Chọn 1–4 chủ đề có sẵn. Thêm chủ đề mới: sửa `config/tags.ts`, chạy `npm run cms:sync`, commit |
 | Nháp | Mặc định bật. **Bỏ chọn rồi lưu là đăng bài** |
-| Series, Chương, Thứ tự | Chỉ điền khi bài thuộc series. Có series thì phải có chương (1–8) và thứ tự (0, 1, 2…) |
+| Series, Chương, Thứ tự | Chỉ điền khi bài thuộc series. Có series thì phải có chương (1–8) và thứ tự (0, 1, 2…). Trên trang, chương hiện bằng số La Mã, còn số bài trong chương tự đánh 1, 2, 3 theo thứ tự này (riêng bài mở đầu series, thứ tự 0, là Bài 0) |
 | Bài liên quan | Chọn tối đa 5 bài, hiện ở cuối bài |
 | Ảnh xem trước khi chia sẻ | Tùy chọn. Bỏ trống thì site tự tạo ảnh 1200×630 từ tiêu đề |
 | Hình minh họa | Xem [mục 2](#2-thêm-hình-bằng-khối-hình-minh-họa) |

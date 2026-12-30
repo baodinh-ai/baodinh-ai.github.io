@@ -9,8 +9,9 @@ import { TableOfContents } from '@/components/toc'
 import { getSeries } from '@/config/series'
 import { enabledLangs, siteConfig, type Lang } from '@/config/site'
 import { formatDate, getDictionary, isoDay, t } from '@/i18n'
-import { getPost, getPostsIn, getPostTranslation, getRelated, getSeriesNeighbors } from '@/lib/content'
+import { getPost, getPostNumber, getPostsIn, getPostTranslation, getRelated, getSeriesNeighbors, titleHasNumber } from '@/lib/content'
 import { buildMetadata } from '@/lib/metadata'
+import { roman } from '@/lib/roman'
 import { absoluteUrl, routes } from '@/lib/urls'
 
 export const dynamicParams = false
@@ -45,6 +46,7 @@ export default async function PostPage({ params }: { params: Promise<{ lang: str
 
   const dict = getDictionary(lang)
   const series = post.series ? getSeries(post.series) : undefined
+  const postNumber = getPostNumber(post)
   const { prev, next } = getSeriesNeighbors(post)
   const related = getRelated(lang, post.related)
   const translation = getPostTranslation(post)
@@ -78,7 +80,13 @@ export default async function PostPage({ params }: { params: Promise<{ lang: str
           <p className="post-series-line muted">
             {dict.series.heading} <Link href={routes.series(lang, series.slug)}>{series.title[lang]}</Link>
             <span className="meta-sep" />
-            {t(dict.series.chapter, { n: post.chapter })}
+            <span className="nowrap">{t(dict.series.chapter, { n: roman(post.chapter) })}</span>
+            {postNumber !== undefined && !titleHasNumber(post.title) && (
+              <>
+                <span className="meta-sep" />
+                <span className="nowrap">{t(dict.series.post, { n: postNumber })}</span>
+              </>
+            )}
           </p>
         )}
         <h1 className="page-title" lang={post.lang}>

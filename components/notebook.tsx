@@ -1,19 +1,30 @@
 /** Bài mới nhất, như cuốn sổ trên bàn đang mở: trang trái là chữ, trang phải là hình vẽ từ dữ liệu của bài. */
 import Link from 'next/link'
 import type { Lang } from '@/config/site'
-import { getDictionary } from '@/i18n'
-import type { Post } from '@/lib/content'
+import { getDictionary, t } from '@/i18n'
+import { titleHasNumber, type Post } from '@/lib/content'
 import { chapterTone } from '@/lib/tone'
 import { figureCaption, PostFigure, postKey } from './post-figure'
 import { postHeading, PostMeta } from './post-item-view'
 
-export function Notebook({ post, chapter, lang }: { post: Post; chapter?: string; lang: Lang }) {
+export function Notebook({ post, chapter, number, lang }: { post: Post; chapter?: string; number?: number; lang: Lang }) {
   const { title, description, attrs, descriptionLang } = postHeading(post, lang)
+  const dict = getDictionary(lang)
   const caption = figureCaption(post, lang)
   return (
     <article className="notebook" data-tone={chapterTone(post.chapter)} data-post={postKey(post)}>
       <div className="notebook-page">
-        {chapter && <p className="notebook-chapter">{chapter}</p>}
+        {chapter && (
+          <p className="notebook-chapter">
+            {chapter}
+            {number !== undefined && !titleHasNumber(title) && (
+              <>
+                <span className="meta-sep" />
+                {t(dict.series.post, { n: number })}
+              </>
+            )}
+          </p>
+        )}
         <h3>
           <Link href={post.url} {...attrs}>
             {title}
@@ -24,7 +35,7 @@ export function Notebook({ post, chapter, lang }: { post: Post; chapter?: string
         </p>
         <PostMeta post={post} lang={lang} />
         <span className="notebook-open" aria-hidden="true">
-          {getDictionary(lang).home.readPost}
+          {dict.home.readPost}
         </span>
       </div>
       <figure className="notebook-page notebook-figure">

@@ -1126,6 +1126,10 @@ main > article {
   line-height: 1.5;
 }
 
+.nowrap {
+  white-space: nowrap;
+}
+
 .meta-sep::before {
   content: '·';
   margin: 0 0.55em;
@@ -1884,6 +1888,7 @@ main:has(> .home) {
 
 .book-number {
   font: 600 1.25rem/1 var(--font-serif);
+  white-space: nowrap;
 }
 
 .book:hover {
@@ -1975,6 +1980,11 @@ input:focus-visible + .book {
   align-self: end;
   font: 600 1.0625rem/1.25 var(--font-serif);
   text-wrap: balance;
+}
+
+.shelf-list-number {
+  color: var(--tone);
+  font-variant-numeric: tabular-nums;
 }
 
 .shelf-list .meta {
@@ -2803,6 +2813,12 @@ input:focus-visible + .book {
 
   .book-title {
     font-size: 0.8125rem;
+  }
+
+  /* VIII phải vừa gáy sách hẹp nhất (máy 320px). */
+  .book-number {
+    font-size: 0.875rem;
+    letter-spacing: -0.02em;
   }
 
   .shelf-panel {

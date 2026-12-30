@@ -186,6 +186,6 @@ In 2 dimensions, the nearest neighbor is about a hundred times closer than the f
 
 kNN is free to train and expensive to query, because every prediction has to be compared with the whole dataset. scikit-learn uses tree structures to skip many of those comparisons, which only helps in low dimensions. It can't extrapolate either: a prediction always lies between values it has already seen.
 
-The idea is still in heavy use, though. To find documents for a language model, people turn each passage into a vector and look up the few vectors closest to the question, which is kNN on a different kind of coordinates. Chapter 7 comes back to this.
+The idea is still in heavy use, though. To find documents for a language model, people turn each passage into a vector and look up the few vectors closest to the question, which is kNN on a different kind of coordinates. Chapter VII comes back to this.
 
 The second side note hardly trains either. It only counts words, and it filters spam quite well.

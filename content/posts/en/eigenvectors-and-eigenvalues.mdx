@@ -17,7 +17,7 @@ A cloud of points can be wider along a diagonal than it is along either coordina
 
 I'll measure spread by variance, the average squared distance from the mean with a small adjustment to the divisor. We could turn the line a little at a time until we found the largest variance. An eigenvector gives us the direction directly.
 
-If you're reading the series in order, you can leave this calculation until the post on principal component analysis (PCA) in chapter 4. It uses the [matrix operations](/en/writing/matrices-and-matrix-multiplication/) from the previous post.
+If you're reading the series in order, you can leave this calculation until the post on principal component analysis (PCA) in chapter IV. It uses the [matrix operations](/en/writing/matrices-and-matrix-multiplication/) from the previous post.
 
 ## A direction that stays on its line
 
@@ -309,4 +309,4 @@ Squaring the singular values and dividing by $n-1$ recovers the variances in rev
 
 ## Limits
 
-Both coordinates here were on comparable scales. Measuring one of them in smaller units would give it more influence on the direction we chose. The PCA post in chapter 4 will use SVD on handwritten digits and check what we lose when we reconstruct an image from only a few projections.
+Both coordinates here were on comparable scales. Measuring one of them in smaller units would give it more influence on the direction we chose. The PCA post in chapter IV will use SVD on handwritten digits and check what we lose when we reconstruct an image from only a few projections.

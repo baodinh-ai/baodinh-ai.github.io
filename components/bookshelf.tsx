@@ -6,7 +6,8 @@ import Link from 'next/link'
 import type { SeriesDef } from '@/config/series'
 import type { Lang } from '@/config/site'
 import { getDictionary, t } from '@/i18n'
-import type { SeriesChapter } from '@/lib/content'
+import { chapterPostNumber, titleHasNumber, type SeriesChapter } from '@/lib/content'
+import { roman } from '@/lib/roman'
 import { chapterTone } from '@/lib/tone'
 import { routes } from '@/lib/urls'
 import { PostFigure, postKey } from './post-figure'
@@ -46,7 +47,7 @@ export function Bookshelf({ series, chapters, lang }: { series: SeriesDef; chapt
               >
                 <span className="book-title">{chapter.title[lang]}</span>
                 <span className="book-number" aria-hidden="true">
-                  {chapter.number}
+                  {roman(chapter.number)}
                 </span>
               </label>
             </div>
@@ -65,7 +66,7 @@ export function Bookshelf({ series, chapters, lang }: { series: SeriesDef; chapt
           >
             <header>
               <h3 id={`shelf-chapter-${chapter.number}`}>
-                {t(dict.series.chapter, { n: chapter.number })}: {chapter.title[lang]}
+                {t(dict.series.chapter, { n: roman(chapter.number) })}: {chapter.title[lang]}
               </h3>
               <p>{chapter.description[lang]}</p>
               <p className="meta">
@@ -75,13 +76,16 @@ export function Bookshelf({ series, chapters, lang }: { series: SeriesDef; chapt
             </header>
             {chapter.posts.length > 0 && (
               <ol className="shelf-list">
-                {chapter.posts.map((post) => {
+                {chapter.posts.map((post, i) => {
                   const { title, attrs } = postHeading(post, lang)
                   return (
                     <li key={post.slug} data-post={postKey(post)}>
                       <Link href={post.url} {...attrs}>
                         <PostFigure post={post} />
-                        <span className="shelf-list-title">{title}</span>
+                        <span className="shelf-list-title">
+                          {!titleHasNumber(title) && <span className="shelf-list-number">{chapterPostNumber(chapter.posts, i)}. </span>}
+                          {title}
+                        </span>
                         <span className="meta">
                           {t(dict.post.readingTime, { n: Math.max(1, post.metadata.readingTime) })}
                           {post.draft && <span className="badge badge--draft">{dict.post.draft}</span>}

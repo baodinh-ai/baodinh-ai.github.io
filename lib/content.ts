@@ -96,6 +96,23 @@ export function getSeriesChapters(lang: Lang, seriesSlug: string): SeriesChapter
   }))
 }
 
+/** Số của bài thứ i trong chương: 1, 2, 3… Riêng chương có bài mở đầu series (order 0) thì đếm từ 0. */
+export function chapterPostNumber(posts: Post[], i: number): number {
+  return posts[0]?.order === 0 ? i : i + 1
+}
+
+/** Số của một bài trong chương của nó, trùng với số trên thẻ bài. */
+export function getPostNumber(post: Post): number | undefined {
+  const posts = getSeriesChapters(post.lang, post.series ?? '').find((c) => c.number === post.chapter)?.posts ?? []
+  const i = posts.indexOf(post)
+  return i === -1 ? undefined : chapterPostNumber(posts, i)
+}
+
+/** "Bài 0. …": tiêu đề đã ghi số thì không in thêm số bên cạnh. */
+export function titleHasNumber(title: string): boolean {
+  return /^(Bài|Part) \d+\./.test(title)
+}
+
 /** Bài trước và bài sau trong cùng series (theo chương rồi order). */
 export function getSeriesNeighbors(post: Post): { prev?: Post; next?: Post } {
   if (!post.series) return {}

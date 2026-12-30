@@ -84,7 +84,9 @@ Good:
 Avoid: "Demystifying…", "Unlocking the Power of…", "The Ultimate Guide to…", "Everything You
 Need to Know About…".
 
-Series posts keep their numbering ("Part 1. …"). Descriptions (max 200 characters) state the
+Chapters use Roman numerals ("Chapter IV"), in the interface and in the text of a post. Posts are
+numbered 1, 2, 3 within their chapter; the site adds that number, so leave it out of the title. The one
+exception is the opening post, "Bài 0", which counts as number 0 of chapter I. Descriptions (max 200 characters) state the
 question or task of the post and how it's approached, using numbers from the post itself.
 Don't write a summary that could fit any post.
 

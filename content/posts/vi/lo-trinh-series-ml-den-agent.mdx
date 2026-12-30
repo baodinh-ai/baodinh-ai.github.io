@@ -38,7 +38,7 @@ Nếu đã quen với hồi quy tuyến tính rồi, bạn cứ mở [mục lụ
 
 Để làm bài đoán giá nhà, bạn cần biết viết một hàm Python và còn nhớ đường thẳng $y = ax + b$. Phần NumPy dùng đến đâu mình sẽ giải thích đến đấy.
 
-Phần toán nằm ở chương 1, nhưng bạn không cần đọc hết chương đó rồi mới đi tiếp. Chẳng hạn, bài đoán giá nhà dùng sẵn một hàm của NumPy để tìm $a$ và $b$. Đến lúc muốn tự viết đoạn đó, bạn mới cần đến đạo hàm.
+Phần toán nằm ở chương I, nhưng bạn không cần đọc hết chương đó rồi mới đi tiếp. Chẳng hạn, bài đoán giá nhà dùng sẵn một hàm của NumPy để tìm $a$ và $b$. Đến lúc muốn tự viết đoạn đó, bạn mới cần đến đạo hàm.
 
 | Nếu bạn đang thắc mắc… | Phần nên xem lại |
 | --- | --- |
@@ -53,30 +53,30 @@ Từ đoán giá nhà đến tự làm một AI Agent nghe hơi xa nhau. Mình �
 
 ```mermaid caption="Thứ tự mình dự định viết. Ví dụ giá nhà sẽ quay lại ở nhiều chương."
 graph TD
-  C1[1 · Toán nền cho ML] --> C2[2 · Học có giám sát]
-  C2 --> C3[3 · Cây quyết định và ensemble]
-  C3 --> C4[4 · Học không giám sát]
-  C4 --> C5[5 · Deep learning]
-  C5 --> C6[6 · Biểu diễn ngôn ngữ]
-  C6 --> C7[7 · LLM]
-  C7 --> C8[8 · AI Agent]
+  C1[I · Toán nền cho ML] --> C2[II · Học có giám sát]
+  C2 --> C3[III · Cây quyết định và ensemble]
+  C3 --> C4[IV · Học không giám sát]
+  C4 --> C5[V · Deep learning]
+  C5 --> C6[VI · Biểu diễn ngôn ngữ]
+  C6 --> C7[VII · LLM]
+  C7 --> C8[VIII · AI Agent]
 ```
 
-**1. Toán nền cho ML**. Diện tích và số phòng của một căn nhà ghép lại thành một vector. Đạo hàm cho biết đổi $a$ một chút thì sai số tăng hay giảm. Còn mấy bài xác suất sẽ giúp mình chọn cách phạt khi mô hình đoán sai.
+**I. Toán nền cho ML**. Diện tích và số phòng của một căn nhà ghép lại thành một vector. Đạo hàm cho biết đổi $a$ một chút thì sai số tăng hay giảm. Còn mấy bài xác suất sẽ giúp mình chọn cách phạt khi mô hình đoán sai.
 
-**2. Học có giám sát**. Mình sẽ thử đoán giá nhà rồi kiểm tra trên mấy căn chưa dùng lúc huấn luyện. Nếu đổi câu hỏi thành “Căn này có vượt ngân sách không?” thì đáp án chỉ còn có hoặc không. Đấy là một bài toán phân loại.
+**II. Học có giám sát**. Mình sẽ thử đoán giá nhà rồi kiểm tra trên mấy căn chưa dùng lúc huấn luyện. Nếu đổi câu hỏi thành “Căn này có vượt ngân sách không?” thì đáp án chỉ còn có hoặc không. Đấy là một bài toán phân loại.
 
-**3. Cây quyết định và ensemble**. Một cái cây có thể chia các căn nhà làm hai nhóm theo diện tích, nhưng cắt ở bao nhiêu mét vuông? Mình sẽ xem nó chọn chỗ cắt ra sao, rồi ghép nhiều cây lại thành random forest và thử boosting. Sau đó dùng SHAP để xem yếu tố nào kéo một dự đoán lên hay xuống.
+**III. Cây quyết định và ensemble**. Một cái cây có thể chia các căn nhà làm hai nhóm theo diện tích, nhưng cắt ở bao nhiêu mét vuông? Mình sẽ xem nó chọn chỗ cắt ra sao, rồi ghép nhiều cây lại thành random forest và thử boosting. Sau đó dùng SHAP để xem yếu tố nào kéo một dự đoán lên hay xuống.
 
-**4. Học không giám sát**. Ở đây dữ liệu không có sẵn đáp án. Mình sẽ gom các màu gần nhau trong một tấm ảnh bằng K-means, rồi dùng PCA để vẽ các chữ số viết tay lên mặt phẳng. Cuối chương là một dự án dữ liệu bảng dùng lại những thứ đã học từ đầu.
+**IV. Học không giám sát**. Ở đây dữ liệu không có sẵn đáp án. Mình sẽ gom các màu gần nhau trong một tấm ảnh bằng K-means, rồi dùng PCA để vẽ các chữ số viết tay lên mặt phẳng. Cuối chương là một dự án dữ liệu bảng dùng lại những thứ đã học từ đầu.
 
-**5. Deep learning**. Khi một mạng nơ-ron đoán sai, làm sao biết mỗi lớp cần chỉnh bao nhiêu? Mình sẽ tìm hiểu cách tính đó, gọi là lan truyền ngược (backpropagation), rồi thử dùng mạng tích chập (CNN) để phân loại ảnh.
+**V. Deep learning**. Khi một mạng nơ-ron đoán sai, làm sao biết mỗi lớp cần chỉnh bao nhiêu? Mình sẽ tìm hiểu cách tính đó, gọi là lan truyền ngược (backpropagation), rồi thử dùng mạng tích chập (CNN) để phân loại ảnh.
 
-**6. Biểu diễn ngôn ngữ**. Chữ “đá” trong “nước đá” và “đá bóng” có nghĩa khác nhau. Mình sẽ thử biểu diễn từ bằng các dãy số (embedding), rồi xem cơ chế attention trong Transformer giúp mô hình xét thêm những từ xung quanh ra sao.
+**VI. Biểu diễn ngôn ngữ**. Chữ “đá” trong “nước đá” và “đá bóng” có nghĩa khác nhau. Mình sẽ thử biểu diễn từ bằng các dãy số (embedding), rồi xem cơ chế attention trong Transformer giúp mô hình xét thêm những từ xung quanh ra sao.
 
-**7. LLM**. Giả sử mình muốn một mô hình ngôn ngữ lớn (LLM) trả lời câu hỏi về blog này. Có cần huấn luyện thêm (fine-tuning) không? Hay mỗi lần hỏi, mình tìm đoạn liên quan trong blog rồi đưa cho nó đọc (RAG)?
+**VII. LLM**. Giả sử mình muốn một mô hình ngôn ngữ lớn (LLM) trả lời câu hỏi về blog này. Có cần huấn luyện thêm (fine-tuning) không? Hay mỗi lần hỏi, mình tìm đoạn liên quan trong blog rồi đưa cho nó đọc (RAG)?
 
-**8. AI Agent**. Mình muốn thử giao cho nó một việc cụ thể, chẳng hạn “Chạy lại ví dụ giá nhà với 500 căn xem giá dự đoán thay đổi bao nhiêu”. Nó sẽ phải tìm đúng bài, lấy code ra, sửa số căn rồi chạy thử, và còn phải nhớ kết quả gốc để so. Mình có thể tự chạy lại để kiểm tra.
+**VIII. AI Agent**. Mình muốn thử giao cho nó một việc cụ thể, chẳng hạn “Chạy lại ví dụ giá nhà với 500 căn xem giá dự đoán thay đổi bao nhiêu”. Nó sẽ phải tìm đúng bài, lấy code ra, sửa số căn rồi chạy thử, và còn phải nhớ kết quả gốc để so. Mình có thể tự chạy lại để kiểm tra.
 
 ## Mỗi bài được viết thế nào?
 

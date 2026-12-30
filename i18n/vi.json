@@ -51,6 +51,7 @@
   },
   "series": {
     "chapter": "Chương {n}",
+    "post": "Bài {n}",
     "comingSoon": "Chưa viết.",
     "published": "{n} bài",
     "progress": "Đã đọc {n}/{total}",
