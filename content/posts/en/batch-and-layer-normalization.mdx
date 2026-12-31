@@ -33,7 +33,19 @@ visuals:
 
 Good initialization lets a signal pass through ten layers without fading or blowing up, but only at [the start](/en/writing/vanishing-gradients-and-initialization/). **Batch normalization** does that at every step. After each linear layer, it brings every unit to mean 0 and standard deviation 1, measured on the batch of images being processed.
 
-Let $z_1,\dots,z_B$ be the values of one unit on the $B$ images in the batch. BatchNorm computes
+## A batch of three images, two units
+
+Send three images through a layer with two units:
+
+| | Unit 1 | Unit 2 |
+| --- | --- | --- |
+| Image A | 2 | 100 |
+| Image B | 4 | 200 |
+| Image C | 6 | 300 |
+
+Each unit is a **column**, and BatchNorm normalizes each column separately. The first has mean 4 and standard deviation $\sqrt{\frac{4+0+4}3}\approx1.63$, so $2,4,6$ becomes $-1.22,\ 0,\ 1.22$. The second has mean 200 and standard deviation 81.6, and also becomes $-1.22,\ 0,\ 1.22$. Two units that were fifty times apart are now on the same scale.
+
+As a formula, with $z_1,\dots,z_B$ for the values of one unit on the $B$ images in the batch:
 
 $$
 \mu=\frac1B\sum_iz_i,\qquad
@@ -42,7 +54,7 @@ s^2=\frac1B\sum_i(z_i-\mu)^2,\qquad
 \gamma\,\hat z_i+\beta .
 $$
 
-Every unit has its own $\mu$, $s$, $\gamma$ and $\beta$. The tiny $\epsilon$ avoids dividing by 0.
+The first three are what I just did by hand, with a tiny $\epsilon$ to avoid dividing by 0. The last one adds two learned numbers. Forcing every unit to mean 0 and standard deviation 1 may not be what the network needs, so it's allowed to stretch the values by $\gamma$ and shift them by $\beta$. Every unit has its own $\mu$, $s$, $\gamma$ and $\beta$.
 
 ```python title="normalization.py"
 import torch
@@ -57,6 +69,30 @@ X = (
 X_test = (test.data.flatten(1).float() / 255 - 0.286) / 0.353
 y, y_test = train.targets[:20000], test.targets
 ```
+
+The normalization itself is two lines:
+
+```python
+def normalize(Z):
+    mean, var = Z.mean(0), Z.var(0, correction=0)  # columns
+    return (Z - mean) / torch.sqrt(var + 1e-5)
+
+print(normalize(torch.tensor(
+    [[2.0, 100.0], [4.0, 200.0], [6.0, 300.0]])))
+```
+
+```text
+tensor([[-1.2247, -1.2247],
+        [ 0.0000,  0.0000],
+        [ 1.2247,  1.2247]])
+```
+
+To put it into a network, I have to wrap it as a PyTorch layer, because it has parameters to learn and things to remember. A custom layer is a class that inherits from `nn.Module`. `__init__` declares what the layer keeps, and `forward` is the calculation that runs when you call `m(X)`. The BatchNorm layer keeps two kinds of numbers:
+
+| Name | Declared with | Who changes it |
+| --- | --- | --- |
+| `gamma`, `beta` | `nn.Parameter` | the optimizer, using gradients |
+| `mean`, `var` | `register_buffer` | the layer itself, whenever it sees a batch |
 
 ```python
 class BatchNorm(nn.Module):
@@ -79,7 +115,7 @@ class BatchNorm(nn.Module):
         return self.gamma * Z + self.beta
 ```
 
-There are two extra learned parameters, `gamma` and `beta`. If the network wants a different scale, it can set one through these two numbers. The `else` branch is for actual use, which I get to below.
+The `if self.training` branch runs during training. It normalizes with the numbers of the current batch and updates `mean` and `var` along the way. The `else` branch is for actual use and takes the two remembered numbers. Why there have to be two branches comes up in the part about `eval()` below.
 
 The results match PyTorch's `nn.BatchNorm1d`, both in training and in evaluation:
 
@@ -97,6 +133,8 @@ print(torch.allclose(mine(Z), theirs(Z), atol=1e-5))
 True
 True
 ```
+
+One detail is easy to miss. In training I divide the variance by $B$ (`correction=0`), while the number saved for actual use is divided by $B-1$, as PyTorch does. Dividing by $B-1$ gives the [unbiased estimate](/en/writing/descriptive-statistics/) of the variance of the whole dataset, which suits long-term use better.
 
 ## Learning from a bad start
 
@@ -147,7 +185,7 @@ std 0.5   : without 10.0%, BatchNorm 80.8%
 
 Without normalization, only the middle value learns. With BatchNorm all three are above 80%, because any layer that stretches or shrinks the values gets pulled back.
 
-More precisely, multiplying all the weights of a layer by some $a>0$ multiplies $z$, $\mu$ and $s$ by $a$, and the division removes it:
+More precisely, leaving out the tiny $\epsilon$, multiplying all the weights of a layer by some $a>0$ multiplies $z$, $\mu$ and $s$ by $a$, and the division removes it:
 
 $$
 \frac{az_i-a\mu}{a\,s}=\frac{z_i-\mu}{s}.
@@ -167,7 +205,7 @@ True
 True
 ```
 
-The same property gives the network a brake. If the output stays the same when the weights get $a$ times longer, the gradient with respect to the weights has to get $a$ times smaller. A learning rate that is too large makes the weights longer, and longer weights make the next steps shorter. So the learning rate is easier to choose as well:
+The same property gives the network a brake. Longer weights have smaller gradients, and a learning rate that is too large makes the weights longer, so the next steps get shorter by themselves. The proof is [near the end](#two-calculations-for-later). So the learning rate is easier to choose as well:
 
 ```python
 for lr in [0.01, 0.05, 0.2, 1.0]:
@@ -183,11 +221,21 @@ lr 0.2 : without 10.0%, BatchNorm 83.6%
 lr 1.0 : without 10.0%, BatchNorm 78.2%
 ```
 
-At 0.2 the plain network has broken down completely, while the one with BatchNorm gets 83.6%, the best in the table. A larger learning rate also means faster training.
+At 0.2 the plain network has broken down completely, while the one with BatchNorm still gets 83.6%, no worse than at the smaller rates. Being able to use a larger learning rate usually means faster training too.
 
 ## Don't forget eval()
 
 During training, the result for one image depends on the other images in the batch, because they all contribute to the mean. In actual use that can't work, since there may be only one image. So BatchNorm keeps a running average on the side, and `m.eval()` tells it to switch to that. At every step $\bar\mu\leftarrow0.9\,\bar\mu+0.1\,\mu$, the same kind of fading average as in [Adam](/en/writing/momentum-and-adam/).
+
+Three commands often appear together and are easy to mix up:
+
+| Command | What it does |
+| --- | --- |
+| `m.train()` | tells the layers to behave as in training |
+| `m.eval()` | tells the layers to behave as in actual use |
+| `torch.no_grad()` | skips recording the operations, since no derivative is needed |
+
+The first two change what BatchNorm returns. The third doesn't change any result. It only saves memory and time.
 
 ```python
 m = build(BatchNorm, 0.1414)
@@ -210,13 +258,13 @@ eval forgotten,   8 at a time: 62.1%
 eval forgotten, 128 at a time: 82.8%
 ```
 
-Forgetting `eval()` raises no error. Scoring in batches of 128 still looks fine. Then the model goes into use, two images at a time, and only 21.5% come out right.
+The first line is scored on all 10,000 images, the other three on the first 1,024. Forgetting `eval()` raises no error. Scoring in batches of 128 still looks fine. Then the model goes into use, two images at a time, and only 21.5% come out right.
 
-The case of two images can be done by hand. Say a unit gives the values $p>q$. Their mean is $\frac{p+q}2$ and their standard deviation $\frac{p-q}2$, so after normalizing they are always $+1$ and $-1$, whatever they were before. All a unit can still report is which image had the larger value.
+The case of two images can be done by hand. Say a unit gives the values $p>q$. Their mean is $\frac{p+q}2$ and their standard deviation $\frac{p-q}2$, so after normalizing they are always $+1$ and $-1$, whatever they were before (ignoring $\epsilon$, and before multiplying by $\gamma$ and adding $\beta$). All a unit can still report is which image had the larger value.
 
 ## LayerNorm
 
-**Layer normalization** changes the direction. It averages over the units of one image instead of over the images for one unit. For an image with $k$ values $z_1,\dots,z_k$:
+**Layer normalization** changes the direction. It averages over the units of one image instead of over the images for one unit. In the table at the start, that means working along a **row**: image A has the numbers 2 and 100, with mean 51 and standard deviation 49, and they become $-1$ and $1$. Images B and C don't matter. For an image with $k$ values $z_1,\dots,z_k$:
 
 $$
 \mu=\frac1k\sum_{j}z_j,\qquad s^2=\frac1k\sum_j(z_j-\mu)^2,\qquad
@@ -246,6 +294,91 @@ network with LayerNorm: 82.0%
 ```
 
 The second `True` is the important difference. An image gives the same result alone or together with 63 others, so LayerNorm behaves the same in training and in use, at any batch size. In this example it's slightly behind BatchNorm, but for text, where every sentence has a different length, it's much more convenient. The Transformer in the next chapter uses LayerNorm.
+
+## Two calculations for later
+
+You don't need these two parts to use BatchNorm. They're here if you want to know what goes on inside.
+
+### The derivative through the normalization
+
+PyTorch takes care of the derivative, but I'd like to see what it does. The hard part is that $\mu$ and $s$ are computed from the $z$ values too, so nudging one $z_i$ changes all $B$ normalized values. I take it one stage at a time: $\mu$, then $s$, then $\hat z$. I leave out $\epsilon$ and write $[i=j]$ for a number that is 1 when $i=j$ and 0 otherwise.
+
+The mean is easy, $\frac{\partial\mu}{\partial z_i}=\frac1B$. So when $z_i$ is nudged, $z_j-\mu$ changes at a rate of $[i=j]-\frac1B$. Use that for the variance:
+
+$$
+\frac{\partial s^2}{\partial z_i}=\frac2B\sum_j(z_j-\mu)\left([i=j]-\frac1B\right)
+=\frac2B(z_i-\mu)-\frac2{B^2}\underbrace{\sum_j(z_j-\mu)}_{0} .
+$$
+
+The last sum is 0 because deviations from the mean always cancel out. And $\frac{\partial s^2}{\partial z_i}=2s\,\frac{\partial s}{\partial z_i}$, so
+
+$$
+\frac{\partial s}{\partial z_i}=\frac{z_i-\mu}{B\,s}=\frac{\hat z_i}{B} .
+$$
+
+Now for $\hat z_j=(z_j-\mu)/s$. The derivative of a quotient is
+
+$$
+\frac{\partial\hat z_j}{\partial z_i}=\frac{[i=j]-\frac1B}{s}-\frac{z_j-\mu}{s^2}\cdot\frac{\partial s}{\partial z_i} .
+$$
+
+Put in $\frac{z_j-\mu}{s}=\hat z_j$ and $\frac{\partial s}{\partial z_i}=\frac{\hat z_i}B$:
+
+$$
+\frac{\partial\hat z_j}{\partial z_i}=\frac1s\left([i=j]-\frac1B-\frac{\hat z_i\hat z_j}{B}\right).
+$$
+
+Let $d_j=\partial L/\partial\hat z_j$ be what arrives from the layers behind. Adding up the effect through every $\hat z_j$, as in the [backpropagation post](/en/writing/backpropagation/), gives
+
+$$
+\frac{\partial L}{\partial z_i}=\sum_jd_j\,\frac{\partial\hat z_j}{\partial z_i}=\frac1s\sum_jd_j\left([i=j]-\frac1B-\frac{\hat z_i\hat z_j}{B}\right).
+$$
+
+In the sum of $d_j\,[i=j]$, only the single term $d_i$ survives, so
+
+$$
+\frac{\partial L}{\partial z_i}=\frac1s\left(d_i-\frac1B\sum_jd_j-\hat z_i\cdot\frac1B\sum_jd_j\hat z_j\right).
+$$
+
+The second term removes whatever would push the whole batch up or down together. The third removes whatever would stretch the whole batch. That makes sense. Shifting or stretching the batch changes nothing after normalization, so the gradient can't point in either of those directions.
+
+```python
+U = (5 + 3 * torch.randn(64, 4)).double().requires_grad_()
+s = U.std(0, correction=0)
+U_ = (U - U.mean(0)) / s
+d = torch.randn(64, 4).double()
+(U_ * d).sum().backward()          # so dL/dU_ = d
+by_hand = (d - d.mean(0) - U_ * (d * U_).mean(0)) / s
+print(torch.allclose(U.grad, by_hand))
+```
+
+```text
+True
+```
+
+### Why the network brakes itself
+
+Think of the loss as a function of $w$, the weights going into one unit. Multiplying $w$ by $a>0$ doesn't change the output of BatchNorm, so $L(aw)=L(w)$.
+
+*Why do longer weights have smaller gradients?* Differentiate both sides with respect to $w$. The chain rule puts an extra $a$ on the left:
+
+$$
+a\,\nabla L(aw)=\nabla L(w)\quad\Rightarrow\quad\nabla L(aw)=\frac1a\,\nabla L(w).
+$$
+
+*Why does a large learning rate make the weights longer?* Now keep $w$ fixed and differentiate with respect to $a$. The right side has no $a$, so its derivative is 0. The left side gives $w\cdot\nabla L(aw)$, and at $a=1$
+
+$$
+w\cdot\nabla L(w)=0 .
+$$
+
+Moving along $w$ only makes it longer or shorter, and the loss stays the same. So no part of the gradient points that way, which means it's perpendicular to $w$. One step of gradient descent leaves $w$ at a right angle, and by Pythagoras the hypotenuse is always longer than the side:
+
+$$
+\lVert w-\eta g\rVert^2=\lVert w\rVert^2+\eta^2\lVert g\rVert^2 .
+$$
+
+The larger $\eta$ is, the faster $w$ grows, and longer vectors have smaller gradients. The direction of $w$ changes along the way too, so the gradient doesn't shrink at every single step, but that's the tendency. The networks in this post also use momentum, so their steps aren't exactly perpendicular to $w$, but the mechanism is the same.
 
 ## Limits
 

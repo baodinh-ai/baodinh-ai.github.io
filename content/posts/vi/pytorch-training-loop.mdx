@@ -39,7 +39,17 @@ visuals:
 
 ## Cùng một phép tính, ít việc hơn
 
-Mình lấy lại đúng mạng hai trọng số ở bài trước.
+Cài bằng `pip install torch torchvision`. PyTorch gọi mảng số của nó là **tensor**. Nó dùng gần như mảng NumPy, dù bên trong là một số, một vector, một ma trận hay nhiều chiều hơn nữa:
+
+| NumPy | PyTorch | Việc làm |
+| --- | --- | --- |
+| `np.array([1, 2])` | `torch.tensor([1, 2])` | tạo mảng |
+| `x.shape`, `x @ w` | `x.shape`, `x @ w` | xem cỡ, nhân ma trận |
+| `x.sum(axis=1)` | `x.sum(dim=1)` | cộng theo chiều thứ hai |
+| `float(x)` | `x.item()` | lấy một số ra khỏi mảng |
+| không có | `x.grad` | chỗ cất đạo hàm |
+
+Dòng cuối là phần đáng tiền. Mình lấy lại đúng mạng hai trọng số ở bài trước.
 
 ```python title="torch_mlp.py"
 import torch
@@ -82,7 +92,7 @@ torch.Size([60000, 28, 28]) torch.Size([10000, 28, 28])
 
 <Visual id="quan-ao" />
 
-Một mạng trong PyTorch là danh sách các lớp nối nhau.
+Mạng trong bài này là các lớp nối đuôi nhau, nên dùng `nn.Sequential` là đủ.
 
 ```python
 from torch import nn
@@ -104,7 +114,54 @@ torch.Size([3, 10])
 
 `nn.Linear(784, 128)` chính là $XW + b$, đã có sẵn trọng số ngẫu nhiên. Mạng nhận ba ảnh và trả về ba hàng mười điểm số. Số tham số cũng tự đếm được: lớp đầu có $784\times128+128=100{.}480$, lớp sau có $128\times10+10=1{.}290$.
 
+Các trọng số nằm trong `mang.parameters()`. Gọi tên từng cái ra xem:
+
+```python
+for ten, p in mang.named_parameters():
+    print(ten, tuple(p.shape))
+```
+
+```text
+1.weight (128, 784)
+1.bias (128,)
+3.weight (10, 128)
+3.bias (10,)
+```
+
+Bốn tensor này là $W_1, b_1, W_2, b_2$ ở bài trước. Số đứng đầu tên là vị trí của lớp trong mạng, và `Flatten` với `ReLU` không có mặt vì chúng không có gì để học. Có một điểm hơi khác: PyTorch cất $W$ theo cỡ (ra, vào), chuyển vị so với cách viết $XW$ của mình. Kết quả tính ra vẫn vậy.
+
+## Một bước trên một lô
+
+Trước khi viết cả vòng lặp, mình thử đúng một bước trên 128 ảnh đầu tiên. Thử trên một bản sao, để mạng thật còn nguyên cho phần sau.
+
+```python
+from copy import deepcopy
+
+thu = deepcopy(mang)
+toi_uu = torch.optim.SGD(thu.parameters(), lr=0.1)
+tinh_loss = nn.CrossEntropyLoss()
+
+loss = tinh_loss(thu(X[:128]), y[:128])  # 1. tính loss
+toi_uu.zero_grad()                       # 2. xóa gradient cũ
+loss.backward()                          # 3. tính gradient
+truoc = thu[1].bias[0].item()
+toi_uu.step()                            # 4. sửa trọng số
+print(f"gradient {thu[1].bias.grad[0]:.5f}, trọng số "
+      f"{truoc:.5f} -> {thu[1].bias[0]:.5f}")
+sau = tinh_loss(thu(X[:128]), y[:128])
+print(f"loss {loss:.3f} -> {sau:.3f}")
+```
+
+```text
+gradient -0.00175, trọng số -0.03205 -> -0.03188
+loss 2.299 -> 2.230
+```
+
+`toi_uu` giữ danh sách các trọng số cần sửa. `backward()` chỉ tính đạo hàm rồi cất vào `.grad`, chưa đổi trọng số nào. Tới `step()` thì mỗi trọng số mới bị trừ đi 0,1 lần gradient của nó. Một bước đã làm loss trên lô này giảm.
+
 ## Vòng lặp
+
+Giờ lặp lại bốn việc đó cho mọi lô, mọi vòng. Phần còn lại của đoạn code là chia lô và in kết quả.
 
 ```python
 from torch.utils.data import DataLoader, TensorDataset
@@ -165,7 +222,13 @@ $$
 \ell=-\log\frac{e^{z_y}}{\sum_ce^{z_c}}=-z_y+\log\sum_ce^{z_c} .
 $$
 
-Gộp hai việc lại thì tránh được chuyện $e^{z}$ tràn số hoặc xác suất bị làm tròn thành 0 rồi lấy log.
+Gộp hai việc lại thì tránh được chuyện $e^{z}$ tràn số hoặc xác suất bị làm tròn thành 0 rồi lấy log. Cách làm là lấy điểm số lớn nhất $M$ đưa ra ngoài, như [bài softmax](/vi/writing/softmax-regression/) đã làm:
+
+$$
+\log\sum_ce^{z_c}=M+\log\sum_ce^{z_c-M} .
+$$
+
+Mọi số mũ bên phải đều không quá 0, và có ít nhất một số bằng 0, nên tổng nằm giữa 1 và số lớp.
 
 Thêm một lớp softmax ở cuối mạng nữa là lỗi khá phổ biến: không có thông báo nào, chỉ là mạng học chậm đi. Khi đó thứ đưa vào công thức trên là các xác suất, chỉ nằm giữa 0 và 1. Dù mạng đoán đúng tuyệt đối, một số 1 và chín số 0, loss vẫn là $-1+\log(e+9)\approx1{,}46$, không xuống thấp hơn được. Lúc chấm điểm, `torch.no_grad()` bảo PyTorch khỏi ghi lại các phép tính, vì không cần đi ngược.
 
@@ -197,14 +260,14 @@ data: |
   2; 83.4; 82.4
   5; 84.7; 83.3
   10; 86.2; 83.3
-caption: 'Hình 3. Softmax dừng lại từ vòng 5, còn mạng có lớp ẩn vẫn đang tiến.'
+caption: 'Hình 3. Softmax gần như đứng yên từ vòng 5, còn mạng có lớp ẩn vẫn đang tiến.'
 ```
 
 Lần này lớp ẩn có ích: 86,2% so với 83,3%.
 
 ## Quên một dòng
 
-PyTorch cộng dồn gradient vào `.grad`, giống hàm `nguoc` ở bài trước. Vì vậy mỗi vòng phải xóa gradient cũ đi. Đây là chuyện xảy ra khi quên `zero_grad()`:
+PyTorch cộng dồn gradient vào `.grad`, giống hàm `nguoc` ở bài trước. Vì vậy ở mỗi bước, tức là cứ mỗi lô, phải xóa gradient cũ đi. Đây là chuyện xảy ra khi quên `zero_grad()`:
 
 ```python
 torch.manual_seed(0)
@@ -221,6 +284,8 @@ vòng  2: loss 3.663, đúng 16.0%
 Không có lỗi nào hiện ra. Loss tăng thay vì giảm, và mạng đoán gần như bừa. Mỗi bước nó đi theo tổng $g_1+g_2+\dots+g_t$ của mọi gradient từ đầu tới giờ, trong khi phần lớn số đó đã cũ, và tổng cứ dài ra. Khi loss bỗng tăng vọt, đây là một trong những chỗ nên nhìn đầu tiên, bên cạnh learning rate.
 
 ## Mạng sai ở đâu
+
+Mình đếm vào một bảng 10 × 10: ô `bang[a, b]` là số ảnh thật ra là loại `a` mà mạng đoán là `b`. Đường chéo là những lần đoán đúng, nên trừ nó đi thì chỉ còn các lỗi. Để tìm ô lớn nhất, mình trải bảng thành một hàng 100 số rồi sắp xếp. Vị trí 25 trong hàng đó là ô (2, 5), và `divmod(25, 10)` trả lại đúng hai số này.
 
 ```python
 with torch.no_grad():
@@ -264,7 +329,7 @@ Thứ được lưu chỉ là các trọng số. Muốn dùng lại thì phải 
 
 ## Giới hạn
 
-Mạng này trải ảnh thành 784 con số nên không biết hai điểm ảnh nào nằm cạnh nhau. Xáo trộn mọi điểm ảnh theo cùng một cách rồi train lại từ đầu, nó sẽ học được y như vậy. Phần sau của chương sẽ sửa chuyện đó bằng mạng tích chập.
+Mạng này trải ảnh thành 784 con số, và không ai cho nó biết hai điểm ảnh nào nằm cạnh nhau. Xáo trộn mọi điểm ảnh theo cùng một cách rồi train lại từ đầu, nó cũng học được cỡ đó. Phần sau của chương sẽ sửa chuyện đó bằng mạng tích chập.
 
 Learning rate 0,1 ở đây cũng là mình chọn sẵn. Nhỏ hơn mười lần thì mạng học rất chậm, lớn hơn mười lần thì hỏng. [Bài sau](/vi/writing/momentum-and-adam/) xem momentum và Adam làm cho việc chọn này dễ thở hơn tới đâu.
 

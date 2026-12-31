@@ -39,7 +39,7 @@ Gradient descent có đúng một con số phải chọn là learning rate, và 
 
 ## Cái khe
 
-Mình lấy một loss đơn giản có hai trọng số, dốc theo hướng $w_2$ gấp 40 lần hướng $w_1$. Vẽ ra thì nó giống một cái khe dài và hẹp.
+Mình lấy một loss đơn giản có hai trọng số, cong theo hướng $w_2$ gấp 40 lần hướng $w_1$. Vẽ ra thì nó giống một cái khe dài và hẹp.
 
 ```python title="adam.py"
 import numpy as np
@@ -75,7 +75,28 @@ $$
 
 Dãy này về 0 khi $|1-\text{lr}\,\lambda|<1$, tức là $0<\text{lr}<2/\lambda$. Hướng dốc quyết định learning rate tối đa: ở $w_2$, $\lambda=40$, nên lr vượt quá $2/40=0{,}05$ là văng ra ngoài. Nhưng với lr nhỏ như vậy thì hướng thoai thoải $w_1$ hầu như không nhúc nhích. Với lr 0,02, nó còn $0{,}98^{50}\approx0{,}364$ quãng đường sau 50 bước, đúng là $-9\times0{,}364\approx-3{,}28$ như trên.
 
-Khe càng hẹp thì càng tệ. Chọn lr khéo nhất, để hai hướng co lại nhanh ngang nhau, thì mỗi bước vẫn chỉ co được $\frac{\kappa-1}{\kappa+1}$ lần, với $\kappa=\lambda_{\max}/\lambda_{\min}$. Ở đây $\kappa=40$, và tỉ số đó là $39/41\approx0{,}95$.
+Vậy lr nào là khéo nhất? Thử vài số, xem mỗi bước khoảng cách theo từng hướng được nhân với bao nhiêu:
+
+| lr | Hướng $w_1$: $\lvert1-\text{lr}\rvert$ | Hướng $w_2$: $\lvert1-40\,\text{lr}\rvert$ | Hướng chậm hơn |
+| --- | --- | --- | --- |
+| 0,02 | 0,98 | 0,2 | 0,98 |
+| 0,04 | 0,96 | 0,6 | 0,96 |
+| 0,0488 | 0,951 | 0,952 | 0,952 |
+| 0,0495 | 0,951 | 0,98 | 0,98 |
+
+Tới đích nhanh hay chậm là do hướng chậm hơn. Tăng lr thì $w_1$ nhanh lên, còn từ một lúc nào đó $w_2$ bắt đầu nhảy qua nhảy lại hai vách và chậm đi. Chỗ tốt nhất là khi hai hướng nhanh ngang nhau. Lúc đó $1-\text{lr}\,\lambda_{\max}$ đã âm, nên trị tuyệt đối của nó là $\text{lr}\,\lambda_{\max}-1$:
+
+$$
+1-\text{lr}\,\lambda_{\min}=\text{lr}\,\lambda_{\max}-1,
+$$
+
+suy ra $\text{lr}=2/(\lambda_{\min}+\lambda_{\max})$. Thay vào thì mỗi bước khoảng cách tới đích được nhân với
+
+$$
+1-\frac{2\lambda_{\min}}{\lambda_{\min}+\lambda_{\max}}=\frac{\lambda_{\max}-\lambda_{\min}}{\lambda_{\max}+\lambda_{\min}}=\frac{\kappa-1}{\kappa+1},\qquad \kappa=\frac{\lambda_{\max}}{\lambda_{\min}} .
+$$
+
+ Ở đây $\kappa=40$ và tỉ số đó là $39/41\approx0{,}95$. Khéo tới đâu thì hướng chậm nhất cũng chỉ gần thêm được 5% mỗi bước, và khe càng hẹp ($\kappa$ càng lớn) thì càng tệ.
 
 Loss của mạng nơ-ron thật có rất nhiều khe kiểu này, vì các trọng số ảnh hưởng tới kết quả ở những mức rất khác nhau.
 
@@ -109,11 +130,32 @@ $$
 v_t=g_t+\beta g_{t-1}+\beta^2g_{t-2}+\dots
 $$
 
-Ở hướng $w_1$, gradient lần nào cũng cùng chiều. Nếu chúng bằng nhau thì tổng là $g(1+\beta+\beta^2+\dots)$, nên vận tốc tích dần lên, tới tối đa khoảng $1/(1-\beta) = 10$ lần. Ở hướng $w_2$, gradient đổi dấu liên tục nên các bước tự triệt tiêu bớt. Với cùng lr 0,02, SGD còn cách đích 3,3 sau 50 bước, momentum còn 0,7.
+Tính tay ba bước đầu theo hướng $w_1$, nơi gradient bằng chính $w$, với lr 0,02:
+
+| Bước | Gradient | Vận tốc $v$ | $w$ mới | SGD thường |
+| --- | --- | --- | --- | --- |
+| 1 | −9 | −9 | −8,82 | −8,82 |
+| 2 | −8,82 | 0,9 · (−9) − 8,82 = −16,92 | −8,48 | −8,64 |
+| 3 | −8,48 | 0,9 · (−16,92) − 8,48 = −23,71 | −8,01 | −8,47 |
+
+Gradient cứ cùng chiều nên vận tốc tích dần, bước sau dài hơn bước trước. Nếu gradient giữ nguyên là $g$ mãi thì tổng là $g(1+\beta+\beta^2+\dots)$, tức vận tốc tối đa gấp $1/(1-\beta) = 10$ lần gradient. Ở hướng $w_2$ thì gradient hay đổi dấu, nên các bước tự triệt tiêu bớt. Với cùng lr 0,02, sau 50 bước SGD còn cách đích 3,3, momentum còn 0,7.
+
+Nhanh hơn chính xác bao nhiêu thì tính ra được, nhưng phải đi qua phương trình bậc hai và số phức. Mình để riêng ở [gần cuối bài](#momentum-nhanh-hơn-bao-nhiêu), bạn đọc Adam trước cũng không sao.
 
 ## Adam: mỗi trọng số một cỡ bước
 
-**Adam** giữ thêm một thứ nữa: trung bình của bình phương gradient. Nó cho biết gradient ở trọng số này thường lớn hay nhỏ. Chia bước đi cho căn của số đó thì trọng số nào cũng nhận được bước xấp xỉ bằng nhau. Với từng trọng số:
+Ở điểm xuất phát, gradient là $(-9,\ 60)$. Hai số này nói được chiều phải đi, nhưng độ lớn của chúng chỉ phản ánh chỗ đó dốc bao nhiêu, và một lr chung thì khó vừa cho cả hai. **Adam** chia mỗi gradient cho độ lớn thường gặp của chính nó:
+
+$$
+\frac{-9}{\sqrt{(-9)^2}}=-1,\qquad \frac{60}{\sqrt{60^2}}=1 .
+$$
+
+Giờ hai trọng số nhận bước dài như nhau. Khi train, gradient mỗi bước mỗi khác, nên Adam dùng trung bình. Với từng trọng số nó giữ hai con số:
+
+- $m$ là trung bình của gradient, cho biết hướng đi, giống vận tốc của momentum.
+- $s$ là trung bình của bình phương gradient, cho biết gradient ở đây thường lớn cỡ nào.
+
+Cả hai đều quên dần quá khứ: mỗi bước giữ lại $\beta$ phần cũ và trộn thêm $1-\beta$ phần mới. Bước đi là $m$ chia cho $\sqrt s$. Dấu mũ trong công thức là một chỗ sửa nhỏ cho những bước đầu, mình giải thích ngay sau đoạn code.
 
 $$
 \begin{aligned}
@@ -147,7 +189,7 @@ print(d[-1].round(3))
 [0.031 0.014]
 ```
 
-Bước đầu tiên là 0,5 ở cả hai hướng, đúng bằng lr, dù gradient ở đó là −9 và 60. Với Adam, learning rate gần như chính là độ dài của mỗi bước.
+Bước đầu tiên là 0,5 ở cả hai hướng, bằng lr (bỏ qua $\epsilon$ rất nhỏ), dù gradient ở đó là −9 và 60. Với Adam, learning rate quy định cỡ của bước. Về sau bước có thể ngắn hơn: khi gradient đổi dấu liên tục, $m$ nhỏ đi vì các số triệt tiêu nhau, còn $s$ thì không.
 
 Hai phép chia cho $1-\beta^t$ là để sửa lúc khởi đầu. Vì $m$ và $s$ bắt đầu từ 0 nên vài bước đầu chúng thấp hơn thực tế nhiều. Thấp bao nhiêu thì tính được. Mở công thức truy hồi ra:
 
@@ -157,7 +199,7 @@ $$
 
 Nếu gradient cứ là $g$ thì tổng cấp số nhân cho $m_t=(1-\beta_1^t)\,g$. Chia cho $1-\beta_1^t$ là ra lại đúng $g$, và càng về sau thì mẫu số càng gần 1.
 
-Thử ở bước đầu tiên: $\hat m_1=g$ và $\hat s_1=g^2$, nên bước đi là $\text{lr}\cdot g/|g|$, đúng bằng lr theo chiều của $g$, như hai con số 0,5 ở trên. Nếu không sửa thì $m_1=0{,}1g$ và $\sqrt{s_1}=\sqrt{0{,}001}\,|g|\approx0{,}032|g|$, bước đầu dài gấp 3,2 lần lr.
+Thử ở bước đầu tiên: $\hat m_1=g$ và $\hat s_1=g^2$, nên $w$ thay đổi $-\text{lr}\cdot g/|g|$: dài bằng lr và ngược chiều với $g$, như $0{,}5$ và $-0{,}5$ ở trên. Nếu không sửa thì $m_1=0{,}1g$ và $\sqrt{s_1}=\sqrt{0{,}001}\,|g|\approx0{,}032|g|$, bước đầu dài gấp khoảng 3,2 lần lr.
 
 <Visual id="ba-duong-di" />
 
@@ -187,7 +229,7 @@ Adam True
 
 ## Trên ảnh quần áo
 
-Hai trọng số thì dễ nhìn, nhưng mình muốn biết chuyện này có xảy ra với mạng thật không. Vẫn là mạng 101.770 tham số ở [bài trước](/vi/writing/pytorch-training-loop/), train nhanh trên 20.000 ảnh.
+Hai trọng số thì dễ nhìn, nhưng mình muốn biết chuyện này có xảy ra với mạng thật không. Vẫn là mạng 101.770 tham số ở [bài trước](/vi/writing/pytorch-training-loop/), train nhanh trên 20.000 ảnh. Hàm `chay` nhận loại optimizer cùng các thiết lập của nó. `torch.randperm(...).split(128)` xáo trộn rồi chia lô, cùng việc với `DataLoader`. Chia 20.000 ảnh thành lô 128 thì mỗi vòng có $\lceil20{.}000/128\rceil=157$ bước. Phần `lich` để đổi lr trong lúc train, tới mục sau mới dùng, còn bây giờ `cuoi=1.0` nghĩa là giữ nguyên.
 
 ```python
 from torch import nn
@@ -264,11 +306,122 @@ Adam    : giữ nguyên lr 85.2%, giảm dần 86.2%
 
 SGD được lợi nhiều nhất, hơn 4 điểm. Với momentum và Adam thì chênh lệch chỉ trong khoảng một điểm, ở mức này mình không dám kết luận gì. Khi train lâu và mạng lớn, việc giảm lr thường quan trọng hơn thế này.
 
+## Momentum nhanh hơn bao nhiêu?
+
+Phần này quay lại cái khe hai trọng số, và nặng toán hơn phần còn lại của bài.
+
+**Bỏ vận tốc đi.** Theo một hướng có độ cong $\lambda$, gradient là $\lambda w_t$. Bước trước cho $\text{lr}\cdot v_t=w_{t-1}-w_t$. Thay vào bước sau thì $v$ biến mất:
+
+$$
+w_{t+1}=w_t-\text{lr}\,(\beta v_t+\lambda w_t)=(1+\beta-\text{lr}\,\lambda)\,w_t-\beta\,w_{t-1}.
+$$
+
+Mỗi số giờ tính từ hai số đứng trước, nên biết $w_0$ và $w_1$ là biết cả dãy. Vì $v$ bắt đầu từ 0, bước đầu y như SGD: $w_1=(1-\text{lr}\,\lambda)\,w_0$.
+
+**Thử dãy $r^t$.** Với SGD, mỗi bước nhân với cùng một số, nên dãy có dạng $r^t$. Mình thử dạng đó ở đây. Thay $w_t=r^t$ vào rồi chia cho $r^{t-1}$:
+
+$$
+r^2-(1+\beta-\text{lr}\,\lambda)\,r+\beta=0 .
+$$
+
+Phương trình bậc hai có hai nghiệm $r_1$, $r_2$. Dãy $r_1^t$ thỏa công thức, dãy $r_2^t$ cũng thỏa, và cộng hai dãy lại với hệ số tùy ý, $Ar_1^t+Br_2^t$, thì vẫn thỏa. Còn phải khớp với hai số đầu:
+
+$$
+A+B=w_0,\qquad Ar_1+Br_2=w_1 .
+$$
+
+Khi $r_1\ne r_2$ thì hệ này luôn giải được. Mà biết hai số đầu là biết cả dãy, nên $w_t$ đúng bằng $Ar_1^t+Br_2^t$.
+
+**Khi nghiệm là số phức.** Với $\beta=0{,}9$ và lr 0,02, hệ số ở giữa là 1,88 theo $w_1$ và 1,1 theo $w_2$. Bình phương lên được 3,53 và 1,21, đều nhỏ hơn $4\beta=3{,}6$, nên cả hai hướng đều có hai nghiệm phức liên hợp. Tích của chúng bằng $\beta$, mà hai số liên hợp thì cùng độ lớn, nên độ lớn đó là $\sqrt\beta$. Viết theo góc thì hai nghiệm là $\sqrt\beta\,(\cos\theta\pm i\sin\theta)$.
+
+Nhân hai số phức thì độ lớn nhân với nhau còn góc cộng lại. Chẳng hạn bình phương lên:
+
+$$
+(\cos\theta+i\sin\theta)^2=\cos^2\theta-\sin^2\theta+2i\sin\theta\cos\theta=\cos2\theta+i\sin2\theta .
+$$
+
+Nhân $t$ lần thì được góc $t\theta$ và độ lớn $\beta^{t/2}$. Phần ảo của hai nghiệm triệt tiêu nhau, vì $w_t$ là số thực, và còn lại:
+
+$$
+w_t=\beta^{t/2}\bigl(A\cos t\theta+B\sin t\theta\bigr),\qquad
+\cos\theta=\frac{1+\beta-\text{lr}\,\lambda}{2\sqrt\beta} .
+$$
+
+Phần trong ngoặc là một con sóng, đó là lý do đường đi của momentum lượn qua lượn lại. Phần $\beta^{t/2}$ là cái khung ép con sóng nhỏ dần, mỗi bước khung co $\sqrt{0{,}9}\approx0{,}949$ lần. Từng bước một thì $w$ có thể co nhiều hơn, ít hơn, thậm chí to ra khi sóng đi lên. Nhưng về lâu dài thì cái khung quyết định, và nó như nhau ở cả hướng dốc lẫn hướng thoải.
+
+Cho $t=0$ thì $A=w_0$, còn $B$ tìm từ $w_1$. Kiểm tra với kết quả chạy từng bước ở trên:
+
+```python
+def cong_thuc(w0, cong, lr, beta, t):
+    can = np.sqrt(beta)
+    goc = np.arccos((1 + beta - lr * cong) / (2 * can))
+    w1 = (1 - lr * cong) * w0
+    B = (w1 / can - w0 * np.cos(goc)) / np.sin(goc)
+    song = w0 * np.cos(t * goc) + B * np.sin(t * goc)
+    return can**t * song
+
+cuoi = [cong_thuc(w0, cong, 0.02, 0.9, 50)
+        for w0, cong in [(-9.0, 1), (1.5, 40)]]
+print(np.round(cuoi, 3))
+```
+
+```text
+[-0.665 -0.072]
+```
+
+**Chọn cả lr lẫn $\beta$.** Muốn khung co nhanh thì $\sqrt\beta$ phải nhỏ. Nhưng công thức trên chỉ đúng khi nghiệm là số phức, tức là $|1+\beta-\text{lr}\,\lambda|<2\sqrt\beta$. Bỏ trị tuyệt đối và chuyển vế, để ý $1+\beta\pm2\sqrt\beta=(1\pm\sqrt\beta)^2$:
+
+$$
+(1-\sqrt\beta)^2<\text{lr}\,\lambda<(1+\sqrt\beta)^2 .
+$$
+
+Mọi hướng dùng chung một lr, nên cả $\text{lr}\,\lambda_{\min}$ lẫn $\text{lr}\,\lambda_{\max}$ phải nằm trong khoảng này. $\beta$ càng nhỏ thì khoảng càng hẹp. Nhỏ tới lúc khoảng vừa đủ chứa cả hai thì hai hướng nằm ngay ở hai mép:
+
+$$
+\text{lr}\,\lambda_{\min}=(1-\sqrt\beta)^2,\qquad \text{lr}\,\lambda_{\max}=(1+\sqrt\beta)^2 .
+$$
+
+Chia đẳng thức sau cho đẳng thức trước rồi lấy căn, được $\sqrt\kappa=\frac{1+\sqrt\beta}{1-\sqrt\beta}$, hay
+
+$$
+\sqrt\beta=\frac{\sqrt\kappa-1}{\sqrt\kappa+1} .
+$$
+
+So với $\frac{\kappa-1}{\kappa+1}$ của SGD thì $\kappa$ đã thành $\sqrt\kappa$. Khe hẹp 40 lần, momentum chỉ thấy như hẹp 6,3 lần, và hệ số co về lâu dài là 0,73 thay cho 0,95.
+
+Có cách chọn nào tốt hơn nữa không, kể cả khi nghiệm là số thực? Không. Gọi $\rho<1$ là độ lớn của nghiệm lớn nhất, tính trên mọi hướng. Hai nghiệm có tổng $1+\beta-\text{lr}\,\lambda$ và tích $\beta$, nên
+
+$$
+(1-r_1)(1-r_2)=1-(1+\beta-\text{lr}\,\lambda)+\beta=\text{lr}\,\lambda .
+$$
+
+Hai nghiệm cách 0 không quá $\rho$, nên cách 1 ít nhất $1-\rho$ và nhiều nhất $1+\rho$. Vậy $\text{lr}\,\lambda$ luôn nằm giữa $(1-\rho)^2$ và $(1+\rho)^2$. Áp dụng cho $\lambda_{\max}$ và $\lambda_{\min}$ rồi chia, được $\kappa\le\left(\frac{1+\rho}{1-\rho}\right)^2$, tức là $\rho\ge\frac{\sqrt\kappa-1}{\sqrt\kappa+1}$. Cách chọn ở trên đạt đúng con số đó.
+
+Đúng ở mép thì hai nghiệm trùng nhau thành một số $r$, và $Ar^t+Br^t$ không còn đủ để khớp hai số đầu. Khi đó dãy có dạng $(A+Bt)\,r^t$. Thừa số $t$ làm vài bước đầu chậm hơn một chút, nhưng $r^t$ nhỏ đi nhanh hơn $t$ lớn lên nhiều, nên về lâu dài vẫn là 0,73.
+
+```python
+can = np.sqrt(40)
+beta = ((can - 1) / (can + 1)) ** 2
+lr = (2 / (can + 1)) ** 2          # (1 - căn beta)² / 1
+print(f"beta {beta:.2f}, lr {lr:.3f}")
+for ten, d in [("SGD", sgd(dau, 2 / 41, 50)),
+               ("momentum", momentum(dau, lr, 50, beta))]:
+    print(f"{ten:8s}: cách đích {np.linalg.norm(d[-1]):.5f}")
+```
+
+```text
+beta 0.53, lr 0.075
+SGD     : cách đích 0.74857
+momentum: cách đích 0.00002
+```
+
+Với mạng thật thì không ai biết $\kappa$, nên người ta cứ để $\beta=0{,}9$ rồi dò lr.
+
 ## Giới hạn
 
 Mình đo sau vài vòng, tức là đo xem ai chạy nhanh lúc đầu. Có những bài toán, nhất là với ảnh, mà SGD kèm momentum train đủ lâu lại cho kết quả trên tập test tốt hơn Adam. Nếu có thời gian thì nên thử cả hai, và lần nào cũng phải thử vài learning rate trước khi so sánh.
 
-Không optimizer nào cứu được gradient bằng 0. [Bài sau](/vi/writing/vanishing-gradients-and-initialization/) chồng mười lớp lên nhau và gặp đúng chuyện đó.
+Có những lỗi mà đổi optimizer không sửa được. [Bài sau](/vi/writing/vanishing-gradients-and-initialization/) chồng mười lớp lên nhau, và gradient về tới lớp đầu nhỏ đi hàng trăm nghìn lần.
 
 ## Đọc thêm
 

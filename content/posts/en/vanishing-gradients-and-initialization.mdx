@@ -120,13 +120,23 @@ sigmoid, 10 layers: 10.0%
 
 There are ten kinds of clothing, so 10% is random guessing.
 
-The factor of four has an explanation. [Backpropagation](/en/writing/backpropagation/) through one layer multiplies by the weight matrix and then by the derivative of the activation:
+The factor of four has an explanation. The table shows the gradient of the weights, which is what updates the network. To see why it shrinks, I have to follow $D$, the derivative of the loss with respect to the scores $Z$ of each layer, and I connect the two at the end. [Backpropagation](/en/writing/backpropagation/) through one layer multiplies by the weight matrix and then by the derivative of the activation:
 
 $$
 D^{(l-1)}=\bigl(D^{(l)}\,W^{(l)\top}\bigr)\odot\sigma'\bigl(Z^{(l-1)}\bigr).
 $$
 
-The derivative of a sigmoid is $\sigma'(z)=\sigma(z)(1-\sigma(z))$. Two numbers that add up to 1 have the largest product when both are $\frac12$, so $\sigma'$ is never larger than 0.25. The other part is multiplying by the weight matrix. Here, a 100 by 100 matrix with a standard deviation of 0.1 leaves the size roughly unchanged, so each layer keeps about a quarter. From layer 10 down to layer 1 that happens nine times, and $4^9\approx260{,}000$ is close to the measured ratio of $1.3\cdot10^{-3}/4.5\cdot10^{-9}\approx290{,}000$. This is called the **vanishing gradient** problem.
+The derivative of a sigmoid is $\sigma'(z)=\sigma(z)(1-\sigma(z))$. Two numbers that add up to 1 have the largest product when both are $\frac12$, so $\sigma'$ is never larger than 0.25. Right after initialization, most $z$ values in the later hidden layers are not far from 0, so the derivative is only a little below that maximum.
+
+The other part is multiplying by the weight matrix. Each number in $DW^\top$ is a sum of 100 products $d_cW_{jc}$. For an estimate, treat the $d_c$ as fixed numbers of size about $s$, and $W_{jc}$ as random with a standard deviation of 0.1. Each product then has variance $0.01\,s^2$, and the sum of 100 independent ones has variance $100\times0.01\,s^2=s^2$. Some terms are positive and some negative, so they partly cancel, and adding 100 of them only makes the size $\sqrt{100}=10$ times larger:
+
+$$
+\sqrt{100}\times0.1\,s=s .
+$$
+
+So the matrix leaves the size roughly as it is, and each layer keeps only about a quarter. Back to the gradient of the weights, $\nabla_WL=H^\top D$. After a sigmoid, $H$ has about the same size in every hidden layer, so the gradient of the weights shrinks by about the same factor as $D$. 
+
+From layer 10 down to layer 1 that happens nine times, and $4^9\approx260{,}000$ is close to the measured ratio of $1.3\cdot10^{-3}/4.5\cdot10^{-9}\approx290{,}000$. This is called the **vanishing gradient** problem.
 
 ## Changing the activation
 
@@ -159,19 +169,31 @@ std 0.3   : layer 1 4.8e+00, layer 5 8.8e+01, layer 10 3.3e+03
 
 Start with weights slightly too small and the signal fades away. Slightly too large and it grows by thousands of times. Only something around 0.14 works. That number can be derived.
 
-A unit computes $z=\sum_{j=1}^{n}w_jh_j$, where the $w_j$ are independent with mean 0 and variance $\sigma^2$. The expected value of $z$ is 0. When it's squared, the cross products $w_iw_j$ have expectation 0 and disappear, leaving
+Follow one value through a layer. The score $z'$ of the previous layer goes through ReLU and becomes $h$, which is multiplied by weights and added up into $z$:
+
+$$
+z'\ \longrightarrow\ h=\max(z',0)\ \longrightarrow\ z=\sum_{j=1}^{n}w_jh_j .
+$$
+
+I need to know whether $z$ is spread wider or narrower than $z'$. The $w_j$ are drawn independently, with mean 0 and variance $\sigma^2$, and have nothing to do with $h$. With two inputs, to keep it short:
+
+$$
+z^2=(w_1h_1+w_2h_2)^2=w_1^2h_1^2+2\,w_1w_2\,h_1h_2+w_2^2h_2^2 .
+$$
+
+Average over all the ways to draw the weights. The middle term has $\mathbb E[w_1w_2]=\mathbb E[w_1]\,\mathbb E[w_2]=0$ and disappears. The other two have $\mathbb E[w_j^2]=\sigma^2$. The same happens with $n$ inputs: every cross product disappears and $n$ squares remain. The mean of $z$ is 0, so its variance is just $\mathbb E[z^2]$:
 
 $$
 \operatorname{Var}(z)=\sum_j\mathbb E[w_j^2]\,\mathbb E[h_j^2]=n\,\sigma^2\,\mathbb E[h^2].
 $$
 
-Here $h=\max(z',0)$, where $z'$ is the output of the previous layer and is symmetric around 0. ReLU erases the negative half and leaves the positive half alone, so $\mathbb E[h^2]=\frac12\mathbb E[z'^2]=\frac12\operatorname{Var}(z')$. Together, each layer gives
+What about $\mathbb E[h^2]$? $z'$ is symmetric around 0, for example the four values $-2,-1,1,2$. The mean of their squares is $\frac{4+1+1+4}4=2.5$. ReLU turns them into $0,0,1,2$, with a mean square of $\frac{1+4}4=1.25$, exactly half. (The variance isn't halved, since the mean of $h$ is now 0.75 instead of 0. But the formula for $z$ needs the mean square.) It always works out this way, because ReLU erases the negative half and leaves the positive half alone: $\mathbb E[h^2]=\frac12\mathbb E[z'^2]=\frac12\operatorname{Var}(z')$. Putting that into the formula above, each layer gives
 
 $$
 \operatorname{Var}(z)=\tfrac12\,n\sigma^2\,\operatorname{Var}(z').
 $$
 
-Try it with std 0.05. The factor is $\frac12\cdot100\cdot0.0025=0.125$, so the standard deviation is multiplied by $\sqrt{0.125}\approx0.354$ per layer. Over five layers that's $0.354^5\approx0.0055$, which takes the $1.1\cdot10^{-2}$ at layer 5 down to about $6\cdot10^{-5}$ at layer 10, close to the measured value. To keep the size the same through each layer,
+The formula is about $z$ before ReLU, while the code prints the spread after it. The distributions in the layers have about the same shape, so the two grow and shrink nearly together. Try it with std 0.05. The factor is $\frac12\cdot100\cdot0.0025=0.125$, so the standard deviation is multiplied by $\sqrt{0.125}\approx0.354$ per layer. Over five layers that's $0.354^5\approx0.0055$, which takes the $1.1\cdot10^{-2}$ at layer 5 down to about $6\cdot10^{-5}$ at layer 10, close to the measured value. With std 0.3 it goes the other way. The factor is 4.5, every layer multiplies by $\sqrt{4.5}\approx2.12$, and from layer 1 to layer 10 the values grow about $2.12^9\approx870$ times, in the same range as the measured ratio of roughly 690. To keep the size the same through each layer,
 
 $$
 \tfrac{1}{2}\, n \sigma^2 = 1 \quad\Rightarrow\quad \sigma = \sqrt{2 / n},
@@ -179,7 +201,7 @@ $$
 
 and for $n = 100$ that gives $\sigma \approx 0.141$. This is **He initialization**. For $\tanh$, which is almost a straight line near 0, there is no halving, and the formula is $\sqrt{1/n}$, called **Xavier initialization**. PyTorch has both.
 
-The same argument for the backward direction gives the same formula, except that $n$ is the number of outputs of the layer instead of inputs. When the two differ, Xavier compromises by averaging them, $\sigma=\sqrt{2/(n_{\text{in}}+n_{\text{out}})}$.
+That was the forward direction. The backward direction wants to keep its size too, and it counts something else. Take the first layer of the network, with 784 inputs and 100 outputs. Going forward, each $z$ is a sum of 784 terms, so $n=784$. Going backward, each input receives derivatives from 100 units, $\sum_cd_cW_{jc}$ has 100 terms, and $n=100$. The argument is the same, but it asks for two different weight sizes, and one number can't satisfy both. Xavier compromises by averaging the two counts, $n=\frac{n_{\text{in}}+n_{\text{out}}}2$, which turns $\sigma=\sqrt{1/n}$ into $\sqrt{2/(n_{\text{in}}+n_{\text{out}})}$. For the 100 by 100 layers the two counts are the same: Xavier gives $\sqrt{1/100}=0.1$, and He for ReLU is still $\sqrt2$ times larger, 0.141.
 
 ```python
 def normal(std):
@@ -231,7 +253,11 @@ all zeros: accuracy 10.0%
 all rows identical: True
 ```
 
-With all zeros, the signal through the hidden layer is 0 and the first layer gets no gradient at all. With some other constant there is a gradient, but every unit in the layer gets exactly the same one, so they stay identical forever. A hundred units are then worth one. The formula from the backpropagation post shows why: the gradient of $W_{jc}$ is $d_c\,h_j$, and if all units have the same weights going in and out, $d_c$ is the same for every $c$. Random weights are there to make them start out different.
+With all zeros, the signal through the hidden layer is 0 and the first layer gets no gradient at all. 
+
+What about filling everything with some other constant? The weight from input $j$ to hidden unit $c$ has the gradient $d_c\,h_j$, where $d_c$ is the derivative that this hidden unit gets back from the next layer. Hidden units with the same incoming weights produce the same value, and with the same outgoing weights they get back the same $d_c$. So their updates are identical as well, and it stays that way forever. A hundred units are then worth one.
+
+In the very first step, the hidden layer doesn't even get anything. The ten outgoing weights are equal, so $d_c$ is proportional to the sum of $p-y$ over the ten classes, and that sum is 0, because $p$ and $y$ each add up to 1. Random weights are there to make them start out different.
 
 ## Limits
 

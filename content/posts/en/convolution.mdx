@@ -92,7 +92,7 @@ print(convolve(X, vertical_edge))
 
 This filter subtracts the left column from the right one. Where the color is even, the two sides cancel and the result is 0. Right where dark turns to bright, it gives 36. It's a detector for vertical edges. Turn it by 90 degrees and it detects horizontal ones.
 
-Now a real photo, 427 by 640 pixels. Two Python loops are a bit slow, so I use PyTorch's `F.conv2d` and check that it gives the same result.
+Now a real photo, 427 by 640 pixels. Two Python loops are a bit slow, so I use PyTorch's `F.conv2d` and check that it gives the same result. The function is made for batches of images with several color channels, so it wants four dimensions: (images, channels, height, width). I have a single grayscale photo, which means (1, 1, 427, 640), and `[None, None]` adds those two dimensions of size 1 in front. The filter needs four as well, (output channels, input channels, 3, 3). The result comes back with four dimensions too, and `[0, 0]` takes the first image and its first channel.
 
 ```python
 import torch
@@ -116,7 +116,7 @@ True
 
 <Visual id="finding-edges" />
 
-The output is two rows and two columns smaller than the photo, because the filter isn't allowed to hang over the edge. To keep the size, you add a border of zeros around the image, called **padding**. And if the filter moves two cells at a time instead of one, the output is half as large. That step is called the **stride**.
+The output is two rows and two columns smaller than the photo, because the filter isn't allowed to hang over the edge. To keep the size, you add a border of zeros around the image, called **padding**. And if the filter moves two cells at a time instead of one, the output has about half the height and half the width. That step is called the **stride**.
 
 Both fit into one formula. A side of length $n$ with a border of $p$ at each end becomes $n+2p$. A filter of length $k$ can start at positions $0,s,2s,\dots$ as long as they don't go past $n+2p-k$, so the number of positions is
 
@@ -145,6 +145,16 @@ print(f"{count(nn.Conv2d(1, 1, 3)):,}")
 
 More than half a million against 10, which is the nine numbers of the filter plus one offset. A convolutional layer gets this cheap by making two assumptions. A pixel is only related to a few pixels around it, and anything worth finding in one corner is worth finding in another.
 
+Convolution is still a matrix multiplication, with the matrix forced into a pattern. To keep it short, take a row of five pixels and a filter of three numbers:
+
+$$
+\begin{bmatrix}y_1&y_2&y_3\end{bmatrix}=
+\begin{bmatrix}x_1&x_2&x_3&x_4&x_5\end{bmatrix}
+\begin{bmatrix}k_1&0&0\\k_2&k_1&0\\k_3&k_2&k_1\\0&k_3&k_2\\0&0&k_3\end{bmatrix}.
+$$
+
+The first assumption gives the zeros, and the second makes every column share the same three numbers. For the 28 by 28 image above, the matrix has more than half a million cells, at most 9 in each column are nonzero, and all 676 columns share those 9 numbers.
+
 The second assumption has a consequence that's easy to check. Shifting the image and then filtering is the same as filtering and then shifting.
 
 ```python
@@ -160,19 +170,36 @@ True
 
 I leave out the first ten columns of the comparison, because `np.roll` wraps whatever falls off the right edge around to the left.
 
-The formula shows why it works. Let $X'_{ij}=X_{i,j-t}$ be the image shifted right by $t$ cells. Filtering it gives $\sum_{a,b}X_{i+a,\,j-t+b}K_{ab}=Y_{i,\,j-t}$ at cell $(i,j)$, which is the old result shifted by $t$. This property is called translation **equivariance**.
+The formula shows why it works. Let $X'_{ij}=X_{i,j-t}$ be the image shifted right by $t$ cells. Filtering it gives $\sum_{a,b}X_{i+a,\,j-t+b}K_{ab}=Y_{i,\,j-t}$ at cell $(i,j)$, which is the old result shifted by $t$. This property is called translation **equivariance**. It holds when the filter moves one cell at a time, and wherever it doesn't touch the edge of the image.
 
 ## Letting the network choose the filters
 
 A person came up with the edge filter above. In a neural network those nine numbers are parameters. They start out random and gradient descent adjusts them. A layer has many filters, each producing its own image, and the next layer filters all of those images again.
 
-How do you compute the gradient of a filter that is used at every position? It's still the [chain rule](/en/writing/backpropagation/). Let $D_{ij}=\partial L/\partial Y_{ij}$. The number $K_{ab}$ contributes to every cell $Y_{ij}$ with the factor $X_{i+a,j+b}$, so everything adds up:
+How do you compute the gradient of a filter that is used at every position? It's still the [chain rule](/en/writing/backpropagation/). Go back to the row of five pixels and the filter of three numbers, and write out all three outputs:
 
 $$
-\frac{\partial L}{\partial K_{ab}}=\sum_{i,j}D_{ij}\,X_{i+a,\,j+b}.
+\begin{aligned}
+y_1&=x_1k_1+x_2k_2+x_3k_3\\
+y_2&=x_2k_1+x_3k_2+x_4k_3\\
+y_3&=x_3k_1+x_4k_2+x_5k_3
+\end{aligned}
 $$
 
-This is another sliding operation, with $D$ playing the filter this time. I test it with the loss $\frac12\sum Y_{ij}^2$, for which $D=Y$:
+Let $D_1,D_2,D_3$ be the derivatives of the loss with respect to $y_1,y_2,y_3$, passed back from behind. The number $k_1$ is in all three lines, multiplied by $x_1$, $x_2$ and $x_3$. Add up its effect through all three, then do the same for $k_2$:
+
+$$
+\frac{\partial L}{\partial k_1}=D_1x_1+D_2x_2+D_3x_3,\qquad
+\frac{\partial L}{\partial k_2}=D_1x_2+D_2x_3+D_3x_4 .
+$$
+
+From the first to the second, the three $D$s stay put and the $x$s move over by one. That is $D$ sliding along $x$, just like a filter. An image in two dimensions adds another index, and the idea is the same:
+
+$$
+\frac{\partial L}{\partial K_{ab}}=\sum_{i,j}D_{ij}\,X_{i+a,\,j+b},\qquad D_{ij}=\frac{\partial L}{\partial Y_{ij}} .
+$$
+
+I test it on a 6 by 6 piece of the photo. A 3 by 3 filter gives a 4 by 4 $Y$, so $D$ is 4 by 4 too, and sliding $D$ over the 6 by 6 piece gives 3 by 3 again, the size of the filter. For the loss I take $\frac12\sum Y_{ij}^2$, which is convenient because then $D=Y$:
 
 ```python
 A = torch.tensor(photo[100:106, 100:106])
@@ -188,7 +215,57 @@ print(np.allclose(K.grad.numpy(), convolve(A.numpy(), D)))
 True
 ```
 
-I train a small network on the same 8 by 8 digits as the softmax post.
+Passing the error on to the layer before also takes the derivative with respect to the input image. Look at the three $y$ lines again, this time for $x_3$. It appears in line one with $k_3$, in line two with $k_2$ and in line three with $k_1$. And $x_1$ appears only in line one.
+
+$$
+\frac{\partial L}{\partial x_3}=D_1k_3+D_2k_2+D_3k_1,\qquad
+\frac{\partial L}{\partial x_1}=D_1k_1 .
+$$
+
+The $D$s run forward, 1, 2, 3, and the $k$s run backward, 3, 2, 1. This is the flip from the start of the post. Going backward through a cross-correlation is a convolution in the mathematical sense. The pixel $x_1$ is at the edge, so two of its terms are missing. Add two zeros at each end of $D$, slide the flipped filter $[k_3,k_2,k_1]$ along it, and all five derivatives come out:
+
+| Under the filter | Result | Derivative for |
+| --- | --- | --- |
+| $0,\ 0,\ D_1$ | $D_1k_1$ | $x_1$ |
+| $0,\ D_1,\ D_2$ | $D_1k_2+D_2k_1$ | $x_2$ |
+| $D_1,\ D_2,\ D_3$ | $D_1k_3+D_2k_2+D_3k_1$ | $x_3$ |
+| $D_2,\ D_3,\ 0$ | $D_2k_3+D_3k_2$ | $x_4$ |
+| $D_3,\ 0,\ 0$ | $D_3k_3$ | $x_5$ |
+
+In two dimensions:
+
+$$
+\frac{\partial L}{\partial X_{pq}}=\sum_{a,b}D_{p-a,\,q-b}\,K_{ab},
+$$
+
+where $D$ is 0 outside its edges. To compute it, I pad $D$ with $k-1$ zeros on every side, here 2, and slide the filter turned by 180 degrees.
+
+```python
+A.requires_grad_()
+Y = F.conv2d(A[None, None], K.detach()[None, None])[0, 0]
+(0.5 * Y**2).sum().backward()
+D = np.pad(Y.detach().numpy(), 2)
+print(np.allclose(A.grad.numpy(),
+                  convolve(D, vertical_edge[::-1, ::-1])))
+```
+
+```text
+True
+```
+
+## A small network for digits
+
+I train a small network on the same 8 by 8 digits as the softmax post. One image changes size like this on its way through:
+
+| After | Size |
+| --- | --- |
+| input image | 1 × 8 × 8 |
+| first convolution, 32 filters | 32 × 8 × 8 |
+| second convolution, 64 filters | 64 × 8 × 8 |
+| the largest number of each map | 64 |
+| `Linear` | 10 scores |
+
+How the second layer filters 32 maps at once is explained in the [next post](/en/writing/convolutional-neural-networks/). What matters here is the row near the end: each filter is left with exactly one number.
 
 ```python
 from sklearn.datasets import load_digits
@@ -234,7 +311,14 @@ shifted down 1 px: 71.8%
 19466 parameters
 ```
 
-Shifted right by one pixel, it still gets 98.0%. The deciding line is `AdaptiveMaxPool2d(1)`, which keeps only the largest value over the whole image for each filter in the second layer. The network knows whether a curve is there and doesn't care where.
+Shifted right by one pixel, it still gets 98.0%. The deciding line is `AdaptiveMaxPool2d(1)`, which keeps only the largest value over the whole image for each filter in the second layer.
+
+```text
+original        0 2 7 3 0    largest 7
+shifted right   0 0 2 7 3    largest 7
+```
+
+Convolution makes the response move along with the image, which is equivariance. Taking the maximum throws the position away, and the result stays the same. That second property is called **invariance**. The network knows whether a curve is there and hardly cares where, as long as the curve still fits inside the image.
 
 <Visual id="shifted-digit" />
 

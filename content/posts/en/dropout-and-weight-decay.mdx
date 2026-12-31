@@ -47,6 +47,8 @@ X_val = train_set.data[50000:].float() / 255
 y_val = train_set.targets[50000:]
 ```
 
+The `fit` function below has three switches, one for each way of fighting overfitting: `p` for dropout, `wd` for weight decay, and `augment` for changing the images. In the first run all three are off. `AdamW` with `wd=0` is the same as [Adam](/en/writing/momentum-and-adam/).
+
 ```python
 def build(p):
     return nn.Sequential(
@@ -110,11 +112,11 @@ data: |
 caption: 'Figure 1. From epoch 10, the loss on new images goes up while the loss on the training images keeps falling.'
 ```
 
-The network has over 260,000 parameters for 1,000 images, so it practically memorizes the training set. One thing looks odd. From epoch 10 to 40, the loss on new images rises from 0.592 to 0.800, yet accuracy doesn't drop. The network gets about as many images wrong, only it's more certain when it does. [Cross-entropy](/en/writing/cross-entropy-loss/) punishes confident mistakes very hard.
+The network has over 260,000 parameters for 1,000 images, so it practically memorizes the training set. One thing looks odd. From epoch 10 to 40, the loss on new images rises from 0.592 to 0.800, yet accuracy doesn't drop. The network gets about as many images wrong, only it's more certain when it does. I checked this on just the images it gets wrong: at epoch 10 it gives its wrong answer a probability of 65% on average, and by epoch 40 about 80%. [Cross-entropy](/en/writing/cross-entropy-loss/) punishes confident mistakes very hard. Giving the true label a probability of 0.1 costs $-\log0.1\approx2.3$. Giving it 0.001 costs 6.9, three times as much, and yet accuracy counts both as one wrong image.
 
 ## Dropout
 
-At each training step, **dropout** turns off a random share of the units.
+At each training step, **dropout** turns off a random share of the units, drawn separately for every image in the batch.
 
 ```python
 def dropout(H, p, train):
@@ -137,7 +139,7 @@ tensor([[0., 2., 0., 0., 0., 2., 0., 2.],
 
 <Visual id="random-off" />
 
-Some units are missing at every step, so no unit can rely entirely on another one. In actual use they are all on. Dividing by $1 - p$ keeps the average the same, so the next layer sees no difference between the two modes. Let $h$ be the value of a unit and $r$ a random number that is 1 with probability $1-p$ and 0 with probability $p$. Then
+Some units are missing at every step, so no unit can rely entirely on another one. In actual use they are all on. Dividing by $1 - p$ keeps the average the same, so the next layer gets numbers of the same size in both modes. Let $h$ be the value of a unit and $r$ a random number that is 1 with probability $1-p$ and 0 with probability $p$. Then
 
 $$
 \tilde h=\frac{r\,h}{1-p},\qquad
@@ -146,7 +148,40 @@ $$
 
 The mean stays the same, but there is extra variance: $\mathbb E[\tilde h^2]=\frac{h^2}{1-p}$, so $\operatorname{Var}(\tilde h)=\frac{p}{1-p}h^2$. With $p=0.5$, the standard deviation of the noise equals $|h|$. The louder a unit is, the noisier it gets, and a network that wants stable predictions has to spread the work over many units.
 
-There's another way to see it. Each pattern of switched-off units is a smaller network. A hidden layer of 256 units has $2^{256}$ of them, all sharing the same weights, and every training step updates one picked at random. Turning everything on in actual use is a cheap approximation to averaging them all, in the spirit of [bagging](/en/writing/bagging/). Because there are two modes, you have to remember `m.eval()` here too, as with [BatchNorm](/en/writing/batch-and-layer-normalization/).
+For linear regression, you can work out exactly what dropout penalizes. Switch off columns of $x$ at random and the prediction becomes $\tilde y=\sum_j\tilde x_jw_j$. Its mean is still $x\cdot w$. As for the variance, the columns are switched off independently, so their variances add up, and multiplying a number by $w_j$ multiplies its variance by $w_j^2$:
+
+$$
+\operatorname{Var}(\tilde y)=\sum_jw_j^2\operatorname{Var}(\tilde x_j)=\frac{p}{1-p}\sum_jw_j^2\,x_j^2 .
+$$
+
+The last step uses $\operatorname{Var}(\tilde x_j)=\frac p{1-p}x_j^2$ from just above. The error $y-\tilde y$ has mean $y-x\cdot w$ and the same variance as $\tilde y$, since $y$ is fixed. The mean of a square is the square of the mean plus the variance, so the average loss is
+
+$$
+\mathbb E\bigl[(y-\tilde y)^2\bigr]=(y-x\cdot w)^2+\frac{p}{1-p}\sum_jx_j^2\,w_j^2 .
+$$
+
+The extra part is a penalty on $w_j^2$, like [Ridge](/en/writing/regularization-ridge-lasso-elastic-net/), except that columns with large values are penalized more. To test it, I drop columns 20,000 times and take the average:
+
+```python
+torch.manual_seed(0)
+A, w = torch.randn(200, 5), torch.randn(5)
+b = torch.randn(200)
+measured = sum(((b - dropout(A, 0.5, True) @ w) ** 2).sum()
+               for _ in range(20_000)) / 20_000
+plain = ((b - A @ w) ** 2).sum()
+penalty = (A**2 @ w**2).sum()      # p / (1 - p) = 1
+print(f"measured {measured:.0f}, "
+      f"formula {plain + penalty:.0f}, "
+      f"no dropout {plain:.0f}")
+```
+
+```text
+measured 2091, formula 2089, no dropout 1111
+```
+
+A network with several layers has no formula this neat, but the idea carries over.
+
+There's another way to see it. Take a layer with only two units, A and B. There are four patterns: both on, only A, only B, and neither. Each pattern is a smaller network, and all four share one set of weights. A hidden layer of 256 units has $2^{256}$ of them. During training, each image goes through one picked at random. In actual use only a single network runs, with every unit on, and it approximates the average of all the smaller ones, in the spirit of [bagging](/en/writing/bagging/). Because there are two modes, you have to remember `m.eval()` here too, as with [BatchNorm](/en/writing/batch-and-layer-normalization/).
 
 ## Weight decay and shifted images
 
@@ -158,7 +193,7 @@ $$
 
 Before following $g$, every weight shrinks a little, which is where the name comes from.
 
-With [Adam](/en/writing/momentum-and-adam/) the two ways of writing it are no longer the same. If $\lambda w$ is added to the gradient, it also gets divided by $\sqrt{\hat s}$, so weights with large gradients are pulled back less. `AdamW` separates the two: it multiplies $w$ by $1-\eta\lambda$ first and then takes the Adam step. I use $\eta=0.001$ and $\lambda=3$, which shrinks weights by 0.3% per step. Over 800 steps, a weight that no gradient holds in place is left with $0.997^{800}\approx9\%$.
+With [Adam](/en/writing/momentum-and-adam/) the two ways of writing it are no longer the same. If $\lambda w$ is added to the gradient, it goes into both $m$ and $s$ and is then divided by $\sqrt{\hat s}$, so each weight is pulled back by a different amount, depending on the size of its gradient. `AdamW` separates the two: it multiplies $w$ by $1-\eta\lambda$ first and then takes the Adam step. I use $\eta=0.001$ and $\lambda=3$, which shrinks weights by 0.3% per step. Over 800 steps, a weight that no gradient holds in place is left with $0.997^{800}\approx9\%$.
 
 The third method is **data augmentation**, which shows the network slightly different versions of the images it already has. I only shift them by at most one pixel.
 
@@ -168,7 +203,12 @@ def shift(images):  # shift by up to 1 pixel
     return images.roll((dy, dx), dims=(1, 2))
 ```
 
-I run each setup twice and average the results. The last column is the accuracy when the new images are shifted two pixels to the right.
+I run each setup twice and average the results. The table has four columns that answer four questions:
+
+- **train**: how well does the network know its training images? A high number here isn't what I'm after.
+- **new**: how many images it hasn't seen does it get right?
+- **loss**: on new images, how heavily are its probabilities penalized?
+- **shifted 2 px**: how many are still right when the new images move two pixels to the right?
 
 ```python
 RESULTS = {}
@@ -198,9 +238,9 @@ dropout + shift: train 87.7%, new 80.1%, loss 0.55, shifted 2 px 68.7%
 
 <Visual id="loss-new-images" />
 
-The "new" column is a bit disappointing. Everything is around 80%, and a difference of a point or two is within the noise. The other two columns are where things change. The loss goes from 0.82 to 0.55, meaning the probabilities are more trustworthy. And when the images are off-center, the plain network is down to 55.4%, while the one used to seeing shifted images keeps 68.7%.
+The "new" column is a bit disappointing. Everything is around 80%, and with two runs each I wouldn't read anything into a point or two. The other two columns are where things change. With dropout alone, the share of correct images hardly moves (81.1% and 80.7%), but the loss goes from 0.82 to 0.67. On just the images it gets wrong, the network gives its answer about 73% on average, instead of 80%. Together with shifting it goes down to 0.55. When the images are off-center, the plain network is down to 55.4%, the one that saw shifted images in training keeps 62.8%, and adding dropout brings it to 68.7%.
 
-So the choice depends on what you're worried about. If the probabilities feed into decisions, dropout and weight decay are useful. If you know that real images will be shifted, rotated, or darker, put exactly those changes into training. The changes have to resemble something that can happen. Mirroring a photo of a cat is fine, mirroring a digit isn't.
+So the choice depends on what you're worried about. If the probabilities feed into decisions, dropout and weight decay are useful (whether 80% from the network really means 80% has to be measured separately, as in the [metrics post](/en/writing/classification-metrics/)). If you know that real images will be shifted, rotated, or darker, put exactly those changes into training. The changes have to resemble something that can happen. Mirroring a photo of a cat is fine, mirroring a digit isn't.
 
 ## More data does better
 
@@ -217,7 +257,7 @@ print(f"5,000 images, nothing extra: {log5[-1][3]:.1%}, "
 5,000 images, nothing extra: 85.4%, loss 0.51
 ```
 
-Five thousand images with none of the above beat every one of them. If labeling a few thousand more is within reach, that's usually the thing to do first.
+On the new images, five thousand training images with none of the above beat every one of them. If labeling a few thousand more is within reach, that's usually the thing to do first.
 
 ## Limits
 

@@ -35,7 +35,7 @@ Gradient descent has exactly one number to choose, the learning rate, and it app
 
 ## The ravine
 
-I take a simple loss with two weights that is 40 times steeper along $w_2$ than along $w_1$. Drawn out, it looks like a long, narrow ravine.
+I take a simple loss with two weights that curves 40 times more along $w_2$ than along $w_1$. Drawn out, it looks like a long, narrow ravine.
 
 ```python title="adam.py"
 import numpy as np
@@ -71,7 +71,28 @@ $$
 
 This goes to 0 when $|1-\text{lr}\,\lambda|<1$, which means $0<\text{lr}<2/\lambda$. The steep direction sets the largest usable learning rate: along $w_2$, $\lambda=40$, so anything above $2/40=0.05$ flies off. But with a rate that small, the gentle direction $w_1$ barely moves. At 0.02 it still has $0.98^{50}\approx0.364$ of the way left after 50 steps, and $-9\times0.364\approx-3.28$ is what the code printed.
 
-A narrower ravine is worse. Even with the best possible rate, the one that shrinks both directions equally fast, each step only shrinks them by a factor of $\frac{\kappa-1}{\kappa+1}$, where $\kappa=\lambda_{\max}/\lambda_{\min}$. Here $\kappa=40$ and the factor is $39/41\approx0.95$.
+So what is the best rate? Here are a few, with the number that multiplies the distance along each direction at every step:
+
+| lr | Along $w_1$: $\lvert1-\text{lr}\rvert$ | Along $w_2$: $\lvert1-40\,\text{lr}\rvert$ | Slower one |
+| --- | --- | --- | --- |
+| 0.02 | 0.98 | 0.2 | 0.98 |
+| 0.04 | 0.96 | 0.6 | 0.96 |
+| 0.0488 | 0.951 | 0.952 | 0.952 |
+| 0.0495 | 0.951 | 0.98 | 0.98 |
+
+The slower direction decides how soon we arrive. A larger rate speeds up $w_1$, but from some point on $w_2$ starts jumping between the two walls and slows down. The best spot is where both are equally fast. By then $1-\text{lr}\,\lambda_{\max}$ is negative, so its absolute value is $\text{lr}\,\lambda_{\max}-1$:
+
+$$
+1-\text{lr}\,\lambda_{\min}=\text{lr}\,\lambda_{\max}-1,
+$$
+
+which gives $\text{lr}=2/(\lambda_{\min}+\lambda_{\max})$. Putting that back in, each step multiplies the distance to the goal by
+
+$$
+1-\frac{2\lambda_{\min}}{\lambda_{\min}+\lambda_{\max}}=\frac{\lambda_{\max}-\lambda_{\min}}{\lambda_{\max}+\lambda_{\min}}=\frac{\kappa-1}{\kappa+1},\qquad \kappa=\frac{\lambda_{\max}}{\lambda_{\min}} .
+$$
+
+Here $\kappa=40$ and the factor is $39/41\approx0.95$. However well I choose, the slowest direction only gets 5% closer per step, and a narrower ravine (a larger $\kappa$) is worse.
 
 The loss of a real neural network has many ravines like this one, because its weights affect the output to very different degrees.
 
@@ -105,11 +126,32 @@ $$
 v_t=g_t+\beta g_{t-1}+\beta^2g_{t-2}+\dots
 $$
 
-Along $w_1$ the gradient always points the same way. If they were all equal, the sum would be $g(1+\beta+\beta^2+\dots)$, so the velocity builds up, to at most about $1/(1-\beta) = 10$ times. Along $w_2$ the gradient keeps changing sign, so the steps partly cancel out. With the same rate of 0.02, SGD is still 3.3 away after 50 steps and momentum is 0.7 away.
+Here are the first three steps by hand along $w_1$, where the gradient is $w$ itself, with a rate of 0.02:
+
+| Step | Gradient | Velocity $v$ | New $w$ | Plain SGD |
+| --- | --- | --- | --- | --- |
+| 1 | −9 | −9 | −8.82 | −8.82 |
+| 2 | −8.82 | 0.9 · (−9) − 8.82 = −16.92 | −8.48 | −8.64 |
+| 3 | −8.48 | 0.9 · (−16.92) − 8.48 = −23.71 | −8.01 | −8.47 |
+
+The gradient keeps pointing the same way, so the velocity builds up and each step is longer than the last. If the gradient stayed at $g$ forever, the sum would be $g(1+\beta+\beta^2+\dots)$, which makes the velocity at most $1/(1-\beta) = 10$ times the gradient. Along $w_2$ the gradient often changes sign, so the steps partly cancel out. With the same rate of 0.02, SGD is still 3.3 away after 50 steps and momentum is 0.7 away.
+
+Exactly how much faster it is can be worked out, but it takes a quadratic equation and complex numbers. I put that [near the end](#how-much-faster-is-momentum), and you can read about Adam first.
 
 ## Adam: a step size for each weight
 
-**Adam** keeps one more thing, the average of the squared gradient. It says whether the gradient of this weight is usually large or small. Dividing the step by the square root of that number gives every weight a step of about the same size. For each weight:
+At the starting point the gradient is $(-9,\ 60)$. The two numbers say which way to go, but their sizes only reflect how steep that spot is, and a single rate hardly suits both. **Adam** divides each gradient by its own usual size:
+
+$$
+\frac{-9}{\sqrt{(-9)^2}}=-1,\qquad \frac{60}{\sqrt{60^2}}=1 .
+$$
+
+Now both weights get steps of the same length. During training the gradient changes at every step, so Adam uses averages. For each weight it keeps two numbers:
+
+- $m$ is the average gradient and gives the direction, like the velocity in momentum.
+- $s$ is the average squared gradient and says how large the gradient usually is here.
+
+Both slowly forget the past. Each step keeps a share $\beta$ of the old value and mixes in $1-\beta$ of the new one. The step is $m$ divided by $\sqrt s$. The hats in the formula are a small correction for the first few steps, which I explain right after the code.
 
 $$
 \begin{aligned}
@@ -143,7 +185,7 @@ print(d[-1].round(3))
 [0.031 0.014]
 ```
 
-The first step is 0.5 in both directions, exactly the learning rate, even though the gradients there are −9 and 60. With Adam, the learning rate is more or less the length of each step.
+The first step is 0.5 in both directions, equal to the learning rate (ignoring the tiny $\epsilon$), even though the gradients there are −9 and 60. With Adam, the learning rate sets the scale of the steps. Later steps can be shorter: when the gradient keeps changing sign, its values cancel out in $m$ but not in $s$.
 
 The two divisions by $1-\beta^t$ correct the beginning. Since $m$ and $s$ start at 0, they are far too low for the first few steps. How low can be worked out by unrolling the recursion:
 
@@ -153,7 +195,7 @@ $$
 
 If the gradient were always $g$, the geometric sum gives $m_t=(1-\beta_1^t)\,g$. Dividing by $1-\beta_1^t$ gives back exactly $g$, and the divisor approaches 1 as training goes on.
 
-In the very first step, $\hat m_1=g$ and $\hat s_1=g^2$, so the step is $\text{lr}\cdot g/|g|$. Its length is exactly the learning rate, like the two 0.5s above. Without the correction, $m_1=0.1g$ and $\sqrt{s_1}=\sqrt{0.001}\,|g|\approx0.032|g|$, and the first step would be 3.2 times too long.
+In the very first step, $\hat m_1=g$ and $\hat s_1=g^2$, so $w$ changes by $-\text{lr}\cdot g/|g|$. The length is the learning rate and the direction is opposite to $g$, like the $0.5$ and $-0.5$ above. Without the correction, $m_1=0.1g$ and $\sqrt{s_1}=\sqrt{0.001}\,|g|\approx0.032|g|$, and the first step would be about 3.2 times too long.
 
 <Visual id="three-paths" />
 
@@ -183,7 +225,7 @@ Adam True
 
 ## On clothing images
 
-Two weights are easy to look at, but I want to know whether this happens in a real network. It's the same 101,770-parameter network from the [previous post](/en/writing/pytorch-training-loop/), trained quickly on 20,000 images.
+Two weights are easy to look at, but I want to know whether this happens in a real network. It's the same 101,770-parameter network from the [previous post](/en/writing/pytorch-training-loop/), trained quickly on 20,000 images. The `run` function takes a type of optimizer and its settings. `torch.randperm(...).split(128)` shuffles and cuts batches, the same job as `DataLoader`. Cutting 20,000 images into batches of 128 makes $\lceil20{,}000/128\rceil=157$ steps per epoch. The `schedule` changes the rate during training. It's for the next section, and for now `final=1.0` means the rate stays the same.
 
 ```python
 from torch import nn
@@ -261,11 +303,122 @@ Adam    : constant lr 85.2%, decaying 86.2%
 
 SGD gains the most, more than 4 points. For momentum and Adam the difference is within about one point, and I wouldn't conclude anything from that. In longer runs with bigger networks, lowering the rate usually matters more than it does here.
 
+## How much faster is momentum?
+
+This part goes back to the ravine with two weights and has more math than the rest of the post.
+
+**Removing the velocity.** Along a direction with curvature $\lambda$, the gradient is $\lambda w_t$. The previous step gives $\text{lr}\cdot v_t=w_{t-1}-w_t$. Substituting that into the next step makes $v$ disappear:
+
+$$
+w_{t+1}=w_t-\text{lr}\,(\beta v_t+\lambda w_t)=(1+\beta-\text{lr}\,\lambda)\,w_t-\beta\,w_{t-1}.
+$$
+
+Each number now comes from the two before it, so $w_0$ and $w_1$ determine the whole sequence. Since $v$ starts at 0, the first step is the same as SGD: $w_1=(1-\text{lr}\,\lambda)\,w_0$.
+
+**Trying $r^t$.** With SGD every step multiplies by the same number, which gives a sequence of the form $r^t$. I try that form here. Put in $w_t=r^t$ and divide by $r^{t-1}$:
+
+$$
+r^2-(1+\beta-\text{lr}\,\lambda)\,r+\beta=0 .
+$$
+
+A quadratic equation has two roots, $r_1$ and $r_2$. The sequence $r_1^t$ satisfies the formula, so does $r_2^t$, and so does any combination $Ar_1^t+Br_2^t$. It still has to match the first two numbers:
+
+$$
+A+B=w_0,\qquad Ar_1+Br_2=w_1 .
+$$
+
+When $r_1\ne r_2$, this can always be solved. And since the first two numbers determine the whole sequence, $w_t$ is exactly $Ar_1^t+Br_2^t$.
+
+**When the roots are complex.** With $\beta=0.9$ and a rate of 0.02, the middle coefficient is 1.88 along $w_1$ and 1.1 along $w_2$. Their squares are 3.53 and 1.21, both below $4\beta=3.6$, so in both directions the roots are a pair of complex conjugates. Their product is $\beta$, and conjugates have the same size, so that size is $\sqrt\beta$. Written with an angle, the roots are $\sqrt\beta\,(\cos\theta\pm i\sin\theta)$.
+
+Multiplying two complex numbers multiplies their sizes and adds their angles. Squaring, for example:
+
+$$
+(\cos\theta+i\sin\theta)^2=\cos^2\theta-\sin^2\theta+2i\sin\theta\cos\theta=\cos2\theta+i\sin2\theta .
+$$
+
+After $t$ multiplications, the angle is $t\theta$ and the size $\beta^{t/2}$. The imaginary parts of the two roots cancel, because $w_t$ is real, and what's left is
+
+$$
+w_t=\beta^{t/2}\bigl(A\cos t\theta+B\sin t\theta\bigr),\qquad
+\cos\theta=\frac{1+\beta-\text{lr}\,\lambda}{2\sqrt\beta} .
+$$
+
+The part in parentheses is a wave, which is why the path of momentum swings from side to side. The part $\beta^{t/2}$ is an envelope that squeezes the wave, shrinking by $\sqrt{0.9}\approx0.949$ per step. In any single step, $w$ may shrink more than that, or less, or even grow while the wave is rising. In the long run the envelope decides, and it's the same for the steep direction and the gentle one.
+
+Setting $t=0$ gives $A=w_0$, and $B$ follows from $w_1$. Checked against the step-by-step result from earlier:
+
+```python
+def formula(w0, curve, lr, beta, t):
+    root = np.sqrt(beta)
+    angle = np.arccos((1 + beta - lr * curve) / (2 * root))
+    w1 = (1 - lr * curve) * w0
+    B = (w1 / root - w0 * np.cos(angle)) / np.sin(angle)
+    wave = w0 * np.cos(t * angle) + B * np.sin(t * angle)
+    return root**t * wave
+
+last = [formula(w0, curve, 0.02, 0.9, 50)
+        for w0, curve in [(-9.0, 1), (1.5, 40)]]
+print(np.round(last, 3))
+```
+
+```text
+[-0.665 -0.072]
+```
+
+**Choosing both the rate and $\beta$.** For the envelope to shrink fast, $\sqrt\beta$ has to be small. But the formula above only holds when the roots are complex, which means $|1+\beta-\text{lr}\,\lambda|<2\sqrt\beta$. Remove the absolute value and rearrange, noticing that $1+\beta\pm2\sqrt\beta=(1\pm\sqrt\beta)^2$:
+
+$$
+(1-\sqrt\beta)^2<\text{lr}\,\lambda<(1+\sqrt\beta)^2 .
+$$
+
+All directions share one rate, so both $\text{lr}\,\lambda_{\min}$ and $\text{lr}\,\lambda_{\max}$ have to fit in this range. The smaller $\beta$ is, the narrower the range. When it's just wide enough for both, the two directions sit right at its ends:
+
+$$
+\text{lr}\,\lambda_{\min}=(1-\sqrt\beta)^2,\qquad \text{lr}\,\lambda_{\max}=(1+\sqrt\beta)^2 .
+$$
+
+Dividing the second by the first and taking the square root gives $\sqrt\kappa=\frac{1+\sqrt\beta}{1-\sqrt\beta}$, or
+
+$$
+\sqrt\beta=\frac{\sqrt\kappa-1}{\sqrt\kappa+1} .
+$$
+
+Compared with $\frac{\kappa-1}{\kappa+1}$ for SGD, $\kappa$ has become $\sqrt\kappa$. A ravine with a ratio of 40 looks to momentum like one with a ratio of 6.3, and in the long run the factor per step is 0.73 instead of 0.95.
+
+Could some other choice do better, real roots included? No. Let $\rho<1$ be the size of the largest root over all directions. The two roots have sum $1+\beta-\text{lr}\,\lambda$ and product $\beta$, so
+
+$$
+(1-r_1)(1-r_2)=1-(1+\beta-\text{lr}\,\lambda)+\beta=\text{lr}\,\lambda .
+$$
+
+Both roots are within $\rho$ of 0, so their distance from 1 is at least $1-\rho$ and at most $1+\rho$. That puts $\text{lr}\,\lambda$ between $(1-\rho)^2$ and $(1+\rho)^2$. Apply this to $\lambda_{\max}$ and $\lambda_{\min}$ and divide, and you get $\kappa\le\left(\frac{1+\rho}{1-\rho}\right)^2$, or $\rho\ge\frac{\sqrt\kappa-1}{\sqrt\kappa+1}$. The choice above reaches exactly that number.
+
+Exactly at the ends, the two roots merge into a single number $r$, and $Ar^t+Br^t$ is no longer enough to match the first two numbers. The sequence then has the form $(A+Bt)\,r^t$. The factor $t$ makes the first few steps a little slower, but $r^t$ shrinks much faster than $t$ grows, so in the long run it's still 0.73.
+
+```python
+root = np.sqrt(40)
+beta = ((root - 1) / (root + 1)) ** 2
+lr = (2 / (root + 1)) ** 2         # (1 - sqrt(beta))² / 1
+print(f"beta {beta:.2f}, lr {lr:.3f}")
+for name, d in [("SGD", sgd(start, 2 / 41, 50)),
+                ("momentum", momentum(start, lr, 50, beta))]:
+    print(f"{name:8s}: {np.linalg.norm(d[-1]):.5f} away")
+```
+
+```text
+beta 0.53, lr 0.075
+SGD     : 0.74857 away
+momentum: 0.00002 away
+```
+
+Nobody knows $\kappa$ for a real network, so people usually keep $\beta=0.9$ and search over the rate.
+
 ## Limits
 
 I measured after a few epochs, which means I measured who is fast at the start. There are problems, especially with images, where SGD with momentum trained for long enough ends up better on the test set than Adam. If there's time, try both, and always try a few learning rates before comparing.
 
-No optimizer can rescue a gradient that is zero. The [next post](/en/writing/vanishing-gradients-and-initialization/) stacks ten layers on top of each other and runs into exactly that.
+Some problems don't go away with another optimizer. The [next post](/en/writing/vanishing-gradients-and-initialization/) stacks ten layers on top of each other, and by the time the gradient reaches the first one, it's hundreds of thousands of times smaller.
 
 ## Further reading
 

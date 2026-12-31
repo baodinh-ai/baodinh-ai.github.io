@@ -49,7 +49,7 @@ X_test = (thi.data.flatten(1).float() / 255 - 0.286) / 0.353
 y, y_test = hoc.targets[:20000], thi.targets
 ```
 
-Mạng gồm nhiều khối, mỗi khối có hai lớp tuyến tính. Khác biệt duy nhất nằm ở chỗ `x + ra`.
+Để chỉ nhìn vào đường tắt, bài này quay về các lớp `Linear`, không dùng tích chập. Mạng gồm nhiều khối, mỗi khối có hai lớp `Linear`, nhận vào 64 số và trả ra 64 số, nhờ vậy mới cộng đầu vào với đầu ra được. Khác biệt duy nhất giữa hai mạng nằm ở chỗ `x + ra`. Mình đếm độ sâu theo số lớp `Linear`: 20 khối thì có $1+20\times2+1=42$ lớp.
 
 ```python
 class Khoi(nn.Module):
@@ -123,11 +123,19 @@ data: |
 caption: 'Hình 2. Mạng sâu hơn mà học kém hơn ngay trên dữ liệu đã thấy.'
 ```
 
+Con số của mạng 42 lớp thay đổi khá nhiều giữa các lần chạy, nên mình chạy thêm với seed từ 0 tới 4 trong một môi trường khác. Trên tập train, không có đường tắt thì được từ 18% tới 46%, có đường tắt thì từ 70% tới 82%. Tính cả bảng ở trên, bản không có đường tắt lần nào cũng kém hẳn.
+
 Nhìn vào cột train. Nếu mạng 42 lớp kém trên tập test thì có thể nghi overfit, nhưng ở đây nó kém ngay trên những ảnh nó được học. Về lý thuyết, mạng 42 lớp làm được mọi thứ mạng 6 lớp làm được: chỉ cần 36 lớp thừa chép nguyên đầu vào sang đầu ra. Nhưng học được cách chép nguyên bằng hai ma trận và một ReLU lại không dễ.
 
-Đường tắt làm việc chép đó thay cho mạng. Khối chỉ phải học phần $F(x)$ cần thêm vào. Khi không có gì để thêm, $F$ gần 0 là đủ, và dễ hơn nhiều.
+Đường tắt làm việc chép đó thay cho mạng. Giả sử đầu vào là 10 và đầu ra tốt nhất là 10,2. Khối thường phải học cách biến 10 thành 10,2. Khối có đường tắt đã có sẵn số 10, nên $F(x)$ chỉ cần trả về 0,2. Còn nếu tốt nhất là giữ nguyên, thì $F$ chỉ cần trả về 0 với mọi đầu vào. Việc đó dễ: hai số nhân và cộng $\gamma$, $\beta$ của [BatchNorm](/vi/writing/batch-and-layer-normalization/) cuối khối bằng 0 là xong.
 
 ## Gradient có một lối đi thẳng
+
+Mình muốn biết lúc chưa train, mỗi khối nhận được gradient lớn cỡ nào. Trong mỗi khối, mình lấy ma trận trọng số $W$ của lớp `Linear` đầu tiên, tính gradient của loss theo nó, rồi gom cả bảng gradient thành một số bằng căn của tổng bình phương:
+
+$$
+\lVert\nabla_W L\rVert=\sqrt{\sum_{j,c}\left(\frac{\partial L}{\partial W_{jc}}\right)^2} .
+$$
 
 ```python
 for tat in [False, True]:
@@ -147,17 +155,45 @@ for tat in [False, True]:
 
 <Visual id="gradient-tung-khoi" />
 
-Đi ngược qua một khối có đường tắt, đạo hàm theo $x$ là $1 + F'(x)$. Số 1 đó là một lối đi thẳng từ loss về tới lớp đầu, không phải nhân qua các ma trận trọng số.
+Không có đường tắt thì khối đầu nhận gradient gấp gần nghìn lần khối cuối. Có đường tắt thì chỉ hơn chừng mười lần.
 
-Với vector, $F'(x)$ là một ma trận $J$ chứa đạo hàm của từng đầu ra theo từng đầu vào, và số 1 thành ma trận đơn vị $I$. Tạm bỏ qua ReLU sau dấu cộng. Qua ba khối, gradient được nhân với
+Vì sao? Mình vừa đo gradient theo trọng số. Với một lớp $z=wx$ thì $\frac{\partial L}{\partial w}=\frac{\partial L}{\partial z}\,x$, nên nó phụ thuộc vào đầu vào $x$ và vào $\frac{\partial L}{\partial z}$, thứ phải đi ngược qua mọi khối phía sau mới tới nơi. Phần $x$ được BatchNorm giữ cho không lớn hẳn lên, còn phần sau mới là chỗ dễ phình hay teo. Vậy hãy xem mỗi khối làm gì với gradient đi qua nó.
+
+Tạm bỏ qua ReLU sau dấu cộng, và bắt đầu với trường hợp mỗi khối chỉ xử lý một con số. Khối tính $y=x+F(x)$, nên đạo hàm là $1+F'(x)$. Ví dụ $F(x)=2x$ thì $y=3x$, đạo hàm là $1+2$. Nối hai khối thì nhân hai đạo hàm:
+
+$$
+(1+F_2')(1+F_1')=1+F_1'+F_2'+F_2'F_1' .
+$$
+
+Bốn số hạng là bốn đường gradient có thể đi về: nhảy qua cả hai khối, chui qua khối 1, chui qua khối 2, chui qua cả hai. Số 1 là lối đi thẳng, không phải nhân với trọng số nào.
+
+Trong mạng thật, mỗi khối nhận 64 số và trả ra 64 số. "Đạo hàm" khi đó là một bảng, cho biết từng đầu ra đổi bao nhiêu theo từng đầu vào. Bảng này gọi là **ma trận Jacobian**. Với hai số vào, hai số ra:
+
+$$
+J=\begin{bmatrix}
+\partial F_1/\partial x_1&\partial F_1/\partial x_2\\
+\partial F_2/\partial x_1&\partial F_2/\partial x_2
+\end{bmatrix}.
+$$
+
+Ví dụ $F(x)=(2x_1+x_2,\ 3x_2)$. Thêm đường tắt thì $y=x+F(x)=(3x_1+x_2,\ 4x_2)$, và hai bảng đạo hàm là
+
+$$
+J=\begin{bmatrix}2&1\\0&3\end{bmatrix},\qquad
+\begin{bmatrix}3&1\\0&4\end{bmatrix}=I+J .
+$$
+
+Phần chép nguyên $x$ góp vào ma trận đơn vị $I$, vì mỗi đầu ra chỉ đổi theo đúng đầu vào của nó. Gradient đi ngược thì được nhân với bảng này. Viết gradient thành một hàng $g$, như mỗi hàng của $D$ ở [bài lan truyền ngược](/vi/writing/backpropagation/), thì qua khối nó thành $g(I+J)=g+gJ$: nguyên vẹn $g$, cộng thêm phần đi qua $F$. Với ba khối:
 
 $$
 (I+J_3)(I+J_2)(I+J_1)=I+(J_1+J_2+J_3)+(J_3J_2+J_3J_1+J_2J_1)+J_3J_2J_1 .
 $$
 
-Mạng thường chỉ có số hạng cuối cùng. Có đường tắt thì gradient đi về theo mọi con đường: nhảy qua hết, chui qua một khối, qua hai khối, hay qua cả ba. Lấy số cho dễ thấy: nếu mỗi khối nhân gradient với 0,1 thì 20 khối nối tiếp còn $10^{-20}$, còn với đường tắt là $1{,}1^{20}\approx6{,}7$.
+Mạng thường chỉ có số hạng cuối cùng. Có đường tắt thì gradient đi về theo mọi con đường, từ nhảy qua hết tới chui qua cả ba. Lấy số cho dễ thấy: nếu mỗi khối nhân gradient với 0,1 thì 20 khối nối tiếp còn $10^{-20}$, còn với đường tắt là $1{,}1^{20}\approx6{,}7$. Lối đi thẳng không hứa là gradient luôn đẹp. $F'=2$ thì có đường tắt lại thành 3, và $F'=-1$ thì tổng bằng 0. Nó chỉ giữ cho gradient không phải sống nhờ hoàn toàn vào một tích dài.
 
-ReLU sau dấu cộng cũng chen vào lối đi thẳng này, nơ-ron nào tắt thì lối của nó bị chặn. Bản cải tiến sau này của ResNet dời ReLU và BatchNorm vào trong $F$ để lối đi hoàn toàn trống. Không có nó thì gradient lần này phình ra gần nghìn lần sau 20 khối. [Lần trước](/vi/writing/vanishing-gradients-and-initialization/) với sigmoid thì nó teo lại. Hai chuyện ngược nhau, cùng một nguyên nhân là phép nhân lặp đi lặp lại.
+ReLU sau dấu cộng cũng chen vào lối đi thẳng này, nơ-ron nào tắt thì lối của nó bị chặn. Bản cải tiến sau này của ResNet dời ReLU và BatchNorm vào trong $F$ để lối đi hoàn toàn trống. 
+
+Không có đường tắt thì gradient trong bài này phình ra khi đi về phía đầu mạng. [Lần trước](/vi/writing/vanishing-gradients-and-initialization/) với sigmoid thì nó teo lại. Hai chuyện ngược nhau, cùng một nguyên nhân là phép nhân lặp đi lặp lại.
 
 ## Bỏ hẳn một khối
 
@@ -187,7 +223,7 @@ bỏ khối  7: 80.7%
 bỏ khối 10: 81.2%
 ```
 
-Kết quả gần như không đổi, có lúc còn nhích lên. Mất một khối là mất một số hạng của tổng, và các khối sau nhận được đầu vào chỉ hơi khác. Với một mạng thường, tháo một lớp ở giữa thì các lớp sau nhận được thứ hoàn toàn lạ.
+Kết quả gần như không đổi, có lúc còn nhích lên. Mất một khối là mất một số hạng của tổng, và các khối sau nhận đầu vào khác đi: bỏ $F_0$ thì $F_1(x_0+F_0(x_0))$ cũng thành $F_1(x_0)$. Vậy nên không có gì bảo đảm là vô hại. Mình đo thử trên một mạng train y như vậy: phần mỗi khối thêm vào chỉ dài bằng khoảng 30% đầu vào của nó, nên mất đi một phần thì phần còn lại vẫn đủ dùng. Với một mạng thường, tháo một lớp ở giữa thì các lớp sau nhận được thứ hoàn toàn lạ.
 
 ## Giới hạn
 

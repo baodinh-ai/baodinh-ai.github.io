@@ -48,7 +48,7 @@ X_test = (
 y, y_test = train_set.targets[:20000], test_set.targets
 ```
 
-The network is made of blocks with two linear layers each. The only difference is in `x + out`.
+To look at the shortcut alone, this post goes back to `Linear` layers, without convolution. The network is made of blocks. Each has two `Linear` layers, takes 64 numbers in and gives 64 numbers out, which is what makes it possible to add the input to the output. The only difference between the two networks is in `x + out`. I count depth in `Linear` layers: 20 blocks make $1+20\times2+1=42$ layers.
 
 ```python
 class Block(nn.Module):
@@ -122,11 +122,19 @@ data: |
 caption: 'Figure 2. The deeper network does worse even on data it has seen.'
 ```
 
+The 42-layer numbers change quite a bit from run to run, so I also ran seeds 0 to 4 in a different environment. On the training set, the network without shortcuts lands between 18% and 46%, and the one with shortcuts between 70% and 82%. Counting the table above as well, the version without shortcuts is far behind every time.
+
 Look at the training numbers. If the 42-layer network were only bad on the test set, overfitting would be a suspect, but it's bad on the very images it learned from. In theory, 42 layers can do anything 6 layers can, as long as the 36 extra ones copy their input to their output. It turns out that learning to copy with two matrices and a ReLU isn't easy.
 
-The shortcut does the copying for the network. A block only has to learn the part $F(x)$ that should be added. When there is nothing to add, $F$ just needs to be close to 0, which is much easier.
+The shortcut does the copying for the network. Say the input is 10 and the best output is 10.2. A plain block has to learn to turn 10 into 10.2. A block with a shortcut already has the 10, so $F(x)$ only needs to return 0.2. And if the best thing is to change nothing, $F$ only needs to return 0 for every input. That's easy: it's enough for the $\gamma$ and $\beta$ of the last [BatchNorm](/en/writing/batch-and-layer-normalization/) in the block to be 0.
 
 ## A direct path for the gradient
+
+I want to know how large a gradient each block receives before any training. In each block I take the weight matrix $W$ of the first `Linear` layer, compute the gradient of the loss with respect to it, and turn that whole table into one number, the square root of the sum of squares:
+
+$$
+\lVert\nabla_W L\rVert=\sqrt{\sum_{j,c}\left(\frac{\partial L}{\partial W_{jc}}\right)^2} .
+$$
 
 ```python
 for shortcut in [False, True]:
@@ -146,17 +154,45 @@ shortcut True: block 1 7.5, block 10 1.1, block 20 0.7
 
 <Visual id="gradient-by-block" />
 
-Going backward through a block with a shortcut, the derivative with respect to $x$ is $1 + F'(x)$. That 1 is a direct path from the loss to the first layer that doesn't pass through any weight matrix.
+Without shortcuts, the first block gets a gradient almost a thousand times larger than the last one. With them it's only about ten times larger.
 
-For vectors, $F'(x)$ is a matrix $J$ holding the derivative of each output with respect to each input, and the 1 becomes the identity matrix $I$. Leave out the ReLU after the plus sign for now. Through three blocks, the gradient is multiplied by
+Why? What I just measured is the gradient with respect to weights. For a layer $z=wx$, $\frac{\partial L}{\partial w}=\frac{\partial L}{\partial z}\,x$, so it depends on the input $x$ and on $\frac{\partial L}{\partial z}$, which has to travel back through every later block to get there. BatchNorm keeps $x$ from growing much, so the second part is the one that can blow up or shrink. So the question is what each block does to a gradient passing through it.
+
+Leave out the ReLU after the plus sign for now, and start with blocks that handle a single number. The block computes $y=x+F(x)$, so its derivative is $1+F'(x)$. For example, $F(x)=2x$ gives $y=3x$, with derivative $1+2$. Two blocks in a row multiply their derivatives:
+
+$$
+(1+F_2')(1+F_1')=1+F_1'+F_2'+F_2'F_1' .
+$$
+
+The four terms are the four routes the gradient can take on its way back: skipping both blocks, going through block 1, through block 2, or through both. The 1 is the direct path, which isn't multiplied by any weight.
+
+In the real network, each block takes 64 numbers and returns 64 numbers. The "derivative" is then a table that says how much each output changes with each input. It's called the **Jacobian matrix**. With two numbers in and two out:
+
+$$
+J=\begin{bmatrix}
+\partial F_1/\partial x_1&\partial F_1/\partial x_2\\
+\partial F_2/\partial x_1&\partial F_2/\partial x_2
+\end{bmatrix}.
+$$
+
+Take $F(x)=(2x_1+x_2,\ 3x_2)$ as an example. With the shortcut, $y=x+F(x)=(3x_1+x_2,\ 4x_2)$, and the two tables of derivatives are
+
+$$
+J=\begin{bmatrix}2&1\\0&3\end{bmatrix},\qquad
+\begin{bmatrix}3&1\\0&4\end{bmatrix}=I+J .
+$$
+
+The part that copies $x$ contributes the identity matrix $I$, because each output changes only with its own input. On the way back, the gradient is multiplied by this table. Write the gradient as a row $g$, like a row of $D$ in the [backpropagation post](/en/writing/backpropagation/), and the block turns it into $g(I+J)=g+gJ$: all of $g$, plus the part that went through $F$. For three blocks:
 
 $$
 (I+J_3)(I+J_2)(I+J_1)=I+(J_1+J_2+J_3)+(J_3J_2+J_3J_1+J_2J_1)+J_3J_2J_1 .
 $$
 
-A plain network has only the last term. With shortcuts, the gradient comes back along every route: skipping everything, or going through one block, two blocks, or all three. In numbers, if each block multiplies the gradient by 0.1, twenty in a row leave $10^{-20}$, and with shortcuts it's $1.1^{20}\approx6.7$.
+A plain network has only the last term. With shortcuts, the gradient comes back along every route, from skipping everything to going through all three. In numbers, if each block multiplies the gradient by 0.1, twenty in a row leave $10^{-20}$, and with shortcuts it's $1.1^{20}\approx6.7$. The direct path doesn't promise a well-behaved gradient. With $F'=2$, the shortcut makes it 3, and with $F'=-1$ the sum is 0. It only means the gradient no longer depends entirely on one long product.
 
-The ReLU after the plus sign does get in the way of this direct path, which is blocked wherever a unit is off. A later version of ResNet moves the ReLU and BatchNorm inside $F$ to keep the path completely clear. Without the shortcut, the gradient here grows almost a thousandfold over 20 blocks. [Last time](/en/writing/vanishing-gradients-and-initialization/), with sigmoid, it shrank instead. The two problems are opposites with the same cause, multiplying over and over.
+The ReLU after the plus sign does get in the way of this direct path, which is blocked wherever a unit is off. A later version of ResNet moves the ReLU and BatchNorm inside $F$ to keep the path completely clear. 
+
+Without shortcuts, the gradient in this post grows on its way back to the start of the network. [Last time](/en/writing/vanishing-gradients-and-initialization/), with sigmoid, it shrank instead. The two problems are opposites with the same cause, multiplying over and over.
 
 ## Removing a block
 
@@ -187,7 +223,7 @@ without block  7: 80.7%
 without block 10: 81.2%
 ```
 
-The result barely changes and sometimes even goes up. Losing a block means losing one term of the sum, and the later blocks get an input that is only slightly different. In a plain network, taking out a layer in the middle would hand the later ones something they have never seen.
+The result barely changes and sometimes even goes up. Losing a block means losing one term of the sum, and the later blocks get a different input: without $F_0$, $F_1(x_0+F_0(x_0))$ becomes $F_1(x_0)$ as well. So nothing guarantees that it's harmless. I measured a network trained the same way, and what each block adds is only about 30% as long as its input, so when one part is missing, the rest is still good enough. In a plain network, taking out a layer in the middle would hand the later ones something they have never seen.
 
 ## Limits
 

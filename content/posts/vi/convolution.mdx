@@ -96,7 +96,7 @@ print(tich_chap(X, doc))
 
 Bộ lọc này lấy cột bên phải trừ đi cột bên trái. Vùng nào đều màu thì hai bên bằng nhau và kết quả là 0. Ngay chỗ tối chuyển sang sáng thì ra 36. Nó là một máy dò cạnh dọc. Xoay nó lại 90 độ thì được máy dò cạnh ngang.
 
-Giờ đến một bức ảnh thật, 427 × 640 điểm. Hai vòng lặp Python hơi chậm nên mình dùng `F.conv2d` của PyTorch, và kiểm tra là nó cho cùng kết quả.
+Giờ đến một bức ảnh thật, 427 × 640 điểm. Hai vòng lặp Python hơi chậm nên mình dùng `F.conv2d` của PyTorch, và kiểm tra là nó cho cùng kết quả. Hàm này được làm cho cả lô ảnh nhiều kênh màu, nên nó đòi ảnh có bốn chiều: (số ảnh, số kênh, cao, rộng). Mình chỉ có một ảnh xám, tức là (1, 1, 427, 640), và `[None, None]` thêm hai chiều cỡ 1 đó vào phía trước. Bộ lọc cũng cần bốn chiều, (số kênh ra, số kênh vào, 3, 3). Kết quả trả về lại có bốn chiều, và `[0, 0]` lấy ra ảnh đầu tiên, kênh đầu tiên.
 
 ```python
 import torch
@@ -119,7 +119,7 @@ True
 
 <Visual id="tim-canh" />
 
-Kết quả nhỏ hơn ảnh gốc hai hàng và hai cột, vì bộ lọc không được thò ra ngoài mép. Muốn giữ nguyên kích thước thì thêm một viền số 0 quanh ảnh, gọi là **padding**. Còn nếu mỗi lần trượt hai ô thay vì một thì kết quả nhỏ đi một nửa, bước nhảy đó gọi là **stride**.
+Kết quả nhỏ hơn ảnh gốc hai hàng và hai cột, vì bộ lọc không được thò ra ngoài mép. Muốn giữ nguyên kích thước thì thêm một viền số 0 quanh ảnh, gọi là **padding**. Còn nếu mỗi lần trượt hai ô thay vì một thì chiều cao và chiều rộng của kết quả còn khoảng một nửa. Bước nhảy đó gọi là **stride**.
 
 Gộp cả hai lại thành một công thức. Một chiều dài $n$, thêm viền $p$ ở mỗi đầu, thành $n+2p$. Bộ lọc dài $k$ có thể bắt đầu ở các vị trí $0,s,2s,\dots$ miễn là chưa quá $n+2p-k$, nên số vị trí là
 
@@ -148,6 +148,16 @@ print(f"{dem(nn.Conv2d(1, 1, 3)):,}")
 
 Hơn nửa triệu so với 10, tức chín số của bộ lọc và một số cộng thêm. Lớp tích chập tiết kiệm được như vậy nhờ hai giả định. Một điểm ảnh chỉ liên quan tới vài điểm quanh nó, và thứ gì đáng tìm ở góc này cũng đáng tìm ở góc kia.
 
+Tích chập vẫn là một phép nhân ma trận, chỉ là ma trận bị ép theo khuôn. Lấy một hàng năm điểm ảnh và bộ lọc ba số cho dễ viết:
+
+$$
+\begin{bmatrix}y_1&y_2&y_3\end{bmatrix}=
+\begin{bmatrix}x_1&x_2&x_3&x_4&x_5\end{bmatrix}
+\begin{bmatrix}k_1&0&0\\k_2&k_1&0\\k_3&k_2&k_1\\0&k_3&k_2\\0&0&k_3\end{bmatrix}.
+$$
+
+Giả định thứ nhất cho các số 0, giả định thứ hai khiến mọi cột dùng chung ba số. Với ảnh 28 × 28 ở trên, ma trận có hơn nửa triệu ô, mỗi cột chỉ có nhiều nhất 9 ô khác 0, và cả 676 cột dùng chung đúng 9 số đó.
+
 Giả định thứ hai có một hệ quả dễ kiểm tra: dịch ảnh rồi lọc, hay lọc rồi mới dịch, đều như nhau.
 
 ```python
@@ -163,19 +173,36 @@ True
 
 Mình bỏ mười cột đầu khi so sánh, vì `np.roll` đẩy phần tràn ở mép phải vòng về bên trái.
 
-Từ công thức thì thấy ngay. Gọi $X'_{ij}=X_{i,j-t}$ là ảnh dịch sang phải $t$ ô. Lọc ảnh đó thì ô $(i,j)$ là $\sum_{a,b}X_{i+a,\,j-t+b}K_{ab}=Y_{i,\,j-t}$, đúng là kết quả cũ dịch đi $t$ ô. Tính chất này gọi là **đẳng biến** (equivariance) với phép dịch.
+Lý do nằm trong công thức. Gọi $X'_{ij}=X_{i,j-t}$ là ảnh dịch sang phải $t$ ô. Lọc ảnh đó thì ô $(i,j)$ là $\sum_{a,b}X_{i+a,\,j-t+b}K_{ab}=Y_{i,\,j-t}$, đúng là kết quả cũ dịch đi $t$ ô. Tính chất này gọi là **đẳng biến** (equivariance) với phép dịch. Nó đúng khi bộ lọc trượt từng ô một, và ở những chỗ bộ lọc chưa chạm mép ảnh.
 
 ## Để mạng tự chọn bộ lọc
 
 Bộ lọc tìm cạnh ở trên là do người nghĩ ra. Trong mạng nơ-ron, chín con số đó là tham số, bắt đầu ngẫu nhiên rồi được gradient descent chỉnh dần. Một lớp có nhiều bộ lọc, mỗi bộ cho ra một tấm ảnh riêng, và lớp sau lọc tiếp trên tất cả các tấm đó.
 
-Gradient của một bộ lọc tính thế nào khi nó được dùng ở mọi vị trí? Vẫn là [quy tắc dây chuyền](/vi/writing/backpropagation/). Gọi $D_{ij}=\partial L/\partial Y_{ij}$. Số $K_{ab}$ góp vào mọi ô $Y_{ij}$, với hệ số $X_{i+a,j+b}$, nên cộng hết lại:
+Gradient của một bộ lọc tính thế nào khi nó được dùng ở mọi vị trí? Vẫn là [quy tắc dây chuyền](/vi/writing/backpropagation/). Quay lại hàng năm điểm ảnh và bộ lọc ba số, viết hẳn ba đầu ra:
 
 $$
-\frac{\partial L}{\partial K_{ab}}=\sum_{i,j}D_{ij}\,X_{i+a,\,j+b}.
+\begin{aligned}
+y_1&=x_1k_1+x_2k_2+x_3k_3\\
+y_2&=x_2k_1+x_3k_2+x_4k_3\\
+y_3&=x_3k_1+x_4k_2+x_5k_3
+\end{aligned}
 $$
 
-Nhìn kỹ thì đây lại là một phép trượt, lần này $D$ đóng vai bộ lọc. Thử với loss $\frac12\sum Y_{ij}^2$, khi đó $D=Y$:
+Gọi $D_1,D_2,D_3$ là đạo hàm của loss theo $y_1,y_2,y_3$, đã được chuyền từ phía sau tới. Số $k_1$ có mặt ở cả ba dòng, nhân với $x_1$, $x_2$, $x_3$. Cộng ảnh hưởng của nó qua cả ba, rồi làm tương tự với $k_2$:
+
+$$
+\frac{\partial L}{\partial k_1}=D_1x_1+D_2x_2+D_3x_3,\qquad
+\frac{\partial L}{\partial k_2}=D_1x_2+D_2x_3+D_3x_4 .
+$$
+
+Từ dòng trước sang dòng sau, bộ ba $D$ đứng yên còn các $x$ nhích sang một ô. Đó là $D$ đang trượt dọc theo $x$, như một bộ lọc. Với ảnh hai chiều thì có thêm một chỉ số nữa, còn ý thì vậy:
+
+$$
+\frac{\partial L}{\partial K_{ab}}=\sum_{i,j}D_{ij}\,X_{i+a,\,j+b},\qquad D_{ij}=\frac{\partial L}{\partial Y_{ij}} .
+$$
+
+Thử trên một mẩu ảnh 6 × 6. Bộ lọc 3 × 3 cho ra $Y$ cỡ 4 × 4, nên $D$ cũng 4 × 4, và trượt $D$ trên ảnh 6 × 6 thì lại được 3 × 3, vừa đúng cỡ bộ lọc. Loss mình lấy là $\frac12\sum Y_{ij}^2$ cho tiện, vì khi đó $D=Y$:
 
 ```python
 A = torch.tensor(anh[100:106, 100:106])
@@ -191,7 +218,57 @@ print(np.allclose(K.grad.numpy(), tich_chap(A.numpy(), D)))
 True
 ```
 
-Mình train một mạng nhỏ trên đúng những chữ số 8 × 8 của bài softmax.
+Muốn chuyền tiếp về lớp trước thì cần cả đạo hàm theo ảnh vào. Vẫn nhìn ba dòng $y$ ở trên, nhưng lần này tìm xem $x_3$ nằm ở đâu: dòng một đi với $k_3$, dòng hai với $k_2$, dòng ba với $k_1$. Còn $x_1$ thì chỉ có ở dòng một.
+
+$$
+\frac{\partial L}{\partial x_3}=D_1k_3+D_2k_2+D_3k_1,\qquad
+\frac{\partial L}{\partial x_1}=D_1k_1 .
+$$
+
+Các $D$ đi xuôi 1, 2, 3 mà các $k$ đi ngược 3, 2, 1. Đây chính là phép lật bộ lọc ở đầu bài: đi ngược qua một lớp tương quan chéo là một tích chập đúng nghĩa toán học. Riêng $x_1$ nằm ở mép nên thiếu hai số hạng. Thêm hai số 0 vào mỗi đầu của $D$ rồi trượt bộ lọc đã lật $[k_3,k_2,k_1]$ thì ra đủ cả năm đạo hàm:
+
+| Ba số dưới bộ lọc | Kết quả | Đạo hàm theo |
+| --- | --- | --- |
+| $0,\ 0,\ D_1$ | $D_1k_1$ | $x_1$ |
+| $0,\ D_1,\ D_2$ | $D_1k_2+D_2k_1$ | $x_2$ |
+| $D_1,\ D_2,\ D_3$ | $D_1k_3+D_2k_2+D_3k_1$ | $x_3$ |
+| $D_2,\ D_3,\ 0$ | $D_2k_3+D_3k_2$ | $x_4$ |
+| $D_3,\ 0,\ 0$ | $D_3k_3$ | $x_5$ |
+
+Trong hai chiều:
+
+$$
+\frac{\partial L}{\partial X_{pq}}=\sum_{a,b}D_{p-a,\,q-b}\,K_{ab},
+$$
+
+với $D$ bằng 0 ở ngoài mép. Khi tính thì thêm viền $k-1$ số 0 quanh $D$, ở đây là 2, rồi trượt bộ lọc đã xoay 180 độ.
+
+```python
+A.requires_grad_()
+Y = F.conv2d(A[None, None], K.detach()[None, None])[0, 0]
+(0.5 * Y**2).sum().backward()
+D = np.pad(Y.detach().numpy(), 2)
+print(np.allclose(A.grad.numpy(),
+                  tich_chap(D, doc[::-1, ::-1])))
+```
+
+```text
+True
+```
+
+## Một mạng nhỏ cho chữ số
+
+Mình train một mạng nhỏ trên đúng những chữ số 8 × 8 của bài softmax. Một tấm ảnh đi qua nó sẽ đổi cỡ như sau:
+
+| Sau bước | Cỡ |
+| --- | --- |
+| ảnh vào | 1 × 8 × 8 |
+| tích chập thứ nhất, 32 bộ lọc | 32 × 8 × 8 |
+| tích chập thứ hai, 64 bộ lọc | 64 × 8 × 8 |
+| lấy số lớn nhất của mỗi tấm | 64 |
+| `Linear` | 10 điểm số |
+
+Lớp thứ hai lọc 32 tấm cùng lúc như thế nào thì [bài sau](/vi/writing/convolutional-neural-networks/) nói kỹ. Ở đây chỉ cần để ý dòng gần cuối: mỗi bộ lọc chỉ còn lại đúng một con số.
 
 ```python
 from sklearn.datasets import load_digits
@@ -236,7 +313,14 @@ dịch xuống 1 điểm: 71.8%
 19466 tham số
 ```
 
-Dịch sang phải một điểm vẫn được 98,0%. Dòng quyết định là `AdaptiveMaxPool2d(1)`: với mỗi bộ lọc ở lớp thứ hai, chỉ giữ lại giá trị lớn nhất trên cả tấm ảnh. Mạng biết có nét cong đó hay không, và không quan tâm nó nằm ở đâu.
+Dịch sang phải một điểm vẫn được 98,0%. Dòng quyết định là `AdaptiveMaxPool2d(1)`: với mỗi bộ lọc ở lớp thứ hai, chỉ giữ lại giá trị lớn nhất trên cả tấm ảnh.
+
+```text
+ban đầu     0 2 7 3 0    lớn nhất 7
+dịch phải   0 0 2 7 3    lớn nhất 7
+```
+
+Tích chập làm cho phản ứng dịch theo ảnh, đó là đẳng biến. Lấy số lớn nhất thì bỏ luôn vị trí, và kết quả giữ nguyên. Tính chất sau gọi là **bất biến** (invariance). Mạng biết có nét cong đó hay không, và gần như không quan tâm nó nằm ở đâu, miễn là nét đó còn nằm gọn trong ảnh.
 
 <Visual id="dich-anh" />
 

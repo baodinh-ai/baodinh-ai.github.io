@@ -74,7 +74,7 @@ The signs can be read too. `dw1` is positive, so lowering $w_1$ lowers the loss.
 
 ## A whole layer at once
 
-For digit images, each circle becomes a matrix: 1,400 images by the number of units. I write it for any number of layers, with ReLU in the hidden ones.
+For digit images, each circle becomes a matrix with one row per image and one column per unit. I train on 1,400 images of 64 pixels each.
 
 ```python
 from sklearn.datasets import load_digits
@@ -85,7 +85,105 @@ order = rng.permutation(1797)
 X, y = digits.data[order] / 16, digits.target[order]
 X_train, y_train = X[:1400], y[:1400]
 X_test, y_test = X[1400:], y[1400:]
+```
 
+The network has 32 hidden units and 10 outputs, one for each digit. Networks of any depth can wait. I first write it out for this one, $64\to32\to10$. Two things differ from the network with two weights: the activation is ReLU, and the loss is [cross-entropy](/en/writing/cross-entropy-loss/) after a softmax.
+
+```python
+def softmax(Z):
+    e = np.exp(Z - Z.max(axis=1, keepdims=True))
+    return e / e.sum(axis=1, keepdims=True)
+
+r = np.random.default_rng(seed=1)
+W1, b1 = r.normal(0, 0.2, size=(64, 32)), np.zeros(32)
+W2, b2 = r.normal(0, 0.2, size=(32, 10)), np.zeros(10)
+n = len(X_train)
+
+Z1 = X_train @ W1 + b1             # forward
+H1 = np.maximum(Z1, 0)
+Z2 = H1 @ W2 + b2
+P = softmax(Z2)
+
+D2 = (P - np.eye(10)[y_train]) / n  # backward
+dW2, db2 = H1.T @ D2, D2.sum(axis=0)
+D1 = (D2 @ W2.T) * (Z1 > 0)
+dW1, db1 = X_train.T @ D1, D1.sum(axis=0)
+for name, A in [("Z1", Z1), ("Z2", Z2), ("D2", D2),
+                ("D1", D1), ("dW1", dW1), ("dW2", dW2)]:
+    print(name, A.shape)
+```
+
+```text
+Z1 (1400, 32)
+Z2 (1400, 10)
+D2 (1400, 10)
+D1 (1400, 32)
+dW1 (64, 32)
+dW2 (32, 10)
+```
+
+Line by line, this matches the network with two weights: `a` became `Z1`, `h` became `H1`, `z` became `Z2`, `dz` became `D2` and `da` became `D1`. Each $D$ is the derivative of the loss with respect to that layer's scores **before** the activation, and it has the same shape as $Z$. Row $i$ is an image and column $c$ a unit:
+
+$$
+D_{ic}=\frac{\partial L}{\partial Z_{ic}} .
+$$
+
+In the last layer, $D$ is the probability minus the label, exactly as in the [softmax post](/en/writing/softmax-regression/) (`np.eye(10)[y_train]` turns each label into a row with a single 1), divided by $n$ because the loss averages over the images. The other two lines need an explanation:
+
+$$
+\nabla_W L = H^\top D, \qquad D_{\text{prev}} = (D\, W^\top) \odot [Z_{\text{prev}} > 0] .
+$$
+
+The sign $\odot$ multiplies cell by cell. $[Z>0]$ is a table of 0s and 1s: the row $(-1,\ 2,\ -4,\ 3)$ gives $(0,\ 1,\ 0,\ 1)$.
+
+Take one image and one layer with input $h$ (a row of $m$ numbers) and output $z$ (a row of $k$ numbers). Element by element,
+
+$$
+z_c=\sum_{j}h_jW_{jc}+b_c .
+$$
+
+Let $d_c=\partial L/\partial z_c$, which is already known because it was passed back from behind. The weight $W_{jc}$ appears in exactly one output, $z_c$, with the factor $h_j$, so
+
+$$
+\frac{\partial L}{\partial W_{jc}}=d_c\,h_j,\qquad \frac{\partial L}{\partial b_c}=d_c .
+$$
+
+But $h_j$ appears in **every** output, with the factor $W_{jc}$. Nudging $h_j$ nudges all the $z_c$, so its effects through all the paths add up:
+
+$$
+\frac{\partial L}{\partial h_j}=\sum_c d_c\,W_{jc} .
+$$
+
+Try it with two inputs and two outputs, $z_1=2h_1+3h_2$ and $z_2=-h_1+4h_2$. Suppose $d_1=0.1$ and $d_2=0.2$ are known. Both $h_1$ and $h_2$ go into both outputs:
+
+$$
+\frac{\partial L}{\partial h_1}=0.1\cdot2+0.2\cdot(-1)=0,\qquad
+\frac{\partial L}{\partial h_2}=0.1\cdot3+0.2\cdot4=1.1 .
+$$
+
+For $h_1$, the effects along the two paths cancel out. That sum is element $j$ of $d\,W^\top$. Finally, $h_j=\max(z^{\text{prev}}_j,0)$ multiplies it by 1 or 0. (Exactly at 0, ReLU has a corner and no derivative. The convention is to use 0.)
+
+That was one image. For a whole batch, stack the images as the rows of $H$ and $D$ and add up their gradients. With two images, two inputs and one output:
+
+$$
+H=\begin{bmatrix}1&2\\3&4\end{bmatrix},\quad
+D=\begin{bmatrix}0.1\\0.2\end{bmatrix},\qquad
+H^\top D=\begin{bmatrix}1\cdot0.1+3\cdot0.2\\2\cdot0.1+4\cdot0.2\end{bmatrix}=\begin{bmatrix}0.7\\1.0\end{bmatrix}.
+$$
+
+Each row of the result belongs to one weight, and the two terms in it are what the two images contribute. The matrix product already does the adding over images: $\sum_ih_{ij}d_{ic}$ is element $(j,c)$ of $H^\top D$. The shapes fit by themselves, which is a quick way to remember what needs a transpose:
+
+| | $H$ | $W$ | $D$ | $H^\top D$ | $DW^\top$ |
+| --- | --- | --- | --- | --- | --- |
+| Shape | $n\times m$ | $m\times k$ | $n\times k$ | $m\times k$ | $n\times m$ |
+
+The first formula is the gradient used to update the weights. The second passes the error to the layer before, multiplied by the derivative of ReLU, which is 1 for units that are on and 0 for units that are off. A unit that was off gets no blame for that prediction.
+
+## Any number of layers
+
+Every layer does the same two things, so a loop can replace the lines written out by hand.
+
+```python
 def init(sizes, rng):
     return [
         (
@@ -103,13 +201,9 @@ def forward(layers, X):
     return H
 ```
 
-The `forward` function keeps the input of each layer in the list `H`. The backward pass uses that list again.
+The `forward` function keeps the input of each layer in the list `H`. For the 64 → 32 → 10 network, `H[0]` is the images, `H[1]` the hidden layer and `H[2]` the ten scores. The backward pass uses that list again: `i=1` computes the gradient of the last layer and passes the error to the hidden layer, `i=0` computes the gradient of the first. The last layer comes first, so the list has to be reversed at the end. (The number $\sqrt{2/\text{n\_in}}$ sets the size of the starting weights, and has [its own post](/en/writing/vanishing-gradients-and-initialization/).)
 
 ```python
-def softmax(Z):
-    e = np.exp(Z - Z.max(axis=1, keepdims=True))
-    return e / e.sum(axis=1, keepdims=True)
-
 def loss(layers, X, y):
     P = softmax(forward(layers, X)[-1])
     return -np.mean(np.log(P[np.arange(len(y)), y]))
@@ -128,37 +222,7 @@ def backward(layers, X, y):
     return grad[::-1]
 ```
 
-`D` is the derivative being passed back, one row per image. At the final scores it is the probability minus the label, exactly as in the [softmax post](/en/writing/softmax-regression/). After that, every layer needs only two formulas:
-
-$$
-\nabla_W L = H^\top D, \qquad D_{\text{prev}} = (D\, W^\top) \odot [H > 0] .
-$$
-
-Where do they come from? Take one image and one layer with input $h$ (a row of $m$ numbers) and output $z$ (a row of $k$ numbers). Element by element,
-
-$$
-z_c=\sum_{j}h_jW_{jc}+b_c .
-$$
-
-Let $d_c=\partial L/\partial z_c$, which is already known because it was passed back from behind. The weight $W_{jc}$ appears in exactly one output, $z_c$, with the factor $h_j$, so
-
-$$
-\frac{\partial L}{\partial W_{jc}}=d_c\,h_j,\qquad \frac{\partial L}{\partial b_c}=d_c .
-$$
-
-But $h_j$ appears in **every** output, with the factor $W_{jc}$. Nudging $h_j$ nudges all the $z_c$, so its effects through all the paths add up:
-
-$$
-\frac{\partial L}{\partial h_j}=\sum_c d_c\,W_{jc} .
-$$
-
-That's element $j$ of $d\,W^\top$. Finally, $h_j=\max(z^{\text{prev}}_j,0)$ multiplies it by 1 or 0. For a whole batch, stack the images as the rows of $H$ and $D$ and add up their gradients: $\sum_id_{ic}h_{ij}$ is element $(j,c)$ of $H^\top D$. The shapes fit by themselves, which is a quick way to remember what needs a transpose:
-
-| | $H$ | $W$ | $D$ | $H^\top D$ | $DW^\top$ |
-| --- | --- | --- | --- | --- | --- |
-| Shape | $n\times m$ | $m\times k$ | $n\times k$ | $m\times k$ | $n\times m$ |
-
-The first formula is the gradient used to update the weights. The second passes the error to the layer before, multiplied by the derivative of ReLU, which is 1 for units that are on and 0 for units that are off. A unit that was off gets no blame for that prediction.
+`H[i]` is the input of layer `i`. It's the output of the previous layer's ReLU, so `H[i] > 0` is the same as $[Z_{\text{prev}}>0]$. For the first layer, the last line of the loop computes a `D` that nobody uses. I leave it in to keep the code short.
 
 The formulas look reasonable, but it's still worth checking them against the nudging method.
 
@@ -246,7 +310,13 @@ Unlike the ten squares of softmax, no unit here corresponds to a digit. One look
 
 Rewriting the backward pass by hand for every new architecture invites mistakes. But the work is purely mechanical. Each operation only has to remember which numbers it was computed from and the derivative with respect to each.
 
+Take the smallest example, $L=x\cdot x$ at $x=3$. The number $x$ is used twice. Seen as a product with two inputs, the derivative with respect to each is the value of the other, which is 3 both times. Added up, that's 6, exactly $2x$. So a number has to remember three things: its value (`v`), the list of its parents with the derivative for each (`parents`), and a place to add things up (`grad`).
+
+In Python, `a * b` calls `a.__mul__(b)`, so defining that method is enough to make multiplication record itself.
+
 ```python title="autograd.py"
+import numpy as np
+
 class Num:
     def __init__(self, v, parents=()):
         self.v, self.parents, self.grad = v, parents, 0.0
@@ -276,7 +346,7 @@ class Num:
                 c.grad += n.grad * slope
 ```
 
-Adding, multiplying, or taking `tanh` creates a new `Num` that records its parents. The `back` method puts the numbers in order and walks from the last to the first, adding derivatives into each parent. They have to be added, because one number may be used in several places, just as $h_j$ goes into every $z_c$ above. The order matters as well. A number can pass its derivative to its parents only after it has received everything from the places that use it. The inner function `visit` takes care of that by always listing parents before children, which is called a topological sort.
+Adding, multiplying, or taking `tanh` creates a new `Num` that records its parents. The `back` method puts the numbers in order and walks from the last to the first, adding derivatives into each parent. It has to be `+=` and not `=`, because one number may be used in several places, like $x$ in $x\cdot x$, or $h_j$, which goes into every $z_c$ above. The order matters as well. A number can pass its derivative to its parents only after it has received everything from the places that use it. Take $a=x^2$, $b=3a$, $L=a+b$. The number $a$ receives 1 from $L$ and 3 from $b$, 4 in total. If it passed the 1 on to $x$ right away, the part through $b$ would be lost. The inner function `visit` takes care of that by always listing parents before children, which is called a topological sort.
 
 Why go from the end to the start and not the other way? Going forward works too: pick one weight and pass along how much every later number changes with it. But a pass like that gives the derivatives of everything with respect to **one** weight. A backward pass gives the derivative of **one** number with respect to every weight. A neural network has millions of weights and exactly one loss, so backward wins easily.
 
@@ -298,7 +368,7 @@ It gives the same two numbers as the hand calculation at the top, and this time 
 
 ## Limits
 
-The speed is paid for in memory. Every value in between has to be kept until the backward pass, so training a network takes much more memory than using it to predict.
+The speed is paid for in memory. The values that the backward pass needs have to be kept until then, so training a network takes much more memory than using it to predict.
 
 Something else is worth noticing. Going backward means multiplying many numbers in a row. Through two layers that's fine. Through twenty, the product can become so small that the first layers learn nothing. The series comes back to this a few posts from now.
 

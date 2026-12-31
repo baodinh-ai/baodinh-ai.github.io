@@ -87,6 +87,23 @@ print(train.shape, test.shape)
 
 ResNet-18 is an 18-layer convolutional network with [shortcuts](/en/writing/residual-connections/), trained to tell apart the 1,000 classes of ImageNet: dogs, cars, chairs, coffee mugs. None of them is "pasture seen from above." But the last layer is only a matrix multiplication. Remove it, and the rest takes an image and returns 512 numbers describing it.
 
+```text
+ResNet:  image -> body -> 512 numbers -> Linear -> 1,000 classes
+mine:    image -> body -> 512 numbers -> new layer -> 10 classes
+```
+
+In the code I replace the last layer with `Identity()`, a layer that returns exactly what it's given. The data changes shape a few times on the way:
+
+| After | Shape |
+| --- | --- |
+| original data: class, image, height, width, color | (10, 100, 64, 64, 3) |
+| `reshape`: all images in one row | (1000, 64, 64, 3) |
+| `permute`: color channels first, the way PyTorch wants them | (1000, 3, 64, 64) |
+| `split(50)`: batches of 50 images | (50, 3, 64, 64) |
+| `w.transforms()` | (50, 3, 224, 224) |
+| the body | (50, 512) |
+| `concatenate`: batches joined again | (1000, 512) |
+
 ```python
 from torchvision.models import ResNet18_Weights, resnet18
 
@@ -114,7 +131,7 @@ print(F_train.shape, F_test.shape)
 (1000, 512) (1000, 512)
 ```
 
-`w.transforms()` enlarges the image to 224 by 224 and normalizes the colors exactly the way the network was trained. Skipping this step is a common mistake.
+`w.transforms()` enlarges the image to 256 by 256, cuts out the middle 224 by 224, and normalizes the colors exactly the way the network was trained. The cut removes about 4 pixels from each edge of a 64 by 64 image. Skipping this step is a common mistake.
 
 I haven't trained anything yet. But arrange the images by those 512 numbers and they already gather into groups.
 
@@ -124,13 +141,23 @@ A network that learned from dogs and chairs knows how to look at texture, edges,
 
 ## Logistic regression is enough
 
-Putting a logistic regression on top of the 512 numbers gives a classifier. Let $\phi(x)$ be the 512 numbers the network returns for image $x$. The network stays as it is and we only look for $W$ and $b$:
+Putting a logistic regression on top of the 512 numbers gives a classifier. The 512 numbers play the role of feature columns, like area and rooms in the house price post. With ten classes this is really softmax regression, and scikit-learn's `LogisticRegression` takes care of that. Let $\phi(x)$ be the 512 numbers the network returns for image $x$. Each column is standardized before learning, as in earlier chapters, and the penalty is the L2 penalty from Ridge. The network stays as it is and we only look for $W$ and $b$:
 
 $$
 \min_{W,\,b}\ \frac1n\sum_i\ell\bigl(\phi(x_i)W+b,\ y_i\bigr)+\text{penalty}(W).
 $$
 
-Since $\phi$ is fixed, this is exactly the [softmax regression](/en/writing/softmax-regression/) problem, with a single valley. There are $512\times10+10=5{,}130$ parameters to learn instead of more than 11 million, so a few dozen images per class are enough to avoid overfitting too badly. For comparison, I do the same with six simple numbers, the mean and standard deviation of the three color channels.
+Since $\phi$ is fixed, this is exactly the [softmax regression](/en/writing/softmax-regression/) problem. The loss is convex, with no false valleys to get stuck in. There are $512\times10+10=5{,}130$ parameters to learn instead of more than 11 million. That's still a lot for a few hundred images, but with good columns to start from and a penalty, the results below hold up well. For comparison, I do the same with six simple numbers, the mean and standard deviation of the three color channels.
+
+The `score` function has to pick exactly the first `k` images of each class. It can, because the images are sorted by class, 100 in a row for each: `np.arange(1000) % 100` is the position of an image within its class. Scaled down to three classes of four images, taking two:
+
+```text
+class          0 0 0 0   1 1 1 1   2 2 2 2
+position       0 1 2 3   0 1 2 3   0 1 2 3
+less than 2?   x x . .   x x . .   x x . .
+```
+
+If the images had been shuffled, this would be wrong.
 
 ```python
 from sklearn.linear_model import LogisticRegression
@@ -259,9 +286,17 @@ fine-tune: 94.1%
 
 <Visual id="four-ways" />
 
-Eight epochs take it to 94.1%. This time I feed in the 64 by 64 images directly, since the network can adjust to the new size on its own. The learning rate should be small when fine-tuning. Early steps that are too large erase what the network learned before.
+Eight epochs take it to 94.1%. This time I feed in the 64 by 64 images directly. The network still works because it averages over each whole map before the last layer. The body shrinks an image 32 times, so 224 by 224 becomes 512 maps of 7 by 7 and 64 by 64 becomes 512 maps of 2 by 2. After averaging, both are 512 numbers. The learning rate should be small when fine-tuning. Early steps that are too large erase what the network learned before.
 
-The new last layer is where most of the trouble comes from. It starts out random, so its first steps are badly wrong, and that error is [passed back](/en/writing/backpropagation/) into a body that was fine. That's why the learning rate schedule above (`OneCycleLR`) starts very low, rises, and only then falls. Two other common approaches are to train the last layer alone for a few epochs before opening up the whole network, or to give the body a learning rate about ten times smaller than the last layer.
+The new last layer is where most of the trouble comes from. It starts out random, so its first steps are badly wrong, and that error is [passed back](/en/writing/backpropagation/) into a body that was fine. That's why the learning rate schedule above (`OneCycleLR`) starts at 1/25 of its peak, rises, and only then falls. Two other common approaches are to train the last layer alone for a few epochs before opening up the whole network, or to give the body a learning rate about ten times smaller than the last layer.
+
+All of these numbers are measured on 1,000 images, and another 1,000 would give slightly different ones. How different? Each image is a hit (1) or a miss (0). If the probability of a hit is $p$, one such try has variance $p(1-p)$, as in the [distributions post](/en/writing/probability-distributions/). Accuracy is the sum of $n$ tries divided by $n$. The sum of $n$ independent tries has variance $np(1-p)$, and dividing by $n$ divides the variance by $n^2$, leaving $p(1-p)/n$. The square root brings it back to the same unit as the accuracy. For 90.9%:
+
+$$
+\sqrt{\frac{0.909\cdot0.091}{1000}}\approx0.009,
+$$
+
+so it moves up or down by about 0.9 points. The gap from 84.7% to 90.9% is clear. Between the two ways of using ResNet, the gap is 3.2 points, or 32 images. Both are scored on the same 1,000 images, and that is also more than the choice of images would explain. What I don't know is whether it would repeat: training again with another seed moves the number too, and this formula doesn't cover that. And the two differ in more than whether the body was opened up: the image sizes are different, and only the fine-tuned network saw rotated and flipped images in training.
 
 When should you only take the features, and when should you fine-tune? The fewer images there are, the better it is to leave the body alone, because opening up 11 million parameters for a few dozen images overfits easily. The more the images differ from ImageNet and the more labels there are, the more fine-tuning pays off.
 
@@ -291,7 +326,7 @@ The most common mistake is calling a river a highway. Looking at the images up c
 
 ## Limits
 
-The images here were picked at random from one dataset, so training and test images may come from the same region of Europe. Point this model at the Mekong Delta and the number would certainly be lower, and it would have to be measured again on images from there.
+The images here were picked at random from one dataset, so training and test images may come from the same region of Europe. Point this model at the Mekong Delta and the number would probably be lower, and it would have to be measured again on images from there.
 
 ResNet also only takes red, green, and blue, while Sentinel-2 records 13 spectral bands. The near-infrared band is very useful for looking at plants, and using it would mean changing the network's first layer.
 

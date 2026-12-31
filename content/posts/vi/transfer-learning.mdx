@@ -89,6 +89,23 @@ print(hoc.shape, thi.shape)
 
 ResNet-18 là một mạng tích chập 18 lớp có [đường tắt](/vi/writing/residual-connections/), đã được train để phân biệt 1.000 loại trong ImageNet: chó, xe, ghế, tách cà phê. Không có loại nào là "đồng cỏ nhìn từ trên cao". Nhưng lớp cuối chỉ là một phép nhân ma trận. Bỏ nó đi thì phần còn lại nhận một tấm ảnh và trả về 512 con số mô tả ảnh đó.
 
+```text
+ResNet gốc:  ảnh -> phần thân -> 512 số -> Linear -> 1.000 loại
+của mình:    ảnh -> phần thân -> 512 số -> lớp mới -> 10 loại
+```
+
+Trong code, mình thay lớp cuối bằng `Identity()`, một lớp trả lại đúng những gì nó nhận. Dữ liệu đổi cỡ vài lần trên đường đi:
+
+| Sau bước | Cỡ |
+| --- | --- |
+| dữ liệu ban đầu: loại, ảnh, cao, rộng, màu | (10, 100, 64, 64, 3) |
+| `reshape`: xếp mọi ảnh thành một hàng | (1000, 64, 64, 3) |
+| `permute`: đưa kênh màu lên trước, theo ý PyTorch | (1000, 3, 64, 64) |
+| `split(50)`: lấy từng lô 50 ảnh | (50, 3, 64, 64) |
+| `w.transforms()` | (50, 3, 224, 224) |
+| phần thân | (50, 512) |
+| `concatenate`: ghép các lô lại | (1000, 512) |
+
 ```python
 from torchvision.models import ResNet18_Weights, resnet18
 
@@ -116,7 +133,7 @@ print(F_hoc.shape, F_thi.shape)
 (1000, 512) (1000, 512)
 ```
 
-`w.transforms()` phóng ảnh lên 224 × 224 và chuẩn hóa màu theo đúng cách mạng đã được train. Bỏ quên bước này là một lỗi hay gặp.
+`w.transforms()` phóng ảnh lên 256 × 256, cắt lấy phần giữa 224 × 224, rồi chuẩn hóa màu theo đúng cách mạng đã được train. Phép cắt làm mất khoảng 4 điểm ở mỗi mép của ảnh 64 × 64. Bỏ quên bước này là một lỗi hay gặp.
 
 Mình chưa train gì cả. Nhưng nếu xếp các ảnh theo 512 số đó thì đã thấy chúng tự gom thành nhóm.
 
@@ -126,13 +143,23 @@ Mạng học từ ảnh chó và ảnh ghế đã biết nhìn kết cấu, cạ
 
 ## Chỉ cần logistic regression
 
-Đặt một mô hình logistic regression lên trên 512 số này là có bộ phân loại. Gọi $\phi(x)$ là 512 số mà mạng trả về cho ảnh $x$. Mạng giữ nguyên, chỉ tìm $W$ và $b$:
+Đặt một mô hình logistic regression lên trên 512 số này là có bộ phân loại. 512 số đóng vai các cột đặc trưng, như diện tích và số phòng trong bài giá nhà. Có mười loại nên đây thật ra là softmax regression, `LogisticRegression` của scikit-learn tự lo chuyện đó. Gọi $\phi(x)$ là 512 số mà mạng trả về cho ảnh $x$. Trước khi học, mỗi cột được chuẩn hóa như ở các chương trước, và phần phạt là phạt L2 của Ridge. Mạng giữ nguyên, chỉ tìm $W$ và $b$:
 
 $$
 \min_{W,\,b}\ \frac1n\sum_i\ell\bigl(\phi(x_i)W+b,\ y_i\bigr)+\text{penalty}(W).
 $$
 
-Vì $\phi$ cố định nên đây đúng là bài toán của [softmax regression](/vi/writing/softmax-regression/), chỉ có một đáy. Số tham số phải học là $512\times10+10=5{.}130$, thay vì hơn 11 triệu, nên vài chục ảnh mỗi loại đã đủ để không overfit quá nặng. Để so sánh, mình làm y như vậy với sáu số đơn giản: trung bình và độ lệch chuẩn của ba kênh màu.
+Vì $\phi$ cố định nên đây đúng là bài toán của [softmax regression](/vi/writing/softmax-regression/): loss là hàm lồi, không có chỗ trũng giả nào để mắc kẹt. Số tham số phải học là $512\times10+10=5{.}130$, thay vì hơn 11 triệu. Từng ấy vẫn nhiều so với vài trăm tấm ảnh, nhưng nhờ các cột đã tốt sẵn và có phần phạt, kết quả bên dưới vẫn khá ổn. Để so sánh, mình làm y như vậy với sáu số đơn giản: trung bình và độ lệch chuẩn của ba kênh màu.
+
+Hàm `cham` cần lấy đúng `k` ảnh đầu của mỗi loại. Nó làm được vì ảnh đang xếp theo loại, mỗi loại 100 ảnh liền nhau: `np.arange(1000) % 100` là số thứ tự của ảnh trong loại của nó. Thu nhỏ lại còn ba loại, mỗi loại bốn ảnh, lấy hai:
+
+```text
+loại         0 0 0 0   1 1 1 1   2 2 2 2
+thứ tự       0 1 2 3   0 1 2 3   0 1 2 3
+nhỏ hơn 2?   x x . .   x x . .   x x . .
+```
+
+Nếu ảnh đã bị xáo trộn thì cách này sai.
 
 ```python
 from sklearn.linear_model import LogisticRegression
@@ -260,9 +287,17 @@ fine-tune: 94.1%
 
 <Visual id="bon-cach" />
 
-Tám vòng là lên 94,1%. Lần này mình đưa thẳng ảnh 64 × 64 vào, vì mạng có thể tự điều chỉnh theo cỡ ảnh mới. Khi fine-tune, learning rate nên nhỏ. Bước đầu quá lớn sẽ xóa mất những gì mạng đã học trước đó.
+Tám vòng là lên 94,1%. Lần này mình đưa thẳng ảnh 64 × 64 vào. Mạng vẫn chạy được vì trước lớp cuối nó lấy trung bình cả tấm. Phần thân thu nhỏ ảnh 32 lần, nên ảnh 224 × 224 thành 512 tấm 7 × 7, còn ảnh 64 × 64 thành 512 tấm 2 × 2, và lấy trung bình xong thì đều còn 512 số. Khi fine-tune, learning rate nên nhỏ. Bước đầu quá lớn sẽ xóa mất những gì mạng đã học trước đó.
 
-Lớp cuối mới là chỗ dễ gây chuyện nhất. Nó bắt đầu ngẫu nhiên nên những bước đầu sai rất nhiều, và phần sai đó được [chuyền ngược](/vi/writing/backpropagation/) vào phần thân vốn đang tốt. Vì vậy lịch learning rate ở trên (`OneCycleLR`) bắt đầu rất thấp, tăng dần rồi mới giảm. Hai cách khác cũng hay dùng: train riêng lớp cuối vài vòng trước khi mở cả mạng, hoặc cho phần thân một learning rate nhỏ hơn lớp cuối chừng mười lần.
+Lớp cuối mới là chỗ dễ gây chuyện nhất. Nó bắt đầu ngẫu nhiên nên những bước đầu sai rất nhiều, và phần sai đó được [chuyền ngược](/vi/writing/backpropagation/) vào phần thân vốn đang tốt. Vì vậy lịch learning rate ở trên (`OneCycleLR`) bắt đầu ở 1/25 mức cao nhất, tăng dần rồi mới giảm. Hai cách khác cũng hay dùng: train riêng lớp cuối vài vòng trước khi mở cả mạng, hoặc cho phần thân một learning rate nhỏ hơn lớp cuối chừng mười lần.
+
+Mọi con số ở đây đo trên 1.000 ảnh, lấy 1.000 ảnh khác thì sẽ ra hơi khác. Khác cỡ nào? Mỗi ảnh là một lần đúng (1) hoặc sai (0). Nếu xác suất đúng là $p$ thì một lần như vậy có phương sai $p(1-p)$, như trong [bài phân phối](/vi/writing/probability-distributions/). Độ chính xác là tổng của $n$ lần chia cho $n$. Tổng của $n$ lần độc lập có phương sai $np(1-p)$, chia cho $n$ thì phương sai chia cho $n^2$, còn $p(1-p)/n$. Lấy căn để về cùng đơn vị với độ chính xác. Với 90,9%:
+
+$$
+\sqrt{\frac{0{,}909\cdot0{,}091}{1000}}\approx0{,}009,
+$$
+
+tức là lệch lên xuống chừng 0,9 điểm. Khoảng cách từ 84,7% tới 90,9% thì rõ ràng. Giữa hai cách dùng ResNet thì chênh 3,2 điểm, tức là 32 ảnh. Hai cách được chấm trên cùng 1.000 ảnh, và chừng đó cũng đã vượt sai số do chọn ảnh. Điều mình chưa biết là nó có lặp lại không: train lại với seed khác cũng làm con số xê dịch, mà công thức này không tính tới. Hai cách đó cũng không chỉ khác ở chỗ có mở phần thân ra hay không: cỡ ảnh khác nhau, và chỉ bản fine-tune được xoay, lật ảnh lúc train.
 
 Khi nào chỉ lấy đặc trưng, khi nào fine-tune? Càng ít ảnh thì càng nên giữ nguyên phần thân, vì mở ra hơn 11 triệu tham số cho vài chục ảnh rất dễ overfit. Ảnh càng khác ImageNet và càng có nhiều nhãn thì fine-tune càng đáng.
 
@@ -291,7 +326,7 @@ Nhầm nhiều nhất là sông thành đường. Phóng to ra xem thì mình th
 
 ## Giới hạn
 
-Các ảnh ở đây được chọn ngẫu nhiên từ cùng một bộ, nên ảnh học và ảnh chấm có thể đến từ cùng một vùng của châu Âu. Đem mô hình này đi nhìn đồng bằng sông Cửu Long thì con số chắc chắn sẽ thấp hơn, và phải đo lại trên ảnh ở đó.
+Các ảnh ở đây được chọn ngẫu nhiên từ cùng một bộ, nên ảnh học và ảnh chấm có thể đến từ cùng một vùng của châu Âu. Đem mô hình này đi nhìn đồng bằng sông Cửu Long thì con số nhiều khả năng sẽ thấp hơn, và phải đo lại trên ảnh ở đó.
 
 ResNet cũng chỉ nhận ba kênh đỏ, lục, lam, trong khi Sentinel-2 chụp 13 dải phổ. Dải cận hồng ngoại rất có ích để nhìn cây cối, và muốn dùng nó thì phải sửa lớp đầu của mạng.
 

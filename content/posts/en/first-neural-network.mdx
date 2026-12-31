@@ -51,7 +51,15 @@ $$
 
 The left side is a sum of two negative numbers and the right side a sum of two positive ones, so they can't be equal.
 
-I add two columns computed from the original ones. The `relu` function keeps positive numbers and turns negative ones into 0.
+Look at the sum of the two numbers. The `relu` function keeps positive numbers and turns negative ones into 0:
+
+| Sum $s$ | Answer | $\text{relu}(s)$ | $\text{relu}(s-1)$ |
+| --- | --- | --- | --- |
+| 0 | 0 | 0 | 0 |
+| 1 | 1 | 1 | 0 |
+| 2 | 0 | 2 | 1 |
+
+Taking the sum itself as the answer works for the first two rows, but the last one gives 2 where it should be 0. Fixing that takes a column that is nonzero only in the last row, and $\text{relu}(s-1)$ is one. Subtract it twice and it's done. I add those two columns to the data:
 
 ```python title="network.py"
 import numpy as np
@@ -84,6 +92,26 @@ The two orange points started in opposite corners and now land in the same place
 
 Each new column is called a **hidden unit**, and the group of them is a **hidden layer**. What comes after is the same logistic regression as before, only now it looks at the new columns. For XOR I came up with the two columns myself. The nice part is that a network can find them on its own.
 
+Before letting it, I write the same two columns with matrices, because every network from here on has this form:
+
+$$
+W_1=\begin{bmatrix}1&1\\1&1\end{bmatrix},\qquad
+b_1=\begin{bmatrix}0&-1\end{bmatrix},\qquad
+w_2=\begin{bmatrix}1\\-2\end{bmatrix},\qquad b_2=-0.5 .
+$$
+
+Each column of $W_1$ goes with one number of $b_1$, and that pair is one unit. The second column together with $-1$ is "the sum of the two numbers minus 1". I added $b_2$ so that the score is positive for answer 1 and negative for answer 0, which is how logistic regression reads a score.
+
+```python
+W1, b1 = np.array([[1, 1], [1, 1]]), np.array([0, -1])
+w2, b2 = np.array([1, -2]), -0.5
+print(relu(X @ W1 + b1) @ w2 + b2)
+```
+
+```text
+[-0.5  0.5  0.5 -0.5]
+```
+
 ## Two moons
 
 The data is two interleaved moons, with 400 points to learn from and 2,000 to score on.
@@ -102,7 +130,7 @@ print(f"logistic: {linear.score(X_test, y_test):.1%}")
 logistic: 86.9%
 ```
 
-Logistic regression gets 86.9%, and it can't do much better with only one straight line. I write a network with $k$ hidden units:
+Logistic regression gets 86.9%, and it can't do much better with only one straight line. Now I write a network of the same form as the XOR one, with $k$ hidden units, and let the machine find the numbers:
 
 $$
 h = \tanh(x W_1 + b_1), \qquad z = h \cdot w_2 + b_2 .
@@ -118,7 +146,24 @@ Here I use $\tanh$ instead of ReLU. It's also a curved function, it squeezes eve
 | tanh | $\frac{e^z-e^{-z}}{e^z+e^{-z}}$ | $1-\tanh^2z$, at most 1 |
 | ReLU | $\max(z,0)$ | 1 if $z>0$, 0 if $z<0$ |
 
+The derivative of $\tanh$ comes out this short thanks to a lucky pattern. With $u=e^z-e^{-z}$ and $v=e^z+e^{-z}$ we have $u'=v$ and $v'=u$, so
+
+$$
+\left(\frac uv\right)'=\frac{u'v-uv'}{v^2}=\frac{v^2-u^2}{v^2}=1-\tanh^2z .
+$$
+
 The derivatives aren't needed in this post, but a few posts from now they decide whether a deep network can learn at all.
+
+In a moment I'll nudge the parameters one at a time, so it's convenient to keep them all in a single vector `t`. With $k=8$ it holds 33 numbers in this order:
+
+| Part of `t` | Is | Size |
+| --- | --- | --- |
+| `t[0:16]` | $W_1$ | $2\times8$ |
+| `t[16:24]` | $b_1$ | 8 |
+| `t[24:32]` | $w_2$ | 8 |
+| `t[32]` | $b_2$ | 1 |
+
+The first two lines of `network` only cut `t` up according to this table.
 
 ```python
 def network(t, X, k=8):
@@ -132,7 +177,7 @@ def loss(t, X, y, k=8):
     return np.mean(np.logaddexp(0, z) - y * z)
 ```
 
-With $k = 8$ there are 33 parameters, all packed into the vector `t`. The loss is the same [cross-entropy](/en/writing/cross-entropy-loss/) as before, computed directly from the score $z$.
+The loss is the same [cross-entropy](/en/writing/cross-entropy-loss/) as before, computed directly from the score $z$. Its short form, $-yz+\log(1+e^z)$, comes from the [logistic regression post](/en/writing/logistic-regression/). `np.logaddexp(0, z)` is $\log(e^0+e^z)$, the second term, computed without overflowing when $z$ is large.
 
 Gradient descent needs the derivative of the loss with respect to all 33 numbers. I haven't taken a derivative through two layers yet, but the [derivatives post](/en/writing/derivatives-and-gradients/) has a method that takes no thinking: nudge each parameter up and down a little and see how much the loss changes.
 
@@ -173,7 +218,9 @@ Taken apart into single units, the network turns out to be much simpler.
 
 <Visual id="eight-units" />
 
-Each unit can only split the plane in two with a straight line. The last layer adds the eight sheets together, each with its own weight, and the sum of eight soft lines is the curve in Figure 2.
+Each unit can only split the plane in two with a straight line. The last layer adds the eight sheets together, each with its own weight.
+
+Adding eight straight lines gives another straight line, so where does the curve come from? What gets added are the values **after** $\tanh$. Take a point where two units give $0.8$ and $-0.3$, with weights 2 and 1 in the last layer. The score there is $2\cdot0.8-0.3=1.3$. Do this at every point of the plane, connect the places where the score is 0, and you have the boundary. Each sheet only changes near its own line and is almost flat far from it, so different parts of the boundary are shaped by different sheets, and it bends as in Figure 2.
 
 ## Taking the curve out
 
@@ -216,9 +263,15 @@ for k in [1, 2, 4, 8]:
  8 hidden units,  33 parameters: accuracy 96.8%
 ```
 
-One or two units can't bend enough. Four are enough, and eight don't do any better. There is a theorem saying that a wide enough hidden layer can approximate any continuous function on a bounded region.
+On this data, with 800 steps, one or two units do no better than a straight line. Four are enough, and eight only match them. There is a theorem saying that a wide enough hidden layer, with an activation like sigmoid, tanh or ReLU, can approximate any continuous function on a closed and bounded region, such as a rectangle with its edges.
 
-With one input it's easy to believe. Take two very steep sigmoid units, one switching on at $x=a$ and the other at $x=b$. Their difference is close to 1 between $a$ and $b$ and close to 0 elsewhere, like a pillar. Give the pillar any height, line up many of them, and you can draw a staircase that follows any curve. For a closer fit, use narrower pillars, which means more units.
+With one input it's easy to believe. Take two very steep sigmoid units, one switching on at $x=a$ and the other at $x=b$. Their difference is close to 1 between $a$ and $b$ and close to 0 elsewhere, like a pillar. For example, with $a=1$ and $b=3$:
+
+$$
+\sigma\bigl(20(x-1)\bigr)-\sigma\bigl(20(x-3)\bigr).
+$$
+
+At $x=0$ both terms are near 0 and so is the difference. At $x=2$ the first is already near 1 and the second still near 0, which gives nearly 1. At $x=4$ both are near 1 and the difference is back near 0. Give the pillar any height, line up many of them, and you can draw a staircase that follows any curve. For a closer fit, use narrower pillars, which means more units.
 
 The theorem doesn't say how wide "wide enough" is, and it doesn't promise that gradient descent will find those weights.
 

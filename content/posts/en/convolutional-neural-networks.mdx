@@ -79,21 +79,30 @@ Linear    (1, 10)              650
 
 The middle column is the size after each layer. The first `Conv2d` has 16 filters, so it produces 16 images, usually called maps. `MaxPool2d(2)` splits each map into 2 by 2 cells and keeps only the largest number in each, which halves the height and width. This is called **pooling**.
 
-The second convolutional layer has 32 filters. Each is a 16 by 3 by 3 block, because it looks at all 16 maps from the layer before at once. That makes 32 × (16 × 9 + 1) = 4,640 parameters. As a formula, with $C$ input channels, output channel $c$ is
+The second convolutional layer receives 16 maps instead of one. How does that work? Take a case with only two input maps and one filter. The filter then has two slices, and each slides over one map. At some position, say the first slice gives 7, the second gives −2, and the added offset is 1. The result there is $7-2+1=6$. Two maps in, one number out: the slices are **added up**, they don't make two separate results.
+
+With 16 input maps, each filter is a 16 by 3 by 3 block. The layer has 32 filters, so it produces 32 maps, not 16 × 32 = 512. The number of parameters is 32 × (16 × 9 + 1) = 4,640. As a formula, with $C$ input channels, output channel $c$ is
 
 $$
 Y^{(c)}_{ij}=b_c+\sum_{m=1}^{C}\sum_{a,b}X^{(m)}_{i+a,\,j+b}\,K^{(c)}_{m,a,b} .
 $$
 
-Every input channel has its own slice of the filter, and the results of the slices are added up.
+The inner sum is one slice sliding over its map, and the outer sum adds the slices up.
 
 <Visual id="inside" />
 
 The maps in the first layer still look like the boot. Some keep only the upper outline, some only the sole. In the second layer each map is down to 49 cells and much harder to read.
 
-Pooling has a less obvious effect. One cell in the last maps sees a 10 by 10 area of the original image, even though every filter is only 3 by 3. The more layers you stack, the wider each cell sees, from edges to corners to a whole part of a shoe.
+Pooling has a less obvious effect. One cell in the last maps sees a 10 by 10 area of the original image, even though every filter is only 3 by 3. That area is called the cell's **receptive field**.
 
-The 10 comes from keeping track of two quantities: $r$, the width of the area a cell sees, and $j$, the distance in the original image between neighboring cells. A layer with a filter of length $k$ sees $k-1$ extra cells, each $j$ apart, so $r\leftarrow r+(k-1)\,j$. Then a stride of $s$ spreads the cells out, $j\leftarrow j\,s$.
+Where does the 10 come from? Count along one row of pixels:
+
+- After the first convolution, a cell sees 3 pixels: 1–3. Its neighbor sees 2–4.
+- Pooling joins those two into a cell that sees 1–4. Pooling moves two cells at a time, so the next one sees 3–6, and the one after that 5–8.
+- The second convolution takes three of those in a row, so it sees 1 to 8. Its neighbor sees 3–10.
+- Pooling joins these two into 1–10.
+
+In general there are two quantities to track: $r$, the width of the receptive field, and $j$, the distance in the original image between neighboring cells. A layer with a filter of length $k$ takes in $k-1$ extra cells, each $j$ apart, so $r\leftarrow r+(k-1)\,j$. Then a stride of $s$ spreads the cells out, $j\leftarrow j\,s$.
 
 | Layer | $k$ | $s$ | $r$ | $j$ |
 | --- | --- | --- | --- | --- |
@@ -103,7 +112,16 @@ The 10 comes from keeping track of two quantities: $r$, the width of the area a 
 | convolution 2 | 3 | 1 | 8 | 2 |
 | pooling 2 | 2 | 2 | 10 | 4 |
 
-Without pooling, two convolutional layers would see only 5 by 5. In the backward pass, a pooling layer sends the gradient only to the winning cell of each 2 by 2 group. Nudging any of the other three wouldn't change the output, so their derivatives are 0.
+Without pooling, two convolutional layers would see only 5 by 5. The more layers you stack, the wider each cell sees, from edges to corners to a whole part of a shoe.
+
+A pooling layer has no parameters, but in the backward pass it still has to hand the gradient on. It gives it only to the winning cell. Take one 2 by 2 group, with a gradient of 5 arriving from behind:
+
+$$
+\begin{bmatrix}1&4\\2&3\end{bmatrix}\xrightarrow{\ \max\ }4,\qquad
+\begin{bmatrix}0&5\\0&0\end{bmatrix}\xleftarrow{\ \text{grad}\ }5 .
+$$
+
+Nudging any of the other three wouldn't change the maximum, so their derivatives are 0. If two cells tie for the largest, the library picks by its own convention.
 
 ## Against a plain network
 
@@ -187,6 +205,16 @@ It is ahead on nine of the ten categories, most of all on T-shirts and shirts. D
 
 ## What about shifted images?
 
+The previous post shifted images with `roll`, where whatever falls off the right edge comes back on the left. This time I do it more like real life: add zeros on the left and cut off the right.
+
+| Shifted right by one | Result |
+| --- | --- |
+| original | `1 2 3 4 5` |
+| `roll` | `5 1 2 3 4` |
+| add 0 and cut | `0 1 2 3 4` |
+
+`pad(X_test, (k, 0))` adds $k$ columns of zeros on the left, and `[..., :28]` keeps the first 28 columns.
+
 ```python
 for k in [0, 1, 2, 4]:
     A = nn.functional.pad(X_test, (k, 0))[..., :28]
@@ -217,9 +245,17 @@ data: |
 caption: 'Figure 2. The CNN tolerates a pixel or two. At four pixels, both break down.'
 ```
 
-Shifted by two pixels, the CNN still gets 76.2% and the plain network 52.0%. At four pixels, though, the CNN is also down to 26.9%. The convolutional part still finds the same strokes in their new place. The problem comes after that, when I flatten 32 maps of 7 by 7 into a row of 1,568 numbers and feed them to a `Linear` layer, which ties its weights to positions again. Pooling twice only hides small movements.
+Shifted by two pixels, the CNN still gets 76.2% and the plain network 52.0%. At four pixels, though, the CNN is also down to 26.9%. Part of that is the edge of the image being cut off. The larger part, I think, is in the structure of the network. The convolutional layers still find the same strokes in their new place, but after that I flatten 32 maps of 7 by 7 into a row of 1,568 numbers and feed them to a `Linear` layer, and that layer ties its weights to positions again. Pooling only hides small movements, and not even all of them:
 
-The digit network in the previous post didn't have this problem, because it took the maximum over the whole map. Many modern CNNs average over the whole map, which is the same idea.
+```text
+original       [7 0] [0 0]  ->  7 0
+shifted by 1   [0 7] [0 0]  ->  7 0
+shifted by 2   [0 0] [7 0]  ->  0 7
+```
+
+While the 7 stays in its group, the result is the same. Once it moves into the next group, the result changes place, and the `Linear` layer multiplies it by a different weight.
+
+The digit network in the previous post avoided this by taking the maximum over the whole map (though it still suffered when strokes were cut off at the edge). Many modern CNNs average over the whole map, which is the same idea.
 
 ## Limits
 

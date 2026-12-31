@@ -123,13 +123,23 @@ sigmoid 10 lớp: 10.0%
 
 Có mười loại quần áo, nên 10% là đoán bừa.
 
-Con số bốn lần có lý do. [Lan truyền ngược](/vi/writing/backpropagation/) qua một lớp là nhân với ma trận trọng số rồi nhân với đạo hàm của hàm kích hoạt:
+Con số bốn lần có lý do. Bảng trên là gradient của trọng số, thứ dùng để sửa mạng. Muốn hiểu vì sao nó nhỏ dần thì phải theo dõi $D$, đạo hàm của loss theo các điểm số $Z$ của từng lớp, rồi cuối đoạn mình nối hai thứ lại. [Lan truyền ngược](/vi/writing/backpropagation/) qua một lớp là nhân với ma trận trọng số rồi nhân với đạo hàm của hàm kích hoạt:
 
 $$
 D^{(l-1)}=\bigl(D^{(l)}\,W^{(l)\top}\bigr)\odot\sigma'\bigl(Z^{(l-1)}\bigr).
 $$
 
-Đạo hàm của sigmoid là $\sigma'(z)=\sigma(z)(1-\sigma(z))$. Tích của hai số có tổng bằng 1 lớn nhất khi cả hai bằng $\frac12$, nên $\sigma'$ lớn nhất cũng chỉ bằng 0,25. Phần còn lại là phép nhân với ma trận trọng số. Ở đây ma trận 100 × 100 với độ lệch chuẩn 0,1 giữ độ lớn gần như không đổi, nên mỗi lớp còn lại khoảng một phần tư. Từ lớp 10 về lớp 1 là chín lần như vậy, mà $4^9\approx260{.}000$, gần với tỉ số $1{,}3\cdot10^{-3}/4{,}5\cdot10^{-9}\approx290{.}000$ đo được. Hiện tượng này gọi là **gradient tiêu biến** (vanishing gradient).
+Đạo hàm của sigmoid là $\sigma'(z)=\sigma(z)(1-\sigma(z))$. Tích của hai số có tổng bằng 1 lớn nhất khi cả hai bằng $\frac12$, nên $\sigma'$ lớn nhất cũng chỉ bằng 0,25. Ở các lớp ẩn phía sau, lúc mới khởi tạo phần lớn $z$ không cách 0 bao xa, nên đạo hàm chỉ thấp hơn mức đó một chút.
+
+Phần còn lại là phép nhân với ma trận trọng số. Mỗi số trong $DW^\top$ là tổng của 100 tích $d_cW_{jc}$. Để ước lượng, tạm coi các $d_c$ là những số cố định cỡ $s$, còn $W_{jc}$ được bốc ngẫu nhiên với độ lệch chuẩn 0,1. Mỗi tích khi đó có phương sai $0{,}01\,s^2$, cộng 100 số độc lập thì phương sai là $100\times0{,}01\,s^2=s^2$. Các số hạng có cả âm lẫn dương nên triệt tiêu nhau một phần, và cộng 100 số chỉ làm độ lớn tăng $\sqrt{100}=10$ lần:
+
+$$
+\sqrt{100}\times0{,}1\,s=s .
+$$
+
+Vậy phép nhân ma trận ở đây gần như giữ nguyên độ lớn, và mỗi lớp chỉ còn lại khoảng một phần tư. Giờ quay lại gradient của trọng số, $\nabla_WL=H^\top D$. Các $H$ sau sigmoid có độ lớn gần như nhau ở mọi lớp ẩn, nên $D$ nhỏ đi bao nhiêu lần thì gradient của trọng số cũng nhỏ đi chừng đó.
+
+Từ lớp 10 về lớp 1 là chín lần như vậy, mà $4^9\approx260{.}000$, gần với tỉ số $1{,}3\cdot10^{-3}/4{,}5\cdot10^{-9}\approx290{.}000$ đo được. Hiện tượng này gọi là **gradient tiêu biến** (vanishing gradient).
 
 ## Đổi hàm kích hoạt
 
@@ -161,19 +171,31 @@ std 0.3   : lớp 1 4.8e+00, lớp 5 8.8e+01, lớp 10 3.3e+03
 
 Trọng số ban đầu nhỏ một chút thì tín hiệu tắt dần, lớn một chút thì nó phình ra hàng nghìn lần. Chỉ chừng 0,14 là vừa. Có thể tính ra con số này.
 
-Một nơ-ron tính $z=\sum_{j=1}^{n}w_jh_j$, với các $w_j$ độc lập, trung bình 0, phương sai $\sigma^2$. Kỳ vọng của $z$ bằng 0. Khi bình phương lên, các tích chéo $w_iw_j$ có kỳ vọng 0 nên biến mất, chỉ còn
+Theo dõi một giá trị đi qua một lớp: $z'$ là điểm số của lớp trước, qua ReLU thành $h$, rồi được nhân trọng số và cộng lại thành $z$:
+
+$$
+z'\ \longrightarrow\ h=\max(z',0)\ \longrightarrow\ z=\sum_{j=1}^{n}w_jh_j .
+$$
+
+Mình cần biết $z$ trải rộng hơn hay hẹp hơn $z'$. Các $w_j$ được bốc độc lập, trung bình 0, phương sai $\sigma^2$, và không liên quan gì tới $h$. Lấy trường hợp hai đầu vào cho gọn:
+
+$$
+z^2=(w_1h_1+w_2h_2)^2=w_1^2h_1^2+2\,w_1w_2\,h_1h_2+w_2^2h_2^2 .
+$$
+
+Lấy trung bình qua mọi cách bốc trọng số. Số hạng giữa có $\mathbb E[w_1w_2]=\mathbb E[w_1]\,\mathbb E[w_2]=0$ nên biến mất. Hai số hạng còn lại có $\mathbb E[w_j^2]=\sigma^2$. Với $n$ đầu vào cũng vậy: mọi tích chéo biến mất, còn $n$ số hạng bình phương. Trung bình của $z$ bằng 0 nên phương sai chính là $\mathbb E[z^2]$:
 
 $$
 \operatorname{Var}(z)=\sum_j\mathbb E[w_j^2]\,\mathbb E[h_j^2]=n\,\sigma^2\,\mathbb E[h^2].
 $$
 
-Mà $h=\max(z',0)$, với $z'$ là đầu ra của lớp trước, đối xứng quanh 0. ReLU xóa nửa âm và giữ nguyên nửa dương, nên $\mathbb E[h^2]=\frac12\mathbb E[z'^2]=\frac12\operatorname{Var}(z')$. Ghép lại, qua mỗi lớp
+Còn $\mathbb E[h^2]$ thì sao? $z'$ đối xứng quanh 0, chẳng hạn bốn giá trị $-2,-1,1,2$. Trung bình bình phương của chúng là $\frac{4+1+1+4}4=2{,}5$. Qua ReLU còn $0,0,1,2$, trung bình bình phương là $\frac{1+4}4=1{,}25$, đúng một nửa. (Phương sai thì không giảm một nửa, vì trung bình của $h$ giờ là 0,75 chứ không còn là 0. Nhưng công thức của $z$ cần trung bình bình phương.) Lúc nào cũng vậy, vì ReLU xóa nửa âm và giữ nguyên nửa dương: $\mathbb E[h^2]=\frac12\mathbb E[z'^2]=\frac12\operatorname{Var}(z')$. Thay vào công thức trên, qua mỗi lớp
 
 $$
 \operatorname{Var}(z)=\tfrac12\,n\sigma^2\,\operatorname{Var}(z').
 $$
 
-Thử với std 0,05: hệ số là $\frac12\cdot100\cdot0{,}0025=0{,}125$, độ lệch chuẩn nhân với $\sqrt{0{,}125}\approx0{,}354$ mỗi lớp. Năm lớp thì còn $0{,}354^5\approx0{,}0055$, đưa $1{,}1\cdot10^{-2}$ ở lớp 5 xuống khoảng $6\cdot10^{-5}$ ở lớp 10, sát với số đo được. Muốn độ lớn giữ nguyên qua mỗi lớp thì
+Công thức nói về $z$ trước ReLU, còn đoạn code in độ trải sau ReLU. Hình dạng phân phối ở các lớp gần giống nhau nên hai số này tăng giảm gần như cùng nhịp. Thử với std 0,05: hệ số là $\frac12\cdot100\cdot0{,}0025=0{,}125$, độ lệch chuẩn nhân với $\sqrt{0{,}125}\approx0{,}354$ mỗi lớp. Năm lớp thì còn $0{,}354^5\approx0{,}0055$, đưa $1{,}1\cdot10^{-2}$ ở lớp 5 xuống khoảng $6\cdot10^{-5}$ ở lớp 10, sát với số đo được. Với std 0,3 thì ngược lại: hệ số là 4,5, mỗi lớp nhân với $\sqrt{4{,}5}\approx2{,}12$, và từ lớp 1 tới lớp 10 phình ra cỡ $2{,}12^9\approx870$ lần, cùng cỡ với tỉ số chừng 690 đo được. Muốn độ lớn giữ nguyên qua mỗi lớp thì
 
 $$
 \tfrac{1}{2}\, n \sigma^2 = 1 \quad\Rightarrow\quad \sigma = \sqrt{2 / n},
@@ -181,7 +203,7 @@ $$
 
 và với $n = 100$ thì $\sigma \approx 0{,}141$. Đây là **khởi tạo He**. Với $\tanh$, hàm gần như đường thẳng quanh 0 nên không phải chia đôi, và công thức là $\sqrt{1/n}$, gọi là **khởi tạo Xavier**. Cả hai có sẵn trong PyTorch.
 
-Lập luận y hệt cho chiều đi ngược cũng ra cùng công thức, chỉ khác $n$ là số đầu ra của lớp thay vì số đầu vào. Khi hai số này khác nhau, Xavier dung hòa bằng cách lấy trung bình của chúng, $\sigma=\sqrt{2/(n_{\text{in}}+n_{\text{out}})}$.
+Đó là chiều đi tới. Chiều đi ngược cũng muốn giữ độ lớn, và nó đếm số khác. Lấy lớp đầu của mạng, 784 đầu vào và 100 đầu ra. Đi tới, mỗi $z$ là tổng của 784 số hạng, nên $n=784$. Đi ngược, mỗi đầu vào nhận đạo hàm từ 100 nơ-ron, $\sum_cd_cW_{jc}$ có 100 số hạng, nên $n=100$. Lập luận thì y hệt nhưng ra hai độ lớn trọng số khác nhau, không chiều được cả hai. Xavier dung hòa bằng cách lấy trung bình của hai số đếm, $n=\frac{n_{\text{in}}+n_{\text{out}}}2$, nên $\sigma=\sqrt{1/n}$ thành $\sqrt{2/(n_{\text{in}}+n_{\text{out}})}$. Ở các lớp 100 × 100 thì hai cách đếm cho cùng một số: Xavier là $\sqrt{1/100}=0{,}1$, còn He cho ReLU vẫn lớn hơn $\sqrt2$ lần, 0,141.
 
 ```python
 def nho(std):
@@ -234,7 +256,11 @@ toàn số 0: đúng 10.0%
 mọi hàng giống nhau: True
 ```
 
-Toàn số 0 thì tín hiệu qua lớp ẩn bằng 0, và lớp đầu không nhận được gradient nào. Dùng một hằng số khác 0 thì vẫn có gradient, nhưng mọi nơ-ron trong lớp nhận đúng cùng một gradient, nên chúng mãi giống hệt nhau. Một trăm nơ-ron khi đó chỉ có giá trị như một. Công thức ở bài trước cho thấy ngay lý do: gradient của $W_{jc}$ là $d_c\,h_j$, và nếu mọi nơ-ron có cùng trọng số vào và ra thì $d_c$ cũng như nhau với mọi $c$. Trọng số ngẫu nhiên là để chúng bắt đầu khác nhau.
+Toàn số 0 thì tín hiệu qua lớp ẩn bằng 0, và lớp đầu không nhận được gradient nào. 
+
+Còn điền cùng một số khác 0 vào mọi chỗ? Trọng số từ đầu vào $j$ tới nơ-ron ẩn $c$ có gradient là $d_c\,h_j$, với $d_c$ là đạo hàm mà nơ-ron ẩn đó nhận về từ lớp sau. Các nơ-ron ẩn có trọng số vào như nhau nên cho ra cùng giá trị, có trọng số ra như nhau nên nhận về cùng một $d_c$. Vậy bước sửa của chúng cũng giống hệt nhau, và cứ thế mãi. Một trăm nơ-ron khi đó chỉ có giá trị như một.
+
+Ở bước đầu tiên thì lớp ẩn còn chẳng nhận được gì. Mười trọng số ra bằng nhau nên $d_c$ tỉ lệ với tổng của $p-y$ qua mười loại, mà tổng đó bằng 0, vì $p$ và $y$ đều cộng lại bằng 1. Trọng số ngẫu nhiên là để chúng bắt đầu khác nhau.
 
 ## Giới hạn
 

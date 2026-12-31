@@ -78,7 +78,7 @@ Dấu của kết quả cũng đọc được. `dw1` dương, nên giảm $w_1$ 
 
 ## Cả lớp cùng lúc
 
-Với ảnh chữ số, mỗi ô tròn trở thành một ma trận: 1.400 ảnh nhân với số nơ-ron. Mình viết cho mạng có bao nhiêu lớp cũng được, dùng ReLU ở các lớp ẩn.
+Với ảnh chữ số, mỗi ô tròn trở thành một ma trận, mỗi hàng một ảnh, mỗi cột một nơ-ron. Mình lấy 1.400 ảnh để học, mỗi ảnh 64 điểm.
 
 ```python
 from sklearn.datasets import load_digits
@@ -89,51 +89,58 @@ thu_tu = rng.permutation(1797)
 X, y = digits.data[thu_tu] / 16, digits.target[thu_tu]
 X_train, y_train = X[:1400], y[:1400]
 X_test, y_test = X[1400:], y[1400:]
-
-def khoi_tao(kich_thuoc, rng):
-    return [(rng.normal(0, np.sqrt(2 / vao), size=(vao, ra)),
-             np.zeros(ra))
-            for vao, ra in zip(kich_thuoc, kich_thuoc[1:])]
-
-def di_toi(lop, X):
-    H = [X]  # nhớ đầu vào của từng lớp
-    for i, (W, b) in enumerate(lop):
-        Z = H[-1] @ W + b
-        H.append(np.maximum(Z, 0) if i < len(lop) - 1 else Z)
-    return H
 ```
 
-Hàm `di_toi` giữ lại đầu vào của từng lớp trong danh sách `H`. Đi ngược thì dùng lại danh sách đó.
+Mạng có 32 nơ-ron ẩn và 10 đầu ra, mỗi chữ số một đầu ra. Khoan nghĩ tới mạng nhiều lớp, mình viết riêng cho mạng $64\to32\to10$ này trước. So với mạng hai trọng số thì có hai chỗ khác: hàm kích hoạt là ReLU, và loss là [cross-entropy](/vi/writing/cross-entropy-loss/) sau softmax.
 
 ```python
 def softmax(Z):
     e = np.exp(Z - Z.max(axis=1, keepdims=True))
     return e / e.sum(axis=1, keepdims=True)
 
-def loss(lop, X, y):
-    P = softmax(di_toi(lop, X)[-1])
-    return -np.mean(np.log(P[np.arange(len(y)), y]))
+r = np.random.default_rng(seed=1)
+W1, b1 = r.normal(0, 0.2, size=(64, 32)), np.zeros(32)
+W2, b2 = r.normal(0, 0.2, size=(32, 10)), np.zeros(10)
+n = len(X_train)
 
-def lan_truyen_nguoc(lop, X, y):
-    H = di_toi(lop, X)
-    D = softmax(H[-1])
-    D[np.arange(len(y)), y] -= 1
-    D /= len(y)                       # lỗi ở mười điểm số
-    grad = []
-    for i in reversed(range(len(lop))):
-        W, b = lop[i]
-        grad.append((H[i].T @ D, D.sum(axis=0)))
-        D = (D @ W.T) * (H[i] > 0)  # lỗi của lớp phía trước
-    return grad[::-1]
+Z1 = X_train @ W1 + b1             # đi tới
+H1 = np.maximum(Z1, 0)
+Z2 = H1 @ W2 + b2
+P = softmax(Z2)
+
+D2 = (P - np.eye(10)[y_train]) / n  # đi ngược
+dW2, db2 = H1.T @ D2, D2.sum(axis=0)
+D1 = (D2 @ W2.T) * (Z1 > 0)
+dW1, db1 = X_train.T @ D1, D1.sum(axis=0)
+for ten, A in [("Z1", Z1), ("Z2", Z2), ("D2", D2),
+               ("D1", D1), ("dW1", dW1), ("dW2", dW2)]:
+    print(ten, A.shape)
 ```
 
-`D` là phần đạo hàm đang được chuyền ngược, mỗi hàng một ảnh. Ở điểm số cuối cùng, nó là xác suất trừ nhãn, đúng như trong [bài softmax](/vi/writing/softmax-regression/). Sau đó mỗi lớp chỉ cần hai công thức:
+```text
+Z1 (1400, 32)
+Z2 (1400, 10)
+D2 (1400, 10)
+D1 (1400, 32)
+dW1 (64, 32)
+dW2 (32, 10)
+```
+
+Đặt cạnh mạng hai trọng số ở trên thì từng dòng ứng với nhau: `a` thành `Z1`, `h` thành `H1`, `z` thành `Z2`, `dz` thành `D2`, `da` thành `D1`. Mỗi $D$ là đạo hàm của loss theo điểm số **trước** hàm kích hoạt của lớp đó, và có cùng cỡ với $Z$. Hàng $i$ là ảnh, cột $c$ là nơ-ron:
 
 $$
-\nabla_W L = H^\top D, \qquad D_{\text{prev}} = (D\, W^\top) \odot [H > 0] .
+D_{ic}=\frac{\partial L}{\partial Z_{ic}} .
 $$
 
-Chúng đến từ đâu? Xét một ảnh và một lớp có đầu vào $h$ (một hàng $m$ số), đầu ra $z$ (một hàng $k$ số). Viết ra từng phần tử:
+Ở lớp cuối, $D$ là xác suất trừ nhãn, đúng như trong [bài softmax](/vi/writing/softmax-regression/) (`np.eye(10)[y_train]` viết mỗi nhãn thành một hàng có một số 1), chia cho $n$ vì loss lấy trung bình qua các ảnh. Còn hai dòng sau thì cần giải thích:
+
+$$
+\nabla_W L = H^\top D, \qquad D_{\text{prev}} = (D\, W^\top) \odot [Z_{\text{prev}} > 0] .
+$$
+
+Dấu $\odot$ là nhân từng ô với nhau. $[Z>0]$ là một bảng số 0 và 1: hàng $(-1,\ 2,\ -4,\ 3)$ cho ra $(0,\ 1,\ 0,\ 1)$.
+
+Xét một ảnh và một lớp có đầu vào $h$ (một hàng $m$ số), đầu ra $z$ (một hàng $k$ số). Viết ra từng phần tử:
 
 $$
 z_c=\sum_{j}h_jW_{jc}+b_c .
@@ -151,13 +158,70 @@ $$
 \frac{\partial L}{\partial h_j}=\sum_c d_c\,W_{jc} .
 $$
 
-Đó là phần tử thứ $j$ của $d\,W^\top$. Cuối cùng $h_j=\max(z^{\text{prev}}_j,0)$ nên nhân thêm 1 hoặc 0. Với cả lô, xếp mỗi ảnh một hàng thành $H$ và $D$, rồi cộng gradient của các ảnh: $\sum_id_{ic}h_{ij}$ là phần tử $(j,c)$ của $H^\top D$. Cỡ của các ma trận cũng tự khớp, và đây là cách nhớ nhanh khi quên chỗ nào phải chuyển vị:
+Thử với hai đầu vào và hai đầu ra, $z_1=2h_1+3h_2$ và $z_2=-h_1+4h_2$. Giả sử đã biết $d_1=0{,}1$, $d_2=0{,}2$. Cả $h_1$ lẫn $h_2$ đều đi vào hai đầu ra:
+
+$$
+\frac{\partial L}{\partial h_1}=0{,}1\cdot2+0{,}2\cdot(-1)=0,\qquad
+\frac{\partial L}{\partial h_2}=0{,}1\cdot3+0{,}2\cdot4=1{,}1 .
+$$
+
+Với $h_1$, ảnh hưởng qua hai đường triệt tiêu nhau. Tổng đó chính là phần tử thứ $j$ của $d\,W^\top$. Cuối cùng $h_j=\max(z^{\text{prev}}_j,0)$ nên nhân thêm 1 hoặc 0. (Ngay tại 0 thì ReLU gãy góc và không có đạo hàm, người ta quy ước lấy 0.)
+
+Đó là cho một ảnh. Với cả lô, xếp mỗi ảnh một hàng thành $H$ và $D$ rồi cộng gradient của các ảnh. Thử với hai ảnh, hai đầu vào, một đầu ra:
+
+$$
+H=\begin{bmatrix}1&2\\3&4\end{bmatrix},\quad
+D=\begin{bmatrix}0{,}1\\0{,}2\end{bmatrix},\qquad
+H^\top D=\begin{bmatrix}1\cdot0{,}1+3\cdot0{,}2\\2\cdot0{,}1+4\cdot0{,}2\end{bmatrix}=\begin{bmatrix}0{,}7\\1{,}0\end{bmatrix}.
+$$
+
+Mỗi hàng của kết quả ứng với một trọng số, và hai số hạng trong hàng là phần góp của hai ảnh. Phép nhân ma trận đã làm luôn việc cộng qua các ảnh: $\sum_ih_{ij}d_{ic}$ là phần tử $(j,c)$ của $H^\top D$. Cỡ của các ma trận cũng tự khớp, và đây là cách nhớ nhanh khi quên chỗ nào phải chuyển vị:
 
 | | $H$ | $W$ | $D$ | $H^\top D$ | $DW^\top$ |
 | --- | --- | --- | --- | --- | --- |
 | Cỡ | $n\times m$ | $m\times k$ | $n\times k$ | $m\times k$ | $n\times m$ |
 
 Công thức đầu là gradient để sửa trọng số. Công thức sau chuyền phần lỗi về lớp trước, nhân với đạo hàm của ReLU: bằng 1 ở nơ-ron đang bật và bằng 0 ở nơ-ron đang tắt. Một nơ-ron tắt thì không nhận trách nhiệm gì cho lần đoán đó.
+
+## Bao nhiêu lớp cũng được
+
+Lớp nào cũng làm đúng hai việc đó, nên có thể thay các dòng viết riêng bằng một vòng lặp.
+
+```python
+def khoi_tao(kich_thuoc, rng):
+    return [(rng.normal(0, np.sqrt(2 / vao), size=(vao, ra)),
+             np.zeros(ra))
+            for vao, ra in zip(kich_thuoc, kich_thuoc[1:])]
+
+def di_toi(lop, X):
+    H = [X]  # nhớ đầu vào của từng lớp
+    for i, (W, b) in enumerate(lop):
+        Z = H[-1] @ W + b
+        H.append(np.maximum(Z, 0) if i < len(lop) - 1 else Z)
+    return H
+```
+
+Hàm `di_toi` giữ lại đầu vào của từng lớp trong danh sách `H`. Với mạng 64 → 32 → 10 thì `H[0]` là ảnh, `H[1]` là lớp ẩn, `H[2]` là mười điểm số. Đi ngược thì dùng lại danh sách đó: `i=1` tính gradient của lớp cuối rồi chuyền lỗi về lớp ẩn, `i=0` tính gradient của lớp đầu. Lớp cuối được tính trước nên cuối hàm phải đảo danh sách lại. (Số $\sqrt{2/\text{vao}}$ là độ lớn của trọng số ban đầu, có hẳn [một bài](/vi/writing/vanishing-gradients-and-initialization/) nói về nó.)
+
+```python
+def loss(lop, X, y):
+    P = softmax(di_toi(lop, X)[-1])
+    return -np.mean(np.log(P[np.arange(len(y)), y]))
+
+def lan_truyen_nguoc(lop, X, y):
+    H = di_toi(lop, X)
+    D = softmax(H[-1])
+    D[np.arange(len(y)), y] -= 1
+    D /= len(y)                       # lỗi ở mười điểm số
+    grad = []
+    for i in reversed(range(len(lop))):
+        W, b = lop[i]
+        grad.append((H[i].T @ D, D.sum(axis=0)))
+        D = (D @ W.T) * (H[i] > 0)  # lỗi của lớp phía trước
+    return grad[::-1]
+```
+
+`H[i]` là đầu vào của lớp thứ `i`. Nó là đầu ra của ReLU ở lớp trước, nên `H[i] > 0` cũng chính là $[Z_{\text{prev}}>0]$. Ở lớp đầu tiên, dòng cuối của vòng lặp tính ra một `D` không ai dùng tới, mình để vậy cho gọn.
 
 Công thức có vẻ hợp lý, nhưng vẫn nên kiểm tra với cách nhích từng trọng số.
 
@@ -244,7 +308,13 @@ Khác với mười ô của softmax, không nơ-ron nào ở đây ứng với 
 
 Mỗi lần đổi kiến trúc mà phải tự viết lại phần đi ngược thì rất dễ sai. Nhưng việc đó hoàn toàn máy móc: mỗi phép tính chỉ cần nhớ nó được tính từ những số nào, và đạo hàm theo từng số là bao nhiêu.
 
+Thử với phép tính bé nhất: $L=x\cdot x$ tại $x=3$. Số $x$ góp mặt hai lần. Nhìn phép nhân như có hai đầu vào thì đạo hàm theo mỗi đầu bằng giá trị của đầu kia, đều là 3. Cộng cả hai lại thì được 6, đúng bằng $2x$. Vậy một số cần nhớ ba thứ: giá trị của nó (`v`), danh sách cha của nó kèm đạo hàm theo từng cha (`cha`), và một chỗ để cộng dồn (`grad`).
+
+Trong Python, viết `a * b` là gọi `a.__mul__(b)`, nên chỉ cần định nghĩa hàm đó là phép nhân tự ghi lại được.
+
 ```python title="tu_dong.py"
+import numpy as np
+
 class So:
     def __init__(self, v, cha=()):
         self.v, self.cha, self.grad = v, cha, 0.0
@@ -274,7 +344,7 @@ class So:
                 c.grad += n.grad * dao_ham
 ```
 
-Khi cộng, nhân hay lấy `tanh`, một `So` mới ra đời và ghi lại cha của nó. Hàm `nguoc` xếp các số theo thứ tự rồi đi từ cuối về đầu, cộng dồn đạo hàm vào từng cha. Phải cộng dồn, vì một số có thể được dùng ở nhiều chỗ, y như $h_j$ đi vào mọi $z_c$ ở trên. Thứ tự cũng quan trọng: một số chỉ được chuyền đạo hàm về cho cha khi đã nhận đủ từ mọi chỗ dùng nó. Hàm `tham` bảo đảm điều đó bằng cách luôn xếp cha đứng trước con, gọi là sắp xếp tô-pô.
+Khi cộng, nhân hay lấy `tanh`, một `So` mới ra đời và ghi lại cha của nó. Hàm `nguoc` xếp các số theo thứ tự rồi đi từ cuối về đầu, cộng dồn đạo hàm vào từng cha. Phải dùng `+=` chứ không phải `=`, vì một số có thể được dùng ở nhiều chỗ, như $x$ trong $x\cdot x$, hay $h_j$ đi vào mọi $z_c$ ở trên. Thứ tự cũng quan trọng: một số chỉ được chuyền đạo hàm về cho cha khi đã nhận đủ từ mọi chỗ dùng nó. Lấy $a=x^2$, $b=3a$, $L=a+b$. Số $a$ nhận 1 từ $L$ và 3 từ $b$, tổng là 4. Nếu nó chuyền về $x$ ngay khi mới nhận số 1 thì phần đi qua $b$ bị mất. Hàm `tham` bảo đảm điều đó bằng cách luôn xếp cha đứng trước con, gọi là sắp xếp tô-pô.
 
 Sao lại đi từ cuối về đầu mà không đi xuôi? Đi xuôi cũng tính được: chọn một trọng số, chuyền xem mỗi số ở sau đổi bao nhiêu theo nó. Nhưng mỗi lượt như vậy chỉ cho đạo hàm của mọi thứ theo **một** trọng số. Đi ngược thì mỗi lượt cho đạo hàm của **một** số theo mọi trọng số. Mạng nơ-ron có hàng triệu trọng số và đúng một loss, nên đi ngược lợi hơn hẳn.
 
@@ -296,7 +366,7 @@ Ra đúng hai con số đã tính tay ở đầu bài, và lần này mình ch�
 
 ## Giới hạn
 
-Nhanh hơn thì đổi lại là tốn bộ nhớ. Mọi giá trị trung gian phải được giữ tới lúc đi ngược, nên khi train, một mạng cần nhiều bộ nhớ hơn hẳn lúc chỉ dùng để đoán.
+Nhanh hơn thì đổi lại là tốn bộ nhớ. Những giá trị trung gian mà lúc đi ngược cần tới phải được giữ lại, nên khi train, một mạng cần nhiều bộ nhớ hơn hẳn lúc chỉ dùng để đoán.
 
 Một chuyện khác cũng đáng để ý. Đi ngược là nhân liên tiếp nhiều số. Qua hai lớp thì không sao, qua hai mươi lớp thì tích đó có thể nhỏ tới mức những lớp đầu không học được gì. Series sẽ gặp lại chuyện này sau vài bài nữa.
 

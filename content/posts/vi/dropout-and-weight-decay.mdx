@@ -48,6 +48,8 @@ X_val = hoc.data[50000:].float() / 255  # 10.000 ảnh để chấm
 y_val = hoc.targets[50000:]
 ```
 
+Hàm `huan_luyen` ở dưới có sẵn ba cái nút, mỗi nút bật một cách chống overfit: `p` cho dropout, `wd` cho weight decay, `bien` cho việc biến đổi ảnh. Lần chạy đầu cả ba đều tắt. `AdamW` với `wd=0` thì đúng là [Adam](/vi/writing/momentum-and-adam/).
+
 ```python
 def dung(p):
     return nn.Sequential(
@@ -110,11 +112,11 @@ data: |
 caption: 'Hình 1. Từ vòng 10, loss trên ảnh mới đi lên trong khi loss trên ảnh đã học vẫn xuống.'
 ```
 
-Mạng có hơn 260.000 tham số cho 1.000 ảnh, nên gần như thuộc lòng cả tập train. Có một chỗ hơi lạ: từ vòng 10 tới vòng 40, loss trên ảnh mới tăng từ 0,592 lên 0,800, nhưng độ chính xác lại không giảm. Mạng vẫn sai chừng đó ảnh, chỉ là sai với vẻ chắc chắn hơn. [Cross-entropy](/vi/writing/cross-entropy-loss/) phạt rất nặng những lần sai mà tự tin.
+Mạng có hơn 260.000 tham số cho 1.000 ảnh, nên gần như thuộc lòng cả tập train. Có một chỗ hơi lạ: từ vòng 10 tới vòng 40, loss trên ảnh mới tăng từ 0,592 lên 0,800, nhưng độ chính xác lại không giảm. Mạng vẫn sai chừng đó ảnh, chỉ là sai với vẻ chắc chắn hơn. Mình đo riêng trên những ảnh bị đoán sai: ở vòng 10, mạng tin vào câu trả lời sai của nó trung bình 65%, tới vòng 40 thì khoảng 80%. [Cross-entropy](/vi/writing/cross-entropy-loss/) phạt rất nặng những lần sai mà tự tin. Cho nhãn đúng xác suất 0,1 thì mất $-\log0{,}1\approx2{,}3$. Cho nó 0,001 thì mất 6,9, gấp ba lần, mà khi đếm độ chính xác thì cả hai đều chỉ là một ảnh sai.
 
 ## Dropout
 
-Ở mỗi bước train, **dropout** tắt ngẫu nhiên một phần nơ-ron.
+Ở mỗi bước train, **dropout** tắt ngẫu nhiên một phần nơ-ron, mỗi ảnh trong lô bốc thăm riêng.
 
 ```python
 def dropout(H, p, train):
@@ -137,7 +139,7 @@ tensor([[0., 2., 0., 0., 0., 2., 0., 2.],
 
 <Visual id="tat-ngau-nhien" />
 
-Bước nào cũng thiếu mất vài nơ-ron, nên không nơ-ron nào được phép dựa hẳn vào một nơ-ron khác. Lúc dùng thật thì bật hết. Phép chia cho $1 - p$ giữ cho trung bình không đổi, để lớp sau không thấy khác biệt giữa hai chế độ. Gọi $h$ là giá trị của nơ-ron và $r$ là số ngẫu nhiên bằng 1 với xác suất $1-p$, bằng 0 với xác suất $p$. Khi đó
+Bước nào cũng thiếu mất vài nơ-ron, nên không nơ-ron nào được phép dựa hẳn vào một nơ-ron khác. Lúc dùng thật thì bật hết. Phép chia cho $1 - p$ giữ cho trung bình không đổi, để lớp sau nhận được những số cùng cỡ ở cả hai chế độ. Gọi $h$ là giá trị của nơ-ron và $r$ là số ngẫu nhiên bằng 1 với xác suất $1-p$, bằng 0 với xác suất $p$. Khi đó
 
 $$
 \tilde h=\frac{r\,h}{1-p},\qquad
@@ -146,11 +148,43 @@ $$
 
 Trung bình thì giữ nguyên, còn phương sai thì có thêm: $\mathbb E[\tilde h^2]=\frac{h^2}{1-p}$, nên $\operatorname{Var}(\tilde h)=\frac{p}{1-p}h^2$. Với $p=0{,}5$, độ lệch chuẩn của phần nhiễu bằng đúng $|h|$. Nơ-ron nào càng lớn tiếng thì càng bị nhiễu nặng, và mạng muốn đoán ổn định thì phải chia việc cho nhiều nơ-ron.
 
-Có một cách nhìn khác. Mỗi cách tắt là một mạng con. Lớp ẩn 256 nơ-ron có $2^{256}$ mạng con, tất cả dùng chung trọng số, và mỗi bước train sửa một mạng con bốc ngẫu nhiên. Lúc dùng thật, bật hết là cách xấp xỉ rẻ tiền cho việc lấy trung bình của chúng, giống tinh thần của [bagging](/vi/writing/bagging/). Vì hai chế độ khác nhau nên ở đây cũng phải nhớ gọi `m.eval()`, giống [BatchNorm](/vi/writing/batch-and-layer-normalization/).
+Với hồi quy tuyến tính thì tính được hẳn ra dropout đang phạt cái gì. Tắt ngẫu nhiên các cột của $x$ thì dự đoán thành $\tilde y=\sum_j\tilde x_jw_j$. Trung bình của nó vẫn là $x\cdot w$. Còn phương sai: các cột được tắt độc lập nên phương sai cộng lại, và nhân một số với $w_j$ thì phương sai nhân với $w_j^2$:
+
+$$
+\operatorname{Var}(\tilde y)=\sum_jw_j^2\operatorname{Var}(\tilde x_j)=\frac{p}{1-p}\sum_jw_j^2\,x_j^2 .
+$$
+
+Bước cuối dùng $\operatorname{Var}(\tilde x_j)=\frac p{1-p}x_j^2$ vừa tính ở trên. Sai số $y-\tilde y$ có trung bình $y-x\cdot w$, và có cùng phương sai với $\tilde y$ vì $y$ cố định. Trung bình của bình phương thì bằng bình phương của trung bình cộng phương sai, nên loss trung bình là
+
+$$
+\mathbb E\bigl[(y-\tilde y)^2\bigr]=(y-x\cdot w)^2+\frac{p}{1-p}\sum_jx_j^2\,w_j^2 .
+$$
+
+Phần thêm vào là một mức phạt trên $w_j^2$, giống [Ridge](/vi/writing/regularization-ridge-lasso-elastic-net/), chỉ khác là cột nào có giá trị lớn thì bị phạt nặng hơn. Thử bằng cách tắt 20.000 lần rồi lấy trung bình:
+
+```python
+torch.manual_seed(0)
+A, w = torch.randn(200, 5), torch.randn(5)
+b = torch.randn(200)
+do = sum(((b - dropout(A, 0.5, True) @ w) ** 2).sum()
+         for _ in range(20_000)) / 20_000
+goc = ((b - A @ w) ** 2).sum()
+phat = (A**2 @ w**2).sum()         # p / (1 - p) = 1
+print(f"đo {do:.0f}, công thức {goc + phat:.0f}, "
+      f"không dropout {goc:.0f}")
+```
+
+```text
+đo 2091, công thức 2089, không dropout 1111
+```
+
+Mạng nhiều lớp thì không còn công thức gọn như vậy, nhưng ý vẫn thế.
+
+Có một cách nhìn khác. Lấy một lớp chỉ có hai nơ-ron A và B. Có bốn kiểu bật tắt: cả hai, chỉ A, chỉ B, không cái nào. Mỗi kiểu là một mạng con, và cả bốn dùng chung một bộ trọng số. Lớp ẩn 256 nơ-ron thì có $2^{256}$ mạng con như vậy. Lúc train, mỗi ảnh đi qua một mạng con bốc ngẫu nhiên. Lúc dùng thật thì chỉ chạy một mạng duy nhất với mọi nơ-ron đều bật, và nó xấp xỉ việc lấy trung bình của tất cả các mạng con, giống tinh thần của [bagging](/vi/writing/bagging/). Vì hai chế độ khác nhau nên ở đây cũng phải nhớ gọi `m.eval()`, giống [BatchNorm](/vi/writing/batch-and-layer-normalization/).
 
 ## Weight decay và ảnh bị dịch
 
-**Weight decay** kéo mọi trọng số về gần 0 một chút sau mỗi bước. Ý tưởng giống [Ridge](/vi/writing/regularization-ridge-lasso-elastic-net/): mô hình chỉ được dùng hệ số lớn khi thật sự đáng. Cộng vào loss phần phạt $\frac\lambda2\lVert w\rVert^2$ thì gradient có thêm $\lambda w$, và một bước SGD trở thành
+**Weight decay** kéo mọi trọng số về gần 0 một chút sau mỗi bước. Ý tưởng cũng là của Ridge: mô hình chỉ được dùng hệ số lớn khi thật sự đáng. Cộng vào loss phần phạt $\frac\lambda2\lVert w\rVert^2$ thì gradient có thêm $\lambda w$, và một bước SGD trở thành
 
 $$
 w\leftarrow w-\eta\,(g+\lambda w)=(1-\eta\lambda)\,w-\eta\,g .
@@ -158,7 +192,7 @@ $$
 
 Trước khi đi theo $g$, mỗi trọng số bị co lại một chút, vì vậy mới có tên "weight decay".
 
-Với [Adam](/vi/writing/momentum-and-adam/) thì hai cách viết này không còn như nhau. Nếu cộng $\lambda w$ vào gradient, nó cũng bị chia cho $\sqrt{\hat s}$, nên trọng số nào có gradient lớn lại bị kéo về ít hơn. `AdamW` tách riêng ra: nhân $w$ với $1-\eta\lambda$ trước, rồi mới đi bước Adam. Mình dùng $\eta=0{,}001$ và $\lambda=3$, mỗi bước co 0,3%. Qua 800 bước, một trọng số không được gradient nào giữ lại chỉ còn $0{,}997^{800}\approx9\%$.
+Với [Adam](/vi/writing/momentum-and-adam/) thì hai cách viết này không còn như nhau. Nếu cộng $\lambda w$ vào gradient, nó đi vào cả $m$ lẫn $s$ rồi bị chia cho $\sqrt{\hat s}$, nên mỗi trọng số bị kéo về một kiểu, tùy gradient của nó lớn hay nhỏ. `AdamW` tách riêng ra: nhân $w$ với $1-\eta\lambda$ trước, rồi mới đi bước Adam. Mình dùng $\eta=0{,}001$ và $\lambda=3$, mỗi bước co 0,3%. Qua 800 bước, một trọng số không được gradient nào giữ lại chỉ còn $0{,}997^{800}\approx9\%$.
 
 Cách thứ ba là **tăng cường dữ liệu** (data augmentation): cho mạng xem những bản hơi khác của chính các ảnh đang có. Mình chỉ dịch ảnh đi tối đa một điểm.
 
@@ -168,7 +202,12 @@ def dich(anh):  # dịch tối đa 1 điểm
     return anh.roll((dy, dx), dims=(1, 2))
 ```
 
-Mỗi kiểu mình chạy hai lần rồi lấy trung bình. Cột cuối là độ chính xác khi các ảnh mới bị dịch sang phải hai điểm.
+Mỗi kiểu mình chạy hai lần rồi lấy trung bình. Bảng kết quả có bốn cột, trả lời bốn câu hỏi:
+
+- **train**: mạng thuộc bài tới đâu? Cao ở đây không phải là điều mình cần.
+- **ảnh mới**: nó đoán đúng bao nhiêu ảnh chưa thấy?
+- **loss**: trên ảnh mới, xác suất nó đưa ra bị phạt nặng cỡ nào?
+- **dịch 2 điểm**: nếu ảnh mới bị lệch sang phải hai điểm thì còn đúng bao nhiêu?
 
 ```python
 KQ = {}
@@ -196,9 +235,9 @@ dropout + dịch: train 87.7%, ảnh mới 80.1%, loss 0.55, dịch 2 điểm 68
 
 <Visual id="loss-anh-moi" />
 
-Nhìn cột "ảnh mới" thì hơi thất vọng: cách nào cũng quanh 80%, chênh nhau một hai điểm là trong mức nhiễu. Hai cột sau mới thấy khác. Loss từ 0,82 xuống 0,55, tức là xác suất mạng đưa ra đáng tin hơn. Và khi ảnh bị lệch, mạng thường chỉ còn 55,4%, còn mạng đã quen thấy ảnh dịch thì giữ được 68,7%.
+Nhìn cột "ảnh mới" thì hơi thất vọng: cách nào cũng quanh 80%, và với hai lần chạy thì mình không kết luận gì từ một hai điểm chênh lệch. Hai cột sau mới thấy khác. Chỉ thêm dropout thì số ảnh đoán đúng gần như không đổi (81,1% và 80,7%), nhưng loss từ 0,82 xuống 0,67. Đo riêng trên những ảnh bị đoán sai thì mạng tin vào câu trả lời của nó khoảng 73%, thay vì 80%. Kết hợp với dịch ảnh thì xuống 0,55. Còn khi ảnh bị lệch, mạng thường chỉ còn 55,4%, mạng được xem ảnh dịch lúc train giữ được 62,8%, và thêm dropout nữa thì 68,7%.
 
-Vậy chọn cách nào là tùy thứ mình lo. Nếu xác suất được dùng để ra quyết định thì dropout và weight decay có ích. Nếu biết trước ảnh thật sẽ bị lệch, xoay hay tối hơn thì đưa đúng những biến đổi đó vào lúc train. Biến đổi phải giống chuyện có thể xảy ra: lật ngang một tấm ảnh chụp mèo thì được, lật ngang một chữ số thì không.
+Vậy chọn cách nào là tùy thứ mình lo. Nếu xác suất được dùng để ra quyết định thì dropout và weight decay có ích (còn mạng nói 80% thì có đúng 80% không, phải đo riêng như ở [bài đo mô hình phân loại](/vi/writing/classification-metrics/)). Nếu biết trước ảnh thật sẽ bị lệch, xoay hay tối hơn thì đưa đúng những biến đổi đó vào lúc train. Biến đổi phải giống chuyện có thể xảy ra: lật ngang một tấm ảnh chụp mèo thì được, lật ngang một chữ số thì không.
 
 ## Có thêm dữ liệu thì hơn
 
@@ -213,7 +252,7 @@ print(f"5.000 ảnh, không thêm gì: {nk5[-1][3]:.1%}, "
 5.000 ảnh, không thêm gì: 85.4%, loss 0.51
 ```
 
-Năm nghìn ảnh, không dùng cách nào ở trên, đã hơn tất cả. Nếu việc gán nhãn thêm vài nghìn ảnh nằm trong tầm tay thì đó thường là việc nên làm trước.
+Trên ảnh mới, năm nghìn ảnh mà không dùng cách nào ở trên đã hơn tất cả. Nếu việc gán nhãn thêm vài nghìn ảnh nằm trong tầm tay thì đó thường là việc nên làm trước.
 
 ## Giới hạn
 

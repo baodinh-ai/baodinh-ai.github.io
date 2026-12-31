@@ -55,7 +55,15 @@ $$
 
 Vế trái là tổng hai số âm, vế phải là tổng hai số dương, không thể bằng nhau.
 
-Mình thêm hai cột tính từ hai cột cũ. Hàm `relu` giữ nguyên số dương và biến số âm thành 0.
+Thử nhìn vào tổng của hai số. Hàm `relu` giữ nguyên số dương và biến số âm thành 0:
+
+| Tổng $s$ | Đáp án cần có | $\text{relu}(s)$ | $\text{relu}(s-1)$ |
+| --- | --- | --- | --- |
+| 0 | 0 | 0 | 0 |
+| 1 | 1 | 1 | 0 |
+| 2 | 0 | 2 | 1 |
+
+Lấy luôn tổng làm đáp án thì đúng hai hàng đầu, chỉ hàng cuối ra 2 trong khi cần 0. Muốn sửa thì phải có một cột chỉ khác 0 ở hàng cuối, và $\text{relu}(s-1)$ là cột như vậy. Trừ nó hai lần là xong. Mình thêm hai cột đó vào dữ liệu:
 
 ```python title="mang.py"
 import numpy as np
@@ -88,6 +96,26 @@ Hai điểm cam ban đầu ở hai góc, giờ rơi vào cùng một chỗ. Mặ
 
 Mỗi cột mới như vậy gọi là một **nơ-ron ẩn**, cả nhóm là một **lớp ẩn**. Phần phía sau vẫn là logistic regression quen thuộc, chỉ khác là nó nhìn vào các cột mới. Ở XOR mình tự nghĩ ra hai cột đó. Chuyện hay là mạng có thể tự tìm.
 
+Trước khi để mạng tự tìm, mình viết lại hai cột đó bằng ma trận, vì mọi mạng về sau đều có dạng này:
+
+$$
+W_1=\begin{bmatrix}1&1\\1&1\end{bmatrix},\qquad
+b_1=\begin{bmatrix}0&-1\end{bmatrix},\qquad
+w_2=\begin{bmatrix}1\\-2\end{bmatrix},\qquad b_2=-0{,}5 .
+$$
+
+Mỗi cột của $W_1$ đi với một số của $b_1$, và cặp đó là một nơ-ron. Cột thứ hai cùng số $-1$ chính là "tổng hai số trừ 1". Số $b_2$ mình thêm vào để điểm số dương ở đáp án 1 và âm ở đáp án 0, đúng cách logistic regression đọc điểm số.
+
+```python
+W1, b1 = np.array([[1, 1], [1, 1]]), np.array([0, -1])
+w2, b2 = np.array([1, -2]), -0.5
+print(relu(X @ W1 + b1) @ w2 + b2)
+```
+
+```text
+[-0.5  0.5  0.5 -0.5]
+```
+
 ## Hai vầng trăng
 
 Dữ liệu là hai vầng trăng đan vào nhau, 400 điểm để học và 2.000 điểm để chấm.
@@ -106,7 +134,7 @@ print(f"logistic: {thang.score(X_test, y_test):.1%}")
 logistic: 86.9%
 ```
 
-Logistic regression được 86,9%, và không cách nào hơn được nhiều vì nó chỉ có một đường thẳng. Mình viết một mạng có $k$ nơ-ron ẩn:
+Logistic regression được 86,9%, và không cách nào hơn được nhiều vì nó chỉ có một đường thẳng. Giờ mình viết một mạng cùng dạng với mạng XOR ở trên, có $k$ nơ-ron ẩn, và để máy tự tìm các con số:
 
 $$
 h = \tanh(x W_1 + b_1), \qquad z = h \cdot w_2 + b_2 .
@@ -122,7 +150,24 @@ Mỗi điểm $x$ là một hàng 2 số, $W_1$ có cỡ $2\times k$, $b_1$ có 
 | tanh | $\frac{e^z-e^{-z}}{e^z+e^{-z}}$ | $1-\tanh^2z$, lớn nhất 1 |
 | ReLU | $\max(z,0)$ | 1 nếu $z>0$, 0 nếu $z<0$ |
 
+Đạo hàm của $\tanh$ ra gọn nhờ một chỗ may mắn. Đặt $u=e^z-e^{-z}$ và $v=e^z+e^{-z}$ thì $u'=v$ và $v'=u$, nên
+
+$$
+\left(\frac uv\right)'=\frac{u'v-uv'}{v^2}=\frac{v^2-u^2}{v^2}=1-\tanh^2z .
+$$
+
 Cột đạo hàm chưa cần tới trong bài này, nhưng vài bài nữa nó sẽ quyết định mạng sâu có học được hay không.
+
+Lát nữa mình sẽ nhích từng tham số một, nên để tất cả nằm chung trong một vector `t` cho tiện. Với $k=8$ thì `t` có 33 số, xếp như sau:
+
+| Phần của `t` | Là | Cỡ |
+| --- | --- | --- |
+| `t[0:16]` | $W_1$ | $2\times8$ |
+| `t[16:24]` | $b_1$ | 8 |
+| `t[24:32]` | $w_2$ | 8 |
+| `t[32]` | $b_2$ | 1 |
+
+Hai dòng đầu của hàm `mang` chỉ làm việc cắt `t` ra theo bảng này.
 
 ```python
 def mang(t, X, k=8):
@@ -136,7 +181,7 @@ def loss(t, X, y, k=8):
     return np.mean(np.logaddexp(0, z) - y * z)
 ```
 
-Với $k = 8$ có tất cả 33 tham số, gộp chung trong vector `t`. Loss vẫn là [cross-entropy](/vi/writing/cross-entropy-loss/) như cũ, tính thẳng từ điểm số $z$.
+Loss vẫn là [cross-entropy](/vi/writing/cross-entropy-loss/) như cũ, tính thẳng từ điểm số $z$. Dạng rút gọn của nó, $-yz+\log(1+e^z)$, đã có ở [bài logistic regression](/vi/writing/logistic-regression/). Hàm `np.logaddexp(0, z)` tính $\log(e^0+e^z)$, đúng số hạng thứ hai, mà không bị tràn khi $z$ lớn.
 
 Muốn dùng gradient descent thì cần đạo hàm của loss theo cả 33 số. Mình chưa tính đạo hàm qua hai lớp bao giờ, nhưng [bài đạo hàm](/vi/writing/derivatives-and-gradients/) có sẵn một cách không cần nghĩ: nhích từng tham số lên xuống một chút rồi xem loss đổi bao nhiêu.
 
@@ -176,7 +221,9 @@ Tách mạng ra từng nơ-ron thì thấy mỗi cái đơn giản hơn nhiều.
 
 <Visual id="tam-no-ron" />
 
-Mỗi nơ-ron chỉ biết chia mặt phẳng làm hai bằng một đường thẳng. Lớp cuối cộng tám tấm này lại theo hệ số của chúng, và tổng của tám đường thẳng mềm là đường cong ở Hình 2.
+Mỗi nơ-ron chỉ biết chia mặt phẳng làm hai bằng một đường thẳng. Lớp cuối cộng tám tấm này lại theo hệ số của chúng.
+
+Cộng tám đường thẳng thì vẫn ra đường thẳng, sao ở đây lại thành đường cong? Vì thứ được cộng là giá trị **sau khi** qua $\tanh$. Lấy một điểm mà hai nơ-ron cho ra $0{,}8$ và $-0{,}3$, với hệ số ở lớp cuối là 2 và 1. Điểm số ở đó là $2\cdot0{,}8-0{,}3=1{,}3$. Làm vậy ở mọi điểm trên mặt phẳng, rồi nối những chỗ có điểm số bằng 0 lại, thì được ranh giới. Mỗi tấm chỉ đổi giá trị ở gần đường thẳng của nó và gần như đứng yên ở xa, nên mỗi đoạn của ranh giới chịu ảnh hưởng của những tấm khác nhau, và nó cong đi như ở Hình 2.
 
 ## Bỏ hàm cong đi thì sao
 
@@ -218,9 +265,15 @@ for k in [1, 2, 4, 8]:
  8 nơ-ron ẩn,  33 tham số: đúng 96.8%
 ```
 
-Một hay hai nơ-ron thì chưa uốn được. Bốn là đủ, và tám không hơn gì. Có một định lý nói rằng một lớp ẩn đủ rộng thì xấp xỉ được mọi hàm liên tục trên một miền giới hạn.
+Với dữ liệu này và 800 bước, một hay hai nơ-ron không hơn gì đường thẳng. Bốn là đủ, và tám cũng chỉ ngang bốn. Có một định lý nói rằng một lớp ẩn đủ rộng, với hàm kích hoạt như sigmoid, tanh hay ReLU, thì xấp xỉ được mọi hàm liên tục trên một miền đóng và bị chặn, chẳng hạn một hình chữ nhật kể cả viền.
 
-Với một đầu vào thì dễ tin. Lấy hai nơ-ron sigmoid rất dốc, một cái bật lên ở $x=a$, một cái bật lên ở $x=b$. Hiệu của chúng gần bằng 1 trong khoảng $(a,b)$ và gần bằng 0 ở ngoài, như một cây cột. Nhân cây cột với chiều cao tùy ý, xếp nhiều cây cạnh nhau, là vẽ được hình bậc thang bám theo bất kỳ đường cong nào. Muốn bám sát hơn thì dùng cột hẹp hơn, tức là nhiều nơ-ron hơn. Định lý đó không cho biết "đủ rộng" là bao nhiêu, cũng không hứa gradient descent sẽ tìm ra bộ trọng số ấy.
+Với một đầu vào thì dễ tin. Lấy hai nơ-ron sigmoid rất dốc, một cái bật lên ở $x=a$, một cái bật lên ở $x=b$. Hiệu của chúng gần bằng 1 trong khoảng $(a,b)$ và gần bằng 0 ở ngoài, như một cây cột. Ví dụ với $a=1$, $b=3$:
+
+$$
+\sigma\bigl(20(x-1)\bigr)-\sigma\bigl(20(x-3)\bigr).
+$$
+
+Ở $x=0$ cả hai số hạng gần bằng 0, hiệu cũng gần 0. Ở $x=2$ thì số đầu đã gần 1 mà số sau vẫn gần 0, hiệu gần 1. Ở $x=4$ cả hai đều gần 1, hiệu lại về gần 0. Nhân cây cột với chiều cao tùy ý, xếp nhiều cây cạnh nhau, là vẽ được hình bậc thang bám theo bất kỳ đường cong nào. Muốn bám sát hơn thì dùng cột hẹp hơn, tức là nhiều nơ-ron hơn. Định lý đó không cho biết "đủ rộng" là bao nhiêu, cũng không hứa gradient descent sẽ tìm ra bộ trọng số ấy.
 
 ## Giới hạn
 

@@ -36,7 +36,19 @@ visuals:
 
 Khởi tạo tốt giúp tín hiệu qua mười lớp mà không tắt cũng không phình, nhưng chỉ ở [lúc bắt đầu](/vi/writing/vanishing-gradients-and-initialization/). **Batch normalization** làm việc đó ở mọi bước: sau mỗi lớp tuyến tính, đưa từng nơ-ron về trung bình 0 và độ lệch chuẩn 1, tính trên lô ảnh đang xử lý.
 
-Gọi $z_1,\dots,z_B$ là giá trị của một nơ-ron trên $B$ ảnh trong lô. BatchNorm tính
+## Một lô ba ảnh, hai nơ-ron
+
+Cho ba ảnh đi qua một lớp có hai nơ-ron:
+
+| | Nơ-ron 1 | Nơ-ron 2 |
+| --- | --- | --- |
+| Ảnh A | 2 | 100 |
+| Ảnh B | 4 | 200 |
+| Ảnh C | 6 | 300 |
+
+Mỗi nơ-ron là một **cột**, và BatchNorm chuẩn hóa từng cột riêng. Cột đầu có trung bình 4, độ lệch chuẩn $\sqrt{\frac{4+0+4}3}\approx1{,}63$, nên $2,4,6$ thành $-1{,}22;\ 0;\ 1{,}22$. Cột sau có trung bình 200, độ lệch chuẩn 81,6, và cũng thành $-1{,}22;\ 0;\ 1{,}22$. Hai nơ-ron lệch nhau năm mươi lần giờ nằm trên cùng một thang.
+
+Viết thành công thức, với $z_1,\dots,z_B$ là giá trị của một nơ-ron trên $B$ ảnh trong lô:
 
 $$
 \mu=\frac1B\sum_iz_i,\qquad
@@ -45,7 +57,7 @@ s^2=\frac1B\sum_i(z_i-\mu)^2,\qquad
 \gamma\,\hat z_i+\beta .
 $$
 
-Nơ-ron nào cũng có $\mu$, $s$, $\gamma$, $\beta$ của riêng nó. Số $\epsilon$ rất nhỏ để khỏi chia cho 0.
+Ba công thức đầu là việc vừa làm bằng tay, với $\epsilon$ là một số rất nhỏ để khỏi chia cho 0. Công thức cuối thêm hai số học được. Ép mọi nơ-ron về trung bình 0 và độ lệch chuẩn 1 có thể không phải điều mạng cần, nên nó được quyền giãn ra $\gamma$ lần và dời đi $\beta$. Nơ-ron nào cũng có $\mu$, $s$, $\gamma$, $\beta$ của riêng nó.
 
 ```python title="chuan_hoa.py"
 import torch
@@ -59,6 +71,30 @@ X = (
 X_test = (thi.data.flatten(1).float() / 255 - 0.286) / 0.353
 y, y_test = hoc.targets[:20000], thi.targets
 ```
+
+Phần chuẩn hóa chỉ có hai dòng:
+
+```python
+def chuan_hoa(Z):
+    tb, ps = Z.mean(0), Z.var(0, correction=0)  # theo cột
+    return (Z - tb) / torch.sqrt(ps + 1e-5)
+
+print(chuan_hoa(torch.tensor(
+    [[2.0, 100.0], [4.0, 200.0], [6.0, 300.0]])))
+```
+
+```text
+tensor([[-1.2247, -1.2247],
+        [ 0.0000,  0.0000],
+        [ 1.2247,  1.2247]])
+```
+
+Muốn đặt nó vào mạng thì phải gói thành một lớp của PyTorch, vì nó có tham số để học và có thứ cần nhớ. Một lớp tự viết là một class kế thừa `nn.Module`. Trong `__init__` khai báo những gì lớp đó giữ, còn `forward` là phép tính chạy khi gọi `m(X)`. Lớp BatchNorm giữ hai loại số:
+
+| Tên | Khai báo bằng | Ai thay đổi nó |
+| --- | --- | --- |
+| `gamma`, `beta` | `nn.Parameter` | optimizer, theo gradient |
+| `tb`, `ps` | `register_buffer` | chính lớp này, mỗi khi thấy một lô |
 
 ```python
 class BatchNorm(nn.Module):
@@ -81,7 +117,7 @@ class BatchNorm(nn.Module):
         return self.gamma * Z + self.beta
 ```
 
-Có thêm hai tham số học được là `gamma` và `beta`. Nếu mạng thấy cần một độ lớn khác thì nó tự chỉnh lại qua hai số này. Phần `else` là cho lúc dùng thật, mình nói ở dưới.
+Nhánh `if self.training` là lúc train: chuẩn hóa bằng số của lô hiện tại, tiện tay cập nhật `tb` và `ps`. Nhánh `else` là lúc dùng thật, dùng lại hai số đã nhớ. Vì sao phải có hai nhánh thì mình nói ở phần `eval()` bên dưới.
 
 Kết quả khớp với `nn.BatchNorm1d` của PyTorch, cả lúc train lẫn lúc đánh giá:
 
@@ -99,6 +135,8 @@ print(torch.allclose(cua_minh(Z), cua_torch(Z), atol=1e-5))
 True
 True
 ```
+
+Có một chi tiết nhỏ dễ bỏ qua: lúc train mình chia phương sai cho $B$ (`correction=0`), còn số để dành cho lúc dùng thật thì chia cho $B-1$, giống PyTorch. Chia cho $B-1$ là [ước lượng không bị lệch](/vi/writing/descriptive-statistics/) cho phương sai của cả tập, hợp với việc dùng lâu dài hơn.
 
 ## Khởi tạo tệ cũng học được
 
@@ -151,7 +189,7 @@ std 0.5   : không có 10.0%, BatchNorm 80.8%
 
 Không chuẩn hóa thì chỉ số ở giữa học được. Có BatchNorm thì cả ba đều trên 80%, vì lớp nào có phình ra hay co lại cũng được kéo về như cũ.
 
-Nói chính xác hơn, nhân mọi trọng số của một lớp với một số $a>0$ thì $z$, $\mu$ và $s$ cùng nhân với $a$, và phép chia làm $a$ biến mất:
+Nói chính xác hơn, bỏ qua số $\epsilon$ rất nhỏ, nhân mọi trọng số của một lớp với một số $a>0$ thì $z$, $\mu$ và $s$ cùng nhân với $a$, và phép chia làm $a$ biến mất:
 
 $$
 \frac{az_i-a\mu}{a\,s}=\frac{z_i-\mu}{s}.
@@ -171,7 +209,7 @@ True
 True
 ```
 
-Tính chất này còn làm mạng tự hãm. Đầu ra không đổi khi trọng số dài ra $a$ lần, nên gradient theo trọng số phải nhỏ đi $a$ lần. Learning rate quá lớn đẩy trọng số dài ra, trọng số dài ra thì các bước sau tự ngắn lại. Vì thế learning rate cũng dễ chọn hơn:
+Tính chất này còn làm mạng tự hãm. Trọng số càng dài thì gradient càng nhỏ, mà learning rate quá lớn lại đẩy trọng số dài ra, nên các bước sau tự ngắn lại. Mình chứng minh ở [cuối bài](#hai-phép-tính-để-dành). Vì thế learning rate cũng dễ chọn hơn:
 
 ```python
 for lr in [0.01, 0.05, 0.2, 1.0]:
@@ -187,11 +225,21 @@ lr 0.2 : không có 10.0%, BatchNorm 83.6%
 lr 1.0 : không có 10.0%, BatchNorm 78.2%
 ```
 
-Với lr 0,2, mạng thường đã hỏng hẳn, còn mạng có BatchNorm đạt 83,6%, cao nhất bảng. Một learning rate lớn hơn cũng có nghĩa là train nhanh hơn.
+Với lr 0,2, mạng thường đã hỏng hẳn, còn mạng có BatchNorm vẫn đạt 83,6%, không thua gì các mức nhỏ hơn. Chọn được learning rate lớn hơn thường cũng có nghĩa là train nhanh hơn.
 
 ## Đừng quên eval()
 
 Lúc train, kết quả của một ảnh phụ thuộc vào những ảnh khác trong lô, vì chúng cùng góp vào trung bình. Lúc dùng thật thì không thể như vậy được, có khi chỉ có một ảnh. Nên BatchNorm giữ sẵn một trung bình cộng dồn, và `m.eval()` báo cho nó chuyển sang dùng số đó. Mỗi bước, $\bar\mu\leftarrow0{,}9\,\bar\mu+0{,}1\,\mu$, cùng kiểu trung bình quên dần như trong [Adam](/vi/writing/momentum-and-adam/).
+
+Ba lệnh sau hay đi cùng nhau nên dễ lẫn:
+
+| Lệnh | Việc nó làm |
+| --- | --- |
+| `m.train()` | bảo các lớp chạy theo kiểu lúc train |
+| `m.eval()` | bảo các lớp chạy theo kiểu lúc dùng thật |
+| `torch.no_grad()` | khỏi ghi lại phép tính, vì không cần đạo hàm |
+
+Hai lệnh đầu đổi kết quả của BatchNorm. Lệnh thứ ba không đổi kết quả, chỉ đỡ tốn bộ nhớ và thời gian.
 
 ```python
 m = dung(BatchNorm, 0.1414)
@@ -214,13 +262,13 @@ quên eval, mỗi lần   8 ảnh: 62.1%
 quên eval, mỗi lần 128 ảnh: 82.8%
 ```
 
-Quên `eval()` thì không có lỗi nào hiện ra. Chấm với lô 128 ảnh vẫn thấy ổn, tới lúc đưa vào dùng, mỗi lần hai ảnh, thì chỉ còn 21,5%.
+Dòng đầu chấm trên cả 10.000 ảnh, ba dòng sau trên 1.024 ảnh đầu tiên. Quên `eval()` thì không có lỗi nào hiện ra. Chấm với lô 128 ảnh vẫn thấy ổn, tới lúc đưa vào dùng, mỗi lần hai ảnh, thì chỉ còn 21,5%.
 
-Trường hợp hai ảnh có thể tính tay. Một nơ-ron cho hai giá trị $p>q$. Trung bình là $\frac{p+q}2$, độ lệch chuẩn là $\frac{p-q}2$, nên sau chuẩn hóa hai số luôn là $+1$ và $-1$, bất kể ban đầu là gì. Mọi nơ-ron chỉ còn báo được ảnh nào có giá trị lớn hơn.
+Trường hợp hai ảnh có thể tính tay. Một nơ-ron cho hai giá trị $p>q$. Trung bình là $\frac{p+q}2$, độ lệch chuẩn là $\frac{p-q}2$, nên chuẩn hóa xong hai số luôn là $+1$ và $-1$, bất kể ban đầu là gì (nếu bỏ qua $\epsilon$, và trước khi nhân $\gamma$, cộng $\beta$). Mọi nơ-ron chỉ còn báo được ảnh nào có giá trị lớn hơn.
 
 ## LayerNorm
 
-**Layer normalization** đổi chiều tính: lấy trung bình qua các nơ-ron của cùng một ảnh, thay vì qua các ảnh của cùng một nơ-ron. Với ảnh có $k$ giá trị $z_1,\dots,z_k$:
+**Layer normalization** đổi chiều tính: lấy trung bình qua các nơ-ron của cùng một ảnh, thay vì qua các ảnh của cùng một nơ-ron. Trong bảng ở đầu bài thì đó là tính theo **hàng**: ảnh A có hai số 2 và 100, trung bình 51, độ lệch chuẩn 49, thành $-1$ và $1$, không cần biết ảnh B và C là gì. Với ảnh có $k$ giá trị $z_1,\dots,z_k$:
 
 $$
 \mu=\frac1k\sum_{j}z_j,\qquad s^2=\frac1k\sum_j(z_j-\mu)^2,\qquad
@@ -250,6 +298,91 @@ mạng dùng LayerNorm: 82.0%
 ```
 
 Dòng `True` thứ hai là khác biệt quan trọng. Một ảnh đi một mình hay đi cùng 63 ảnh khác đều cho cùng kết quả, nên LayerNorm chạy giống nhau lúc train và lúc dùng, với lô bao nhiêu cũng được. Trong ví dụ này nó kém BatchNorm một chút, nhưng với văn bản, khi mỗi câu dài một kiểu, nó tiện hơn nhiều. Transformer ở chương sau dùng LayerNorm.
+
+## Hai phép tính để dành
+
+Hai phần này không cần để dùng BatchNorm. Bạn muốn biết bên trong nó chạy ra sao thì đọc tiếp.
+
+### Đạo hàm đi qua phép chuẩn hóa
+
+PyTorch lo phần đạo hàm, nhưng mình muốn xem nó làm gì. Cái khó là $\mu$ và $s$ cũng tính từ các $z$, nên nhích một $z_i$ là đổi cả $B$ giá trị đã chuẩn hóa. Mình đi từng nấc: $\mu$, rồi $s$, rồi $\hat z$. Bỏ qua $\epsilon$, và viết $[i=j]$ cho số bằng 1 khi $i=j$, bằng 0 khi khác.
+
+Trung bình thì dễ, $\frac{\partial\mu}{\partial z_i}=\frac1B$. Vậy nhích $z_i$ thì $z_j-\mu$ thay đổi với tốc độ $[i=j]-\frac1B$. Dùng nó cho phương sai:
+
+$$
+\frac{\partial s^2}{\partial z_i}=\frac2B\sum_j(z_j-\mu)\left([i=j]-\frac1B\right)
+=\frac2B(z_i-\mu)-\frac2{B^2}\underbrace{\sum_j(z_j-\mu)}_{0} .
+$$
+
+Tổng cuối bằng 0 vì các độ lệch so với trung bình luôn triệt tiêu nhau. Mà $\frac{\partial s^2}{\partial z_i}=2s\,\frac{\partial s}{\partial z_i}$, nên
+
+$$
+\frac{\partial s}{\partial z_i}=\frac{z_i-\mu}{B\,s}=\frac{\hat z_i}{B} .
+$$
+
+Giờ tới $\hat z_j=(z_j-\mu)/s$. Đạo hàm của một thương:
+
+$$
+\frac{\partial\hat z_j}{\partial z_i}=\frac{[i=j]-\frac1B}{s}-\frac{z_j-\mu}{s^2}\cdot\frac{\partial s}{\partial z_i} .
+$$
+
+Thay $\frac{z_j-\mu}{s}=\hat z_j$ và $\frac{\partial s}{\partial z_i}=\frac{\hat z_i}B$ vào:
+
+$$
+\frac{\partial\hat z_j}{\partial z_i}=\frac1s\left([i=j]-\frac1B-\frac{\hat z_i\hat z_j}{B}\right).
+$$
+
+Gọi $d_j=\partial L/\partial\hat z_j$ là phần được chuyền từ phía sau tới. Cộng ảnh hưởng qua mọi $\hat z_j$, như ở [bài lan truyền ngược](/vi/writing/backpropagation/):
+
+$$
+\frac{\partial L}{\partial z_i}=\sum_jd_j\,\frac{\partial\hat z_j}{\partial z_i}=\frac1s\sum_jd_j\left([i=j]-\frac1B-\frac{\hat z_i\hat z_j}{B}\right).
+$$
+
+Trong tổng của $d_j\,[i=j]$ chỉ còn lại đúng một số hạng là $d_i$, nên
+
+$$
+\frac{\partial L}{\partial z_i}=\frac1s\left(d_i-\frac1B\sum_jd_j-\hat z_i\cdot\frac1B\sum_jd_j\hat z_j\right).
+$$
+
+Số hạng thứ hai bỏ đi phần muốn đẩy cả lô lên hay xuống cùng lúc. Số hạng thứ ba bỏ đi phần muốn kéo giãn cả lô. Cũng phải thôi: dời hay giãn cả lô thì sau chuẩn hóa vẫn y như cũ, nên gradient không được phép chỉ về hai hướng đó.
+
+```python
+U = (5 + 3 * torch.randn(64, 4)).double().requires_grad_()
+s = U.std(0, correction=0)
+U_ = (U - U.mean(0)) / s
+d = torch.randn(64, 4).double()
+(U_ * d).sum().backward()          # nên dL/dU_ = d
+tay = (d - d.mean(0) - U_ * (d * U_).mean(0)) / s
+print(torch.allclose(U.grad, tay))
+```
+
+```text
+True
+```
+
+### Vì sao mạng tự hãm
+
+Coi loss là hàm của $w$, các trọng số đi vào một nơ-ron. Nhân $w$ với $a>0$ thì đầu ra của BatchNorm không đổi, nên $L(aw)=L(w)$.
+
+*Vì sao trọng số dài thì gradient nhỏ?* Lấy đạo hàm hai vế theo $w$. Vế trái có thêm $a$ do quy tắc dây chuyền:
+
+$$
+a\,\nabla L(aw)=\nabla L(w)\quad\Rightarrow\quad\nabla L(aw)=\frac1a\,\nabla L(w).
+$$
+
+*Vì sao learning rate lớn đẩy trọng số dài ra?* Giờ giữ $w$, lấy đạo hàm theo $a$. Vế phải không có $a$ nên bằng 0. Vế trái là $w\cdot\nabla L(aw)$, và tại $a=1$:
+
+$$
+w\cdot\nabla L(w)=0 .
+$$
+
+Đi dọc theo $w$ chỉ làm nó dài ra hay ngắn lại, loss không đổi, nên gradient không có phần nào nằm theo hướng đó: nó vuông góc với $w$. Một bước gradient descent là đi từ $w$ theo hướng vuông góc với nó, và theo Pytago, cạnh huyền luôn dài hơn cạnh góc vuông:
+
+$$
+\lVert w-\eta g\rVert^2=\lVert w\rVert^2+\eta^2\lVert g\rVert^2 .
+$$
+
+$\eta$ càng lớn thì $w$ dài ra càng nhanh, và vector dài thì có gradient nhỏ. Hướng của $w$ cũng đổi theo từng bước nên không phải bước nào gradient cũng giảm, nhưng xu hướng là vậy. Mạng trong bài dùng thêm momentum nên bước đi không còn vuông góc hẳn với $w$, nhưng cơ chế vẫn là như vậy.
 
 ## Giới hạn
 
