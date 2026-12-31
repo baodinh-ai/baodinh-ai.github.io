@@ -19,7 +19,7 @@ order: 65
 related:
   - attention
   - residual-connections
-  - batch-and-layer-normalization
+  - layernorm-instancenorm-groupnorm
 visuals:
   - kind: image
     id: cau-truc
@@ -103,7 +103,7 @@ class Khoi(nn.Module):
         return x + self.drop(self.mlp(self.ln2(x)))
 ```
 
-Cả hai phần đều được bọc trong cùng một khuôn: chuẩn hóa bằng [LayerNorm](/vi/writing/batch-and-layer-normalization/), tính, rồi cộng vào [đường tắt](/vi/writing/residual-connections/). Mỗi khối chỉ thêm vào chứ không thay thế, nên có thể xếp chồng rất nhiều khối. Viết gọn thì một khối là
+Cả hai phần đều được bọc trong cùng một khuôn: chuẩn hóa bằng [LayerNorm](/vi/writing/layernorm-instancenorm-groupnorm/), tính, rồi cộng vào [đường tắt](/vi/writing/residual-connections/). Mỗi khối chỉ thêm vào chứ không thay thế, nên có thể xếp chồng rất nhiều khối. Viết gọn thì một khối là
 
 $$
 \begin{aligned}

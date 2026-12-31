@@ -688,16 +688,31 @@ def vanishing():
          dots(zip(X(np.arange(1, 11)), Y(good)), "f-key-dot", 7))
 
 
-def normalization():
+def batch_normalization():
+    # Năm nơ-ron, mười hai ảnh. Trước: mỗi nơ-ron một chỗ, một độ trải. Sau: cùng một thước đo.
+    rng = np.random.default_rng(3)
+    z = rng.normal(0, 1, (5, 12))
+    z = (z - z.mean(1, keepdims=True)) / z.std(1, keepdims=True)
+    parts = []
+    for left, mids, spreads, cls in ((26, (84, 196, 128, 226, 70), (30, 12, 44, 22, 9), "f-dot"), (276, [150] * 5, [30] * 5, "f-key-dot")):
+        for k, (mid, spread) in enumerate(zip(mids, spreads)):
+            x = left + 20 + 36 * k
+            parts += [line([(x, 24), (x, 276)]), dots([(x, mid + spread * v) for v in z[k]], cls, 6)]
+    save("batch-and-layer-normalization", "Five units before and after batch norm: every one ends up centered, with the same spread.",
+         *parts, arrow((226, 150), (270, 150), "f-key"))
+
+
+def normalization_axes():
+    # Bốn bảng ảnh × kênh: phần tô là những số cùng góp vào một trung bình.
     side, parts = 30, []
-    for left, chosen in ((28, (2 * 30, 0, 30, 210)), (272, (0, 3 * 30, 180, 30))):
-        x, y, w, h = chosen
-        parts.append(block(left + x, 45 + y, w, h, "f-area"))
-        parts += [line([(left + i * side, 45), (left + i * side, 255)]) for i in range(7)]
-        parts += [line([(left, 45 + i * side), (left + 180, 45 + i * side)]) for i in range(8)]
-        parts.append(block(left + x, 45 + y, w, h, "f-key"))
-    save("batch-and-layer-normalization",
-         "The same table of numbers, normalized down a column (batch norm) or along a row (layer norm).", *parts)
+    chosen = [(1, 0, 1, 4), (0, 1, 6, 1), (0, 1, 3, 1), (1, 1, 1, 1)]
+    for k, (cx, cy, w, h) in enumerate(chosen):
+        left, top = 28 + 244 * (k % 2), 18 + 144 * (k // 2)
+        parts.append(block(left + cx * side, top + cy * side, w * side, h * side, "f-area"))
+        parts += [line([(left + i * side, top), (left + i * side, top + 4 * side)]) for i in range(7)]
+        parts += [line([(left, top + i * side), (left + 6 * side, top + i * side)]) for i in range(5)]
+        parts.append(block(left + cx * side, top + cy * side, w * side, h * side, "f-key"))
+    save("layernorm-instancenorm-groupnorm", "Images down, channels across. Each method averages over a different part of the table.", *parts)
 
 
 def dropout():
@@ -1086,7 +1101,7 @@ if __name__ == "__main__":
                  regularization, logistic, cross_entropy, softmax, classification_metrics, neighbors, naive_bayes,
                  decision_tree, bagging, random_forest, adaboost, gradient_boosting, xgboost, lightgbm, shap,
                  k_means, pca, mixture, tabular_project, first_network, backprop, training_loop, momentum,
-                 adaptive_steps, schedules, vanishing, normalization, dropout, convolution, cnn, residual, transfer, tokenization, word_vectors, language_model,
+                 adaptive_steps, schedules, vanishing, batch_normalization, dropout, convolution, cnn, normalization_axes, residual, transfer, tokenization, word_vectors, language_model,
                  recurrent, attention, transformer, tiny_gpt, contextual, search,
                  base_model, next_token, kv_cache, quantized, lora, assistant, rewards, prompts, json_shape, rag, two_ways,
                  tool_answer, agent_loop, agent_scores, tool_kits, plan_paths, wrong_note, messages, planted_line,

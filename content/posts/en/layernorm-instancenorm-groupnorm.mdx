@@ -1,0 +1,261 @@
+---
+title: 'LayerNorm, InstanceNorm, and GroupNorm'
+description: 'BatchNorm needs a whole batch, these three only need one image. All four from one function, trained with batches of 1, 2, 8, and 64, then tested on images four times darker.'
+slug: layernorm-instancenorm-groupnorm
+lang: en
+type: guide
+date: 2026-12-31
+tags: [deep-learning, computer-vision]
+draft: false
+series: ml-den-agent
+chapter: 6
+order: 52
+translationOf: layernorm-instancenorm-groupnorm
+related:
+  - batch-and-layer-normalization
+  - convolutional-neural-networks
+  - transformer
+visuals:
+  - kind: image
+    id: four-ways
+    src: /images/posts/layernorm-instancenorm-groupnorm/four-ways.svg
+    srcDark: /images/posts/layernorm-instancenorm-groupnorm/four-ways-dark.svg
+    alt: 'Four identical tables, each with 4 rows for 4 images and 6 columns for 6 channels, where every cell is a small picture. BatchNorm colors one column. LayerNorm colors one row. InstanceNorm colors a single cell. GroupNorm colors three neighboring cells in one row.'
+    caption: 'Figure 1. Each cell is one H × W picture. The colored part is everything that goes into one mean.'
+  - kind: image
+    id: batch-size
+    src: /images/posts/layernorm-instancenorm-groupnorm/batch-size.svg
+    srcDark: /images/posts/layernorm-instancenorm-groupnorm/batch-size-dark.svg
+    alt: 'Accuracy for batch sizes 1, 2, 8, and 64. BatchNorm has 75% at 1, the lowest, then stays level around 79%. LayerNorm and GroupNorm are best at 1 with 79% and decline to 71% and 73%. InstanceNorm is at or near the top everywhere, going from 81% to 79%.'
+    caption: 'Figure 2. Each network sees 5,000 images once. Each point is the average of two runs, scored on 5,000 other images.'
+  - kind: image
+    id: darker
+    src: /images/posts/layernorm-instancenorm-groupnorm/darker.svg
+    srcDark: /images/posts/layernorm-instancenorm-groupnorm/darker-dark.svg
+    alt: 'Accuracy at 100%, 50%, and 25% brightness. LayerNorm, GroupNorm, and InstanceNorm are three level lines at 74.8%, 76.5%, and 79.0%. BatchNorm goes down from 79.5% to 75.4% and then 63.2%.'
+    caption: 'Figure 3. The same networks, trained with batches of 8, scored on darkened images.'
+---
+
+[BatchNorm](/en/writing/batch-and-layer-normalization/) averages over the images in a batch. The smaller the batch, the noisier the mean, and in actual use it has to fall back on saved numbers. The three methods in this post leave the batch out entirely: each image normalizes itself with its own numbers. They only differ in which numbers they put together.
+
+## Four ways to group
+
+In a convolutional network a batch has four dimensions: $N$ images with $C$ channels each, where every channel is a picture of $H\times W$ pixels. The normalization is the same for all of them, subtract the mean and divide by the standard deviation:
+
+$$
+\hat x=\frac{x-\mu}{\sqrt{s^2+\epsilon}} .
+$$
+
+What differs is which numbers $\mu$ and $s$ are computed from.
+
+<Visual id="four-ways" />
+
+- **BatchNorm**: one channel, over all images and all pixels.
+- **LayerNorm**: one image, over all channels and all pixels.
+- **InstanceNorm**: one image and one channel, over the pixels only.
+- **GroupNorm**: one image, with the channels split into $G$ groups and one mean per group.
+
+Take two images with two channels, and two pixels per channel:
+
+| | Channel 1 | Channel 2 |
+| --- | --- | --- |
+| Image A | 1, 3 | 10, 30 |
+| Image B | 5, 7 | 50, 70 |
+
+What gets subtracted from the 1 in the corner? BatchNorm takes the whole column, $(1+3+5+7)/4=4$. LayerNorm takes the whole row, $(1+3+10+30)/4=11$. InstanceNorm takes only that cell, $(1+3)/2=2$. GroupNorm with one group is the same as LayerNorm, and with two groups each group has one channel, which is InstanceNorm.
+
+Since only the averaged dimensions change, one function is enough:
+
+```python title="four_norms.py"
+import numpy as np
+import torch
+from torch import nn
+
+def normalize(X, dims):
+    mean = X.mean(dims, keepdim=True)
+    var = X.var(dims, keepdim=True, correction=0)
+    return (X - mean) / torch.sqrt(var + 1e-5)
+
+def groupnorm(X, G):
+    N, C, H, W = X.shape
+    groups = X.view(N, G, C // G, H, W)
+    return normalize(groups, (2, 3, 4)).view(N, C, H, W)
+
+torch.manual_seed(0)
+X = 5 + 3 * torch.randn(4, 6, 8, 8)     # N, C, H, W
+batch = normalize(X, (0, 2, 3))
+layer = normalize(X, (1, 2, 3))
+instance = normalize(X, (2, 3))
+
+for name, a, theirs in [
+        ("BatchNorm", batch, nn.BatchNorm2d(6)),
+        ("LayerNorm", layer, nn.LayerNorm([6, 8, 8])),
+        ("InstanceNorm", instance, nn.InstanceNorm2d(6)),
+        ("GroupNorm", groupnorm(X, 2), nn.GroupNorm(2, 6))]:
+    same = torch.allclose(a, theirs(X), atol=1e-5)
+    count = sum(p.numel() for p in theirs.parameters())
+    print(f"{name:12s}: matches PyTorch {same}, "
+          f"{count} parameters")
+print(torch.allclose(groupnorm(X, 1), layer),
+      torch.allclose(groupnorm(X, 6), instance))
+```
+
+```text
+BatchNorm   : matches PyTorch True, 12 parameters
+LayerNorm   : matches PyTorch True, 768 parameters
+InstanceNorm: matches PyTorch True, 0 parameters
+GroupNorm   : matches PyTorch True, 12 parameters
+True True
+```
+
+The last line shows the two ends of GroupNorm: $G=1$ is LayerNorm and $G=C$ is InstanceNorm. In between is a compromise. With one mean for all channels, the channels with large values drown out the others. With a separate mean for each, it's no longer possible to tell which channel was stronger. The GroupNorm paper uses 32 groups.
+
+The parameter counts are worth a look too. After normalizing, each method also multiplies by a learned $\gamma$ and adds a learned $\beta$. BatchNorm and GroupNorm have one pair per channel, 12 numbers. `nn.LayerNorm([6, 8, 8])` has one pair for every pixel of every channel, 768 numbers, and is tied to $8\times8$ pictures. That's why LayerNorm in a CNN is usually written as `nn.GroupNorm(1, C)`. And `nn.InstanceNorm2d` has none by default. You have to set `affine=True`, or write `nn.GroupNorm(C, C)`.
+
+## LayerNorm in a Transformer is something else
+
+LayerNorm is best known from the Transformer, but there it doesn't group the way it does in a CNN. The data is a sentence of $T$ words, each a vector of $d$ numbers. `nn.LayerNorm(d)` averages over the $d$ numbers of **each word** and doesn't touch the other words. `nn.GroupNorm(1, d)` takes in the whole sentence. I change the last word of a sentence and check whether the first one is affected:
+
+```python
+text = torch.randn(1, 5, 16)            # 1 sentence, 5 words
+other = text.clone()
+other[:, -1] *= 10                      # change the last word
+ln, gn = nn.LayerNorm(16), nn.GroupNorm(1, 16)
+a = torch.allclose(ln(text)[:, 0], ln(other)[:, 0])
+b = torch.allclose(gn(text.mT)[..., 0], gn(other.mT)[..., 0])
+print(f"first word unchanged: LayerNorm {a}, GroupNorm {b}")
+```
+
+```text
+first word unchanged: LayerNorm True, GroupNorm False
+```
+
+For a model that predicts the next word, this matters a lot. If the whole sentence goes into one mean, the first word already knows something about the last one, which is peeking at the answer. Working word by word avoids that, and it also makes no difference how long the sentence is or whether it's padded. The [Transformer](/en/writing/transformer/) in chapter VIII uses exactly this kind.
+
+## Batches of one image
+
+Back to images. I build a CNN with four convolutional layers and a normalization after each one, and train it with batches of 1, 2, 8, and 64 images. When the batch doubles, the learning rate doubles too, which is what the GroupNorm paper does. The convolutions don't need a bias of their own, because the $\beta$ of the normalization right after them does that job. The whole table takes a few minutes.
+
+```python
+from torchvision.datasets import FashionMNIST
+
+data = FashionMNIST("data", train=True, download=True)
+D = data.data[:, None].float() / 255
+A, y = D[:5000], data.targets[:5000]
+A_new, y_new = D[50000:55000], data.targets[50000:55000]
+
+NORMS = {"BatchNorm": nn.BatchNorm2d,
+         "LayerNorm": lambda C: nn.GroupNorm(1, C),
+         "GroupNorm": lambda C: nn.GroupNorm(4, C),
+         "InstanceNorm": lambda C: nn.GroupNorm(C, C)}
+
+def fit(norm, size, seed):
+    torch.manual_seed(seed)
+    layers = []
+    for a, b in [(1, 16), (16, 32), (32, 32), (32, 32)]:
+        layers += [nn.Conv2d(a, b, 3, padding=1, bias=False),
+                   norm(b), nn.ReLU(), nn.MaxPool2d(2)]
+    m = nn.Sequential(
+        *layers, nn.Flatten(), nn.Linear(32, 10))
+    optimizer = torch.optim.SGD(
+        m.parameters(), lr=0.0003 * size, momentum=0.9)
+    for i in torch.randperm(len(y)).split(size):
+        loss = nn.functional.cross_entropy(m(A[i]), y[i])
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+    return m.eval()
+
+def score(networks, X):
+    with torch.no_grad():
+        return np.mean([
+            (m(X).argmax(1) == y_new).float().mean().item()
+            for m in networks])
+
+NETS = {}
+print("batch" + "".join(f"{name:>13s}" for name in NORMS))
+for size in [1, 2, 8, 64]:
+    for name, norm in NORMS.items():
+        NETS[name, size] = [fit(norm, size, h)
+                            for h in range(2)]
+    print(f"{size:5d}" + "".join(
+        f"{score(NETS[name, size], A_new):13.1%}"
+        for name in NORMS))
+```
+
+```text
+batch    BatchNorm    LayerNorm    GroupNorm InstanceNorm
+    1        75.3%        78.5%        78.8%        81.0%
+    2        78.6%        76.4%        77.3%        80.1%
+    8        79.5%        74.8%        76.5%        79.0%
+   64        78.6%        71.2%        73.0%        78.5%
+```
+
+<Visual id="batch-size" />
+
+With a single image per batch, BatchNorm comes last at 75.3%. From 2 up it's around 79% and always ahead of LayerNorm and GroupNorm. The other three do exactly the same calculation whatever the batch size. They decline toward the right because of the number of steps: with the same 5,000 images, batches of 1 get 5,000 steps and batches of 64 only 79.
+
+Still, BatchNorm only loses a few points here, while the [ten-layer network in chapter V](/en/writing/batch-and-layer-normalization/#small-batches) broke down completely with batches of two. The difference is that a channel has many pixels. The first layer averages over $28\times28=784$ numbers even with one image. BatchNorm then does exactly what InstanceNorm does. But in actual use it switches to its saved numbers, which aren't what it got used to in training, and that's where it loses points. If the picture has shrunk to $1\times1$, PyTorch refuses outright: `Expected more than 1 value per channel when training`.
+
+In a large network the gap is much clearer. The GroupNorm paper trains a ResNet-50 on ImageNet. BatchNorm has an error of 23.6% with batches of 32 and 34.7% with batches of 2, while GroupNorm has 24.1% in both cases.
+
+## Darker images
+
+I take the networks just trained with batches of 8 and show them the same 5,000 images, only darker: every pixel multiplied by 0.5 and then by 0.25, like a photo taken in poor light. One more version is foggy, $0.5x+0.5$, with half the contrast and the whole picture brightened.
+
+```python
+LIGHT = {"original": A_new, "1/2 light": 0.5 * A_new,
+         "1/4 light": 0.25 * A_new, "fog": 0.5 * A_new + 0.5}
+print(" " * 12 + "".join(f"{k:>11s}" for k in LIGHT))
+for name in NORMS:
+    print(f"{name:12s}" + "".join(
+        f"{score(NETS[name, 8], X):11.1%}"
+        for X in LIGHT.values()))
+```
+
+```text
+               original  1/2 light  1/4 light        fog
+BatchNorm         79.5%      75.4%      63.2%      18.9%
+LayerNorm         74.8%      74.8%      74.8%      36.5%
+GroupNorm         76.5%      76.5%      76.5%      34.6%
+InstanceNorm      79.0%      79.0%      79.0%      68.8%
+```
+
+<Visual id="darker" />
+
+The three that normalize each image by itself don't lose a tenth of a point. BatchNorm drops from 79.5% to 63.2%. Fog hurts all of them. BatchNorm is left with 18.9%, LayerNorm and GroupNorm have around 35% and vary quite a bit from run to run, and only InstanceNorm holds on, with 68.8%.
+
+The reason fits on one line. A convolution without a bias only multiplies and adds, so multiplying the image by $a$ multiplies the output $z$ by $a$, and also the $\mu$ and $s$ computed from that same image:
+
+$$
+\frac{az-a\mu}{a\,s}=\frac{z-\mu}{s} .
+$$
+
+Right after the first normalization, the dark image and the bright one have become the same. BatchNorm in actual use takes the $\mu$ and $s$ it saved from images with normal light. The numerator becomes $az-\mu$, the denominator is still $s$, and nothing cancels.
+
+Fog is harder. Adding $b$ to every pixel adds $b\sum K_c$ to the output of filter $c$, where $\sum K_c$ is the sum of the numbers in that filter. Each channel is shifted by a different amount. InstanceNorm subtracts the mean of each channel separately, so the shift disappears. LayerNorm and GroupNorm subtract one number from several channels and can't remove all of it. InstanceNorm doesn't come through untouched either, because near the edges the filters reach into the padding, which is all zeros and has no fog.
+
+## What InstanceNorm gives up
+
+Removing the lighting also throws information away. Say one channel looks for horizontal stripes. A boldly striped shirt gives $5,4,5,4$, and a plain shirt with faint creases gives $0.5,\ 0.4,\ 0.5,\ 0.4$. After InstanceNorm both are $1,-1,1,-1$. The network can't tell anymore which one has the bold stripes. With GroupNorm, it still knows how strong this channel is compared with the others in its group.
+
+On gray clothing images I don't see that cost. InstanceNorm is always at or near the top. On ImageNet it shows: in the same GroupNorm paper, it has an error of 28.4%, the highest of the four.
+
+Sometimes that information is exactly what you want to get rid of. In **style transfer**, where a photo is redrawn in the manner of a painting, the mean and standard deviation of each channel carry a good part of the "style": color tone, contrast, how heavy the strokes are. InstanceNorm was invented for this problem. Remove those two numbers from the photo, put in the ones from the painting, $s_{\text{painting}}\,\hat x+\mu_{\text{painting}}$, and the style has changed. That method is called AdaIN.
+
+## Which one to use
+
+For a CNN with at least a few dozen images per batch, BatchNorm is still the usual choice. When the images are so large that only one or two fit in a batch, as in object detection or segmentation, use GroupNorm. For sequences, use LayerNorm word by word. InstanceNorm fits when lighting or color is what you want to ignore.
+
+## Limits
+
+The networks here are small, each one sees 5,000 images once, and the images have a single gray channel. The argument about darker images holds for any network built this way. For the ranking between the methods, trust the paper more than my table.
+
+The [next post](/en/writing/transfer-learning/) borrows a ResNet that was trained on more than a million images. It has twenty BatchNorm layers, and the averages they bring along come from everyday photos, not satellite images.
+
+## Further reading
+
+- [The Group Normalization paper](https://arxiv.org/abs/1803.08494) by Wu and He (2018), with the picture of four cubes that's often reused to explain these methods.
+- [The Layer Normalization paper](https://arxiv.org/abs/1607.06450) by Ba, Kiros, and Hinton (2016).
+- [The Instance Normalization paper](https://arxiv.org/abs/1607.08022) by Ulyanov, Vedaldi, and Lempitsky (2016).
+- [The AdaIN paper](https://arxiv.org/abs/1703.06868) by Huang and Belongie (2017), which changes a style with just two numbers per channel.

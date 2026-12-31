@@ -1,6 +1,6 @@
 ---
-title: 'BatchNorm and LayerNorm'
-description: 'Normalize after every layer and a ten-layer network survives bad starting weights and a learning rate 20 times larger. Forget one eval() call and it can drop from 82.9% to 21.5%.'
+title: 'Batch Normalization'
+description: 'Normalize after every layer and a ten-layer network learns even from a bad start. In exchange, one image now depends on its whole batch: batches of two fail, and so does forgetting eval().'
 slug: batch-and-layer-normalization
 lang: en
 type: note
@@ -14,8 +14,8 @@ order: 46
 translationOf: batch-and-layer-normalization
 related:
   - vanishing-gradients-and-initialization
-  - descriptive-statistics
-  - momentum-and-adam
+  - layernorm-instancenorm-groupnorm
+  - residual-connections
 visuals:
   - kind: image
     id: through-ten-layers
@@ -24,11 +24,11 @@ visuals:
     alt: 'Two panels showing the spread of the values through ten layers. Without normalization, starting weights of 0.5 climb to nearly a million, 0.02 falls to almost 10⁻⁸, and only 0.14 stays level. With BatchNorm, all three lines coincide at 1.'
     caption: 'Figure 1. Spread of the values just before ReLU, for three sizes of starting weights. On the right, the three lines lie on top of each other.'
   - kind: image
-    id: columns-or-rows
-    src: /images/posts/batch-and-layer-normalization/columns-or-rows.svg
-    srcDark: /images/posts/batch-and-layer-normalization/columns-or-rows-dark.svg
-    alt: 'Three tables with 8 rows and 5 columns, one row per image and one column per unit. The first has a few columns that are all orange or all blue. One column is outlined in the BatchNorm table, one row in the LayerNorm table.'
-    caption: 'Figure 2. BatchNorm averages down a column, across images. LayerNorm averages along a row, within one image.'
+    id: batch-size
+    src: /images/posts/batch-and-layer-normalization/batch-size.svg
+    srcDark: /images/posts/batch-and-layer-normalization/batch-size-dark.svg
+    alt: 'Accuracy for batch sizes 2, 8, 32, and 128. Without normalization it is around 76%, falling to 70% at 128. BatchNorm starts at 15%, reaches 74% at 8, and stays level at 76% from 32 on.'
+    caption: 'Figure 2. Each network sees 10,000 images once. Each point is the best of three learning rates, averaged over two runs.'
 ---
 
 Good initialization lets a signal pass through ten layers without fading or blowing up, but only at [the start](/en/writing/vanishing-gradients-and-initialization/). **Batch normalization** does that at every step. After each linear layer, it brings every unit to mean 0 and standard deviation 1, measured on the batch of images being processed.
@@ -48,27 +48,31 @@ Each unit is a **column**, and BatchNorm normalizes each column separately. The 
 As a formula, with $z_1,\dots,z_B$ for the values of one unit on the $B$ images in the batch:
 
 $$
+\begin{gathered}
 \mu=\frac1B\sum_iz_i,\qquad
-s^2=\frac1B\sum_i(z_i-\mu)^2,\qquad
+s^2=\frac1B\sum_i(z_i-\mu)^2,\\
 \hat z_i=\frac{z_i-\mu}{\sqrt{s^2+\epsilon}},\qquad
 \gamma\,\hat z_i+\beta .
+\end{gathered}
 $$
 
 The first three are what I just did by hand, with a tiny $\epsilon$ to avoid dividing by 0. The last one adds two learned numbers. Forcing every unit to mean 0 and standard deviation 1 may not be what the network needs, so it's allowed to stretch the values by $\gamma$ and shift them by $\beta$. Every unit has its own $\mu$, $s$, $\gamma$ and $\beta$.
 
 ```python title="normalization.py"
+import copy
+
+import numpy as np
 import torch
 from torch import nn
 from torchvision.datasets import FashionMNIST
 
-train = FashionMNIST("data", train=True, download=True)
-test = FashionMNIST("data", train=False)
-X = (
-    train.data[:20000].flatten(1).float() / 255 - 0.286
-) / 0.353
-X_test = (test.data.flatten(1).float() / 255 - 0.286) / 0.353
-y, y_test = train.targets[:20000], test.targets
+data = FashionMNIST("data", train=True, download=True)
+D = (data.data.flatten(1).float() / 255 - 0.286) / 0.353
+X, y = D[:20000], data.targets[:20000]
+X_new, y_new = D[50000:], data.targets[50000:]
 ```
+
+`X_new` holds 10,000 images the network never trains on. All the scores in this post come from them.
 
 The normalization itself is two lines:
 
@@ -141,44 +145,49 @@ One detail is easy to miss. In training I divide the variance by $B$ (`correctio
 I take the ten-layer ReLU network from the previous post and try three sizes of starting weights.
 
 ```python
-def build(norm, std, depth=10):
-    torch.manual_seed(0)
+def network(norm, std=0.1414, seed=0):
+    torch.manual_seed(seed)
     layers = []
-    for i in range(depth):
+    for i in range(10):
         l = nn.Linear(784 if i == 0 else 100, 100)
         nn.init.normal_(l.weight, std=std)
         nn.init.zeros_(l.bias)
-        layers += (
-            [l] + ([norm(100)] if norm else []) + [nn.ReLU()])
+        layers += [l, norm(100), nn.ReLU()]
     return nn.Sequential(*layers, nn.Linear(100, 10))
 
-def fit(m, lr=0.05, epochs=3, batch=128):
-    torch.manual_seed(0)
+def nothing(k):  # no normalization: returns its input
+    return nn.Identity()
+
+def fit(m, lr=0.05, epochs=3, batch=128, n=20000, seed=0):
+    torch.manual_seed(seed)
     optimizer = torch.optim.SGD(
         m.parameters(), lr=lr, momentum=0.9)
     m.train()
     for _ in range(epochs):
-        for i in torch.randperm(len(y)).split(batch):
+        for i in torch.randperm(n).split(batch):
             loss = nn.functional.cross_entropy(m(X[i]), y[i])
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()
-    m.eval()
+    return m.eval()
+
+def score(m, X=X_new, y=y_new, batch=10000):
     with torch.no_grad():
-        ok = m(X_test).argmax(1) == y_test
-    return ok.float().mean().item()
+        ok = [m(X[i : i + batch]).argmax(1) == y[i : i + batch]
+              for i in range(0, len(y), batch)]
+    return torch.cat(ok).float().mean().item()
 
 for std in [0.02, 0.1414, 0.5]:
-    a = fit(build(None, std))
-    b = fit(build(BatchNorm, std))
+    a = score(fit(network(nothing, std)))
+    b = score(fit(network(BatchNorm, std)))
     print(f"std {std:<6}: without {a:.1%}, "
           f"BatchNorm {b:.1%}")
 ```
 
 ```text
-std 0.02  : without 10.0%, BatchNorm 81.7%
-std 0.1414: without 78.9%, BatchNorm 82.9%
-std 0.5   : without 10.0%, BatchNorm 80.8%
+std 0.02  : without 10.2%, BatchNorm 82.5%
+std 0.1414: without 78.5%, BatchNorm 85.1%
+std 0.5   : without 10.2%, BatchNorm 81.1%
 ```
 
 <Visual id="through-ten-layers" />
@@ -209,25 +218,57 @@ The same property gives the network a brake. Longer weights have smaller gradien
 
 ```python
 for lr in [0.01, 0.05, 0.2, 1.0]:
-    a = fit(build(None, 0.1414), lr)
-    b = fit(build(BatchNorm, 0.1414), lr)
+    a = score(fit(network(nothing), lr))
+    b = score(fit(network(BatchNorm), lr))
     print(f"lr {lr:<4}: without {a:.1%}, BatchNorm {b:.1%}")
 ```
 
 ```text
-lr 0.01: without 79.8%, BatchNorm 82.2%
-lr 0.05: without 78.9%, BatchNorm 82.9%
-lr 0.2 : without 10.0%, BatchNorm 83.6%
-lr 1.0 : without 10.0%, BatchNorm 78.2%
+lr 0.01: without 80.8%, BatchNorm 82.8%
+lr 0.05: without 78.5%, BatchNorm 85.1%
+lr 0.2 : without 10.2%, BatchNorm 82.9%
+lr 1.0 : without 10.2%, BatchNorm 80.9%
 ```
 
-At 0.2 the plain network has broken down completely, while the one with BatchNorm still gets 83.6%, no worse than at the smaller rates. Being able to use a larger learning rate usually means faster training too.
+At 0.2 the plain network has broken down completely, while the one with BatchNorm still gets 82.9%, the same as at 0.01. Being able to use a larger learning rate usually means faster training too.
+
+## Two numbers saved for actual use
+
+During training, the result for one image depends on the other images in the batch, because they all contribute to the mean. In actual use that can't work, since there may be only one image. So BatchNorm keeps a running average on the side and uses that instead. At every step $\bar\mu\leftarrow0.9\,\bar\mu+0.1\,\mu$, the same kind of [fading average](/en/writing/momentum-and-adam/#sum-or-average) as in Adam. PyTorch calls this 0.1 `momentum`, which is confusing. In an optimizer, `momentum=0.9` is the share of the **old** value that's kept, and here it's the share of the **new** value that's added.
+
+The saved numbers start at 0 for the mean and 1 for the variance, which have nothing to do with the data. After $n$ steps those made-up values still hold a weight of $0.9^n$: 35% after 10 steps, and it takes 44 steps to get down to 1%. Here is the same network, scored on the same images in both ways:
+
+```python
+m = network(BatchNorm)
+optimizer = torch.optim.SGD(
+    m.parameters(), lr=0.05, momentum=0.9)
+torch.manual_seed(0)
+for t, i in enumerate(torch.randperm(20000).split(128), 1):
+    loss = nn.functional.cross_entropy(m.train()(X[i]), y[i])
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+    if t in (1, 5, 10, 20, 40, 157):
+        a = score(copy.deepcopy(m), batch=128)
+        b = score(m.eval())
+        print(f"step {t:3d}: batch numbers {a:.1%}, "
+              f"saved numbers {b:.1%}")
+```
+
+```text
+step   1: batch numbers 10.6%, saved numbers 9.2%
+step   5: batch numbers 18.4%, saved numbers 12.5%
+step  10: batch numbers 36.8%, saved numbers 24.9%
+step  20: batch numbers 63.8%, saved numbers 58.2%
+step  40: batch numbers 72.8%, saved numbers 73.0%
+step 157: batch numbers 81.0%, saved numbers 81.2%
+```
+
+At step 10, the same network is 12 points worse when it's scored with the saved numbers. They only draw level around step 40. If you try something for a few dozen steps and the training loss falls nicely while the score is terrible, this is the first thing to suspect.
 
 ## Don't forget eval()
 
-During training, the result for one image depends on the other images in the batch, because they all contribute to the mean. In actual use that can't work, since there may be only one image. So BatchNorm keeps a running average on the side, and `m.eval()` tells it to switch to that. At every step $\bar\mu\leftarrow0.9\,\bar\mu+0.1\,\mu$, the same kind of [fading average](/en/writing/momentum-and-adam/#sum-or-average) as in Adam.
-
-Three commands often appear together and are easy to mix up:
+`m.eval()` is what tells BatchNorm to switch to the saved numbers. Three commands often appear together and are easy to mix up:
 
 | Command | What it does |
 | --- | --- |
@@ -235,65 +276,88 @@ Three commands often appear together and are easy to mix up:
 | `m.eval()` | tells the layers to behave as in actual use |
 | `torch.no_grad()` | skips recording the operations, since no derivative is needed |
 
-The first two change what BatchNorm returns. The third doesn't change any result. It only saves memory and time.
+The first two change what BatchNorm returns. The third doesn't change any result. It only saves memory and time. So what happens when `eval()` is forgotten? I score the same 10,000 images and only change how many go in at a time. For the last two lines the images are sorted by class: all the T-shirts first, then the trousers, and so on.
 
 ```python
-m = build(BatchNorm, 0.1414)
-print(f"m.eval(): {fit(m):.1%}")
-m.train()
-with torch.no_grad():
-    for batch in [2, 8, 128]:
-        d = [
-            m(X_test[i : i + batch]).argmax(1)
-            == y_test[i : i + batch]
-            for i in range(0, 1024, batch)]
-        print(f"eval forgotten, {batch:3d} at a time: "
-              f"{torch.cat(d).float().mean():.1%}")
+m = fit(network(BatchNorm))
+print(f"with eval(): {score(m):.1%}")
+by_class = y_new.argsort(stable=True)
+for name, order, batch in [
+        ("mixed", torch.arange(10000), 2),
+        ("mixed", torch.arange(10000), 8),
+        ("mixed", torch.arange(10000), 128),
+        ("sorted", by_class, 128), ("sorted", by_class, 500)]:
+    m2 = copy.deepcopy(m).train()
+    a = score(m2, X_new[order], y_new[order], batch)
+    b = score(m2.eval())
+    print(f"{name:6s} batch {batch:3d}: no eval() {a:.1%}, "
+          f"back on {b:.1%}")
 ```
 
 ```text
-m.eval(): 82.9%
-eval forgotten,   2 at a time: 21.5%
-eval forgotten,   8 at a time: 62.1%
-eval forgotten, 128 at a time: 82.8%
+with eval(): 85.1%
+mixed  batch   2: no eval() 22.7%, back on 81.7%
+mixed  batch   8: no eval() 63.2%, back on 84.1%
+mixed  batch 128: no eval() 84.3%, back on 85.1%
+sorted batch 128: no eval() 14.5%, back on 68.6%
+sorted batch 500: no eval() 15.7%, back on 84.2%
 ```
 
-The first line is scored on all 10,000 images, the other three on the first 1,024. Forgetting `eval()` raises no error. Scoring in batches of 128 still looks fine. Then the model goes into use, two images at a time, and only 21.5% come out right.
+No error shows up anywhere. Scoring in mixed batches of 128 costs less than a point, which is easy to miss. Put the model to use with two images at a time and it's down to 22.7%. Sorting the images by class is even worse. The whole batch is T-shirts, BatchNorm subtracts the average T-shirt, and whatever sets them apart from shoes goes with it.
+
+The last column is more worrying: forgetting `eval()` also damages the model. In training mode, every image that goes in updates the two saved numbers, even with `torch.no_grad()` on and no optimizer running. With images sorted by class and 128 at a time, the last batches are all ankle boots, and those eight batches already hold more than half the weight. With `eval()` back on, the network only gets 68.6%.
 
 The case of two images can be done by hand. Say a unit gives the values $p>q$. Their mean is $\frac{p+q}2$ and their standard deviation $\frac{p-q}2$, so after normalizing they are always $+1$ and $-1$, whatever they were before (ignoring $\epsilon$, and before multiplying by $\gamma$ and adding $\beta$). All a unit can still report is which image had the larger value.
 
-## LayerNorm
+## Small batches
 
-**Layer normalization** changes the direction. It averages over the units of one image instead of over the images for one unit. In the table at the start, that means working along a **row**: image A has the numbers 2 and 100, with mean 51 and standard deviation 49, and they become $-1$ and $1$. Images B and C don't matter. For an image with $k$ values $z_1,\dots,z_k$:
-
-$$
-\mu=\frac1k\sum_{j}z_j,\qquad s^2=\frac1k\sum_j(z_j-\mu)^2,\qquad
-\gamma_j\,\frac{z_j-\mu}{\sqrt{s^2+\epsilon}}+\beta_j .
-$$
-
-<Visual id="columns-or-rows" />
+In training the network always uses the numbers of the batch, so small batches are a problem there too. The mean of $B$ randomly drawn images varies around the true mean, and as in the post on [probability distributions](/en/writing/probability-distributions/), its standard deviation is $\sigma/\sqrt B$. Measured on one unit of the first layer:
 
 ```python
-def layernorm(Z):
-    mean = Z.mean(-1, keepdim=True)
-    var = Z.var(-1, keepdim=True, correction=0)
-    return (Z - mean) / torch.sqrt(var + 1e-5)
-
-print(
-    torch.allclose(
-        layernorm(Z), nn.LayerNorm(4)(Z), atol=1e-5))
-print(torch.allclose(layernorm(Z)[:1], layernorm(Z[:1])))
-ln = build(nn.LayerNorm, 0.1414)
-print(f"network with LayerNorm: {fit(ln):.1%}")
+with torch.no_grad():
+    z = network(nothing)[0](X)[:, 0]
+torch.manual_seed(0)
+z = z[torch.randperm(20000)]
+for B in [2, 8, 32, 128]:
+    mean = z[: 20000 // B * B].view(-1, B).mean(1)
+    off = mean.std() / z.std()
+    print(f"batch {B:3d}: mean is off by {off:.2f} sigma, "
+          f"formula {B**-0.5:.2f}")
 ```
 
 ```text
-True
-True
-network with LayerNorm: 82.0%
+batch   2: mean is off by 0.70 sigma, formula 0.71
+batch   8: mean is off by 0.35 sigma, formula 0.35
+batch  32: mean is off by 0.18 sigma, formula 0.18
+batch 128: mean is off by 0.09 sigma, formula 0.09
 ```
 
-The second `True` is the important difference. An image gives the same result alone or together with 63 others, so LayerNorm behaves the same in training and in use, at any batch size. In this example it's slightly behind BatchNorm, but for text, where every sentence has a different length, it's much more convenient. The Transformer in chapter VIII uses LayerNorm.
+With batches of 128, each normalization moves the values by about a tenth of a standard deviation, and a network can live with that much noise. With batches of 2 it moves them by 0.7 standard deviations, and that happens again at each of the ten layers.
+
+Now for real training. For each batch size I try three learning rates and keep the best, with and without BatchNorm. Every network sees exactly 10,000 images. This part uses PyTorch's own layer for speed and still takes a few minutes.
+
+```python
+for batch in [2, 8, 32, 128]:
+    best = []
+    for norm in [nothing, nn.BatchNorm1d]:
+        best.append(max(np.mean([
+            score(fit(network(norm, seed=h), lr, epochs=1,
+                      batch=batch, n=10000, seed=h))
+            for h in range(2)]) for lr in [0.001, 0.01, 0.1]))
+    print(f"batch {batch:3d}: without {best[0]:.1%}, "
+          f"BatchNorm {best[1]:.1%}")
+```
+
+```text
+batch   2: without 77.1%, BatchNorm 15.0%
+batch   8: without 76.5%, BatchNorm 73.9%
+batch  32: without 75.9%, BatchNorm 76.0%
+batch 128: without 69.7%, BatchNorm 76.1%
+```
+
+<Visual id="batch-size" />
+
+With batches of two, the plain network still gets 77.1%, and the one with BatchNorm only 15.0%. Each layer can only pass on which image was larger, and after ten layers of that there's almost nothing left of the picture. It's still behind at 8, level at 32, and only ahead at 128. So when memory only allows a few images per batch, don't add BatchNorm out of habit.
 
 ## Two calculations for later
 
@@ -382,7 +446,9 @@ The larger $\eta$ is, the faster $w$ grows, and longer vectors have smaller grad
 
 ## Limits
 
-Why BatchNorm helps as much as it does is still debated. The original paper argued that it keeps the input of each layer stable, while later studies suggest that most of the effect comes from a smoother loss. In practice, the thing to watch is very small batches, because the mean of a few images is noisy.
+Why BatchNorm helps as much as it does is still debated. The original paper argued that it keeps the input of each layer stable, while later studies suggest that most of the effect comes from a smoother loss.
+
+The dependence on the batch can be avoided altogether by letting each image normalize itself with its own numbers. LayerNorm, InstanceNorm, and GroupNorm all do that, each in its own way. They get [their own post in chapter VI](/en/writing/layernorm-instancenorm-groupnorm/), once there's a convolutional network to put them in.
 
 Ten layers now train without trouble. At forty layers normalization alone isn't enough, and the [next post](/en/writing/residual-connections/) fixes that with a single plus sign.
 
@@ -390,4 +456,4 @@ Ten layers now train without trouble. At forty layers normalization alone isn't 
 
 - [The Batch Normalization paper](https://arxiv.org/abs/1502.03167) by Ioffe and Szegedy (2015).
 - [How Does Batch Normalization Help Optimization?](https://arxiv.org/abs/1805.11604) by Santurkar and coauthors (2018), the study arguing that the main effect is a smoother loss.
-- [The Layer Normalization paper](https://arxiv.org/abs/1607.06450) by Ba, Kiros and Hinton (2016).
+- [Rethinking “Batch” in BatchNorm](https://arxiv.org/abs/2105.07576) by Wu and Johnson (2021), which collects nearly every BatchNorm pitfall: the saved numbers, the batch size, and the difference between training and actual use.

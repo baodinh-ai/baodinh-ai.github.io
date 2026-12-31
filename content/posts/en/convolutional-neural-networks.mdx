@@ -261,7 +261,7 @@ The digit network in the previous post avoided this by taking the maximum over t
 
 With a few more layers, BatchNorm, and longer training, this dataset goes above 90%. I stop here because each epoch already takes around ten seconds on a CPU.
 
-More layers let each cell see further, so everyone wants deeper networks. At a few dozen layers a new obstacle shows up, and the way past it is just [a plus sign](/en/writing/residual-connections/).
+More layers let each cell see further, and with the [shortcuts](/en/writing/residual-connections/) from the previous chapter, stacking a few dozen is no longer a problem. BatchNorm needs another look, though, because an image now has many channels and each channel has many pixels. Which of them should be averaged? The [next post](/en/writing/layernorm-instancenorm-groupnorm/) tries all four ways.
 
 ## Further reading
 

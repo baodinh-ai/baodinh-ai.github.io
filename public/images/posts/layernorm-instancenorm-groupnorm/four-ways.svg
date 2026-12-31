@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 500" width="600" height="500" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Four ways to group numbers for one mean</title>
+<text x="62" y="36" font-size="17" fill="#1b2622" text-anchor="start" font-weight="600">BatchNorm</text>
+<text x="62" y="57" font-size="15" fill="#434e47" text-anchor="start">one channel, all images</text>
+<text x="53" y="96" font-size="14" fill="#434e47" text-anchor="end">img 1</text>
+<rect x="64" y="74" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="102" y="74" width="34" height="34" rx="4" fill="#1f6ac4"/>
+<rect x="140" y="74" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="178" y="74" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="216" y="74" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="254" y="74" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<text x="53" y="134" font-size="14" fill="#434e47" text-anchor="end">img 2</text>
+<rect x="64" y="112" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="102" y="112" width="34" height="34" rx="4" fill="#1f6ac4"/>
+<rect x="140" y="112" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="178" y="112" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="216" y="112" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="254" y="112" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<text x="53" y="172" font-size="14" fill="#434e47" text-anchor="end">img 3</text>
+<rect x="64" y="150" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="102" y="150" width="34" height="34" rx="4" fill="#1f6ac4"/>
+<rect x="140" y="150" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="178" y="150" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="216" y="150" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="254" y="150" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<text x="53" y="210" font-size="14" fill="#434e47" text-anchor="end">img 4</text>
+<rect x="64" y="188" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="102" y="188" width="34" height="34" rx="4" fill="#1f6ac4"/>
+<rect x="140" y="188" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="178" y="188" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="216" y="188" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="254" y="188" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<text x="176" y="244" font-size="14" fill="#434e47" text-anchor="middle">6 channels</text>
+<text x="362" y="36" font-size="17" fill="#1b2622" text-anchor="start" font-weight="600">LayerNorm</text>
+<text x="362" y="57" font-size="15" fill="#434e47" text-anchor="start">one image, all channels</text>
+<rect x="364" y="74" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="402" y="74" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="440" y="74" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="478" y="74" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="516" y="74" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="554" y="74" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="364" y="112" width="34" height="34" rx="4" fill="#cc4f1c"/>
+<rect x="402" y="112" width="34" height="34" rx="4" fill="#cc4f1c"/>
+<rect x="440" y="112" width="34" height="34" rx="4" fill="#cc4f1c"/>
+<rect x="478" y="112" width="34" height="34" rx="4" fill="#cc4f1c"/>
+<rect x="516" y="112" width="34" height="34" rx="4" fill="#cc4f1c"/>
+<rect x="554" y="112" width="34" height="34" rx="4" fill="#cc4f1c"/>
+<rect x="364" y="150" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="402" y="150" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="440" y="150" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="478" y="150" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="516" y="150" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="554" y="150" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="364" y="188" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="402" y="188" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="440" y="188" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="478" y="188" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="516" y="188" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="554" y="188" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<text x="476" y="244" font-size="14" fill="#434e47" text-anchor="middle">6 channels</text>
+<text x="62" y="286" font-size="17" fill="#1b2622" text-anchor="start" font-weight="600">GroupNorm</text>
+<text x="62" y="307" font-size="15" fill="#434e47" text-anchor="start">one image, one group</text>
+<text x="53" y="346" font-size="14" fill="#434e47" text-anchor="end">img 1</text>
+<rect x="64" y="324" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="102" y="324" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="140" y="324" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="178" y="324" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="216" y="324" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="254" y="324" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<text x="53" y="384" font-size="14" fill="#434e47" text-anchor="end">img 2</text>
+<rect x="64" y="362" width="34" height="34" rx="4" fill="#0b8a63"/>
+<rect x="102" y="362" width="34" height="34" rx="4" fill="#0b8a63"/>
+<rect x="140" y="362" width="34" height="34" rx="4" fill="#0b8a63"/>
+<rect x="178" y="362" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="216" y="362" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="254" y="362" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<text x="53" y="422" font-size="14" fill="#434e47" text-anchor="end">img 3</text>
+<rect x="64" y="400" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="102" y="400" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="140" y="400" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="178" y="400" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="216" y="400" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="254" y="400" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<text x="53" y="460" font-size="14" fill="#434e47" text-anchor="end">img 4</text>
+<rect x="64" y="438" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="102" y="438" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="140" y="438" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="178" y="438" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="216" y="438" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="254" y="438" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<text x="176" y="494" font-size="14" fill="#434e47" text-anchor="middle">6 channels</text>
+<text x="362" y="286" font-size="17" fill="#1b2622" text-anchor="start" font-weight="600">InstanceNorm</text>
+<text x="362" y="307" font-size="15" fill="#434e47" text-anchor="start">one image, one channel</text>
+<rect x="364" y="324" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="402" y="324" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="440" y="324" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="478" y="324" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="516" y="324" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="554" y="324" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="364" y="362" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="402" y="362" width="34" height="34" rx="4" fill="#8a4fb0"/>
+<rect x="440" y="362" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="478" y="362" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="516" y="362" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="554" y="362" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="364" y="400" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="402" y="400" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="440" y="400" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="478" y="400" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="516" y="400" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="554" y="400" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="364" y="438" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="402" y="438" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="440" y="438" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="478" y="438" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="516" y="438" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<rect x="554" y="438" width="34" height="34" rx="4" fill="#cfcdbf" fill-opacity="0.55"/>
+<text x="476" y="494" font-size="14" fill="#434e47" text-anchor="middle">6 channels</text>
+</svg>

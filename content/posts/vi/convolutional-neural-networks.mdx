@@ -262,7 +262,7 @@ Mạng chữ số ở bài trước tránh được chuyện này, vì nó lấy
 
 Thêm vài lớp, thêm BatchNorm và train lâu hơn thì bộ dữ liệu này lên được trên 90%. Mình dừng ở đây vì mỗi vòng đã mất chừng mười giây trên CPU.
 
-Càng thêm lớp thì mỗi ô càng nhìn được rộng, nên ai cũng muốn mạng sâu hơn. Tới vài chục lớp thì lại có một trở ngại mới, và cách vượt qua nó chỉ là [một dấu cộng](/vi/writing/residual-connections/).
+Càng thêm lớp thì mỗi ô càng nhìn được rộng, và với [đường tắt](/vi/writing/residual-connections/) ở chương trước thì xếp vài chục lớp không còn là vấn đề. Còn BatchNorm thì phải xem lại, vì giờ mỗi ảnh có nhiều kênh và mỗi kênh có nhiều điểm. Lấy trung bình theo chiều nào? [Bài sau](/vi/writing/layernorm-instancenorm-groupnorm/) thử cả bốn cách.
 
 ## Đọc thêm
 

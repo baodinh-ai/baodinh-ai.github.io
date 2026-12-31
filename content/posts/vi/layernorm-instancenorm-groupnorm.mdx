@@ -1,0 +1,260 @@
+---
+title: 'LayerNorm, InstanceNorm và GroupNorm'
+description: 'BatchNorm cần cả lô ảnh, ba loại này chỉ cần một. Tự viết cả bốn bằng một hàm, train ở lô 1, 2, 8 và 64 ảnh, rồi làm ảnh tối đi bốn lần xem loại nào còn nhận ra.'
+englishTitle: 'LayerNorm, InstanceNorm, and GroupNorm'
+englishDescription: 'BatchNorm needs a whole batch, these three only need one image. All four from one function, trained with batches of 1, 2, 8, and 64, then tested on images four times darker.'
+slug: layernorm-instancenorm-groupnorm
+lang: vi
+type: guide
+date: 2026-12-31
+tags:
+  - deep-learning
+  - computer-vision
+draft: false
+series: ml-den-agent
+chapter: 6
+order: 52
+related:
+  - batch-and-layer-normalization
+  - convolutional-neural-networks
+  - transformer
+visuals:
+  - kind: image
+    id: bon-cach-gom
+    src: /images/posts/layernorm-instancenorm-groupnorm/bon-cach-gom.svg
+    srcDark: /images/posts/layernorm-instancenorm-groupnorm/bon-cach-gom-dark.svg
+    alt: 'Bốn bảng giống nhau, mỗi bảng 4 hàng là 4 ảnh và 6 cột là 6 kênh, mỗi ô là một tấm ảnh nhỏ. BatchNorm tô một cột. LayerNorm tô một hàng. InstanceNorm tô đúng một ô. GroupNorm tô ba ô liền nhau trong một hàng.'
+    caption: 'Hình 1. Mỗi ô là một tấm H × W. Phần tô màu là những số cùng góp vào một trung bình.'
+  - kind: image
+    id: co-lo
+    src: /images/posts/layernorm-instancenorm-groupnorm/co-lo.svg
+    srcDark: /images/posts/layernorm-instancenorm-groupnorm/co-lo-dark.svg
+    alt: 'Độ chính xác theo cỡ lô 1, 2, 8 và 64. BatchNorm được 75% ở lô 1, thấp nhất, rồi đi ngang quanh 79%. LayerNorm và GroupNorm cao nhất ở lô 1, 79%, rồi giảm dần còn 71% và 73%. InstanceNorm cao nhất hoặc sát đầu ở mọi cỡ lô, từ 81% xuống 79%.'
+    caption: 'Hình 2. Mỗi mạng xem 5.000 ảnh một lượt. Mỗi điểm là trung bình hai lần chạy, chấm trên 5.000 ảnh khác.'
+  - kind: image
+    id: toi-di
+    src: /images/posts/layernorm-instancenorm-groupnorm/toi-di.svg
+    srcDark: /images/posts/layernorm-instancenorm-groupnorm/toi-di-dark.svg
+    alt: 'Độ chính xác khi ảnh sáng 100%, 50% và 25%. LayerNorm, GroupNorm và InstanceNorm là ba đường nằm ngang ở 74,8%, 76,5% và 79,0%. BatchNorm đi xuống từ 79,5% còn 75,4% rồi 63,2%.'
+    caption: 'Hình 3. Cùng những mạng đã train với lô 8 ảnh, chấm trên ảnh bị làm tối.'
+---
+
+[BatchNorm](/vi/writing/batch-and-layer-normalization/) lấy trung bình qua các ảnh trong lô. Lô càng nhỏ thì trung bình càng nhiễu, và lúc dùng thật thì phải xài số nhớ sẵn. Ba loại trong bài này bỏ hẳn lô ra ngoài: mỗi ảnh tự chuẩn hóa bằng số của chính nó. Chúng chỉ khác nhau ở chỗ gom những số nào lại với nhau.
+
+## Bốn cách gom
+
+Trong mạng tích chập, một lô có bốn chiều: $N$ ảnh, mỗi ảnh $C$ kênh, mỗi kênh là một tấm $H\times W$ điểm. Phép chuẩn hóa thì loại nào cũng vậy, trừ trung bình rồi chia cho độ lệch chuẩn:
+
+$$
+\hat x=\frac{x-\mu}{\sqrt{s^2+\epsilon}} .
+$$
+
+Khác nhau là $\mu$ và $s$ tính từ những số nào.
+
+<Visual id="bon-cach-gom" />
+
+- **BatchNorm**: một kênh, qua mọi ảnh và mọi điểm.
+- **LayerNorm**: một ảnh, qua mọi kênh và mọi điểm.
+- **InstanceNorm**: một ảnh, một kênh, chỉ qua các điểm.
+- **GroupNorm**: một ảnh, chia các kênh thành $G$ nhóm, mỗi nhóm một trung bình.
+
+Thử với hai ảnh, hai kênh, mỗi kênh có hai điểm:
+
+| | Kênh 1 | Kênh 2 |
+| --- | --- | --- |
+| Ảnh A | 1, 3 | 10, 30 |
+| Ảnh B | 5, 7 | 50, 70 |
+
+Số 1 ở góc đầu sẽ bị trừ đi bao nhiêu? BatchNorm gom cả cột, $(1+3+5+7)/4=4$. LayerNorm gom cả hàng, $(1+3+10+30)/4=11$. InstanceNorm chỉ gom đúng ô đó, $(1+3)/2=2$. GroupNorm với một nhóm thì giống LayerNorm, với hai nhóm thì mỗi nhóm một kênh, giống InstanceNorm.
+
+Vì chỉ khác nhau ở chiều lấy trung bình nên một hàm là đủ:
+
+```python title="bon_loai.py"
+import numpy as np
+import torch
+from torch import nn
+
+def chuan_hoa(X, chieu):
+    tb = X.mean(chieu, keepdim=True)
+    ps = X.var(chieu, keepdim=True, correction=0)
+    return (X - tb) / torch.sqrt(ps + 1e-5)
+
+def groupnorm(X, G):
+    N, C, H, W = X.shape
+    nhom = X.view(N, G, C // G, H, W)
+    return chuan_hoa(nhom, (2, 3, 4)).view(N, C, H, W)
+
+torch.manual_seed(0)
+X = 5 + 3 * torch.randn(4, 6, 8, 8)     # N, C, H, W
+batch = chuan_hoa(X, (0, 2, 3))
+layer = chuan_hoa(X, (1, 2, 3))
+instance = chuan_hoa(X, (2, 3))
+
+for ten, a, lop in [
+        ("BatchNorm", batch, nn.BatchNorm2d(6)),
+        ("LayerNorm", layer, nn.LayerNorm([6, 8, 8])),
+        ("InstanceNorm", instance, nn.InstanceNorm2d(6)),
+        ("GroupNorm", groupnorm(X, 2), nn.GroupNorm(2, 6))]:
+    khop = torch.allclose(a, lop(X), atol=1e-5)
+    so = sum(p.numel() for p in lop.parameters())
+    print(f"{ten:12s}: khớp PyTorch {khop}, {so} tham số")
+print(torch.allclose(groupnorm(X, 1), layer),
+      torch.allclose(groupnorm(X, 6), instance))
+```
+
+```text
+BatchNorm   : khớp PyTorch True, 12 tham số
+LayerNorm   : khớp PyTorch True, 768 tham số
+InstanceNorm: khớp PyTorch True, 0 tham số
+GroupNorm   : khớp PyTorch True, 12 tham số
+True True
+```
+
+Dòng cuối là hai đầu của GroupNorm: $G=1$ ra LayerNorm, $G=C$ ra InstanceNorm. Ở giữa là chỗ nhân nhượng. Một trung bình chung cho mọi kênh thì kênh nào có số lớn sẽ át các kênh khác. Mỗi kênh một trung bình riêng thì mất luôn chuyện kênh nào mạnh hơn kênh nào. Bài báo GroupNorm dùng 32 nhóm.
+
+Cột tham số cũng đáng để ý. Sau khi chuẩn hóa, mỗi loại còn nhân với $\gamma$ và cộng $\beta$ học được. BatchNorm và GroupNorm có một cặp cho mỗi kênh, 12 số. `nn.LayerNorm([6, 8, 8])` thì có một cặp cho từng điểm của từng kênh, 768 số, và dính chặt vào ảnh $8\times8$. Vì vậy trong CNN người ta thường viết LayerNorm bằng `nn.GroupNorm(1, C)`. Còn `nn.InstanceNorm2d` mặc định không có số nào, muốn có thì phải bật `affine=True`, hoặc viết `nn.GroupNorm(C, C)`.
+
+## LayerNorm trong Transformer là chuyện khác
+
+LayerNorm nổi tiếng nhờ Transformer, nhưng ở đó nó không gom giống trong CNN. Dữ liệu là một câu có $T$ từ, mỗi từ là một vector $d$ số. `nn.LayerNorm(d)` lấy trung bình trên $d$ số của **từng từ**, không đụng tới từ khác. `nn.GroupNorm(1, d)` thì gom cả câu. Mình đổi từ cuối cùng của câu, xem từ đầu tiên có bị ảnh hưởng không:
+
+```python
+cau = torch.randn(1, 5, 16)             # 1 câu, 5 từ, d = 16
+khac = cau.clone()
+khac[:, -1] *= 10                       # chỉ đổi từ cuối
+ln, gn = nn.LayerNorm(16), nn.GroupNorm(1, 16)
+a = torch.allclose(ln(cau)[:, 0], ln(khac)[:, 0])
+b = torch.allclose(gn(cau.mT)[..., 0], gn(khac.mT)[..., 0])
+print(f"từ đầu tiên giữ nguyên: LayerNorm {a}, GroupNorm {b}")
+```
+
+```text
+từ đầu tiên giữ nguyên: LayerNorm True, GroupNorm False
+```
+
+Với mô hình đoán từ tiếp theo thì đây là chuyện lớn. Nếu gom cả câu, từ đầu tiên đã biết trước chút gì đó về từ cuối, tức là nhìn trộm đáp án. Gom theo từng từ thì không, mà câu dài hay ngắn, có phải chêm thêm chỗ trống hay không cũng chẳng ảnh hưởng gì. [Transformer](/vi/writing/transformer/) ở chương VIII dùng đúng kiểu này.
+
+## Lô một ảnh
+
+Quay lại với ảnh. Mình dựng một CNN bốn lớp tích chập, sau mỗi lớp là một phép chuẩn hóa, rồi train với lô 1, 2, 8 và 64 ảnh. Lô lớn gấp đôi thì learning rate cũng gấp đôi, cách mà bài báo GroupNorm dùng. Lớp tích chập không cần độ lệch riêng, vì $\beta$ của phép chuẩn hóa ngay sau đó đã lo việc này. Cả bảng mất vài phút.
+
+```python
+from torchvision.datasets import FashionMNIST
+
+hoc = FashionMNIST("data", train=True, download=True)
+D = hoc.data[:, None].float() / 255
+A, y = D[:5000], hoc.targets[:5000]
+A_moi, y_moi = D[50000:55000], hoc.targets[50000:55000]
+
+LOAI = {"BatchNorm": nn.BatchNorm2d,
+        "LayerNorm": lambda C: nn.GroupNorm(1, C),
+        "GroupNorm": lambda C: nn.GroupNorm(4, C),
+        "InstanceNorm": lambda C: nn.GroupNorm(C, C)}
+
+def huan_luyen(chuan, lo, hat):
+    torch.manual_seed(hat)
+    lop = []
+    for vao, ra in [(1, 16), (16, 32), (32, 32), (32, 32)]:
+        lop += [nn.Conv2d(vao, ra, 3, padding=1, bias=False),
+                chuan(ra), nn.ReLU(), nn.MaxPool2d(2)]
+    m = nn.Sequential(*lop, nn.Flatten(), nn.Linear(32, 10))
+    toi_uu = torch.optim.SGD(
+        m.parameters(), lr=0.0003 * lo, momentum=0.9)
+    for i in torch.randperm(len(y)).split(lo):
+        loss = nn.functional.cross_entropy(m(A[i]), y[i])
+        toi_uu.zero_grad()
+        loss.backward()
+        toi_uu.step()
+    return m.eval()
+
+def cham(cac_mang, X):
+    with torch.no_grad():
+        return np.mean([
+            (m(X).argmax(1) == y_moi).float().mean().item()
+            for m in cac_mang])
+
+MANG = {}
+print("lô " + "".join(f"{ten:>13s}" for ten in LOAI))
+for lo in [1, 2, 8, 64]:
+    for ten, chuan in LOAI.items():
+        MANG[ten, lo] = [huan_luyen(chuan, lo, h)
+                         for h in range(2)]
+    print(f"{lo:3d} " + "".join(
+        f"{cham(MANG[ten, lo], A_moi):13.1%}" for ten in LOAI))
+```
+
+```text
+lô     BatchNorm    LayerNorm    GroupNorm InstanceNorm
+  1         75.3%        78.5%        78.8%        81.0%
+  2         78.6%        76.4%        77.3%        80.1%
+  8         79.5%        74.8%        76.5%        79.0%
+ 64         78.6%        71.2%        73.0%        78.5%
+```
+
+<Visual id="co-lo" />
+
+Lô chỉ có một ảnh thì BatchNorm đứng cuối, 75,3%. Từ lô 2 trở lên nó quanh 79% và luôn hơn LayerNorm với GroupNorm. Ba loại kia thì tính y hệt nhau dù lô lớn hay nhỏ. Chúng giảm dần về bên phải là vì số bước: cùng 5.000 ảnh, lô 1 được đi 5.000 bước, lô 64 chỉ có 79 bước.
+
+Có điều BatchNorm ở đây chỉ kém đi vài điểm, trong khi [mạng mười lớp ở chương V](/vi/writing/batch-and-layer-normalization/#lô-nhỏ) hỏng hẳn với lô hai ảnh. Khác nhau ở chỗ mỗi kênh có nhiều điểm. Lớp đầu tiên lấy trung bình trên $28\times28=784$ số, dù chỉ có một ảnh. Lúc đó BatchNorm làm đúng phép tính của InstanceNorm. Nhưng tới lúc dùng thật nó lại chuyển sang số để dành, khác với thứ nó đã quen lúc train, và mất điểm ở đó. Nếu tấm chỉ còn $1\times1$ thì PyTorch từ chối luôn: `Expected more than 1 value per channel when training`.
+
+Trên mạng lớn thì khoảng cách rõ hơn nhiều. Bài báo GroupNorm train ResNet-50 trên ImageNet: BatchNorm sai 23,6% với lô 32 ảnh và 34,7% với lô 2 ảnh, còn GroupNorm sai 24,1% ở cả hai.
+
+## Ảnh tối đi
+
+Lấy đúng những mạng vừa train với lô 8, cho chúng xem lại 5.000 ảnh đó nhưng tối đi: nhân mọi điểm với 0,5 rồi 0,25, giống như chụp thiếu sáng. Thêm một kiểu nữa là ảnh mờ sương, $0{,}5x+0{,}5$: tương phản còn một nửa và cả tấm sáng lên.
+
+```python
+KIEU = {"gốc": A_moi, "tối 1/2": 0.5 * A_moi,
+        "tối 1/4": 0.25 * A_moi, "sương": 0.5 * A_moi + 0.5}
+print(" " * 12 + "".join(f"{k:>9s}" for k in KIEU))
+for ten in LOAI:
+    print(f"{ten:12s}" + "".join(
+        f"{cham(MANG[ten, 8], X):9.1%}" for X in KIEU.values()))
+```
+
+```text
+                  gốc  tối 1/2  tối 1/4    sương
+BatchNorm       79.5%    75.4%    63.2%    18.9%
+LayerNorm       74.8%    74.8%    74.8%    36.5%
+GroupNorm       76.5%    76.5%    76.5%    34.6%
+InstanceNorm    79.0%    79.0%    79.0%    68.8%
+```
+
+<Visual id="toi-di" />
+
+Ba loại tự chuẩn hóa theo từng ảnh không mất một phần nghìn nào. BatchNorm thì rơi từ 79,5% xuống 63,2%. Với sương thì loại nào cũng mất. BatchNorm chỉ còn 18,9%, LayerNorm và GroupNorm quanh 35% và nhảy khá nhiều giữa các lần chạy, riêng InstanceNorm vẫn giữ được 68,8%.
+
+Lý do nằm ở một dòng. Lớp tích chập không có độ lệch thì chỉ gồm nhân và cộng, nên nhân ảnh với $a$ thì đầu ra $z$ cũng nhân với $a$, và cả $\mu$ lẫn $s$ tính từ chính ảnh đó cũng vậy:
+
+$$
+\frac{az-a\mu}{a\,s}=\frac{z-\mu}{s} .
+$$
+
+Ngay sau phép chuẩn hóa đầu tiên, ảnh tối và ảnh sáng đã thành một. Còn BatchNorm lúc dùng thật lấy $\mu$ và $s$ nhớ từ những ảnh sáng bình thường. Tử số thành $az-\mu$, mẫu số vẫn là $s$, không có gì triệt tiêu cả.
+
+Với sương thì khó hơn. Cộng $b$ vào mọi điểm thì bộ lọc thứ $c$ cho thêm $b\sum K_c$, với $\sum K_c$ là tổng các số trong bộ lọc đó. Mỗi kênh bị cộng thêm một số khác nhau. InstanceNorm trừ trung bình của riêng từng kênh nên số đó biến mất. LayerNorm và GroupNorm trừ một số chung cho nhiều kênh, nên không xóa hết được. InstanceNorm cũng không giữ được trọn vẹn, vì sát mép ảnh, bộ lọc chạm vào phần đệm toàn số 0, chỗ không có sương.
+
+## Cái giá của InstanceNorm
+
+Xóa được ánh sáng cũng là vứt bỏ thông tin. Giả sử một kênh chuyên tìm sọc ngang. Ảnh áo kẻ đậm cho ra $5,4,5,4$, ảnh áo trơn có vài nếp nhăn mờ cho ra $0{,}5;\ 0{,}4;\ 0{,}5;\ 0{,}4$. Sau InstanceNorm cả hai đều thành $1,-1,1,-1$. Mạng không còn biết ảnh nào kẻ đậm hơn. GroupNorm thì vẫn biết kênh này mạnh hay yếu so với các kênh cùng nhóm.
+
+Trên ảnh quần áo xám thì mình không thấy cái giá này, InstanceNorm luôn đứng đầu hoặc sát đầu. Trên ImageNet thì thấy: vẫn trong bài báo GroupNorm, nó sai 28,4%, nhiều nhất trong bốn loại.
+
+Cũng có lúc người ta muốn vứt đúng thứ đó. Trong **style transfer**, vẽ lại một tấm ảnh theo nét của một bức tranh, trung bình và độ lệch chuẩn của từng kênh mang nhiều phần của "phong cách": tông màu, độ tương phản, nét đậm nhạt. InstanceNorm ra đời từ bài toán này. Xóa hai số của ảnh gốc rồi thay bằng hai số của bức tranh, $s_{\text{tranh}}\,\hat x+\mu_{\text{tranh}}$, là đã đổi được phong cách. Cách đó có tên là AdaIN.
+
+## Chọn loại nào?
+
+Với CNN và lô từ vài chục ảnh thì BatchNorm vẫn là lựa chọn quen thuộc. Ảnh lớn tới mức mỗi lô chỉ vừa một hai tấm, như khi tìm vật thể hay phân vùng ảnh, thì GroupNorm. Dữ liệu dạng chuỗi thì LayerNorm theo từng từ. InstanceNorm hợp khi ánh sáng hay màu sắc là thứ cần bỏ đi.
+
+## Giới hạn
+
+Các mạng ở đây nhỏ, mỗi mạng chỉ xem 5.000 ảnh một lượt, và ảnh thì chỉ có một kênh xám. Phần chứng minh về ảnh tối đúng với mọi mạng xây kiểu này. Còn thứ hạng giữa các loại thì hãy tin bài báo hơn tin bảng của mình.
+
+[Bài sau](/vi/writing/transfer-learning/) mượn một ResNet đã học sẵn từ hơn một triệu ảnh. Trong đó có hai mươi lớp BatchNorm, và các trung bình chúng mang theo là của ảnh chụp đời thường, không phải ảnh vệ tinh.
+
+## Đọc thêm
+
+- [Bài báo Group Normalization](https://arxiv.org/abs/1803.08494) của Wu và He (2018), có hình bốn khối lập phương hay được dẫn lại mỗi khi nói về các loại chuẩn hóa.
+- [Bài báo Layer Normalization](https://arxiv.org/abs/1607.06450) của Ba, Kiros và Hinton (2016).
+- [Bài báo Instance Normalization](https://arxiv.org/abs/1607.08022) của Ulyanov, Vedaldi và Lempitsky (2016).
+- [Bài báo AdaIN](https://arxiv.org/abs/1703.06868) của Huang và Belongie (2017), đổi phong cách bằng đúng hai con số cho mỗi kênh.

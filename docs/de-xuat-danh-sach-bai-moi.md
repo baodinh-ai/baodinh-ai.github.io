@@ -2,7 +2,7 @@
 
 Đề xuất và được duyệt ngày 31/12/2026.
 
-**Đã làm:** đổi tên, chia lại 12 chương ở cả hai ngôn ngữ; viết cụm optimizer (Momentum và Nesterov; AdaGrad, RMSProp và Adam; Learning Rate Schedule; thêm AdamW vào bài Dropout và Weight Decay). **Chưa làm:** các bài mới và bài viết sâu lại khác. Sáu bài chờ viết lại đang mang tên tạm, khớp với nội dung hiện có: SHAP; BatchNorm và LayerNorm; RNN và LSTM; Semantic Search; KV Cache; Policy Gradient cho Language Model. Khi viết xong thì đổi sang tên trong danh sách dưới đây.
+**Đã làm:** đổi tên, chia lại 12 chương ở cả hai ngôn ngữ; viết cụm optimizer (Momentum và Nesterov; AdaGrad, RMSProp và Adam; Learning Rate Schedule; thêm AdamW vào bài Dropout và Weight Decay); viết cụm normalization (viết lại Batch Normalization; bài mới LayerNorm, InstanceNorm và GroupNorm). **Chưa làm:** các bài mới và bài viết sâu lại khác. Năm bài chờ viết lại đang mang tên tạm, khớp với nội dung hiện có: SHAP; RNN và LSTM; Semantic Search; KV Cache; Policy Gradient cho Language Model. Khi viết xong thì đổi sang tên trong danh sách dưới đây.
 
 Claude và GPT-6.3-Astra (qua Codex) lập hai bản độc lập từ cùng dữ liệu: 75 bài hiện có và chương trình AIO2026 (Module 0–6 có lịch từng buổi, Module 7–10 mới có tên chủ đề). Sau đó gộp lại và phản biện một vòng.
 

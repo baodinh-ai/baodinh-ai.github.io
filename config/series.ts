@@ -74,8 +74,8 @@ export const seriesList: SeriesDef[] = [
         number: 6,
         title: { vi: 'Convolutional Neural Network', en: 'Convolutional Neural Networks' },
         description: {
-          vi: 'Cho mạng biết điểm ảnh nào nằm cạnh nhau, rồi mượn một mạng đã học sẵn cho dữ liệu của mình.',
-          en: 'Telling a network which pixels are neighbors, then borrowing a pretrained one for new data.',
+          vi: 'Cho mạng biết điểm ảnh nào nằm cạnh nhau, chuẩn hóa sau mỗi lớp, rồi mượn một mạng đã học sẵn cho dữ liệu của mình.',
+          en: 'Telling a network which pixels are neighbors, normalizing after each layer, then borrowing a pretrained network for new data.',
         },
       },
       {

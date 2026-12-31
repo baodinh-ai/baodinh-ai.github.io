@@ -15,7 +15,7 @@ translationOf: transformer
 related:
   - attention
   - residual-connections
-  - batch-and-layer-normalization
+  - layernorm-instancenorm-groupnorm
 visuals:
   - kind: image
     id: architecture
@@ -100,7 +100,7 @@ class Block(nn.Module):
         return x + self.drop(self.mlp(self.ln2(x)))
 ```
 
-Both parts are wrapped the same way: normalize with [LayerNorm](/en/writing/batch-and-layer-normalization/), compute, then add to the [shortcut](/en/writing/residual-connections/). A block only adds and never replaces, which is why so many can be stacked. In short, a block is
+Both parts are wrapped the same way: normalize with [LayerNorm](/en/writing/layernorm-instancenorm-groupnorm/), compute, then add to the [shortcut](/en/writing/residual-connections/). A block only adds and never replaces, which is why so many can be stacked. In short, a block is
 
 $$
 \begin{aligned}
