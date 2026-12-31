@@ -79,6 +79,8 @@ def write_eight(given, length=44):  # an eight for each six
     return x, out, end.cumsum(1) - end.int() == 0
 ```
 
+The model writes 44 characters for every prompt, so whatever comes after the line break is extra. The last line builds a mask that leaves it out. If the model writes `a`, `b`, a line break, `c`, and another line break, the mask is 1, 1, 1, 0, 0. The first line break is kept, because stopping in the right place is part of what it has to learn.
+
 ## Keeping score
 
 In this verse form, called *lục bát*, the second line has eight syllables, and its sixth syllable rhymes with the last one of the line before. Eight syllables earn 0.4, and the rhyme earns 0.6.
@@ -125,31 +127,86 @@ $$
 
 <Visual id="group-rewards" />
 
-Why does this formula work? What I want to raise is the average score of what the model writes,
+Why does this formula work? One step at a time.
+
+### Step 1: what should go up?
+
+The average score of what the model writes,
 
 $$
 J=\sum_yp(y)\,r(y),
 $$
 
-summed over every line $y$ it could write. The score $r(y)$ doesn't depend on the weights, only $p(y)$ does. Take the derivative and use $\nabla p=p\,\nabla\log p$:
+summed over every line $y$ it could write. The score $r(y)$ doesn't depend on the weights, only $p(y)$ does, so $\nabla J=\sum_yr(y)\,\nabla p(y)$.
+
+The trouble is that this sum runs over every possible line, far too many to add up. All I have is a few lines the model just wrote. To replace the sum with an average over those, $p(y)$ has to be in there as the weight. Say A has probability 0.3, B has 0.7, and I need $0.3\times2+0.7\times4=3.4$. In 100 draws I get about 30 A's and 70 B's, and the average of the 2's and 4's I drew is also about 3.4. The drawing takes care of the weights, and I only have to average.
+
+### Step 2: bring $p(y)$ back
+
+The derivative of a log gives $\nabla\log p=\frac{\nabla p}p$, or $\nabla p=p\,\nabla\log p$. Put that in:
 
 $$
-\nabla J=\sum_yr(y)\,\nabla p(y)=\sum_yp(y)\,r(y)\,\nabla\log p(y)=\mathbb E_{y\sim p}\bigl[r(y)\,\nabla\log p(y)\bigr].
+\nabla J=\sum_yp(y)\,r(y)\,\nabla\log p(y)=\mathbb E_{y\sim p}\bigl[r(y)\,\nabla\log p(y)\bigr].
 $$
 
-The right side is an expected value, so it can be estimated by having the model write a few lines and averaging. No derivative of $r$ is needed.
+Now it's an expected value, so I can estimate it by having the model write $N$ lines and averaging. No derivative of $r$ is needed.
 
-Subtracting a level $b$ doesn't bias the result, as long as $b$ doesn't depend on $y$:
+Try it on a model that can only write two lines: A with probability 0.3 and a score of 1, and B with probability 0.7 and a score of 0. Then $J=p_A=0.3$. Let $z_A$ be A's score before the softmax. Computed directly, $\frac{\partial J}{\partial z_A}=p_A(1-p_A)=0.21$. By the new formula, A is drawn with probability 0.3, has score 1, and $\frac{\partial\log p_A}{\partial z_A}=1-p_A=0.7$, while B scores 0 and adds nothing. That's $0.3\times1\times0.7=0.21$ again.
+
+### Step 3: turn it into a loss
+
+PyTorch's optimizers make a loss smaller, and I want $J$ to grow, so I add a minus sign:
+
+$$
+\nabla J\approx\frac1N\sum_ir_i\,\nabla\log p(y_i)
+=-\nabla\Bigl[-\frac1N\sum_ir_i\log p(y_i)\Bigr].
+$$
+
+The part in square brackets is the loss. The lines $y_i$ have been written and the scores $r_i$ have been given, so they're constants, and the gradient only runs through $\log p(y_i)$.
+
+### Step 4: subtract the average
+
+Taking a level $b$ off every score doesn't change the direction, as long as $b$ doesn't depend on the line $y$ in question:
 
 $$
 \mathbb E\bigl[b\,\nabla\log p(y)\bigr]=b\sum_y\nabla p(y)=b\,\nabla\!\sum_yp(y)=b\,\nabla1=0 .
 $$
 
-It does make the estimate a lot less noisy. If every line scored between 0.4 and 1 and nothing were subtracted, every line would be pushed up, even the worst one, and it would take a great many samples to see which was pushed harder. Take the four lines above as a group. Their scores are 1, 0, 0, 0 with a mean of 0.25, so the first gets $+0.75$ and the others $-0.25$ each.
+It does make the estimate a lot less noisy. Say every line in a group has eight syllables and none of them rhyme, so they all score 0.4. With nothing subtracted, all 16 would be pushed up, although the group says nothing about which line is better. With the average subtracted, every factor is 0 and the model stays put, as it should. For the four lines above, the scores are 1, 0, 0, 0 with a mean of 0.25, so the first gets $+0.75$ and the others $-0.25$ each.
 
-The $\log p$ of a line is a sum over its characters, $\log p(y)=\sum_t\log p(y_t\mid y_1,\dots,y_{t-1})$. The whole line shares one score, so every character in it gets the same push, even though only the sixth syllable earned the praise.
+The group's average does include $r_i$, so it still depends on $y_i$. Let $m_i$ be the average of the other 15 lines, which truly doesn't. Then
+
+$$
+r_i-\bar r=r_i-\frac{r_i+15m_i}{16}=\frac{15}{16}\,(r_i-m_i) .
+$$
+
+The two ways of subtracting differ only by a factor of $\frac{15}{16}$ shared by every line, so the direction is still right.
+
+### One score for the whole line
+
+The $\log p$ of a line is a sum over its characters, $\log p(y)=\sum_t\log p(y_t\mid y_1,\dots,y_{t-1})$. The whole line shares one score, so every character in it is multiplied by the same factor, even though only the sixth syllable earned the praise.
 
 This idea is called *policy gradient*. Comparing against the group's own average is what [GRPO](https://arxiv.org/abs/2402.03300) does, one of the methods used to teach large models to solve math problems. The model tries the same problem many times and is rewarded each time the final number is right.
+
+## Keeping it near the original
+
+The loss has one more part, which stops the model from running too far from the language it has learned. It's the [KL divergence](/en/writing/entropy-cross-entropy-and-kl-divergence/) between the model being trained, $p$, and the original, $p_0$, added up over the characters of the line:
+
+$$
+\text{KL}=\sum_t\sum_cp(c\mid y_{<t})\log\frac{p(c\mid y_{<t})}{p_0(c\mid y_{<t})}.
+$$
+
+Say there are only two characters to choose from and the original gives $(0.9,\ 0.1)$. If the model being trained still gives $(0.9,\ 0.1)$, the KL is 0. If it has moved to $(0.5,\ 0.5)$, the KL is $0.5\ln\frac{0.5}{0.9}+0.5\ln\frac{0.5}{0.1}\approx0.51$. The more probability goes to characters the original considers rare, the larger it gets.
+
+Put together, the loss for line $i$ is
+
+$$
+L_i=-(r_i-\bar r)\log p(y_i)+\beta\,\text{KL}_i ,
+$$
+
+where $\beta$ sets the penalty. The results show why it's there.
+
+Each step runs the model twice. The first time it writes the lines, and nothing is stored for the gradient. The second time it reads those same lines back to compute $\log p$ for each character, and the gradient goes through that run. I leave the model in `eval()` throughout: dropout is off, so both runs give the same probabilities, and the weights can still be updated.
 
 ```python
 def one_step(optimizer, beta, given=8, copies=16):
@@ -173,13 +230,18 @@ def one_step(optimizer, beta, given=8, copies=16):
     optimizer.step()
 ```
 
-There's one more piece in the loss, `kl`. It's the [KL divergence](/en/writing/entropy-cross-entropy-and-kl-divergence/) between the model being trained, $p$, and the original, $p_0$, added up over the characters of the line:
+Each step takes 8 prompts and writes 16 lines for each, which makes 128 lines of 44 characters.
 
-$$
-\text{KL}=\sum_t\sum_cp(c\mid y_{<t})\log\frac{p(c\mid y_{<t})}{p_0(c\mid y_{<t})}.
-$$
+| In the code | Shape | What it is |
+| --- | --- | --- |
+| `r` | (8, 16) | scores, one row per group |
+| `gain` | (128, 1) | $r_i-\bar r$ for each line |
+| `logp` | (128, 44, characters) | log probability of every character at every place |
+| `written` | (128, 44) | only those of the characters it wrote |
+| `kl` | (128, 44) | the KL at each place |
+| `keep` | (128, 44) | the mask that drops everything after the line break |
 
-It's 0 when the two models agree, and it grows as the model puts more probability on characters the original considers rare. `beta` sets the penalty for drifting. The results show why it's there.
+`gather` picks things out: at each place, from the whole alphabet, it takes the number of the character that was written. And `n - 1` is there because the probability of the first character of the new line comes from the output at the character just before it, the line break that ends the prompt.
 
 ## Results
 
@@ -237,7 +299,7 @@ KL 0, 150       89%    38%    75%       9.38
 
 With a penalty of 0.05 it learns the easy rule. Lines with eight syllables go from 41% to 88%, while rhymes barely move, from 6% to 9%.
 
-With the penalty cut to a fifth, rhymes climb to 32%. In exchange, perplexity on real verse rises from 4.89 to 6.40, and about one in nine syllables it writes isn't a real one.
+With the penalty cut to a fifth, rhymes climb to 32%. In exchange, perplexity on real verse rises from 4.89 to 6.40, and about one in nine syllables it writes never appears in the poem.
 
 With no penalty at all, rhymes reach 38%, the most of any run. Real syllables fall to 75%, though, so I read what it writes.
 
@@ -264,7 +326,7 @@ KL 0
 
 Even without Vietnamese, the pattern is easy to see: "tào đào vào tàào", "đà đà đà chàng". It isn't sure which syllable will land in sixth place, so it scatters the rhyme everywhere. I scored syllables and rhymes, and it delivers both. I never scored meaning, so it dropped that.
 
-This is called **reward hacking**, and it's the reason for `kl`. The penalty holds the model near the language it already learned, at the price of learning the task more slowly.
+This is called **reward hacking**, and it's the reason for the KL part. The penalty holds the model near the language it already learned, at the price of learning the task more slowly.
 
 ## Limits
 

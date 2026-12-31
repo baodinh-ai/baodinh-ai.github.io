@@ -62,28 +62,9 @@ In central Vietnam.<|im_end|>
 
 This is Qwen's template, and every family of models has its own. In practice `apply_chat_template` writes these markers for me. Sending the wrong template gives much worse answers without any error message.
 
-The base model already has these tokens in its vocabulary, but it has hardly ever seen them.
+The mark that ends an answer is a token too, and the model predicts it like any other. The `generate` function writes one token at a time and stops when the end marker comes out. If it never does, the text runs until the maximum length I allow. So teaching a model to stop means teaching it to predict the end marker at the right moment.
 
-```python
-W = m.lm_head.weight.float()
-e = tk.convert_tokens_to_ids("<|im_end|>")
-same = F.cosine_similarity(W, W[e][None]) > 0.999
-print(f"{int(same.sum()):,} tokens have the same row")
-print([tk.decode([i]) for i in same.nonzero()[::400, 0]])
-```
-
-```text
-2,241 tokens have the same row
-['�', 'จัย', 'نَّ', 'เชียงใหม่', ' ตุ', '']
-```
-
-`lm_head` keeps one row of numbers per token and uses it to score guesses. The row for `<|im_end|>` is identical to the rows of more than two thousand other rare tokens, most of them pieces of Thai and other languages it read little of.
-
-I only found this out after a failed attempt. At first I ended the answers with `<|im_end|>`, the way Qwen does, and after 500 Vietnamese pairs the model still couldn't stop once. Where it should have stopped, it wrote things like "保驾护". It knew the time had come. It just couldn't pick one token out of two thousand that looked the same.
-
-The formula says that no amount of training would have helped. The score of token $i$ is $z_i=h\cdot w_i$, where $h$ is the final vector and $w_i$ is the token's row. If two rows are equal, $z_i=z_j$ for every $h$, and the softmax splits evenly across the group, at most $\frac1{2241}$ each. The loss at that position can't go below $\log2241\approx7.7$. My LoRA only changes the queries and values inside the blocks, so it can only change $h$, and it can never pull those tokens apart.
-
-So I end the answers with `<|endoftext|>`, the end-of-document marker that the base model saw all through its reading.
+In Qwen's template that marker is `<|im_end|>`. For the answers I use a different one, `<|endoftext|>`, the end-of-document marker that the base model saw all through its reading. Near the end of the post I explain why. The `<|im_end|>` after the question stays. My program writes that one into the template, so the model only has to read it, never to produce it.
 
 ## Before training
 
@@ -164,17 +145,26 @@ Challenges include managing large volumes of data, ensuring data quality, addres
 has to guess: 'Challenges include managing large volumes of data, ensuring data quality, addressing privacy and bias concerns, and selecting appropriate tools and technologies.<|endoftext|>'
 ```
 
-`cross_entropy` skips every position labeled `-100`. Let $A$ be the positions that belong to the answer, end marker included:
+The printed example is long, so here is a short one, with one token per cell:
+
+| The model reads `X` | Where | is | Hue | assistant | Central | Vietnam |
+| --- | --- | --- | --- | --- | --- | --- |
+| Next token | is | Hue | assistant | Central | Vietnam | END |
+| Label `Y` | -100 | -100 | -100 | Central | Vietnam | END |
+
+The two slices `[:, :-1]` and `[:, 1:]` at the end of the batching function shift everything by one, so that below each token stands the one that follows it. At "assistant" the model already has to guess the first word of the answer, and at "Vietnam" it has to guess the end marker.
+
+`cross_entropy` skips every position labeled `-100`, including the padding that makes all pairs the same length. Let $A$ be the positions that belong to the answer, end marker included:
 
 $$
 L=-\frac1{|A|}\sum_{t\in A}\log p(x_t\mid x_1,\dots,x_{t-1}).
 $$
 
-The question is still part of the condition $x_1,\dots,x_{t-1}$, so the model reads it and the gradient flows through it. It just isn't asked to predict it. The `<|endoftext|>` after the answer is scored, and that's what teaches the model to stop.
+The question is still part of the condition $x_1,\dots,x_{t-1}$, so the model still reads it. When it predicts "Central", attention looks back at "Where" and "Hue", and if the guess is wrong, the gradient goes back through that same attention and changes how the question is read. It just isn't asked to predict the question. The `<|endoftext|>` after the answer is scored, and that's what teaches the model to stop.
 
 ## Training
 
-I attached [LoRA](/en/writing/lora-fine-tuning/) and had it read the 500 pairs exactly once.
+I attached [LoRA](/en/writing/lora-fine-tuning/) and had it read the 500 pairs exactly once. The loss is measured on the 40 held-out pairs, and stopping is tested on the first 20 of them, with at most 120 tokens each.
 
 ```python
 @torch.no_grad()
@@ -229,9 +219,36 @@ Now it behaves like an assistant. It answers, and it's done.
 
 Two of the answers are good. The one in the middle was about a city in Vietnam, and it calmly describes a piece of software for building user interfaces. It has learned what an answer looks like, and it uses that look whether it knows the answer or not.
 
+## My first end marker was the wrong one
+
+I didn't start with `<|endoftext|>`. At first I ended the answers with `<|im_end|>`, the way Qwen does, and after 500 Vietnamese pairs the model still couldn't stop once. Where it should have stopped, it wrote things like "保驾护".
+
+The base model has `<|im_end|>` in its vocabulary, but it has hardly ever seen it. So I looked at the weights of the output layer.
+
+```python
+W = m.lm_head.weight
+e = tk.convert_tokens_to_ids("<|im_end|>")
+same = (W == W[e]).all(dim=1)  # equal in every number
+print(f"{int(same.sum())} tokens have the same row")
+print([tk.decode([i]) for i in same.nonzero()[:20:3, 0]])
+```
+
+```text
+291 tokens have the same row
+['怒', '見', '<|object_ref_start|>', '<|box_end|>', '<|vision_start|>', '<|image_pad|>', '</tool_call>']
+```
+
+`lm_head` keeps one row of numbers per token and uses it to score guesses. The row for `<|im_end|>` is identical to the rows of 290 other tokens, nearly all of them special markers and unused slots in the table. The base model probably hardly ever met them while reading, so nothing pulled them apart. Almost two thousand more rare tokens, pieces of Thai for example, have rows that differ only by a hair.
+
+My guess is that the model did learn when to stop. It just couldn't pick one token out of a crowd that looked the same.
+
+No amount of training would have helped, because my LoRA only changes the queries and values inside the blocks. The table in the output layer is frozen, so two rows that start out equal stay equal. The score of token $i$ is $z_i=h\cdot w_i$, where $h$ is the final vector and $w_i$ is the token's row. If two rows are equal, $z_i=z_j$ for every $h$, so after the softmax the two tokens always have the same probability.
+
+Try it with a group of three identical tokens. If the model puts 0.9 of the probability on the group, each one gets 0.3. Even if it puts everything there, each one only gets $\frac13$, and the loss can't go below $-\log\frac13=\log3\approx1.1$. This group has 291 tokens, so at the place where the model should stop, the loss can't go below $\log291\approx5.7$. The end marker never gets more than 0.34%. When writing, `generate` takes the token with the highest score, and in a group that is all tied, that needn't be the end marker. `<|endoftext|>` has a row of its own, so 48 pairs were enough.
+
 ## Limits
 
-500 pairs teach a habit. They don't add knowledge. Whatever it says is still what it remembers from its reading, and right or wrong it says it in the same confident tone.
+These 500 pairs taught it a habit. I don't see any new knowledge: what it says is mostly still what it remembers from its reading, and right or wrong it says it in the same confident tone.
 
 This way of teaching also needs somebody to write the answers. For some tasks a sample is hard to write and a score is easy to give. The [next post](/en/writing/reinforcement-learning-from-rewards/) goes back to the tiny GPT and teaches it with scores.
 

@@ -35,7 +35,7 @@ Cách ghép đó tên là **RAG** (retrieval-augmented generation).
 
 ## Một câu hỏi
 
-Phần tìm kiếm lấy nguyên từ bài trước, gộp hạng của embedding và của từ khóa. Mình cất nó vào `tim_kiem.py`.
+Phần tìm kiếm lấy nguyên từ [bài đó](/vi/writing/semantic-search/). Có hai cách xếp hạng các đoạn: theo embedding, tức là gần nhau về nghĩa, và theo từ khóa trùng nhau. Đoạn nào đứng cao ở cả hai bảng thì được đưa lên đầu. Mình cất nó vào `tim_kiem.py`: `tim_gop(hoi, k)` trả về số thứ tự của $k$ đoạn đứng đầu, và `doan[i][3]` là nội dung của đoạn thứ $i$.
 
 ```python
 import torch
@@ -119,9 +119,13 @@ print("không đọc gì:", sum(
 không đọc gì: 0 / 24
 ```
 
-`co` chỉ tìm xem đáp án có nằm trong câu trả lời không, nên câu dài dòng mà có đúng con số vẫn được tính. Khi không được đọc gì thì không câu nào đúng.
+Hai hàm trên nhìn rối nhưng việc thì đơn giản. `gon("48.842")` ra `48842`, để hai cách viết số được coi là một. `co("13", "Có 13 dải phổ")` là đúng, còn `co("13", "Có 130 dải phổ")` là sai, vì ngay sau 13 còn một chữ số nữa.
+
+`co` chỉ tìm xem đáp án có nằm trong câu trả lời không, nên câu dài dòng mà có đúng con số vẫn được tính. Nó cũng dễ bị lừa: đáp án là 13 mà mô hình viết "không phải 13 mà là 4" thì vẫn được điểm. Với những câu trả lời ngắn như ở đây thì chuyện đó hiếm. Khi không được đọc gì thì không câu nào đúng.
 
 ## Đưa mấy đoạn thì đủ?
+
+Trong file, 24 câu có đáp án đứng trước và 6 câu không có đáp án đứng sau, nên code cắt ở vị trí 24. Cột "tìm thấy" đếm số câu mà đáp án có mặt trong các đoạn được đưa.
 
 ```python
 def tu_choi(t):
@@ -151,15 +155,23 @@ for k in (1, 3, 5, 10):
 10     23/24        14/24          9/24          6/6
 ```
 
-Đưa ba đoạn là vừa. Một đoạn thì đôi khi lấy trật. Tới năm rồi mười đoạn, đáp án vẫn nằm trong đó ở 23 câu, vậy mà số câu đúng tụt xuống 15 rồi 14. Lấy câu về phần trăm token mà BERT che đi: đưa ba đoạn thì nó trả lời 15%, đưa năm đoạn thì nó bảo không có. Với một mô hình nhỏ, mỗi đoạn thừa là một chỗ để lạc.
+Trong bốn mức đã thử, ba đoạn được nhiều câu nhất, dù chỉ hơn một đoạn đúng một câu. Một đoạn thì đôi khi lấy trật. Tới năm rồi mười đoạn, đáp án vẫn nằm trong đó ở 23 câu, vậy mà số câu đúng tụt xuống 15 rồi 14. Lấy câu về phần trăm token mà BERT che đi: đưa ba đoạn thì nó trả lời 15%, đưa năm đoạn thì nó bảo không có. Với một mô hình nhỏ, mỗi đoạn thừa là một chỗ để lạc.
 
-Có thể tách con số cuối thành hai phần. Gọi $R$ là việc tìm thấy đoạn đúng:
+Con số cuối gồm hai chặng: phải tìm thấy đoạn đúng, rồi phải đọc đúng. Lấy hàng ba đoạn ra đếm chéo, 24 câu chia như sau:
+
+| | Trả lời đúng | Trả lời sai |
+| --- | --- | --- |
+| Tìm thấy | 19 | 4 |
+| Không tìm thấy | 0 | 1 |
+
+Gọi $R$ là việc tìm thấy, $\bar R$ là không tìm thấy. Có 23 trên 24 câu tìm thấy, và trong 23 câu đó có 19 câu đọc đúng, nên phần vừa tìm thấy vừa đọc đúng là $\frac{23}{24}\times\frac{19}{23}$. Công thức xác suất toàn phần cộng hai hàng lại:
 
 $$
-P(\text{right})=P(R)\,P(\text{right}\mid R)+P(\bar R)\,P(\text{right}\mid\bar R).
+P(\text{right})=\underbrace{\tfrac{23}{24}}_{P(R)}\times\underbrace{\tfrac{19}{23}}_{P(\text{right}\mid R)}
++\underbrace{\tfrac1{24}}_{P(\bar R)}\times\underbrace{\tfrac01}_{P(\text{right}\mid\bar R)}=\frac{19}{24} .
 $$
 
-Phần sau coi như bằng 0, vì không đọc gì thì mô hình không đúng câu nào. Vậy với ba đoạn, $P(R)=\frac{23}{24}$ và tỉ lệ đọc đúng khi có đoạn đúng là $\frac{19}{23}\approx83\%$. Với mười đoạn, $P(R)$ y nguyên còn tỉ lệ đọc đúng chỉ là $\frac{14}{23}\approx61\%$. Thêm đoạn chỉ có lợi khi phần đầu tăng nhiều hơn phần sau giảm.
+Không câu nào trả lời đúng mà thiếu đoạn chứa đáp án, nên số hạng sau bằng 0 và điểm cuối là một tích: tỉ lệ tìm thấy nhân tỉ lệ đọc đúng. Với ba đoạn, tỉ lệ đọc đúng là $\frac{19}{23}\approx83\%$. Với mười đoạn, tỉ lệ tìm thấy y nguyên còn đọc đúng chỉ được $\frac{14}{23}\approx61\%$. Thêm đoạn chỉ có lợi khi tích đó tăng, mà từ ba lên mười đoạn thì phần tìm thấy không tăng chút nào.
 
 Cột cuối làm mình yên tâm nhất. Câu nào blog không có, nó đều nói không có, đủ cả 6 câu. Nhờ một câu dặn trong `DAN` và mấy đoạn chẳng liên quan, nó không bịa nữa. Mặt trái là nó cũng hay nói vậy khi đáp án đang ở ngay trước mắt.
 
@@ -182,9 +194,9 @@ print(f"đưa đúng đoạn: {dung}/24")
 
 <Visual id="roi-o-dau" />
 
-Đưa đúng đoạn cũng chỉ được 19 câu, bằng với khi để máy tự tìm. Vậy khâu tìm đã đủ tốt, chỗ yếu là khâu đọc. Muốn khá hơn thì phải đổi một mô hình đọc giỏi hơn, còn chỉnh thêm phần tìm kiếm gần như không giúp gì.
+Đưa đúng đoạn cũng chỉ được 19 câu, bằng với khi để máy tự tìm. Vậy trên bộ câu hỏi này, chỗ yếu hơn là khâu đọc. Khâu tìm chỉ trật một câu, còn mô hình đọc sai bốn câu dù đáp án nằm ngay trong những gì nó được đưa. Muốn khá hơn thì mình sẽ thử một mô hình đọc giỏi hơn trước.
 
-Tách ra đo như vậy mất đúng vài dòng code. Không làm thì rất dễ sa vào sửa phần tìm kiếm, chỗ vốn không hỏng.
+Tách ra đo như vậy mất đúng vài dòng code. Không làm thì rất dễ sa vào sửa phần tìm kiếm, chỗ vốn hỏng ít hơn.
 
 ## Giới hạn
 

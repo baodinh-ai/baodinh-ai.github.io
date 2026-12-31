@@ -75,20 +75,44 @@ MLP in 28 blocks: 264,241,152
 total: 596,049,920
 ```
 
-These numbers can be recounted by hand. The embedding is $151{,}936\times1024$. In one block, the four attention matrices hold $1024\times2048$, $1024\times1024$, $1024\times1024$ and $2048\times1024$ numbers, because there are 16 query heads but only 8 key and value heads, each with 128 dimensions. The MLP is three $1024\times3072$ matrices. The output layer isn't on the list because it shares its table with the embedding: a token's score is the dot product of the final vector with that token's row.
+These numbers can be recounted by hand. The embedding has one row per token, so it's $151{,}936\times1024$. The MLP in a block is three matrices, two of size $1024\times3072$ and one of size $3072\times1024$.
+
+Attention differs a little from my tiny GPT. There are 16 query heads of 128 dimensions each, but only 8 key heads and 8 value heads: every two query heads share one pair of keys and values. It's like two people looking things up in the same phone book. Head 1 uses $Q_1,K_1,V_1$ and head 2 uses $Q_2,K_1,V_1$. The queries differ, so the two heads pay attention to different places, and each one still produces its own 128-dimensional vector. This is called *grouped-query attention*, and it saves memory when the model runs, as the [KV cache post](/en/writing/kv-cache/) will show.
+
+| Matrix | Size | Why |
+| --- | --- | --- |
+| $W_Q$ | $1024\times2048$ | 16 heads of 128 |
+| $W_K$ | $1024\times1024$ | 8 heads of 128 |
+| $W_V$ | $1024\times1024$ | 8 heads of 128 |
+| output | $2048\times1024$ | joins 16 heads and returns to 1024 |
+
+Adding up the four matrices and multiplying by 28 blocks gives 176,160,768. The small remainder belongs to a few normalization layers.
+
+The output layer at the end of the network isn't on the list because it shares its table with the embedding: a token's score is the dot product of the final vector with that token's row.
 
 That's 596 million parameters, about 700 times my tiny GPT. Each block is still attention followed by an MLP, with a normalization in front and a shortcut around each, as in the [Transformer post](/en/writing/transformer/).
 
 <Visual id="two-models" />
 
-A few details have changed. LayerNorm became RMSNorm, which divides by the size of the vector without subtracting its mean. The MLP has an extra gate that lets it turn down parts of its own output. The table of positions is gone. Instead, every query and key vector is rotated by an angle that depends on where the token stands, so their dot product only depends on the distance between two tokens. This is RoPE, from the [Transformer post](/en/writing/transformer/). Written out, the other two are
+### Three details that changed
+
+**The table of positions is gone.** Every query and key vector is rotated by an angle that depends on where the token stands, so position only affects their dot product through the distance between two tokens. This is RoPE, from the [Transformer post](/en/writing/transformer/).
+
+**LayerNorm became RMSNorm**, which divides by the size of the vector without subtracting its mean:
 
 $$
-\text{RMSNorm}(x)=\gamma\odot\frac{x}{\sqrt{\frac1d\sum_jx_j^2}},\qquad
-\text{MLP}(x)=\bigl(\text{SiLU}(xW_1)\odot xW_2\bigr)W_3,
+\text{RMSNorm}(x)=\gamma\odot\frac{x}{\sqrt{\frac1d\sum_jx_j^2}} .
 $$
 
-with $\text{SiLU}(z)=z\,\sigma(z)$. The $\text{SiLU}(xW_1)$ part is the gate, multiplied into each number of $xW_2$. Two matrices go up instead of one, which is why each MLP has three.
+Take $x=(3,4)$. The mean of the squares is $\frac{9+16}2=12.5$, its square root is about 3.54, and $x$ becomes $(0.85,\ 1.13)$. $\gamma$ is a learned list of numbers that lets the network stretch or shrink each dimension. (The real code also adds a tiny number under the root, so it never divides by 0.)
+
+**The MLP has a gate.** The old MLP goes up, through an activation, and back down. This one goes up twice, with two different matrices:
+
+$$
+a=\text{SiLU}(xW_1),\qquad b=xW_2,\qquad y=(a\odot b)\,W_3 .
+$$
+
+$x$ has 1024 numbers, $a$ and $b$ have 3072 each, and $y$ is back to 1024. The function $\text{SiLU}(z)=z\,\sigma(z)$ is close to 0 when $z$ is very negative and close to $z$ when $z$ is large. Since $a$ multiplies each number of $b$, wherever $a$ is near 0 the matching number of $b$ is switched off. Two matrices up and one down make the three I counted.
 
 ## It guesses the next token
 
@@ -165,11 +189,13 @@ One example is enough for it to catch the pattern. It gets Japan right, then wri
 
 ## Against the tiny GPT
 
-The tiny GPT scored a perplexity of 4.89 on the last 300 lines of *The Tale of Kiều*, a Vietnamese epic. This model works in tokens instead of characters, so to compare the two I divide its total loss by the number of characters. That's fair, because the probability of a whole text doesn't depend on the unit I count it in. For a text with $T$ tokens and $C$ characters,
+The tiny GPT scored a perplexity of 4.89 on the last 300 lines of *The Tale of Kiều*, a Vietnamese epic. This model works in tokens instead of characters, so to compare the two I divide its total loss by the number of characters. That's fair. The model gives the whole text one probability, $P=p_1p_2\cdots p_T$. That number stays the same, and the only question is whether to average it over $T$ tokens or over $C$ characters:
 
 $$
 \text{PP}_{\text{char}}=\exp\Bigl(-\frac1C\sum_{t=1}^{T}\log p_t\Bigr)=\bigl(\text{PP}_{\text{token}}\bigr)^{T/C}.
 $$
+
+Say a text of 10 characters is cut into 5 tokens, with a perplexity of 16 per token. The total loss is $5\ln16$. Dividing by 10 characters and taking the exponential gives $16^{5/10}=4$. Each token covers two characters, and hesitating between 16 options for the pair is the same as hesitating between 4 for each character.
 
 ```python
 @torch.no_grad()
@@ -268,15 +294,27 @@ for d in (32, 64, 128, 256):
 3,231,821 parameters: loss 1.666
 ```
 
-Each model is about four times the size of the one before. The loss drops by 0.28, then 0.34, then only 0.19. With this much text and this many steps, the largest one never gets to use everything it has. Making a model bigger only pays off if it also reads more, which is why 596 million parameters came with trillions of tokens.
+Each model is about four times the size of the one before. The loss drops by 0.28, then 0.34, then only 0.19. My guess is that with this much text and this many steps, the largest one never gets to use everything it has. To be sure, I'd have to vary the amount of text as well, and that takes a great many training runs.
 
-The Chinchilla team at DeepMind trained hundreds of models and fitted a formula for the loss given $N$ parameters and $D$ tokens:
+The Chinchilla team at DeepMind did exactly that. Every training run gave them three numbers: the parameters $N$, the tokens read $D$, and the loss $L$. With hundreds of those, they picked the form of a formula and looked for the coefficients that fit best, like the regression in chapter II:
 
 $$
 L(N,D)\approx1.69+\frac{406.4}{N^{0.34}}+\frac{410.7}{D^{0.28}} .
 $$
 
-The coefficients belong to their data and their tokens, so they don't apply to my four character models. The shape carries over, though. With $D$ fixed, a larger $N$ only shrinks the second term, the third stays where it is, and the loss hits a floor. The first term, 1.69, is how unpredictable the language itself is, and no size gets rid of it.
+The second term shrinks as the model grows, and the third shrinks as it reads more. A few numbers:
+
+| $N$ | $D$ | Term for $N$ | Term for $D$ | Loss |
+| --- | --- | --- | --- | --- |
+| 1 billion | 20 billion | 0.35 | 0.54 | 2.58 |
+| 10 billion | 20 billion | 0.16 | 0.54 | 2.39 |
+| 10 billion | 200 billion | 0.16 | 0.28 | 2.13 |
+
+From the first row to the second the model gets ten times larger while the term for $D$ stays put. However large it gets, the loss can't drop below $1.69+0.54=2.23$. To go further it has to read more, as in the third row. That's why large models always come with a lot of text.
+
+The small exponents also mean that progress is expensive. Doubling $N$ leaves $2^{-0.34}\approx79\%$ of the second term.
+
+The 1.69 is a floor they estimated, roughly how unpredictable the language itself is. The coefficients belong to their data and their tokens, so they don't apply to my four character models. Only the shape carries over.
 
 ## Limits
 

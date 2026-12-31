@@ -62,7 +62,7 @@ After Hamlet's line, a single token takes 97% of the probability. After "Yesterd
 
 ## Four knobs
 
-- **Temperature** $T$ divides every score before the softmax, as in the [language model post](/en/writing/neural-language-models/). A small $T$ makes likely tokens even likelier, and $T = 0$ always takes the top one, which is called **greedy**.
+- **Temperature** $T$ divides every score before the softmax, as in the [language model post](/en/writing/neural-language-models/). A small $T$ makes likely tokens even likelier, and the closer $T$ gets to 0, the more everything goes to the top one. Nothing can be divided by 0, so by convention $T = 0$ means always taking that token, which is called **greedy**.
 - **Top-k** keeps only the $k$ highest tokens.
 - **Top-p** keeps just enough tokens for their probabilities to add up to $p$. Where the model is sure that's a handful, and where it isn't that's hundreds.
 - **Min-p** drops tokens whose probability is below some fraction of the top token's.
@@ -71,18 +71,24 @@ Here they are on five tokens with probabilities 0.50, 0.25, 0.15, 0.07, and 0.03
 
 | Method | What stays | After rescaling |
 | --- | --- | --- |
-| $T=0.5$ | all five | 0.73, 0.18, 0.07, 0.01, 0.00 |
+| $T=0.5$ | all five | 0.734, 0.183, 0.066, 0.014, 0.003 |
 | top-k with $k=2$ | two | 0.67, 0.33 |
 | top-p with $p=0.8$ | three, since $0.50+0.25$ isn't enough | 0.56, 0.28, 0.17 |
 | min-p 0.1 | four, dropping below $0.1\times0.50$ | 0.52, 0.26, 0.15, 0.07 |
 
-The first row can be computed from the probabilities themselves. Dividing the scores by $T$ before the softmax is the same as raising each probability to the power $1/T$ and dividing by the new total,
+The first row can be computed from the probabilities themselves, without knowing the scores $z$. Let $Z=\sum_je^{z_j}$, so that $p_i=e^{z_i}/Z$. Raise it to the power $1/T$:
 
 $$
-p_i^{(T)}=\frac{e^{z_i/T}}{\sum_je^{z_j/T}}=\frac{p_i^{1/T}}{\sum_jp_j^{1/T}} .
+p_i^{1/T}=\frac{e^{z_i/T}}{Z^{1/T}} .
 $$
 
-With $T=0.5$ every number is squared. The other methods keep a set $S$ and divide by the total probability of $S$.
+The denominator $Z^{1/T}$ is the same for every token, so it disappears when I divide by the total:
+
+$$
+\frac{p_i^{1/T}}{\sum_jp_j^{1/T}}=\frac{e^{z_i/T}}{\sum_je^{z_j/T}}=p_i^{(T)} .
+$$
+
+The right side is the softmax of the scores divided by $T$. With $T=0.5$ I only have to square each number: 0.25, 0.0625, 0.0225, 0.0049, 0.0009. They add up to 0.3408, and $0.25/0.3408\approx0.734$. The other methods keep a set $S$ and divide by the total probability of $S$.
 
 ```python
 def pick(z, T=1.0, top_k=0, top_p=1.0, min_p=0.0):
@@ -97,7 +103,17 @@ def pick(z, T=1.0, top_k=0, top_p=1.0, min_p=0.0):
     return i.gather(-1, torch.multinomial(p, 1))
 ```
 
-Once the rest are dropped, `torch.multinomial` rescales what's left and draws one.
+The hardest line to read is the one for top-p. `p.cumsum(-1)` is the running total including the current token, and subtracting `p` leaves the total of the tokens above it. With $p=0.8$:
+
+| Token | 1 | 2 | 3 | 4 | 5 |
+| --- | --- | --- | --- | --- | --- |
+| Probability | 0.50 | 0.25 | 0.15 | 0.07 | 0.03 |
+| Running total | 0.50 | 0.75 | 0.90 | 0.97 | 1.00 |
+| Total above it | 0 | 0.50 | 0.75 | 0.90 | 0.97 |
+
+A token is dropped once the ones above it already reach 0.8, so tokens 4 and 5 go. Token 3 stays because only 0.75 comes before it.
+
+Once the rest are dropped, `torch.multinomial` rescales what's left and draws one. It returns a position in the sorted list, so `i.gather` has to look up which token that was. Say tokens 0, 1, and 2 have probabilities 0.2, 0.5, and 0.3. Sorted, `p` is 0.5, 0.3, 0.2 and `i` is 1, 2, 0. Drawing the second position means token 2.
 
 ## Listening to it
 
@@ -135,13 +151,13 @@ for name, how in [("greedy", dict(T=0)),
 [T = 0.8, top-p 0.9] Yesterday I went to the market and I bought some apples, oranges and bananas. I bought 2 times as many apples as oranges and twice as many bananas as apples. If I bought 12 bananas, how many pieces of fruit did I buy in total? To solve the problem, we need to determine the quantities of apples,
 ```
 
-The function takes several openings at once, so they have to be padded to the same length, and `mask` tells the model which positions are padding. `cache` is the subject of the [next post](/en/writing/kv-cache/).
+The function takes several openings at once, so they have to be padded to the same length, and `mask` tells the model which positions are padding. On the first pass the model reads the whole opening. From the second pass on, `x` is only the token just drawn, because what has been read is kept in `cache`. The [next post](/en/writing/kv-cache/) is about that cache.
 
 I expected a story and got three math problems. Somewhere in what this model has read, people who buy fruit at the market are mostly there to be counted. Greedy keeps its numbers tidy, and at $T = 1$ there are cherry oranges and a sales tax.
 
 ## Counting
 
-Three samples make a strong impression and prove little. So I had each method write 20 passages from four openings (only four for greedy, which gives the same text every time) and measured two things: how many four-token chunks had already appeared in the same passage, and the average probability of the tokens it picked. The average is a geometric mean, $\exp\bigl(\frac1n\sum_t\log p_t\bigr)$, which is one over the perplexity.
+Three samples make a strong impression and prove little. So I had each method write 20 passages from four openings (only four for greedy, which gives the same text every time) and measured two things: how many four-token chunks had already appeared in the same passage (`A B C D A B C D` has five chunks of four neighboring tokens, and the last equals the first, so 20% are repeats), and the average probability of the tokens it picked. The average is a geometric mean, $\exp\bigl(\frac1n\sum_t\log p_t\bigr)$, which is one over the perplexity. Two tokens with 0.9 and 0.1 have a geometric mean of $\sqrt{0.09}=0.3$. $p_t$ is always the model's original probability, before any temperature or cutting, so that every method is measured with the same ruler.
 
 ```python
 def repeats(ids, n=4):  # share of n-token chunks seen before

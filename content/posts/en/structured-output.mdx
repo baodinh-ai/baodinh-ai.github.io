@@ -85,7 +85,7 @@ print(out[2])
 }
 ```
 
-I can read that, but `json.loads` can't, because of the ``` around it. So I wrote a checker. The shape is right if it parses and has exactly three keys whose values are numbers or null. Then I count, key by key, how many ads came out right.
+I can read that, but `json.loads` can't, because of the ``` around it. So I wrote a checker. The shape is right if it parses and has exactly the three keys, in the order I asked for, whose values are numbers or null. Then I count, key by key, how many ads came out right.
 
 ```python
 KEYS = ["area", "bedrooms", "price_k"]
@@ -159,20 +159,44 @@ Two examples fix the shape completely. Nothing in my prompt says that numbers go
 
 ## Only allow tokens that fit
 
-The model writes one token at a time, and [choosing the token is up to me](/en/writing/choosing-the-next-token/). So at every step I can skip the ones that would break the shape. Let $u$ be the text so far and $\mathcal P$ the set of all beginnings of valid strings. The probability of token $i$ becomes
+The model writes one token at a time, and [choosing the token is up to me](/en/writing/choosing-the-next-token/). So at every step I can skip the ones that would break the shape.
+
+Say the text so far ends in `"price_k": ` and the model gives the next three tokens `about` 0.6, `7` 0.3, and `8` 0.1. A number has to come here, so `about` is out. The other two add up to 0.4. Rescaled to add up to 1, `7` gets $0.3/0.4=0.75$ and `8` gets 0.25.
+
+The general version needs three symbols. $u$ is the text so far, $ui$ is that text with token $i$ added, and $\mathcal P$ is the set of all beginnings of valid strings, meaning unfinished texts that can still be saved. $\mathbb 1[\dots]$ is 1 when the statement inside is true and 0 when it isn't. The probability of token $i$ becomes
 
 $$
 p'(i\mid u)=\frac{p(i\mid u)\,\mathbb 1[\,ui\in\mathcal P\,]}{\sum_jp(j\mid u)\,\mathbb 1[\,uj\in\mathcal P\,]} .
 $$
 
-Invalid tokens get 0 and the rest are rescaled to add up to 1, just like cutting the tail in top-p. Since $u$ always stays inside $\mathcal P$, there's always a way to continue.
+The numerator keeps the probability of valid tokens and erases the others, and the denominator is the total of what's left, just like cutting the tail in top-p.
 
-The shape is written as a regular expression. The `regex` library has a `partial` mode, which tells whether an unfinished string could still grow into one that matches.
+The first pass reads the whole prompt. After that the KV cache holds everything so far, so only the token just chosen goes in.
+
+I always take the top token. Rescaling doesn't change the order, so the code never computes $p'$. It walks down from the most likely token and takes the first one that fits.
+
+The shape is written as a regular expression, a way of describing what a string looks like. The part for a number reads like this:
+
+| Piece | Meaning |
+| --- | --- |
+| `0\|[1-9]\d{0,3}` | a 0, or one to four digits that don't start with 0, since JSON doesn't accept `007` |
+| `(\.\d{1,3})?` | maybe a dot and one to three more digits, where `?` makes it optional |
+| `\|null` | or the word `null` |
+
+It accepts `75`, `4.2`, and `null`, and rejects `18500` for having five digits. `4.` isn't finished, but it can still grow into `4.2`. The `regex` library has a `partial` mode that asks exactly that: could this unfinished string still become one that matches? Say the model is writing a price and has `4.` so far:
+
+| Try adding | Gives | Decision |
+| --- | --- | --- |
+| `}` | `4.}` | reject, a digit must follow the dot |
+| `2` | `4.2` | accept, but not finished |
+| `2}` | `4.2}` | accept, and the string is complete |
+
+For bedrooms I only allow one digit, which is enough for these 20 ads. A house with ten would need more room.
 
 ```python
 import regex
 
-NUM = r"(\d{1,4}(\.\d{1,3})?|null)"
+NUM = r"((0|[1-9]\d{0,3})(\.\d{1,3})?|null)"
 SHAPE = regex.compile(
     r'\{"area": ' + NUM + r', "bedrooms": (\d|null)'
     r', "price_k": ' + NUM + r"\}")
@@ -235,7 +259,21 @@ The shape can do harm as well. Look back at the townhouse in the previous sectio
 
 ## Limits
 
-Trying tokens one by one is fast enough for a small shape. Libraries such as Outlines, or the grammars in llama.cpp, work out in advance which tokens are allowed in each state, so the check costs almost nothing. That works because a regular expression can be turned into a finite state machine. To know which tokens can come next, it's enough to know the current state, for example "two digits of the price written so far", without looking at the whole text again. There are few states, so one table, built once, covers them all. JSON with arbitrary nesting needs a grammar with a stack, to remember how many braces are still open. Many hosted services take a JSON Schema directly.
+Trying tokens one by one is fast enough for a small shape. Libraries such as Outlines, or the grammars in llama.cpp, work out in advance which tokens are allowed in each state, so the check costs almost nothing. Many hosted services take a JSON Schema directly.
+
+That works because knowing which tokens can come next doesn't take the whole text so far, only the current place in the shape. For the number part alone:
+
+| Where it is | What can follow |
+| --- | --- |
+| nothing written yet | a digit, or `null` |
+| a single 0 | a dot, or the end of the number |
+| 1 digit | a digit, a dot, or the end of the number |
+| 2 digits | a digit, a dot, or the end of the number |
+| 3 digits | a digit, a dot, or the end of the number |
+| 4 digits | a dot, or the end of the number |
+| just after the dot | a digit |
+
+Whether the text says 12 or 98, it's in the "2 digits" row, and the same things can follow. The rows for 1, 2, and 3 digits look alike but have to stay separate, because one more digit moves to the next row, and at four the road ends. Each row is a *state*, and any regular expression can be turned into a finite table like this. There are few states, so the table is built once. JSON with arbitrary nesting needs more than that, because something has to remember how many braces are still open.
 
 The shape guarantees that a program can read the answer. It doesn't guarantee that the answer is right. For that the model needs something to go on. The [next post](/en/writing/retrieval-augmented-generation/) gives it the posts on this blog to read.
 

@@ -31,7 +31,7 @@ I now have everything I need to try both, on the same model and the same [24 que
 
 ## Making it study the blog
 
-I attached [LoRA](/en/writing/lora-fine-tuning/) to Qwen3-0.6B and had it read all 53 posts. `ask_blog.py` is the asking, searching, and grading code from the last post.
+I attached [LoRA](/en/writing/lora-fine-tuning/) to Qwen3-0.6B and had it read all 53 posts. It learns the way a base model does, reading the text as it is and guessing the next token. It never sees any of the 24 questions. `ask_blog.py` is the asking, searching, and grading code from the last post.
 
 ```python
 import random
@@ -53,6 +53,8 @@ print(f"{len(ids):,} tokens,"
 ```text
 69,827 tokens, 136 steps per round
 ```
+
+Each step takes 4 passages of 128 tokens, 512 in all, so one round through the blog is 136 steps. In the training code below, the starting point shifts a little every round, so the cuts don't always fall in the same places.
 
 Before training, after the first round, and after the third, I measure three things: how many questions it gets right when asked directly, how many with RAG, and its perplexity on [a post it hasn't read](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/fine-tuning-or-retrieval/new_post.txt).
 
@@ -142,13 +144,21 @@ The first two sentences about overfitting are right. Then comes a car that train
 
 During training the model is rewarded for guessing the next token. The style shows up in every sentence, so it learns that quickly. That the SMS dataset has 403 duplicate rows is mentioned exactly once in 53 posts, and getting it wrong costs almost nothing.
 
-The numbers make it clear. The loss is an average over 69,827 tokens. If the model raised the probability of that one "403" from 0.01 to 0.9, the loss would only fall by
+Some numbers help here. The loss is an average over about 69,827 tokens. Say the model raises the probability of that one "403" from 0.01 to 0.9. The loss on that token falls from $-\log0.01\approx4.6$ to $-\log0.9\approx0.1$, which is a lot. Spread over the whole blog, though, the loss only falls by
 
 $$
 \frac{\log0.9-\log0.01}{69{,}827}\approx\frac{4.5}{69{,}827}\approx 0.00006 .
 $$
 
-Meanwhile, the drop in perplexity on the new post from 42.2 to 29.7 means $\log\frac{42.2}{29.7}\approx0.35$ less loss on every token, just from getting used to the style. Gradient descent follows the direction where the loss falls fastest, so the style comes first.
+Now take a turn of phrase that appears 1,000 times in the blog, where the probability of the right token only goes from 0.1 to 0.2 each time. The loss falls by
+
+$$
+\frac{1000\times\log2}{69{,}827}\approx0.0099 ,
+$$
+
+about 150 times as much, although the model got only slightly better at each spot. The gradient is an average over all tokens too, $\nabla L=\frac1N\sum_i\nabla\ell_i$. A phrase that repeats a thousand times adds a thousand terms that pull in roughly the same direction, and the 403 adds one. I think that's why it learns the style first.
+
+The perplexity on the new post fits this. Perplexity is $e^L$, so $L$ is the log of the perplexity: from $\log42.2\approx3.74$ down to $\log29.7\approx3.39$, or 0.35 less per token, on a post of which it hasn't read a word. That improvement must come from what many posts share: the tone, the vocabulary, the topics, the way things are laid out.
 
 ## When a post changes
 
@@ -176,7 +186,7 @@ before: Fashion-MNIST has 70,000 images.
 after:  Fashion-MNIST has 90,000 images.
 ```
 
-I switched LoRA off to get the original model back, and changed one number in the blog. The next answer uses the new number, because the model reads the post at the moment it's asked.
+I switched LoRA off to get the original model back, and deliberately put a wrong number into my copy of the blog. (The real Fashion-MNIST has 70,000 images.) The next answer uses the new number, because the model reads the post at the moment it's asked. I didn't recompute any embeddings, since the passage is still about the same thing after one number changes. If I rewrote a whole passage, I'd have to recompute the vector for that one passage.
 
 A model that learned the posts by heart would have to be trained again, with no guarantee that the old number is gone. And posts on this blog do get edited.
 

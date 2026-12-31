@@ -37,24 +37,31 @@ $$
 q = \operatorname{round}(w / s), \qquad w \approx s \cdot q
 $$
 
-With 4 bits, $q$ runs from -7 to 7. The step has to be large enough for the biggest number to stay on the grid, so $s = \max|w| / 7$.
+With 4 bits, $q$ runs from -7 to 7. That's 15 values: seven negative, seven positive, and 0. The sixteenth code goes unused, and in return the grid is symmetric. The step has to be large enough for the biggest number to stay on the grid, so $s = \max|w| / 7$.
 
-Rounding to the nearest value is off by at most half a step, $|w-sq|\le\frac s2$. If the error is spread evenly over $[-\frac s2,\frac s2]$, its mean square is
+Say the biggest number in a group is 0.33. Then $s=0.33/7\approx0.047$. The number 0.12 becomes $0.12/0.047\approx2.5$, which rounds up to 3, and it's read back as $3\times0.047\approx0.14$. It's off by 0.02.
+
+A larger step means larger errors, but how much larger? Call the error $e=w-sq$. Rounding to the nearest value is off by at most half a step, $|e|\le\frac s2$. If $e$ is spread evenly over $[-\frac s2,\frac s2]$, an interval of length $s$, its density is $\frac1s$ and the mean of $e^2$ is
 
 $$
-\frac1s\int_{-s/2}^{s/2}e^2\,de=\frac{s^2}{12}.
+\mathbb E[e^2]=\frac1s\int_{-s/2}^{s/2}e^2\,de
+=\frac1s\left[\frac{e^3}3\right]_{-s/2}^{s/2}
+=\frac1s\cdot\frac{s^3}{12}=\frac{s^2}{12}.
 $$
 
-One bit less leaves about half as many levels, so $s$ doubles and the squared error grows fourfold. For a fixed number of bits, everything depends on $\max|w|$.
+A step twice as large makes the squared error four times as large. One bit less leaves about half as many levels and roughly doubles the step, so every bit given up is expensive. For a fixed number of bits, the step is set by $\max|w|$.
+
+The function below rounds and hands back ordinary floats, to measure how much damage is done. It doesn't save a single byte yet. Putting things in a file comes at the end of the post.
 
 ```python
 import torch
 
 def round_to(w, bit, group=None):
-    """Snap each group to a grid of 2^bit levels and back."""
+    """Snap each group to its own grid and back."""
     x = w.view(-1, group) if group else w.view(1, -1)
     top = 2 ** (bit - 1) - 1  # 4 bits: 7
-    step = x.abs().amax(1, keepdim=True) / top
+    big = x.abs().amax(1, keepdim=True)  # largest per group
+    step = big.clamp(min=1e-9) / top     # never divide by 0
     q = (x / step).round()  # integers
     return (q * step).view_as(w)
 
@@ -105,7 +112,17 @@ This matrix holds over three million numbers, most of them within a few hundredt
 
 The fix is not to share. Cut the matrix into groups of 32 neighboring numbers and give each group its own step. An oversized number then only spoils its own group.
 
-A rough calculation by hand lands close to that table. A number is rounded to 0 when $|w|<\frac s2=\frac{\max|w|}{14}$. With one step for the whole matrix, that threshold is $1.08/14\approx0.077$, nearly 2.8 standard deviations, and over 99% of a [normal distribution](/en/writing/probability-distributions/) lies below it. Among 32 numbers drawn from a normal distribution, the largest averages only about $2.35\sigma$. The threshold drops to $0.17\sigma$ and about 13% become 0. The measured figure is 14%.
+A rough calculation by hand lands close to that table. A number is rounded to 0 when $|w|<\frac s2=\frac{\max|w|}{14}$. With one step for the whole matrix, that threshold is $1.08/14\approx0.077$, nearly 2.8 standard deviations, and over 99% of a [normal distribution](/en/writing/probability-distributions/) lies below it.
+
+For a group of 32, I need to know how large the largest of 32 numbers tends to be. Treat them as 32 independent draws from a normal distribution. The largest is below $x\sigma$ exactly when all 32 are, so its probability is that of a single number, multiplied by itself 32 times:
+
+$$
+P(\max|w|\le x\sigma)=P(|w|\le x\sigma)^{32} .
+$$
+
+I want a typical level, one that half of the groups stay below. That makes the right side 0.5, so $P(|w|\le x\sigma)=0.5^{1/32}\approx0.979$. A table of the normal distribution gives $x\approx2.3$.
+
+The threshold is then only $2.3\sigma/14\approx0.16\sigma$, and about 13% of a normal distribution lies within $\pm0.16\sigma$. The measured figure is 14%.
 
 <Visual id="two-grids" />
 
@@ -184,7 +201,9 @@ The 4-bit version still writes ordinary sentences. The 3-bit one starts out fine
 
 ## Putting it in a file
 
-`round_to` hands back ordinary floats, which is convenient for measuring and saves nothing. To save memory I have to store $q$ itself and pack two of them into each byte.
+So far this was only a test. To save memory I have to store $q$ itself and pack two of them into each byte.
+
+Take the pair 3 and -7. Adding 8 gets rid of negatives and gives 11 and 1. In 4 bits those are `1011` and `0001`, and side by side they make `10110001`, which is $11\times16+1=177$. That's what `a << 4 | b` does: it moves `a` four places to the left, the same as multiplying by 16, and puts `b` into the four empty places. To unpack, `>> 4` divides by 16 and drops the remainder, and `& 15` keeps the remainder: 177 divided by 16 is 11 with 1 left over, and subtracting 8 brings back 3 and -7.
 
 ```python
 q = torch.tensor([3, -7, 0, 5, -2, 7, 1, -4])
@@ -214,11 +233,11 @@ for bit in (8, 4):  # plus a 16-bit step per group of 32
  4 bits: 335 MB
 ```
 
-Each group also has to store its step, and 16 bits spread over 32 numbers is half a bit each. So 4 bits are really 4.5, and 1,192 MB become 335 MB.
+Each group also has to store its step, and 16 bits spread over 32 numbers is half a bit each. So 4 bits are really 4.5, and 1,192 MB become 335 MB, a little more than the exact quarter, 298 MB.
 
 ## GGUF
 
-Few people write this part themselves. The `.gguf` files used by [llama.cpp](https://github.com/ggml-org/llama.cpp) do what I did above, with a few refinements. `Q8_0` is groups of 32 numbers at 8 bits each. `Q4_K_M` is the most common one, mostly 4 bits with a few important matrices kept at 6.
+Few people write this part themselves. The `.gguf` files used by [llama.cpp](https://github.com/ggml-org/llama.cpp) do what I did above, with a few refinements. `Q8_0` is groups of 32 numbers at 8 bits each. `Q4_K_M` is the most common one, mostly 4 bits with a few important matrices kept at 6, which is why its file is larger than the 335 MB above.
 
 | File | Size | Tokens per second |
 | --- | --- | --- |

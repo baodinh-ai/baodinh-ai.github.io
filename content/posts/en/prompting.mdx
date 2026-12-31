@@ -22,7 +22,7 @@ visuals:
     src: /images/posts/prompting/confidence-intervals.svg
     srcDark: /images/posts/prompting/confidence-intervals-dark.svg
     alt: 'Accuracy of five ways of asking on 150 questions, each dot with a bar about 16 points wide for the 95% confidence interval. The first four overlap, from 34% to 43%, all above the 25% you get by guessing. Combining four orders reaches 55%, and its bar starts above all the other dots.'
-    caption: 'Figure 1. The bars are 95% confidence intervals. When two bars overlap a lot, there isn''t enough to say which way is better.'
+    caption: 'Figure 1. The bars are 95% confidence intervals for each way of asking. To compare two ways, use McNemar''s test.'
 ---
 
 There's plenty of advice about writing prompts: have the model play an expert, add a few examples, word the instructions just so. Most of it comes with a screenshot of one question that got answered.
@@ -56,7 +56,7 @@ In summer, especially, you'll need to watch out for mosquitoes if you decide to 
 When should you be especially mindful of mosquitoes? ['During summer months', 'On hikes', 'In the rainforest', 'While driving'] answer A
 ```
 
-The answer is a single letter, so there's no need to let the model write. I look at the probability of the tokens A, B, C, and D in the next position and take the highest.
+The answer is a single letter, so there's no need to let the model write. I look at the scores of the tokens A, B, C, and D in the next position, ignore every other token, rescale so the four add up to 1, and take the highest.
 
 ```python
 LETTERS = [tk.encode(c)[0] for c in "ABCD"]
@@ -143,17 +143,33 @@ play an expert       40%, 14 answers changed
 two examples         43%, 112 answers changed
 ```
 
+The first two questions serve as examples, so only the other 148 are graded here.
+
 Telling it to play an expert changed 14 answers, and rewording the instruction changed 17. The scores moved by about three points each way. Two examples changed 112 answers out of 148, and the score only went from 37% to 43%. It answers most questions differently, and is right about as often.
 
 ## How big a difference counts?
 
-150 questions are a small sample. Another 150 would give another number even if the prompt stayed the same. Each question is one draw that comes out right or wrong, a [Bernoulli distribution](/en/writing/probability-distributions/), so the size of that wobble can be computed. One draw has variance $p(1-p)$. The mean of $n$ independent draws has variance $\frac{p(1-p)}n$, and by the normal distribution it falls 95% of the time within
+150 questions are a small sample. Another 150 would give another number even if the prompt stayed the same. How different can be computed.
+
+Let $p$ be the true accuracy, which I'd only know by asking endless questions. For question $i$, set $X_i=1$ if the answer is right and 0 if it's wrong. That's a [Bernoulli distribution](/en/writing/probability-distributions/) with variance $p(1-p)$. What I measure is the average:
 
 $$
-p\pm1.96\sqrt{\frac{p(1-p)}{n}} .
+\hat p=\frac1n\sum_{i=1}^nX_i .
 $$
 
-For $p=0.37$ and $n=150$, the second part is $1.96\sqrt{0.2331/150}\approx0.077$.
+The variance of a sum of $n$ independent variables is the sum of their variances, $np(1-p)$. Dividing the sum by $n$ divides the variance by $n^2$, so
+
+$$
+\text{Var}(\hat p)=\frac{np(1-p)}{n^2}=\frac{p(1-p)}n .
+$$
+
+With $n$ around 150, the average of that many independent variables is close to a normal distribution, and 95% of a normal distribution lies within 1.96 standard deviations. I don't know $p$, so I put in the $\hat p$ I measured and get the 95% confidence interval:
+
+$$
+\hat p\pm1.96\sqrt{\frac{\hat p(1-\hat p)}{n}} .
+$$
+
+For $\hat p=0.37$ and $n=150$, the standard deviation is $\sqrt{0.2331/150}\approx0.039$, and 1.96 times that is about 0.077.
 
 ```python
 def interval(p, n):  # 95% confidence interval
@@ -167,17 +183,46 @@ print(interval(accuracy(base, TRUTH), len(questions)))
 30% to 45%
 ```
 
-The interval for the plain question is 15 points wide, and everything I tried so far fits inside it. I can't say that any of the three pieces of advice helped. With 20 questions I might have seen 35% become 45%, and written a whole post telling people to add examples.
+The 95% means this: if I kept drawing 150 new questions and computing an interval each time, about 95 out of 100 of those intervals would contain the true accuracy.
+
+The interval for the plain question is 15 points wide, and everything I tried so far fits inside it. With 20 questions I might have seen 35% become 45%, and written a whole post telling people to add examples.
 
 Since $n$ is under the square root, an interval half as wide takes four times as many questions. Getting within 3 points takes about $1.96^2\times0.2331/0.03^2$, close to 1,000 questions.
 
-When two prompts run on the same questions, there's a more sensitive test that only looks at the questions where they differ. Let $b$ be the number that went from wrong to right and $c$ the number that went from right to wrong. If the prompts are equally good, each of those is a coin toss, $b-c$ has standard deviation $\sqrt{b+c}$, and
+### Two prompts on the same questions
+
+The interval above is about one prompt. For comparing two there's a more sensitive way, because both answered the same questions. A question that both got right, or both got wrong, says nothing about which is better. Only the ones where they differ matter:
+
+- $b$ is the number the new prompt fixed, from wrong to right,
+- $c$ is the number the new prompt broke, from right to wrong.
+
+In every question that's left, exactly one side got it right. If the two prompts are really equally good, either side is as likely to be that one, however strong or weak they both are. Then each of these $b+c$ questions is a coin toss: $+1$ if it was fixed and $-1$ if it was broken, half and half. One toss has mean 0 and variance $\frac12(1)^2+\frac12(-1)^2=1$. After $b+c$ tosses the sum is $b-c$, with variance $b+c$ and standard deviation $\sqrt{b+c}$. So
 
 $$
 z=\frac{b-c}{\sqrt{b+c}}
 $$
 
-can be compared with 1.96. Fixing 20 questions while breaking 11, for instance, gives $z\approx1.6$, which still isn't enough. This is McNemar's test.
+says how many standard deviations the difference is worth. If only chance is at work, it stays between -1.96 and 1.96 95% of the time. This is McNemar's test.
+
+```python
+def compare(new, old, truth):  # McNemar's test
+    b = sum(n == t != o for n, o, t in zip(new, old, truth))
+    c = sum(o == t != n for n, o, t in zip(new, old, truth))
+    z = (b - c) / max(b + c, 1) ** 0.5
+    return f"fixed {b}, broke {c}, z = {z:.2f}"
+
+for name in list(res)[1:]:
+    print(f"{name:20s}",
+          compare(res[name], base[2:], TRUTH[2:]))
+```
+
+```text
+reworded             fixed 5, broke 9, z = -1.07
+play an expert       fixed 6, broke 2, z = 1.41
+two examples         fixed 40, broke 32, z = 0.94
+```
+
+Two examples fixed 40 questions and broke 32. That's a difference of 8, with a standard deviation of $\sqrt{72}\approx8.5$, so $z\approx0.9$. Playing an expert changed 14 answers, but 6 of those went from one wrong answer to another, which leaves only 8 to judge by. (With so few, $z$ is a rough estimate too.) None of the three reaches 1.96, so I can't say that any of them helped.
 
 ## Shuffling the choices
 
@@ -192,16 +237,20 @@ for x in range(4):
     scores.append(accuracy(p.argmax(1).tolist(), TRUTH))
     P += p / 4
 print("four orders:", [f"{a:.0%}" for a in scores])
-print("all four combined:",
-      f"{accuracy(P.argmax(1).tolist(), TRUTH):.0%}")
+both = P.argmax(1).tolist()
+print(f"all four combined: {accuracy(both, TRUTH):.0%}")
+print("against plain:", compare(both, base, TRUTH))
 ```
 
 ```text
 four orders: ['37%', '33%', '38%', '39%']
 all four combined: 55%
+against plain: fixed 42, broke 15, z = 3.58
 ```
 
-Each order on its own gives 33% to 39%. Added together they give 55%, and this time the number is far outside the interval. The preference for a position cancels out, and what's left is what the model got from the passage.
+Each order on its own gives 33% to 39%. Added together they give 55%, fixing 42 questions and breaking 15, and this time $z$ is well past 1.96. Most of the preference for a position cancels out, and what the model got from the passage shows more clearly.
+
+Take the mosquito question from the start. "During summer months" was at A. Moved down one place it's at B, and "While driving" wraps around from D to A. Say the model now gives A, B, C, and D 0.5, 0.3, 0.1, and 0.1. The number for summer is 0.3, not 0.5. `p.roll(-1)` moves everything back by one, to 0.3, 0.1, 0.1, 0.5, so that each column belongs to one choice before anything is added.
 
 Think of the score of a choice as $u+b_v$, where $u$ comes from the content and $b_v$ from standing in position $v$. Over four rounds every choice stands in all four places, so its total is $4u+b_A+b_B+b_C+b_D$. The $b$ part is the same for every choice and no longer affects which one comes first. I add probabilities here instead of scores, so the cancellation is only approximate. The price is asking every question four times.
 
@@ -209,7 +258,11 @@ Think of the score of a choice as $u+b_v$, where $u$ comes from the content and 
 
 ## Room to think
 
-In a reading question the answer is sitting in the passage. I also tried something that takes a few steps of arithmetic.
+In a reading question the answer is sitting in the passage. I also tried something that takes a few steps of arithmetic, and asked in three ways:
+
+- **Answer at once.** I put "Answer:" in its mouth, and it only has to fill in the number.
+- **Step by step.** I ask it to write out the steps before the final answer.
+- **Thinking mode.** Qwen3 was also taught to write a draft between `<think>` and `</think>` before the real answer. `enable_thinking=True` turns that on. The draft shouldn't be graded, so the code takes what comes after `</think>`.
 
 ```python
 import random
@@ -282,7 +335,7 @@ thinking mode    25/32, 768 tokens per puzzle
 
 Answering at once gets none of them right. Writing out the steps gets 23, and thinking mode gets 25 while using six times as many tokens.
 
-Each token gets a single pass through the network. A problem with three operations has to be finished before the first digit comes out, and one pass doesn't have room for that. When the steps are written down, the partial results stay on the page, and the next pass only has to read them and do one small operation.
+Here is how I understand it. Each token gets a single pass through the network, and a small model has a hard time finishing three operations in one pass. When the steps are written down, the partial results stay on the page, and the next pass only has to read them and do one small operation.
 
 ## Limits
 

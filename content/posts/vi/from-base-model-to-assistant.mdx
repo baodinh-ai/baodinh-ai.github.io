@@ -65,28 +65,9 @@ Sông Hương ở đâu?<|im_end|>
 
 Đây là khuôn của Qwen, mỗi họ mô hình có một khuôn riêng. Khi dùng thư viện, `apply_chat_template` viết hộ những dấu này, và gửi sai khuôn thì mô hình trả lời dở hẳn đi mà không báo lỗi gì.
 
-Bản Base có sẵn các token này trong bộ từ vựng, nhưng gần như chưa gặp chúng bao giờ.
+Dấu hết câu trả lời cũng là một token, và mô hình đoán nó như đoán mọi token khác. Hàm `generate` viết từng token một, gặp đúng dấu hết thì ngừng, còn không thì viết tới khi đủ số token tối đa mình cho. Nên dạy mô hình dừng tức là dạy nó đoán ra dấu hết đúng lúc.
 
-```python
-W = m.lm_head.weight.float()
-a = tk.convert_tokens_to_ids("<|im_end|>")
-giong = F.cosine_similarity(W, W[a][None]) > 0.999
-print(f"{int(giong.sum()):,} token có hàng số giống nhau")
-print([tk.decode([i]) for i in giong.nonzero()[::400, 0]])
-```
-
-```text
-2,241 token có hàng số giống nhau
-['�', 'จัย', 'نَّ', 'เชียงใหม่', ' ตุ', '']
-```
-
-`lm_head` có một hàng số cho mỗi token, dùng để tính điểm khi đoán. Hàng của `<|im_end|>` giống hệt hàng của hơn hai nghìn token hiếm khác, phần lớn là chữ Thái và chữ của những thứ tiếng nó ít đọc.
-
-Mình chỉ biết chuyện này sau khi hỏng một lần. Lần đầu mình bắt câu trả lời kết thúc bằng `<|im_end|>` như Qwen làm, và học xong 500 cặp nó vẫn không dừng được câu nào. Tới chỗ phải dừng, nó viết ra những thứ như "保驾护". Nó biết đã tới lúc, chỉ không phân biệt nổi token nào trong hơn hai nghìn token giống nhau đó.
-
-Nhìn vào công thức thì học bao lâu cũng vậy. Điểm của token $i$ là $z_i=h\cdot w_i$, với $h$ là vector cuối và $w_i$ là hàng của nó. Hai hàng bằng nhau thì $z_i=z_j$ với mọi $h$, và softmax chia đều cho cả nhóm, mỗi token nhiều nhất $\frac1{2241}$. Loss ở chỗ đó không thể xuống dưới $\log2241\approx7{,}7$. LoRA của mình chỉ sửa query và value trong các khối, tức là chỉ sửa được $h$, nên không bao giờ tách chúng ra được.
-
-Nên mình kết thúc câu trả lời bằng `<|endoftext|>`, dấu hết văn bản mà bản Base đã thấy suốt lúc đọc.
+Dấu hết trong khuôn của Qwen là `<|im_end|>`. Riêng câu trả lời thì mình dùng dấu khác, `<|endoftext|>`, dấu hết văn bản mà bản Base đã thấy suốt lúc đọc. Vì sao phải đổi thì gần cuối bài sẽ rõ. Dấu `<|im_end|>` sau câu hỏi vẫn giữ: chương trình viết sẵn nó vào khuôn, mô hình chỉ phải đọc chứ không phải tự viết ra.
 
 ## Trước khi dạy
 
@@ -166,17 +147,26 @@ Câu văn nói về nguyên nhân chính dẫn đến sự ra đời của bài 
 phải đoán: 'Câu văn nói về nguyên nhân chính dẫn đến sự ra đời của bài hát: Bản tin chiều ngày 28-4-1975 của Đài Tiếng nói Việt Nam về hành động oanh tạc sân bay Tân Sơn Nhất của phi công Nguyễn Thành Trung là cú hích quan trọng cho sự ra đời bài hát Như có Bác trong ngày đại thắng.<|endoftext|>'
 ```
 
-Những chỗ mang nhãn `-100` thì `cross_entropy` bỏ qua. Gọi $A$ là tập các vị trí thuộc câu trả lời, kể cả dấu hết:
+Ví dụ in ra hơi dài, nên đây là một câu ngắn, coi mỗi ô là một token:
+
+| Mô hình đọc `X` | Huế | ở | đâu | assistant | Miền | Trung |
+| --- | --- | --- | --- | --- | --- | --- |
+| Token đứng kế tiếp | ở | đâu | assistant | Miền | Trung | HẾT |
+| Nhãn `Y` | -100 | -100 | -100 | Miền | Trung | HẾT |
+
+Hai lát cắt `[:, :-1]` và `[:, 1:]` ở cuối hàm `lo` làm việc dịch đi một ô, để dưới mỗi token là token đứng sau nó. Ngay ở ô "assistant" mô hình đã phải đoán chữ đầu tiên của câu trả lời, và ở ô "Trung" nó phải đoán dấu hết.
+
+Những chỗ mang nhãn `-100` thì `cross_entropy` bỏ qua, kể cả phần đệm thêm cho các cặp dài bằng nhau. Gọi $A$ là tập các vị trí thuộc câu trả lời, kể cả dấu hết:
 
 $$
 L=-\frac1{|A|}\sum_{t\in A}\log p(x_t\mid x_1,\dots,x_{t-1}).
 $$
 
-Câu hỏi vẫn nằm trong phần điều kiện $x_1,\dots,x_{t-1}$, nên mô hình vẫn đọc nó và gradient vẫn chạy qua nó. Chỉ là không ai bắt nó đoán câu hỏi. Dấu `<|endoftext|>` ở cuối câu trả lời thì được chấm, và chính nó dạy mô hình dừng lại.
+Câu hỏi vẫn nằm trong phần điều kiện $x_1,\dots,x_{t-1}$, nên mô hình vẫn đọc nó. Khi đoán "Miền", attention nhìn lại "Huế" và "đâu", và nếu đoán sai thì gradient đi ngược qua chính attention đó để sửa cách đọc câu hỏi. Chỉ là không ai bắt nó đoán câu hỏi. Dấu `<|endoftext|>` ở cuối câu trả lời thì được chấm, và chính nó dạy mô hình dừng lại.
 
 ## Dạy
 
-Mình gắn [LoRA](/vi/writing/lora-fine-tuning/) rồi cho nó đọc 500 cặp đúng một lượt.
+Mình gắn [LoRA](/vi/writing/lora-fine-tuning/) rồi cho nó đọc 500 cặp đúng một lượt. Loss đo trên 40 cặp để dành, còn khả năng tự dừng thì thử trên 20 câu đầu trong số đó, mỗi câu cho viết nhiều nhất 120 token.
 
 ```python
 @torch.no_grad()
@@ -229,9 +219,36 @@ Nhìn vào thì ra dáng một trợ lý. Hỏi là đáp, đáp xong là thôi,
 
 Đọc kỹ thì sai gần hết. Sông Hương không nằm ở phía đông bắc và không chảy qua 12 tỉnh. Lá cây xanh vì chất diệp lục, không phải vì thứ gì phân hủy. Nó đã học được dáng của một câu trả lời, và một dáng tự tin thì không cần đúng.
 
+## Lần đầu mình chọn nhầm dấu hết
+
+Lúc đầu mình không dùng `<|endoftext|>`. Mình bắt câu trả lời kết thúc bằng `<|im_end|>` như Qwen làm, và học xong 500 cặp nó vẫn không dừng được câu nào. Tới chỗ phải dừng, nó viết ra những thứ như "保驾护".
+
+Bản Base có sẵn token `<|im_end|>` trong bộ từ vựng, nhưng gần như chưa gặp nó bao giờ. Mình mở bảng trọng số của lớp ra để xem.
+
+```python
+W = m.lm_head.weight
+a = tk.convert_tokens_to_ids("<|im_end|>")
+giong = (W == W[a]).all(dim=1)     # bằng nhau từng số một
+print(f"{int(giong.sum())} token có hàng số giống hệt nhau")
+print([tk.decode([i]) for i in giong.nonzero()[:20:3, 0]])
+```
+
+```text
+291 token có hàng số giống hệt nhau
+['怒', '見', '<|object_ref_start|>', '<|box_end|>', '<|vision_start|>', '<|image_pad|>', '</tool_call>']
+```
+
+`lm_head` có một hàng số cho mỗi token, dùng để tính điểm khi đoán. Hàng của `<|im_end|>` giống hệt hàng của 290 token khác, gần như toàn là dấu đặc biệt và những chỗ để trống trong bảng. Có lẽ bản Base gần như không gặp chúng lúc đọc nên chẳng có gì tách chúng ra. Gần hai nghìn token hiếm nữa, như chữ Thái, thì có hàng số chỉ lệch một chút xíu.
+
+Mình đoán mô hình cũng học được lúc nào nên dừng, chỉ không phân biệt nổi token nào trong đám giống nhau đó.
+
+Học bao lâu cũng vậy, vì LoRA của mình chỉ sửa query và value trong các khối. Bảng ở lớp ra bị khóa, nên hai hàng đã giống nhau thì giống nhau mãi. Điểm của token $i$ là $z_i=h\cdot w_i$, với $h$ là vector cuối và $w_i$ là hàng của nó. Hai hàng bằng nhau thì $z_i=z_j$ với mọi $h$, nên sau softmax hai token luôn có xác suất bằng nhau.
+
+Thử với một nhóm ba token giống nhau. Nếu mô hình dồn 0,9 xác suất vào nhóm đó thì mỗi token được 0,3. Có dồn hết cả 1 vào thì mỗi token cũng chỉ được $\frac13$, và loss không xuống dưới $-\log\frac13=\log3\approx1{,}1$ được. Nhóm ở đây có 291 token, nên loss ở chỗ phải dừng không thể xuống dưới $\log291\approx5{,}7$, tức là dấu hết không bao giờ được quá 0,34%. Lúc viết, `generate` lấy token có điểm cao nhất, mà cả nhóm hòa nhau thì token được lấy chưa chắc là dấu hết. `<|endoftext|>` thì có hàng riêng của nó, nên mới 48 cặp mô hình đã dừng được ở phần lớn số câu.
+
 ## Giới hạn
 
-500 cặp chỉ dạy được thói quen, không dạy thêm kiến thức. Những gì nó nói vẫn là thứ nó nhớ được từ lúc đọc, đúng hay sai đều cùng một giọng tự tin.
+500 cặp này dạy được thói quen. Kiến thức thì mình không thấy nó khá lên: những gì nó nói phần lớn vẫn là thứ nó nhớ được từ lúc đọc, đúng hay sai đều cùng một giọng tự tin.
 
 Cách dạy này còn cần có người viết sẵn câu trả lời. Có những việc mình khó viết mẫu mà chấm điểm thì dễ. [Bài sau](/vi/writing/reinforcement-learning-from-rewards/) quay lại với GPT nhỏ và dạy nó bằng điểm số.
 

@@ -29,11 +29,16 @@ visuals:
     caption: 'Hình 1. Khi thêm token thứ sáu, chỉ hàng cuối là mới.'
 ---
 
-Lúc dùng chatbot, thường phải đợi một chút mới thấy chữ đầu tiên, rồi các chữ sau chạy ra đều đều. Hai giai đoạn đó làm hai việc khác nhau, và thứ nằm giữa là **KV cache**.
+Lúc dùng chatbot, thường phải đợi một chút mới thấy chữ đầu tiên, rồi các chữ sau chạy ra đều đều. Hai giai đoạn đó làm hai việc khác nhau.
+
+1. **Đọc câu hỏi** (*prefill*). Câu hỏi có 100 token thì cả 100 đi qua mạng một lượt, và vector cuối cho ra xác suất của token 101, tức là chữ đầu tiên của câu trả lời.
+2. **Viết tiếp** (*decode*). Đưa riêng token 101 vào để được token 102, rồi cứ thế từng token một.
+
+Ở bước hai, mô hình không đọc lại 100 token kia mà vẫn nhớ chúng. Thứ giữ phần nhớ đó là **KV cache**.
 
 ## Phần nào tính lại là thừa?
 
-Viết thêm một token thì mô hình phải đọc cả đoạn đã có. Token tiếp theo, nó lại đọc cả đoạn đó cộng thêm một. Nhưng trong một GPT, chữ thứ năm chỉ được nhìn về phía trước. Thêm chữ thứ sáu vào thì [query, key và value](/vi/writing/attention/) của năm chữ đầu không đổi gì.
+Nếu không giữ lại gì thì cứ viết thêm một token, mô hình phải đọc lại cả đoạn đã có. Token tiếp theo, nó lại đọc cả đoạn đó cộng thêm một. Nhưng trong một GPT, chữ thứ năm chỉ được nhìn chính nó và bốn chữ đứng trước. Thêm chữ thứ sáu vào thì [query, key và value](/vi/writing/attention/) của năm chữ đầu không đổi gì.
 
 <Visual id="bang-attention" />
 
@@ -45,7 +50,7 @@ $$
 
 trong đó $k_1,\dots,k_{n-1}$ và $v_1,\dots,v_{n-1}$ lấy từ kho, chỉ có $q_n,k_n,v_n$ phải tính.
 
-Điều này đúng ở mọi khối, không riêng khối đầu. Ở khối đầu, đầu vào của chữ thứ $j$ chỉ là embedding của nó. Attention có mặt nạ nên đầu ra của chữ $j$ chỉ phụ thuộc các chữ từ 1 tới $j$, và MLP thì xử lý riêng từng chữ. Vậy đầu vào của chữ $j$ ở khối hai cũng chỉ phụ thuộc các chữ từ 1 tới $j$, rồi cứ thế lên trên. BERT không có mặt nạ nên không dùng cache kiểu này được: thêm một chữ là mọi vector đều đổi.
+Điều này đúng ở mọi khối, không riêng khối đầu. Ở khối đầu, đầu vào của chữ thứ $j$ chỉ là embedding của nó. Attention có mặt nạ nên đầu ra của chữ $j$ chỉ phụ thuộc các chữ từ 1 tới $j$, và MLP thì xử lý riêng từng chữ. Vậy đầu vào của chữ $j$ ở khối hai cũng chỉ phụ thuộc các chữ từ 1 tới $j$, rồi cứ thế lên trên. BERT cho mỗi chữ nhìn cả hai phía nên không dùng cache kiểu này được: thêm một chữ là mọi vector đều đổi.
 
 ## Thêm cache vào Transformer
 
@@ -78,7 +83,21 @@ def tiep(m, x, kho):               # x: chỉ các chữ mới
     return m.ra(m.ln(h))
 ```
 
-`kho` là một danh sách, mỗi khối một cặp key và value. Lần đầu đưa cả đoạn vào thì cần mặt nạ như thường. Những lần sau chỉ có một chữ, nó được nhìn mọi thứ trong kho nên không cần che gì nữa.
+`kho` là một danh sách, mỗi khối một cặp key và value. Lần đầu đưa cả đoạn vào thì cần mặt nạ như thường. Những lần sau chỉ có một chữ, nó được nhìn mọi thứ trong kho nên không cần che gì nữa. (Hàm này chỉ đúng cho hai trường hợp đó. Muốn đưa thêm nhiều chữ cùng lúc khi kho đã có sẵn thì phải tự dựng mặt nạ.)
+
+Lấy mạng ở dưới, 256 chiều chia cho 8 đầu là 32 chiều mỗi đầu. Kho đang có 200 chữ và chữ thứ 201 đi vào:
+
+| Bảng | Cỡ (câu, đầu, chữ, chiều) |
+| --- | --- |
+| key trong kho | (1, 8, 200, 32) |
+| key của chữ mới | (1, 8, 1, 32) |
+| nối lại theo chiều chữ, `dim=2` | (1, 8, 201, 32) |
+| query của chữ mới | (1, 8, 1, 32) |
+| điểm: query nhân key | (1, 8, 1, 201) |
+
+Hàng cuối là đúng một hàng của bảng attention trong hình 1: một chữ hỏi, 201 chữ được hỏi. Vị trí cũng phải nối tiếp. 200 chữ đã đọc chiếm các vị trí từ 0 tới 199, nên chữ mới phải ở vị trí 200. Đó là việc của `cu` trong hàm `tiep`. Quên cộng nó vào thì chữ nào cũng tưởng mình đứng đầu câu.
+
+Dòng `kho[:] = [k, v]` ghi đè lên chính danh sách được đưa vào, nên lần gọi sau thấy luôn phần mới.
 
 ```python
 torch.manual_seed(0)
@@ -128,7 +147,7 @@ có cache       2.9   3.6   4.0   4.2   4.8 ms
 
 Đó là thời gian cho mỗi chữ mới. Không có cache, chữ thứ 900 chậm gấp tám lần chữ thứ 100. Có cache thì chỉ từ gần 3 lên gần 5 mili giây.
 
-Tính trên cả đoạn thì chênh còn lớn hơn. Viết $T$ chữ mà không có cache thì phải đưa qua mạng $1+2+\dots+T=\frac{T(T+1)}2$ lượt chữ, với $T=1000$ là hơn 500 nghìn. Có cache thì đúng 1.000. Phần còn tăng theo độ dài là phép nhân của $q_n$ với $n$ key trong kho, cỡ $nd$ cho mỗi khối.
+Tính trên cả đoạn thì chênh còn lớn hơn. Viết $T$ chữ mà không có cache thì phải đưa qua mạng $1+2+\dots+T=\frac{T(T+1)}2$ lượt chữ, với $T=1000$ là hơn 500 nghìn. Có cache thì đúng 1.000. Phần còn tăng theo độ dài là nhân $q_n$ với $n$ key rồi lấy trung bình $n$ value, cỡ $2nd$ phép nhân cho mỗi khối, với $d$ là số chiều của cả vector, 256 ở đây. Vậy tổng công việc của attention vẫn tăng theo $T^2$, nhưng mỗi cặp chữ chỉ phải tính một lần.
 
 ```chart
 type: line
@@ -184,13 +203,13 @@ for n in (100, 400, 1600):
 
 Đây chính là hai giai đoạn lúc đầu bài. Đọc 1.600 token mất hơn năm giây vì phải tính hết một lượt. Sau đó mỗi token chỉ còn khoảng một phần mười giây.
 
-Cái giá là bộ nhớ. Qwen3-0.6B có 28 khối, mỗi khối giữ một key và một value, mỗi thứ 1.024 số, mỗi số 2 byte. Nhân lại là 115 KB cho một token:
+Cái giá là bộ nhớ. Như đã thấy ở [bài đầu chương](/vi/writing/what-a-base-model-knows/), trong Qwen3-0.6B cứ hai đầu query dùng chung một cặp key và value, nên có 16 đầu query mà chỉ 8 đầu key và value, mỗi đầu 128 chiều. Mỗi token để lại ở mỗi khối một key và một value, mỗi thứ $8\times128=1024$ số, mỗi số 2 byte. Có 28 khối. Nhân lại là 115 KB cho một token:
 
 $$
 \underbrace{2}_{K,V}\times\underbrace{28}_{\text{blocks}}\times\underbrace{8\times128}_{1024}\times\underbrace{2}_{\text{bytes}}=114{.}688\ \text{bytes}.
 $$
 
-1.600 token là 184 MB, và nếu dùng hết 40 nghìn token mà mô hình này cho phép thì cache nặng hơn 4,5 GB, gần gấp bốn lần chính mô hình. Mô hình này đã tiết kiệm rồi: 16 đầu query dùng chung 8 cặp key và value, nếu không thì con số còn gấp đôi.
+1.600 token là 184 MB, và nếu dùng hết 40 nghìn token mà mô hình này cho phép thì cache nặng hơn 4,5 GB, gần gấp bốn lần chính mô hình. Nếu mỗi đầu query có key và value riêng thì con số còn gấp đôi.
 
 ## Dùng lại cho câu hỏi khác
 
@@ -218,7 +237,9 @@ câu hỏi 10 token: đọc lại hết 4.63s, dùng lại cache 0.20s
 câu hỏi 11 token: đọc lại hết 4.90s, dùng lại cache 0.20s
 ```
 
-Từ gần năm giây còn hai phần mười giây. Các dịch vụ gọi việc này là *prompt caching*. Nó chỉ chạy khi phần đầu giống hệt nhau từng token, nên cái gì cố định thì để lên trước, cái gì hay đổi thì để cuối. Một agent gọi mô hình hàng chục lần trên cùng một cuộc hội thoại dài dần sống được là nhờ chỗ này.
+Mỗi câu hỏi dùng một bản chép của kho, vì `doc` ghi thêm câu hỏi vào kho nó nhận được. Dùng chung một kho thì câu thứ hai sẽ đọc luôn cả câu thứ nhất.
+
+Từ gần năm giây còn hai phần mười giây, chưa kể lúc chép cái kho ra cho mỗi câu hỏi. Các dịch vụ gọi việc này là *prompt caching*. Nó chỉ chạy khi phần đầu giống hệt nhau từng token, nên cái gì cố định thì để lên trước, cái gì hay đổi thì để cuối. Một agent gọi mô hình hàng chục lần trên cùng một cuộc hội thoại dài dần sống được là nhờ chỗ này.
 
 ## Giới hạn
 

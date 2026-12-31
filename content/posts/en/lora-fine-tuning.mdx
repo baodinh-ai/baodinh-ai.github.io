@@ -27,7 +27,7 @@ visuals:
 
 The [tiny GPT](/en/writing/tiny-gpt/) had read nothing but *The Tale of Kiều*, so its lines sounded like the poem and meant nothing. I ended that post by saying it should read a lot of Vietnamese first and study the poem afterward. Qwen3-0.6B-Base has done the reading. Now for the poem.
 
-The usual way is [fine-tuning](/en/writing/transfer-learning/): keep training the whole network from the weights it already has. With 596 million parameters, each one also needs room for its gradient and two numbers for Adam, about 7 GB in all, and at the end I'd have another 1.2 GB model to store.
+The usual way is [fine-tuning](/en/writing/transfer-learning/): keep training the whole network from the weights it already has. With 596 million parameters, each one also needs room for its gradient and two numbers for Adam, three numbers of 4 bytes, about 7 GB in all, and at the end I'd have another 1.2 GB model to store.
 
 ## Learning only the difference
 
@@ -37,11 +37,29 @@ $$
 W' = W + s \cdot BA
 $$
 
-$B$ and $A$ are both very thin. A query matrix in Qwen3 has 2048 × 1024 numbers, while $B$ is 2048 × 8 and $A$ is 8 × 1024.
+$B$ and $A$ are both very thin. A query matrix in Qwen3 has 2048 × 1024 numbers, while $B$ is 2048 × 8 and $A$ is 8 × 1024. The factor $s$ sets the size of the added part. I fix it at $s=2$ beforehand, and only $A$ and $B$ are trained.
 
 <Visual id="two-thin-matrices" />
 
-The 8 is called the **rank**. The product is as large as $W$, but it can only change $W$ along 8 directions. Writing $BA=\sum_{i=1}^{8}b_ia_i^\top$, with $b_i$ the columns of $B$ and $a_i^\top$ the rows of $A$, shows why: the input $x$ is measured along the 8 directions $a_i$, and each measurement comes out along one direction $b_i$. For an $m\times n$ matrix and rank $r$, that takes $r(m+n)$ parameters instead of $mn$. For a query matrix it's $8\times3072=24{,}576$ against almost 2.1 million. LoRA bets that getting used to a new task doesn't take more than a few.
+The 8 is called the **rank**. To see what that means, take rank 1 and some very small matrices:
+
+$$
+A=\begin{pmatrix}1&2\end{pmatrix},\qquad
+B=\begin{pmatrix}3\\4\end{pmatrix},\qquad
+BA=\begin{pmatrix}3&6\\4&8\end{pmatrix}.
+$$
+
+Send $x=(2,1)^\top$ through it. $Ax=1\cdot2+2\cdot1=4$, and then $B(Ax)=4\cdot(3,4)^\top=(12,16)^\top$. With $x=(0,1)^\top$, $Ax=2$ and the result is $(6,8)^\top$. Whatever $x$ is, the result lies on the line through $(3,4)$, sometimes longer and sometimes shorter. $A$ measures the input as one number, and $B$ decides which way that number pushes the output.
+
+Rank 8 is eight such pairs added up. With $b_i$ the $i$-th column of $B$ and $a_i^\top$ the $i$-th row of $A$,
+
+$$
+BAx=\sum_{i=1}^{8}(a_i^\top x)\,b_i .
+$$
+
+So $BA$ is as large as $W$ but can push the output along at most 8 directions. For an $m\times n$ matrix and rank $r$, that takes $r(m+n)$ parameters instead of $mn$. For a query matrix it's $8\times3072=24{,}576$ against almost 2.1 million. LoRA bets that getting used to a new task doesn't take more directions than that.
+
+Attaching this to an existing network is like wrapping an object: take out the old query layer, put it inside a `LoRA` layer, and put that back in the same place. The attach function first freezes every weight and only then does the wrapping, so in the end only $A$ and $B$ are trained. I wrap the queries and values, the most common choice.
 
 ```python title="lora.py"
 import torch
@@ -68,14 +86,30 @@ def add_lora(m, names=("q_proj", "v_proj"), r=8):
     return [p for p in m.parameters() if p.requires_grad]
 ```
 
+In the formulas $x$ is a column vector. In PyTorch each token is a row, so $BAx$ becomes `x @ A.T @ B.T`.
+
 `B` starts at zero, so right after attaching it the added part is zero and the model hasn't changed.
 
-Then why not start both at zero? Let $G=\frac{\partial L}{\partial W'}$ be the gradient of the full matrix. By the [chain rule](/en/writing/backpropagation/),
+Then why not start both at zero? Let $G=\frac{\partial L}{\partial W'}$ be the gradient of the full matrix, where each entry $G_{ij}$ says how much the loss changes when $W'_{ij}$ goes up a little. $W$ is frozen, but $W'$ still moves with $A$ and $B$. ($G$ is only there for the formula. PyTorch computes the gradients of $A$ and $B$ directly and never builds this matrix.) Write out one entry of $W'$:
+
+$$
+W'_{ij}=W_{ij}+s\sum_kB_{ik}A_{kj} .
+$$
+
+The number $B_{ik}$ appears in every entry of row $i$, and in entry $(i,j)$ it's multiplied by $sA_{kj}$. By the [chain rule](/en/writing/backpropagation/), its effects through all those entries add up:
+
+$$
+\frac{\partial L}{\partial B_{ik}}=\sum_jG_{ij}\,sA_{kj}=s\,(GA^\top)_{ik} .
+$$
+
+Doing the same for $A_{kj}$, which appears in every entry of column $j$, gives both formulas:
 
 $$
 \frac{\partial L}{\partial B}=s\,GA^\top,\qquad
 \frac{\partial L}{\partial A}=s\,B^\top G .
 $$
+
+The sizes agree too: $G$ is $2048\times1024$ and $A^\top$ is $1024\times8$, so the product is $2048\times8$, the size of $B$.
 
 With $B=0$ the gradient of $A$ is zero but the gradient of $B$ isn't, so $B$ moves on the first step and from the second step on both of them learn. If $A$ were zero as well, both gradients would be zero and nothing would ever happen.
 
@@ -182,6 +216,8 @@ Given the first line of the poem, it understands that this is verse and breaks t
 
 ## 150 steps
 
+Each step takes 4 random passages of 129 tokens and uses the first 128 to guess the last 128. In 150 steps that's almost 77 thousand guesses over 33 thousand tokens, so each part of the poem comes up more than twice.
+
 ```python
 torch.manual_seed(0)
 optimizer = torch.optim.AdamW(params, lr=3e-4, weight_decay=0)
@@ -209,7 +245,7 @@ step  Kiều  blog
 
 The whole run takes about 15 minutes on a CPU. Perplexity on the poem is lowest at step 100 and then creeps up, a sign that the model is starting to memorize lines it has seen. My first attempt used a learning rate of `1e-3`, and by step 200 this number was back up at 4.39.
 
-The right-hand column only goes one way, from 2.02 to 2.35. That column is English text from this blog, which shares nothing with the poem, and the model still gets worse at it. Training 0.19% of the parameters is still enough to forget things.
+The right-hand column only goes one way, from 2.02 to 2.35. That column is English text from this blog, which shares nothing with the poem, and the model still gets worse at it. Nothing in $W$ was erased, since it's frozen. But the added part $BA$ takes part in every sentence the model reads, including ones that have nothing to do with verse, and it pulls the guesses toward the poem. Take LoRA off and the model is exactly what it was.
 
 ```python
 poems = write()
@@ -233,7 +269,7 @@ Nửa truyền xuống hòe, nửa nước xanh trường.
 
 Lines with 6 or 8 syllables go from 48% to 64%, and none are copied from the poem. Every word is a real word, and some lines almost make sense, which the tiny GPT never managed.
 
-Rhymes only reach 3%, though, while the tiny GPT got 13%. My guess is that tokens are to blame. The tiny GPT writes one character at a time, so it can see that "ta" and "là" both end in "a". To Qwen those are two numbers that have nothing to do with each other.
+Rhymes only reach 3%, though, while the tiny GPT got 13%. My guess is that tokens are to blame. The tiny GPT writes one character at a time, so it can see that "ta" and "xa" both end in "a". To Qwen those are two numbers that have nothing to do with each other.
 
 ## Merging
 

@@ -1,6 +1,6 @@
 ---
 title: 'Prompt, đo bằng số'
-description: 'Đổi câu dặn thì điểm nhúc nhích trong khoảng may rủi. Xoay thứ tự đáp án rồi gộp lại thì từ 36% lên 49%. Bắt trả lời ngay một bài toán đố thì 0/32, cho làm từng bước thì 15/32.'
+description: 'Ba lời khuyên hay gặp không làm điểm tăng rõ rệt. Xoay thứ tự đáp án rồi gộp lại thì từ 36% lên 49%. Bắt trả lời ngay một bài toán đố thì 0/32, cho làm từng bước thì 15/32.'
 englishTitle: 'Prompting, Measured'
 englishDescription: 'Advice about wording moved the score within the range of chance. Shuffling the choices took it from 36% to 49%. Answering arithmetic puzzles at once got 0 of 32, working step by step got 15.'
 slug: prompting
@@ -26,7 +26,7 @@ visuals:
     src: /images/posts/prompting/khoang-tin-cay.svg
     srcDark: /images/posts/prompting/khoang-tin-cay-dark.svg
     alt: 'Tỉ lệ đúng của năm cách hỏi trên 150 câu, mỗi chấm kèm một thanh dài khoảng 16 điểm là khoảng tin cậy 95%. Dặn bằng tiếng Anh nằm ngay vạch đoán bừa 25%. Các cách còn lại chồng lên nhau, từ 35% tới 49%.'
-    caption: 'Hình 1. Thanh ngang là khoảng tin cậy 95%. Hai thanh chồng nhau nhiều thì chưa đủ để nói cách nào hơn.'
+    caption: 'Hình 1. Thanh ngang là khoảng tin cậy 95% của từng cách hỏi. Muốn so hai cách với nhau thì phải dùng phép thử McNemar.'
 ---
 
 Có rất nhiều lời khuyên về cách viết prompt: cho nó đóng vai chuyên gia, dặn bằng tiếng Anh, thêm vài ví dụ. Hầu hết đi kèm một ảnh chụp màn hình, một câu hỏi trả lời được.
@@ -59,7 +59,7 @@ print(d["hoi"], d["chon"], "đáp án", "ABCD"[d["dung"]])
 Khi nào phải đặc biệt coi chừng muỗi? ['Vào những tháng mùa hè', 'Khi đi bộ đường dài', 'Trong rừng mưa nhiệt đới', 'Khi lái xe'] đáp án A
 ```
 
-Vì đáp án chỉ là một chữ cái nên không cần để nó viết. Mình xem xác suất của bốn token A, B, C, D ở vị trí kế tiếp và lấy chữ cao nhất.
+Vì đáp án chỉ là một chữ cái nên không cần để nó viết. Mình xem điểm của bốn token A, B, C, D ở vị trí kế tiếp, bỏ hết các token khác, chia lại cho bốn chữ cộng đủ 1 rồi lấy chữ cao nhất.
 
 ```python
 CHU = [tk.encode(c)[0] for c in "ABCD"]
@@ -141,17 +141,33 @@ dặn bằng tiếng Anh   24%, đổi 116 câu
 có hai ví dụ         41%, đổi 60 câu
 ```
 
+Hai câu đầu đã đem làm ví dụ nên ở đây chỉ chấm 148 câu còn lại, và cách hỏi thẳng từ 36% thành 35%.
+
 Đóng vai chuyên gia làm đổi 11 câu, và kết quả gần như y cũ. Hai ví dụ đưa lên 41%. Dặn bằng tiếng Anh thì rơi xuống 24%, ngang đoán bừa, dù mình chỉ đổi đúng một câu dặn ở cuối.
 
 ## Chênh bao nhiêu thì mới tính?
 
-150 câu là một mẫu nhỏ. Nếu bốc 150 câu khác thì con số sẽ khác, ngay cả khi không đổi gì trong prompt. Mỗi câu là một lần rút đúng hoặc sai, tức là [phân phối Bernoulli](/vi/writing/probability-distributions/), nên tính được độ dao động đó. Một lần rút có phương sai $p(1-p)$. Trung bình của $n$ lần rút độc lập có phương sai $\frac{p(1-p)}n$, và theo phân phối chuẩn thì 95% số lần nó rơi trong khoảng
+150 câu là một mẫu nhỏ. Nếu bốc 150 câu khác thì con số sẽ khác, ngay cả khi không đổi gì trong prompt. Khác cỡ nào thì tính được.
+
+Gọi $p$ là tỉ lệ đúng thật, thứ mình chỉ biết nếu hỏi được vô số câu. Với câu thứ $i$, đặt $X_i=1$ nếu đúng và 0 nếu sai. Đó là một [phân phối Bernoulli](/vi/writing/probability-distributions/), có phương sai $p(1-p)$. Con số mình đo là trung bình của chúng:
 
 $$
-p\pm1{,}96\sqrt{\frac{p(1-p)}{n}} .
+\hat p=\frac1n\sum_{i=1}^nX_i .
 $$
 
-Với $p=0{,}36$ và $n=150$, phần sau là $1{,}96\sqrt{0{,}2304/150}\approx0{,}077$.
+Phương sai của tổng $n$ biến độc lập là tổng các phương sai, $np(1-p)$. Chia tổng cho $n$ thì phương sai chia cho $n^2$, nên
+
+$$
+\text{Var}(\hat p)=\frac{np(1-p)}{n^2}=\frac{p(1-p)}n .
+$$
+
+Với $n$ cỡ 150, trung bình của nhiều biến độc lập gần như theo phân phối chuẩn, mà phân phối chuẩn thì có 95% nằm trong 1,96 lần độ lệch chuẩn. Mình không biết $p$ nên thay bằng $\hat p$ vừa đo, và được khoảng tin cậy 95%:
+
+$$
+\hat p\pm1{,}96\sqrt{\frac{\hat p(1-\hat p)}{n}} .
+$$
+
+Với $\hat p=0{,}36$ và $n=150$, độ lệch chuẩn là $\sqrt{0{,}2304/150}\approx0{,}039$, nhân với 1,96 được khoảng 0,077.
 
 ```python
 def khoang(p, n):            # khoảng tin cậy 95%
@@ -165,17 +181,45 @@ print(khoang(dung(goc, DAP), len(cau)))
 28% tới 44%
 ```
 
-Khoảng của cách hỏi thẳng rộng tới 16 điểm. 41% nằm gọn trong đó, nên mình chưa dám nói hai ví dụ có ích. Cú rơi của câu dặn tiếng Anh thì nằm ngoài. Nếu chỉ thử 20 câu rồi thấy 35% lên 45%, mình đã có thể viết hẳn một bài khuyên người khác thêm ví dụ.
+95% nghĩa là thế này: nếu cứ bốc 150 câu mới, đo lại rồi tính một khoảng như vậy, thì khoảng 95 trong 100 lần cái khoảng đó sẽ chứa tỉ lệ thật.
+
+Khoảng của cách hỏi thẳng rộng tới 16 điểm. Nếu chỉ thử 20 câu rồi thấy 35% lên 45%, mình đã có thể viết hẳn một bài khuyên người khác thêm ví dụ.
 
 Vì $n$ nằm trong căn nên muốn khoảng hẹp đi một nửa thì phải hỏi gấp bốn. Muốn biết chính xác tới 3 điểm thì cần cỡ $1{,}96^2\times0{,}2304/0{,}03^2$, gần 1.000 câu.
 
-Khi hai prompt cùng chạy trên một bộ câu hỏi thì có một phép thử nhạy hơn: chỉ nhìn những câu mà hai bên khác nhau. Gọi $b$ là số câu từ sai thành đúng, $c$ là số câu từ đúng thành sai. Nếu hai prompt ngang nhau thì mỗi câu như vậy là một lần tung đồng xu, $b-c$ có độ lệch chuẩn $\sqrt{b+c}$, nên tính
+### So hai prompt trên cùng bộ câu hỏi
+
+Khoảng tin cậy ở trên nói về một prompt. Muốn so hai prompt thì có cách nhạy hơn, vì cả hai cùng trả lời một bộ câu hỏi. Câu nào cả hai cùng đúng hoặc cùng sai thì không cho biết bên nào hơn. Chỉ cần nhìn những câu mà hai bên khác nhau:
+
+- $b$ là số câu prompt mới sửa từ sai thành đúng,
+- $c$ là số câu prompt mới làm hỏng, từ đúng thành sai.
+
+Trong mỗi câu còn lại, đúng một bên trả lời đúng. Giả sử hai prompt thật ra ngang nhau thì bên nào đúng cũng có cơ hội như nhau, dù cả hai có giỏi hay dở. Khi đó mỗi câu trong $b+c$ câu này là một lần tung đồng xu: $+1$ nếu được sửa, $-1$ nếu bị hỏng, mỗi bên một nửa. Một lần tung có trung bình 0 và phương sai $\frac12(1)^2+\frac12(-1)^2=1$. Tung $b+c$ lần thì tổng là $b-c$, phương sai là $b+c$, độ lệch chuẩn là $\sqrt{b+c}$. Vậy
 
 $$
 z=\frac{b-c}{\sqrt{b+c}}
 $$
 
-rồi so với 1,96. Chẳng hạn sửa được 20 câu mà làm hỏng 11 câu thì $z\approx1{,}6$, vẫn chưa đủ. Đây là phép thử McNemar.
+cho biết chênh lệch này bằng mấy lần độ lệch chuẩn. Nếu chỉ do may rủi thì 95% số lần nó nằm trong khoảng từ -1,96 tới 1,96. Đây là phép thử McNemar.
+
+```python
+def so_sanh(moi, cu, dap):   # phép thử McNemar
+    b = sum(m == d != c for m, c, d in zip(moi, cu, dap))
+    c = sum(c == d != m for m, c, d in zip(moi, cu, dap))
+    z = (b - c) / max(b + c, 1) ** 0.5
+    return f"sửa {b}, hỏng {c}, z = {z:.2f}"
+
+for ten in list(kq)[1:]:
+    print(f"{ten:20s} {so_sanh(kq[ten], goc[2:], DAP[2:])}")
+```
+
+```text
+dặn bằng tiếng Anh   sửa 20, hỏng 37, z = -2.25
+đóng vai chuyên gia  sửa 3, hỏng 1, z = 1.00
+có hai ví dụ         sửa 23, hỏng 14, z = 1.48
+```
+
+Hai ví dụ sửa được 23 câu và làm hỏng 14 câu. Chênh 9 câu, mà độ lệch chuẩn là $\sqrt{37}\approx6{,}1$, nên $z\approx1{,}5$, chưa đủ để nói hai ví dụ có ích. Đóng vai chuyên gia đổi 11 câu, nhưng 7 câu trong đó đổi từ đáp án sai này sang đáp án sai khác. Chỉ còn 4 câu để xét, quá ít để nói gì. (Với số câu nhỏ như vậy thì $z$ cũng chỉ là ước lượng thô.) Câu dặn tiếng Anh thì vượt mốc theo chiều ngược lại, dấu hiệu khá rõ là nó làm mô hình này kém đi.
 
 ## Đổi chỗ các lựa chọn
 
@@ -190,15 +234,20 @@ for x in range(4):
     diem.append(dung(p.argmax(1).tolist(), DAP))
     P += p / 4
 print("bốn thứ tự:", [f"{a:.0%}" for a in diem])
-print(f"gộp cả bốn: {dung(P.argmax(1).tolist(), DAP):.0%}")
+gop = P.argmax(1).tolist()
+print(f"gộp cả bốn: {dung(gop, DAP):.0%}")
+print("so với hỏi thẳng:", so_sanh(gop, goc, DAP))
 ```
 
 ```text
 bốn thứ tự: ['36%', '34%', '37%', '40%']
 gộp cả bốn: 49%
+so với hỏi thẳng: sửa 31, hỏng 11, z = 3.09
 ```
 
-Từng lượt một thì chỉ được 34% tới 40%. Gộp bốn lượt lại được 49%, và lần này con số nằm hẳn ngoài khoảng dao động. Phần thiên vị vị trí bị triệt tiêu, còn lại là những gì nó thật sự hiểu từ đoạn văn.
+Từng lượt một thì chỉ được 34% tới 40%. Gộp bốn lượt lại được 49%, sửa 31 câu mà chỉ hỏng 11 câu, và lần này $z$ vượt xa 1,96. Phần thiên vị vị trí bớt đi nhiều, và những gì nó hiểu từ đoạn văn lộ ra rõ hơn.
+
+Lấy câu về muỗi ở đầu bài. "Vào những tháng mùa hè" vốn ở A, đẩy một ô thì nó xuống B, còn "Khi lái xe" từ D vòng lên A. Giả sử lượt này mô hình cho A, B, C, D là 0,5; 0,3; 0,1; 0,1. Con số của "mùa hè" là 0,3 chứ không phải 0,5. `p.roll(-1)` đẩy ngược lại một ô thành 0,3; 0,1; 0,1; 0,5, để cột nào cũng ứng với đúng một nội dung trước khi cộng.
 
 Có thể hình dung điểm của một đáp án là $u+b_v$, với $u$ là phần do nội dung và $b_v$ là phần do đứng ở vị trí $v$. Qua bốn lượt, đáp án nào cũng đứng đủ bốn chỗ, nên tổng của nó là $4u+b_A+b_B+b_C+b_D$. Phần $b$ giống nhau cho mọi đáp án và không còn ảnh hưởng tới việc ai đứng đầu. Ở đây mình cộng xác suất chứ không cộng điểm, nên nó chỉ triệt tiêu gần đúng. Đổi lại, mỗi câu phải hỏi bốn lần.
 
@@ -206,7 +255,11 @@ Có thể hình dung điểm của một đáp án là $u+b_v$, với $u$ là ph
 
 ## Cho nó chỗ để nghĩ
 
-Đọc hiểu thì câu trả lời nằm sẵn trong đoạn văn. Mình thử một việc cần vài bước tính.
+Đọc hiểu thì câu trả lời nằm sẵn trong đoạn văn. Mình thử một việc cần vài bước tính, và hỏi theo ba cách:
+
+- **Đáp số ngay.** Mình viết sẵn "Đáp số:" vào miệng nó, nó chỉ còn việc điền con số.
+- **Làm từng bước.** Dặn nó viết ra các bước rồi mới ghi đáp số.
+- **Chế độ thinking.** Qwen3 được dạy thêm một kiểu trả lời: viết nháp trong cặp dấu `<think>` và `</think>` trước, rồi mới viết câu trả lời. Bật lên bằng `enable_thinking=True`. Lúc chấm phải bỏ phần nháp, nên code lấy phần đứng sau `</think>`.
 
 ```python
 import random
@@ -276,7 +329,7 @@ chế độ thinking  18/32, 720 token mỗi câu
 
 Bắt trả lời ngay thì không bài nào đúng. Cho nó viết ra từng bước thì đúng 15, và chế độ thinking đúng 18 nhưng tốn gấp sáu lần số token.
 
-Lý do là mỗi token chỉ được tính qua một lượt mạng. Bài ba phép tính mà phải ra kết quả ngay ở token đầu thì không đủ chỗ. Khi viết ra từng bước, kết quả trung gian nằm lại trên trang, và lượt sau chỉ cần đọc lại rồi làm thêm một phép tính nhỏ.
+Mình hiểu chuyện này như sau. Mỗi token chỉ được tính qua một lượt mạng, và một mô hình nhỏ khó làm xong ba phép tính trong một lượt. Khi viết ra từng bước, kết quả trung gian nằm lại trên trang, và lượt sau chỉ cần đọc lại rồi làm thêm một phép tính nhỏ.
 
 ## Giới hạn
 

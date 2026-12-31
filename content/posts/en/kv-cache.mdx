@@ -25,11 +25,16 @@ visuals:
     caption: 'Figure 1. When the sixth token arrives, only the last row is new.'
 ---
 
-With a chatbot there's usually a short wait before the first word shows up, and then the rest streams out at a steady pace. Those two phases do different work, and what sits between them is the **KV cache**.
+With a chatbot there's usually a short wait before the first word shows up, and then the rest streams out at a steady pace. Those two phases do different work.
+
+1. **Reading the question** (*prefill*). If the question has 100 tokens, all 100 go through the network in one pass, and the last vector gives the probabilities for token 101, the first word of the answer.
+2. **Writing on** (*decode*). Token 101 goes in by itself and gives token 102, and so on, one token at a time.
+
+In the second phase the model doesn't reread those 100 tokens, and it still remembers them. What holds that memory is the **KV cache**.
 
 ## Which part is wasted?
 
-To write one more token, the model reads everything so far. For the token after that, it reads all of it again plus one. But in a GPT, the fifth token only ever looks backward. Adding a sixth changes nothing about the [queries, keys, and values](/en/writing/attention/) of the first five.
+If nothing is kept, then to write one more token the model has to read everything so far. For the token after that, it reads all of it again plus one. But in a GPT, the fifth token only ever looks at itself and the four before it. Adding a sixth changes nothing about the [queries, keys, and values](/en/writing/attention/) of the first five.
 
 <Visual id="attention-table" />
 
@@ -41,7 +46,7 @@ $$
 
 where $k_1,\dots,k_{n-1}$ and $v_1,\dots,v_{n-1}$ come from the cache and only $q_n,k_n,v_n$ have to be computed.
 
-This holds in every block, not only the first. In the first block, the input for token $j$ is just its embedding. Attention is masked, so the output for token $j$ depends only on tokens 1 to $j$, and the MLP handles each token separately. So the input for token $j$ in the second block also depends only on tokens 1 to $j$, and the same goes for each block above. BERT has no mask and can't use a cache like this, because one more token changes every vector.
+This holds in every block, not only the first. In the first block, the input for token $j$ is just its embedding. Attention is masked, so the output for token $j$ depends only on tokens 1 to $j$, and the MLP handles each token separately. So the input for token $j$ in the second block also depends only on tokens 1 to $j$, and the same goes for each block above. BERT lets every token look both ways and can't use a cache like this, because one more token changes every vector.
 
 ## Adding a cache to the Transformer
 
@@ -74,7 +79,21 @@ def step(m, x, cache):  # x: only the new tokens
     return m.out(m.ln(h))
 ```
 
-`cache` is a list with one pair of keys and values per block. The first call takes the whole text and needs the usual mask. Later calls take a single token, which is allowed to look at everything in the cache, so there's nothing left to hide.
+`cache` is a list with one pair of keys and values per block. The first call takes the whole text and needs the usual mask. Later calls take a single token, which is allowed to look at everything in the cache, so there's nothing left to hide. (The function only covers those two cases. Feeding in several tokens at once with a filled cache would need a mask built by hand.)
+
+In the network below, 256 dimensions split over 8 heads leaves 32 per head. Say the cache holds 200 tokens and token 201 comes in:
+
+| Table | Shape (text, head, token, dimension) |
+| --- | --- |
+| keys in the cache | (1, 8, 200, 32) |
+| key of the new token | (1, 8, 1, 32) |
+| joined along the tokens, `dim=2` | (1, 8, 201, 32) |
+| query of the new token | (1, 8, 1, 32) |
+| scores: query times keys | (1, 8, 1, 201) |
+
+The last line is exactly one row of the attention table in figure 1: one token asks, and 201 are asked. The positions have to carry on as well. The 200 tokens already read took positions 0 to 199, so the new one goes at 200. That's what `old` does in `step`. Without it, every token would think it's first in the text.
+
+The line `cache[:] = [k, v]` writes into the very list that was passed in, so the next call sees the new part.
 
 ```python
 torch.manual_seed(0)
@@ -128,7 +147,7 @@ with cache      3.3   2.9   3.3   4.2   4.4 ms
 
 These are the times per new token. Without a cache, token 900 takes eleven times as long as token 100. With one, it goes from about 3 milliseconds to a little over 4.
 
-Over a whole passage the gap is wider still. Writing $T$ tokens without a cache sends $1+2+\dots+T=\frac{T(T+1)}2$ tokens through the network, over 500 thousand for $T=1000$. With a cache it's exactly 1,000. The part that still grows with length is multiplying $q_n$ by the $n$ keys in the cache, on the order of $nd$ per block.
+Over a whole passage the gap is wider still. Writing $T$ tokens without a cache sends $1+2+\dots+T=\frac{T(T+1)}2$ tokens through the network, over 500 thousand for $T=1000$. With a cache it's exactly 1,000. The part that still grows with length is multiplying $q_n$ by the $n$ keys and averaging the $n$ values, about $2nd$ multiplications per block, where $d$ is the size of the whole vector, 256 here. So the total work of attention still grows with $T^2$, but each pair of tokens is only computed once.
 
 ```chart
 type: line
@@ -184,13 +203,13 @@ for n in (100, 400, 1600):
 
 Here are the two phases from the start of the post. Reading 1,600 tokens takes about five seconds, because all of them have to go through the network once. After that, each token takes about a tenth of a second.
 
-The price is memory. Qwen3-0.6B has 28 blocks. Each one keeps a key and a value per token, 1,024 numbers each, at 2 bytes per number. That comes to 115 KB for one token:
+The price is memory. As the [first post of this chapter](/en/writing/what-a-base-model-knows/) showed, every two query heads in Qwen3-0.6B share a pair of keys and values, so there are 16 query heads but only 8 for keys and values, with 128 dimensions each. In each block, a token leaves behind one key and one value of $8\times128=1024$ numbers each, at 2 bytes per number. There are 28 blocks. That comes to 115 KB for one token:
 
 $$
 \underbrace{2}_{K,V}\times\underbrace{28}_{\text{blocks}}\times\underbrace{8\times128}_{1024}\times\underbrace{2}_{\text{bytes}}=114{,}688\ \text{bytes}.
 $$
 
-1,600 tokens take 184 MB, and filling all 40 thousand tokens the model allows would take over 4.5 GB, almost four times the size of the model. And this model already economizes: its 16 query heads share 8 pairs of keys and values, or the figure would be twice as large.
+1,600 tokens take 184 MB, and filling all 40 thousand tokens the model allows would take over 4.5 GB, almost four times the size of the model. If every query head had its own keys and values, the figure would be twice as large.
 
 ## Reusing it for another question
 
@@ -219,7 +238,9 @@ reading the shared part: 4.72s
 9-token question: read all again 4.76s, reuse cache 0.20s
 ```
 
-From almost five seconds down to two tenths of one. Hosted services call this *prompt caching*. It only works when the beginning is identical, token for token, so whatever stays fixed should go first and whatever changes should go last. An agent that calls the model dozens of times on one growing conversation depends on this.
+Each question gets its own copy of the cache, because `read` adds the question to whatever cache it's given. With one shared cache, the second question would also read the first.
+
+From almost five seconds down to two tenths of one, not counting the time to copy the cache for each question. Hosted services call this *prompt caching*. It only works when the beginning is identical, token for token, so whatever stays fixed should go first and whatever changes should go last. An agent that calls the model dozens of times on one growing conversation depends on this.
 
 ## Limits
 

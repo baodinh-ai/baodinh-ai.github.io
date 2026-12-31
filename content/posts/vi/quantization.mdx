@@ -41,24 +41,31 @@ $$
 q = \operatorname{round}(w / s), \qquad w \approx s \cdot q
 $$
 
-Với 4 bit, $q$ chạy từ -7 tới 7. Bước $s$ phải đủ lớn để số to nhất còn nằm trong lưới, nên $s = \max|w| / 7$.
+Với 4 bit, $q$ chạy từ -7 tới 7. Như vậy là 15 giá trị: bảy số âm, bảy số dương và số 0. Mã thứ 16 bỏ không, đổi lại lưới cân hai bên. Bước $s$ phải đủ lớn để số to nhất còn nằm trong lưới, nên $s = \max|w| / 7$.
 
-Làm tròn về số gần nhất thì sai nhiều nhất nửa bước, $|w-sq|\le\frac s2$. Nếu coi sai số rải đều trong khoảng $[-\frac s2,\frac s2]$ thì bình phương trung bình của nó là
+Ví dụ số to nhất trong nhóm là 0,33. Khi đó $s=0{,}33/7\approx0{,}047$. Số 0,12 được $0{,}12/0{,}047\approx2{,}5$, làm tròn lên 3, và lúc đọc lại là $3\times0{,}047\approx0{,}14$. Lệch đi 0,02.
+
+Bước lớn hơn thì sai nhiều hơn, nhưng nhiều hơn bao nhiêu? Gọi sai số là $e=w-sq$. Làm tròn về số gần nhất thì sai nhiều nhất nửa bước, $|e|\le\frac s2$. Nếu coi $e$ rải đều trong khoảng $[-\frac s2,\frac s2]$, dài $s$, thì mật độ của nó là $\frac1s$, và trung bình của $e^2$ là
 
 $$
-\frac1s\int_{-s/2}^{s/2}e^2\,de=\frac{s^2}{12}.
+\mathbb E[e^2]=\frac1s\int_{-s/2}^{s/2}e^2\,de
+=\frac1s\left[\frac{e^3}3\right]_{-s/2}^{s/2}
+=\frac1s\cdot\frac{s^3}{12}=\frac{s^2}{12}.
 $$
 
-Bớt đi một bit thì số mức còn chừng một nửa, $s$ gấp đôi và sai số bình phương gấp bốn. Còn với cùng số bit thì mọi chuyện nằm ở $\max|w|$.
+Bước gấp đôi thì sai số bình phương gấp bốn. Bớt đi một bit thì số mức còn chừng một nửa, bước giãn ra khoảng gấp đôi, nên mỗi bit bỏ đi đều đắt. Còn với cùng số bit thì bước lớn hay nhỏ là do $\max|w|$.
+
+Hàm dưới đây làm tròn rồi trả lại số thực, để đo xem mô hình hỏng tới đâu. Nó chưa tiết kiệm được byte nào, phần cất vào file để cuối bài.
 
 ```python
 import torch
 
 def lam_tron(w, bit, nhom=None):
-    """Đưa mỗi nhóm số về lưới 2^bit mức rồi trả lại."""
+    """Đưa mỗi nhóm số về lưới của nó rồi trả lại."""
     x = w.view(-1, nhom) if nhom else w.view(1, -1)
     tran = 2 ** (bit - 1) - 1            # 4 bit: 7
-    buoc = x.abs().amax(1, keepdim=True) / tran
+    lon = x.abs().amax(1, keepdim=True)  # số to nhất nhóm
+    buoc = lon.clamp(min=1e-9) / tran    # tránh chia cho 0
     q = (x / buoc).round()               # số nguyên
     return (q * buoc).view_as(w)
 
@@ -109,7 +116,17 @@ Bảng này có hơn ba triệu số, phần lớn nằm quanh 0 trong khoảng 
 
 Cách chữa là đừng dùng chung. Cắt bảng thành từng nhóm 32 số liền nhau, mỗi nhóm một bước. Số quá lớn khi đó chỉ làm hỏng nhóm của nó.
 
-Ước lượng bằng tay cũng ra gần đúng bảng trên. Một số bị làm tròn thành 0 khi $|w|<\frac s2=\frac{\max|w|}{14}$. Dùng chung cả bảng thì ngưỡng này là $1{,}08/14\approx0{,}077$, gần 2,8 lần độ lệch chuẩn, và [phân phối chuẩn](/vi/writing/probability-distributions/) có hơn 99% nằm dưới mức đó. Với 32 số bốc từ phân phối chuẩn, số lớn nhất trung bình chỉ khoảng $2{,}35\sigma$, ngưỡng còn $0{,}17\sigma$, và chừng 13% rơi xuống 0. Đo thật được 14%.
+Ước lượng bằng tay cũng ra gần đúng bảng trên. Một số bị làm tròn thành 0 khi $|w|<\frac s2=\frac{\max|w|}{14}$. Dùng chung cả bảng thì ngưỡng này là $1{,}08/14\approx0{,}077$, gần 2,8 lần độ lệch chuẩn, và [phân phối chuẩn](/vi/writing/probability-distributions/) có hơn 99% nằm dưới mức đó.
+
+Với nhóm 32 số thì phải biết số lớn nhất trong 32 số thường to cỡ nào. Coi chúng là 32 lần bốc độc lập từ phân phối chuẩn. Số lớn nhất nhỏ hơn $x\sigma$ đúng khi cả 32 số đều nhỏ hơn, nên xác suất của nó là xác suất của một số, nhân với chính nó 32 lần:
+
+$$
+P(\max|w|\le x\sigma)=P(|w|\le x\sigma)^{32} .
+$$
+
+Mình muốn tìm một mức điển hình, sao cho một nửa số nhóm có số lớn nhất nằm dưới nó. Tức là vế phải bằng 0,5, nên $P(|w|\le x\sigma)=0{,}5^{1/32}\approx0{,}979$. Tra bảng phân phối chuẩn thì $x\approx2{,}3$.
+
+Ngưỡng khi ấy chỉ còn $2{,}3\sigma/14\approx0{,}16\sigma$, và phân phối chuẩn có chừng 13% nằm trong $\pm0{,}16\sigma$. Đo thật được 14%.
 
 <Visual id="hai-luoi" />
 
@@ -187,7 +204,9 @@ Bản 4 bit vẫn viết bình thường. Bản 3 bit vẫn còn ra tiếng Vi�
 
 ## Cất vào file
 
-Hàm `lam_tron` trả lại số thực để đo cho tiện, chưa tiết kiệm được byte nào. Muốn tiết kiệm thì phải lưu $q$ và gói hai số vào một byte.
+Tới đây mới chỉ là đo thử. Muốn tiết kiệm thì phải lưu $q$ và gói hai số vào một byte.
+
+Lấy cặp 3 và -7. Cộng 8 để hết số âm, được 11 và 1. Viết bằng 4 bit là `1011` và `0001`, đặt cạnh nhau thành `10110001`, tức là $11\times16+1=177$. Đó cũng là việc của `a << 4 | b`: đẩy `a` sang trái bốn chỗ, giống nhân với 16, rồi đặt `b` vào bốn chỗ trống. Lúc mở ra, `>> 4` là chia cho 16 lấy phần nguyên và `& 15` là lấy phần dư: 177 chia 16 được 11 dư 1, trừ 8 thì về lại 3 và -7.
 
 ```python
 q = torch.tensor([3, -7, 0, 5, -2, 7, 1, -4])
@@ -217,11 +236,11 @@ for bit in (8, 4):     # mỗi nhóm 32 số thêm một bước 16 bit
  4 bit: 335 MB
 ```
 
-Mỗi nhóm phải lưu thêm bước của nó, 16 bit chia cho 32 số là nửa bit mỗi số. 4 bit thật ra là 4,5 bit, và 1.192 MB còn 335 MB.
+Mỗi nhóm phải lưu thêm bước của nó, 16 bit chia cho 32 số là nửa bit mỗi số. 4 bit thật ra là 4,5 bit, nên 1.192 MB còn 335 MB chứ không phải 298 MB, đúng một phần tư.
 
 ## GGUF
 
-Ít ai tự viết phần này. File đuôi `.gguf` mà [llama.cpp](https://github.com/ggml-org/llama.cpp) dùng làm đúng như trên, thêm vài chi tiết. Bản `Q8_0` là nhóm 32 số, mỗi số 8 bit. Bản `Q4_K_M` là loại hay gặp nhất, phần lớn 4 bit, vài bảng quan trọng thì giữ 6 bit.
+Ít ai tự viết phần này. File đuôi `.gguf` mà [llama.cpp](https://github.com/ggml-org/llama.cpp) dùng làm đúng như trên, thêm vài chi tiết. Bản `Q8_0` là nhóm 32 số, mỗi số 8 bit. Bản `Q4_K_M` là loại hay gặp nhất, phần lớn 4 bit, vài bảng quan trọng thì giữ 6 bit, nên file nặng hơn con số 335 MB ở trên.
 
 | File | Kích thước | Token mỗi giây |
 | --- | --- | --- |

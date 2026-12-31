@@ -35,7 +35,7 @@ visuals:
 
 ## Chuẩn bị
 
-Mình lấy lại mô hình cuối bài GPT nhỏ, đã lưu bằng `torch.save(m.state_dict(), "kieu_gpt.pt")`. `cache.py` là phần [KV cache](/vi/writing/kv-cache/), còn `tho.py` là mấy hàm đếm tiếng và lấy vần cũng ở bài đó.
+Mình lấy lại mô hình cuối bài GPT nhỏ, đã lưu bằng `torch.save(m.state_dict(), "kieu_gpt.pt")`. `cache.py` là phần [KV cache](/vi/writing/kv-cache/), còn `tho.py` là mấy hàm đếm tiếng và lấy vần của bài GPT nhỏ.
 
 ```python
 import copy
@@ -82,6 +82,8 @@ def viet_tam(de, dai=44):           # viết câu tám cho mỗi đề
     return x, ra, het.cumsum(1) - het.int() == 0
 ```
 
+Mô hình viết đủ 44 ký tự cho mọi đề, nên phần sau dấu xuống dòng là thừa. Dòng cuối tạo một mặt nạ để bỏ phần đó. Nếu nó viết `a`, `b`, xuống dòng, `c`, xuống dòng thì mặt nạ là 1, 1, 1, 0, 0. Dấu xuống dòng đầu tiên được giữ, vì dừng đúng chỗ cũng là việc phải học.
+
 ## Chấm điểm
 
 Trong thơ lục bát, câu tám có tám tiếng, và tiếng thứ sáu của nó vần với tiếng cuối câu sáu. Đủ tám tiếng được 0,4 điểm, đúng vần được 0,6 điểm.
@@ -127,31 +129,86 @@ $$
 
 <Visual id="thuong-theo-nhom" />
 
-Vì sao công thức này đúng? Thứ mình muốn tăng là điểm trung bình khi mô hình tự viết,
+Vì sao công thức này đúng? Mình đi từng bước.
+
+### Bước 1: muốn tăng cái gì?
+
+Là điểm trung bình khi mô hình tự viết,
 
 $$
 J=\sum_yp(y)\,r(y),
 $$
 
-cộng trên mọi câu $y$ có thể viết ra. Điểm $r(y)$ không phụ thuộc trọng số, chỉ có $p(y)$ là phụ thuộc. Lấy đạo hàm rồi dùng $\nabla p=p\,\nabla\log p$:
+cộng trên mọi câu $y$ có thể viết ra. Điểm $r(y)$ không phụ thuộc trọng số, chỉ có $p(y)$ là phụ thuộc, nên $\nabla J=\sum_yr(y)\,\nabla p(y)$.
+
+Chỗ khó là tổng này chạy qua mọi câu có thể có, nhiều tới mức không cộng nổi. Mình chỉ có vài câu mà mô hình vừa viết. Muốn thay tổng bằng trung bình của vài câu thì trong tổng phải có $p(y)$ đứng làm trọng số. Ví dụ A có xác suất 0,3, B có 0,7, và mình cần $0{,}3\times2+0{,}7\times4=3{,}4$. Bốc 100 lần thì được khoảng 30 lần A và 70 lần B, trung bình của các số 2 và 4 bốc được cũng là khoảng 3,4. Xác suất tự lo phần trọng số, mình chỉ việc lấy trung bình.
+
+### Bước 2: đưa $p(y)$ trở lại
+
+Đạo hàm của log cho $\nabla\log p=\frac{\nabla p}p$, tức là $\nabla p=p\,\nabla\log p$. Thay vào:
 
 $$
-\nabla J=\sum_yr(y)\,\nabla p(y)=\sum_yp(y)\,r(y)\,\nabla\log p(y)=\mathbb E_{y\sim p}\bigl[r(y)\,\nabla\log p(y)\bigr].
+\nabla J=\sum_yp(y)\,r(y)\,\nabla\log p(y)=\mathbb E_{y\sim p}\bigl[r(y)\,\nabla\log p(y)\bigr].
 $$
 
-Vế phải là một kỳ vọng, nên ước lượng được bằng cách cho mô hình viết vài câu rồi lấy trung bình. Không cần đạo hàm của $r$.
+Giờ nó là một kỳ vọng, nên cho mô hình viết $N$ câu rồi lấy trung bình là ước lượng được. Không cần đạo hàm của $r$.
 
-Trừ đi một mức $b$ không làm sai kết quả, miễn là $b$ không phụ thuộc vào $y$:
+Thử với một mô hình chỉ viết được hai câu: câu A có xác suất 0,3 và được 1 điểm, câu B có xác suất 0,7 và được 0 điểm. Khi đó $J=p_A=0{,}3$. Gọi $z_A$ là điểm số của A trước softmax. Tính thẳng thì $\frac{\partial J}{\partial z_A}=p_A(1-p_A)=0{,}21$. Tính theo công thức mới thì A được bốc với xác suất 0,3, có điểm 1, và $\frac{\partial\log p_A}{\partial z_A}=1-p_A=0{,}7$, còn B có điểm 0 nên không góp gì. Kết quả cũng là $0{,}3\times1\times0{,}7=0{,}21$.
+
+### Bước 3: viết thành hàm mất mát
+
+Bộ tối ưu trong PyTorch làm giảm hàm mất mát, còn mình muốn tăng $J$, nên thêm dấu trừ:
+
+$$
+\nabla J\approx\frac1N\sum_ir_i\,\nabla\log p(y_i)
+=-\nabla\Bigl[-\frac1N\sum_ir_i\log p(y_i)\Bigr].
+$$
+
+Phần trong ngoặc vuông là hàm mất mát. Các câu $y_i$ đã viết xong và điểm $r_i$ đã chấm xong nên chúng là hằng số, gradient chỉ chạy qua $\log p(y_i)$.
+
+### Bước 4: trừ đi mức trung bình
+
+Trừ mọi điểm đi một mức $b$ không làm sai hướng đi, miễn là $b$ không phụ thuộc vào câu $y$ đang xét:
 
 $$
 \mathbb E\bigl[b\,\nabla\log p(y)\bigr]=b\sum_y\nabla p(y)=b\,\nabla\!\sum_yp(y)=b\,\nabla1=0 .
 $$
 
-Nhưng nó làm ước lượng bớt nhiễu nhiều. Nếu mọi câu đều được từ 0,4 tới 1 điểm mà không trừ gì, câu nào cũng được đẩy lên, kể cả câu dở nhất, và mô hình phải viết rất nhiều câu mới lộ ra câu nào được đẩy mạnh hơn. Lấy bốn câu ở trên làm nhóm, điểm là 1, 0, 0, 0, trung bình 0,25, vậy câu đầu nhận $+0{,}75$ và ba câu kia mỗi câu $-0{,}25$.
+Nó làm ước lượng bớt nhiễu nhiều. Giả sử cả nhóm đều đủ tám tiếng mà không câu nào vần, câu nào cũng 0,4 điểm. Không trừ gì thì cả 16 câu đều được đẩy lên, dù nhóm này không cho biết câu nào hơn câu nào. Trừ trung bình thì mọi hệ số bằng 0 và mô hình đứng yên, đúng như nên thế. Còn với bốn câu ở trên, điểm là 1, 0, 0, 0, trung bình 0,25, nên câu đầu nhận $+0{,}75$ và ba câu kia mỗi câu $-0{,}25$.
 
-Còn $\log p$ của cả câu là tổng theo từng chữ, $\log p(y)=\sum_t\log p(y_t\mid y_1,\dots,y_{t-1})$. Cả câu chung một điểm, nên chữ nào trong câu cũng được đẩy như nhau, dù chỉ có tiếng thứ sáu là đáng khen.
+Trung bình của nhóm thì có tính cả $r_i$, nên nó vẫn dính tới $y_i$. Gọi $m_i$ là trung bình của 15 câu còn lại, thứ thật sự không dính, thì
+
+$$
+r_i-\bar r=r_i-\frac{r_i+15m_i}{16}=\frac{15}{16}\,(r_i-m_i) .
+$$
+
+Hai cách trừ chỉ khác nhau một hệ số $\frac{15}{16}$ chung cho mọi câu, nên hướng đi vẫn đúng.
+
+### Cả câu chung một điểm
+
+$\log p$ của cả câu là tổng theo từng chữ, $\log p(y)=\sum_t\log p(y_t\mid y_1,\dots,y_{t-1})$. Cả câu chung một điểm, nên chữ nào trong câu cũng nhân với cùng một hệ số, dù chỉ có tiếng thứ sáu là đáng khen.
 
 Ý này tên là *policy gradient*. So với trung bình của nhóm là cách [GRPO](https://arxiv.org/abs/2402.03300) làm, một trong những cách đang dùng để dạy mô hình lớn giải toán: cho nó giải một bài nhiều lần, lần nào đúng đáp số thì được thưởng.
+
+## Giữ nó gần bản gốc
+
+Hàm mất mát còn một phần nữa, để mô hình đừng chạy quá xa thứ tiếng nó đã học. Đó là [KL divergence](/vi/writing/entropy-cross-entropy-and-kl-divergence/) giữa mô hình đang học $p$ và bản gốc $p_0$, cộng qua mọi chữ trong câu:
+
+$$
+\text{KL}=\sum_t\sum_cp(c\mid y_{<t})\log\frac{p(c\mid y_{<t})}{p_0(c\mid y_{<t})}.
+$$
+
+Ví dụ ở một chỗ chỉ có hai chữ để chọn, bản gốc cho $(0{,}9;\ 0{,}1)$. Mô hình đang học mà vẫn cho $(0{,}9;\ 0{,}1)$ thì KL bằng 0. Nếu nó đổi thành $(0{,}5;\ 0{,}5)$ thì KL là $0{,}5\ln\frac{0{,}5}{0{,}9}+0{,}5\ln\frac{0{,}5}{0{,}1}\approx0{,}51$. Càng dồn xác suất vào những chữ mà bản gốc cho là hiếm thì KL càng lớn.
+
+Gộp lại, hàm mất mát cho câu thứ $i$ là
+
+$$
+L_i=-(r_i-\bar r)\log p(y_i)+\beta\,\text{KL}_i ,
+$$
+
+với $\beta$ là mức phạt. Phần kết quả sẽ thấy vì sao cần nó.
+
+Mỗi bước chạy mô hình hai lần. Lần đầu nó tự viết câu, không lưu gì để tính gradient. Lần hai nó đọc lại đúng những câu vừa viết để tính $\log p$ của từng chữ, và gradient đi qua lần này. Mình để `eval()` suốt lúc học: dropout tắt nên hai lần cho cùng xác suất, còn trọng số thì vẫn sửa được bình thường.
 
 ```python
 def mot_buoc(toi_uu, beta, de=8, ban=16):
@@ -175,13 +232,18 @@ def mot_buoc(toi_uu, beta, de=8, ban=16):
     toi_uu.step()
 ```
 
-Trong hàm mất mát còn một phần nữa là `kl`. Nó là [KL divergence](/vi/writing/entropy-cross-entropy-and-kl-divergence/) giữa mô hình đang học $p$ và bản gốc $p_0$, cộng qua mọi chữ trong câu:
+Mỗi bước lấy 8 đề, mỗi đề viết 16 câu, thành 128 câu dài 44 ký tự.
 
-$$
-\text{KL}=\sum_t\sum_cp(c\mid y_{<t})\log\frac{p(c\mid y_{<t})}{p_0(c\mid y_{<t})}.
-$$
+| Trong code | Cỡ | Là gì |
+| --- | --- | --- |
+| `r` | (8, 16) | điểm, mỗi hàng một nhóm |
+| `hon` | (128, 1) | $r_i-\bar r$ của từng câu |
+| `logp` | (128, 44, số chữ) | log xác suất của mọi chữ ở mọi chỗ |
+| `da_viet` | (128, 44) | chỉ lấy log xác suất của chữ đã viết |
+| `kl` | (128, 44) | KL ở từng chỗ |
+| `giu` | (128, 44) | mặt nạ, bỏ phần sau dấu xuống dòng |
 
-Hai mô hình giống hệt nhau thì nó bằng 0. Mô hình càng dồn xác suất vào những chữ mà bản gốc cho là hiếm thì nó càng lớn. `beta` là mức phạt cho độ lệch đó. Phần dưới sẽ thấy vì sao cần nó.
+`gather` là phép nhặt: ở mỗi chỗ, trong cả bảng chữ, lấy đúng con số của chữ mà mô hình đã viết. Còn `n - 1` là vì muốn có xác suất của chữ đầu tiên trong câu tám thì phải nhìn vào đầu ra ở ký tự ngay trước nó, tức là dấu xuống dòng cuối đề.
 
 ## Kết quả
 
@@ -238,7 +300,7 @@ KL 0, 150       95%    45%      76%       9.31
 
 Với mức phạt 0,05, nó học được luật dễ. Câu đủ tám tiếng từ 41% lên 88%, còn vần vẫn là 6%, bằng với ghép bừa.
 
-Hạ mức phạt xuống năm lần thì vần lên 35%. Đổi lại, perplexity trên thơ thật tăng từ 4,89 lên 6,68, và cứ tám tiếng nó viết thì có một tiếng không có thật.
+Hạ mức phạt xuống năm lần thì vần lên 35%. Đổi lại, perplexity trên thơ thật tăng từ 4,89 lên 6,68, và cứ tám tiếng nó viết thì có một tiếng không hề có trong Truyện Kiều.
 
 Bỏ hẳn mức phạt thì hai con số được thưởng đẹp nhất bảng, 95% và 45%. Mình đọc thử nó viết gì.
 
@@ -265,7 +327,7 @@ KL 0
 
 Nó tìm ra một mẹo. Không chắc chữ nào sẽ rơi vào vị trí thứ sáu thì cứ rải vần ra khắp nơi: "mào tào xào", "tà tà tà rà". Mình chấm số tiếng và vần, nó làm đúng hai việc đó. Câu thơ có nghĩa hay không thì mình không chấm, nên nó bỏ.
 
-Chuyện này gọi là **reward hacking**, và đó là lý do cần `kl`. Mức phạt này giữ nó lại gần thứ tiếng nó đã học, đổi lại là học chậm hơn.
+Chuyện này gọi là **reward hacking**, và đó là lý do cần phần KL. Mức phạt này giữ nó lại gần thứ tiếng nó đã học, đổi lại là học chậm hơn.
 
 ## Giới hạn
 

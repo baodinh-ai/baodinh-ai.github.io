@@ -31,7 +31,7 @@ That combination is called **retrieval-augmented generation**, or RAG.
 
 ## One question
 
-The search is taken from that post unchanged. It merges the ranking by embeddings with the ranking by keywords, and lives in `search.py`.
+The search is taken from that post unchanged. It ranks the passages in two ways, by embeddings, meaning close in sense, and by shared keywords. Passages that stand high in both rankings come first. It lives in `search.py`: `search(question, k)` returns the positions of the top $k$ passages, and `passages[i][3]` is the text of passage $i$.
 
 ```python
 import torch
@@ -116,9 +116,13 @@ print("no reading:", sum(
 no reading: 1 / 24
 ```
 
-`has` only checks whether the answer appears somewhere in the reply, so a rambling reply with the right number still counts. With nothing to read, it gets one question out of 24.
+The two functions look messy, but the job is simple. `norm("48,842")` gives `48842`, so both ways of writing the number count as one. `has("13", "It has 13 bands")` is true and `has("13", "It has 130 bands")` is false, because another digit follows the 13.
+
+`has` only checks whether the answer appears somewhere in the reply, so a rambling reply with the right number still counts. It can also be fooled: if the answer is 13 and the model writes "not 13 but 4", that scores too. With replies as short as these, it's rare. With nothing to read, it gets one question out of 24.
 
 ## How many passages?
+
+In the file, the 24 questions with answers come first and the 6 without come last, so the code splits at position 24. The "found" column counts the questions whose answer appears in the passages handed over.
 
 ```python
 def refused(t):
@@ -152,13 +156,21 @@ for k in (1, 3, 5, 10):
 
 Three passages does best here. With one, the search misses six of the questions. With ten, the answer is among them every single time, and yet the score drops back to 18. For a small model, every extra passage is another place to get lost.
 
-The final number can be split into two parts. Let $R$ mean that the right passage was found:
+The final number has two stages behind it: the right passage has to be found, and then it has to be read correctly. Cross-counting the row for three passages, the 24 questions fall like this:
+
+| | Right answer | Wrong answer |
+| --- | --- | --- |
+| Found | 20 | 2 |
+| Not found | 0 | 2 |
+
+Let $R$ mean that the passage was found and $\bar R$ that it wasn't. It was found for 22 of the 24 questions, and 20 of those 22 were read correctly, so the share that was both found and read correctly is $\frac{22}{24}\times\frac{20}{22}$. The law of total probability adds up the two rows:
 
 $$
-P(\text{right})=P(R)\,P(\text{right}\mid R)+P(\bar R)\,P(\text{right}\mid\bar R).
+P(\text{right})=\underbrace{\tfrac{22}{24}}_{P(R)}\times\underbrace{\tfrac{20}{22}}_{P(\text{right}\mid R)}
++\underbrace{\tfrac2{24}}_{P(\bar R)}\times\underbrace{\tfrac02}_{P(\text{right}\mid\bar R)}=\frac{20}{24} .
 $$
 
-The second part is close to 0, since the model hardly gets anything right without reading. So with three passages, $P(R)=\frac{22}{24}$ and the share read correctly when the passage is there is about $\frac{20}{22}\approx91\%$. With ten, $P(R)=1$ but the share read correctly is $\frac{18}{24}=75\%$. More passages only pay off when the first factor gains more than the second loses.
+No question was answered correctly without its passage, so the second term is 0 and the final score is a product: the share found times the share read correctly. With three passages the share read correctly is $\frac{20}{22}\approx91\%$. With ten, everything is found, but only $\frac{18}{24}=75\%$ is read correctly. More passages only pay off when that product grows. Going from three to ten, the search gains a little and the reading loses more.
 
 The last column is about the questions this blog can't answer. One line in `RULES` tells the model to say so, and it does for 5 of the 6. The one that gets through is the capital of Australia. With three passages it ignores my instruction and answers from memory: Canberra, correct. With five it answers from memory again: Sydney.
 

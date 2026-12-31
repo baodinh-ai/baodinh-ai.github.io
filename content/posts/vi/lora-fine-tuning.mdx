@@ -31,7 +31,7 @@ visuals:
 
 [GPT nhỏ](/vi/writing/tiny-gpt/) chỉ đọc Truyện Kiều nên nó viết ra những câu nghe như thơ mà không có nghĩa. Mình có kết ở đó rằng nó cần đọc nhiều tiếng Việt trước rồi mới học Kiều. Qwen3-0.6B-Base thì đã đọc nhiều rồi. Giờ tới phần học Kiều.
 
-Cách quen thuộc là [fine-tune](/vi/writing/transfer-learning/): train tiếp cả mạng từ trọng số đã có. Với 596 triệu tham số thì mỗi tham số còn cần chỗ cho gradient và hai con số của Adam, cộng lại khoảng 7 GB, và học xong lại phải cất nguyên một mô hình 1,2 GB nữa.
+Cách quen thuộc là [fine-tune](/vi/writing/transfer-learning/): train tiếp cả mạng từ trọng số đã có. Với 596 triệu tham số thì mỗi tham số còn cần chỗ cho gradient và hai con số của Adam, ba số 4 byte, cộng lại khoảng 7 GB, và học xong lại phải cất nguyên một mô hình 1,2 GB nữa.
 
 ## Chỉ học phần chênh lệch
 
@@ -41,11 +41,29 @@ $$
 W' = W + s \cdot BA
 $$
 
-$B$ và $A$ là hai bảng rất mỏng. Bảng query của Qwen3 có 2048 × 1024 số, còn $B$ là 2048 × 8 và $A$ là 8 × 1024.
+$B$ và $A$ là hai bảng rất mỏng. Bảng query của Qwen3 có 2048 × 1024 số, còn $B$ là 2048 × 8 và $A$ là 8 × 1024. Hệ số $s$ chỉnh độ lớn của phần cộng thêm. Mình chọn trước $s=2$ và giữ nguyên, chỉ $A$ và $B$ được học.
 
 <Visual id="hai-bang-mong" />
 
-Con số 8 gọi là **hạng** (rank). Tích của hai bảng này cũng lớn bằng $W$, nhưng nó chỉ thay đổi được $W$ theo 8 hướng. Viết $BA=\sum_{i=1}^{8}b_ia_i^\top$, với $b_i$ là cột của $B$ và $a_i^\top$ là hàng của $A$, thì thấy: đầu vào $x$ được đo theo 8 hướng $a_i$, và mỗi số đo được trả ra theo một hướng $b_i$. Với bảng cỡ $m\times n$ và hạng $r$, số tham số là $r(m+n)$ thay vì $mn$. Ở bảng query là $8\times3072=24{.}576$, so với gần 2,1 triệu. Ý của LoRA là để làm quen một việc mới thì chừng đó hướng thường đã đủ.
+Con số 8 gọi là **hạng** (rank). Để thấy hạng nghĩa là gì, thử với hạng 1 và những bảng thật nhỏ:
+
+$$
+A=\begin{pmatrix}1&2\end{pmatrix},\qquad
+B=\begin{pmatrix}3\\4\end{pmatrix},\qquad
+BA=\begin{pmatrix}3&6\\4&8\end{pmatrix}.
+$$
+
+Cho $x=(2,1)^\top$ đi qua thì $Ax=1\cdot2+2\cdot1=4$, rồi $B(Ax)=4\cdot(3,4)^\top=(12,16)^\top$. Đổi $x$ thành $(0,1)^\top$ thì $Ax=2$ và kết quả là $(6,8)^\top$. $x$ là gì thì kết quả cũng nằm trên đường thẳng theo hướng $(3,4)$, chỉ dài ngắn khác nhau. $A$ đo đầu vào ra một con số, còn $B$ quyết định con số đó đẩy đầu ra về hướng nào.
+
+Hạng 8 là tám cặp như vậy cộng lại. Gọi $b_i$ là cột thứ $i$ của $B$ và $a_i^\top$ là hàng thứ $i$ của $A$:
+
+$$
+BAx=\sum_{i=1}^{8}(a_i^\top x)\,b_i .
+$$
+
+Vậy tích $BA$ lớn bằng $W$ nhưng chỉ đẩy được đầu ra theo nhiều nhất 8 hướng. Với bảng cỡ $m\times n$ và hạng $r$, số tham số là $r(m+n)$ thay vì $mn$. Ở bảng query là $8\times3072=24{.}576$, so với gần 2,1 triệu. Ý của LoRA là để làm quen một việc mới thì chừng đó hướng thường đã đủ.
+
+Gắn vào mạng có sẵn thì làm như bọc một món đồ: lấy lớp query cũ ra, đặt nó vào trong lớp `LoRA` rồi để lớp `LoRA` vào đúng chỗ cũ. Hàm `gan_lora` khóa mọi trọng số trước, rồi mới bọc, nên cuối cùng chỉ có $A$ và $B$ là được học. Mình bọc query và value, lựa chọn hay gặp nhất.
 
 ```python title="lora.py"
 import torch
@@ -72,14 +90,30 @@ def gan_lora(m, ten=("q_proj", "v_proj"), r=8):
     return [p for p in m.parameters() if p.requires_grad]
 ```
 
+Trong công thức $x$ là vector cột, còn trong PyTorch mỗi token là một hàng, nên $BAx$ viết thành `x @ A.T @ B.T`.
+
 `B` bắt đầu bằng 0 nên lúc mới gắn, phần cộng thêm bằng 0 và mô hình chưa đổi gì.
 
-Vậy sao không cho cả hai bằng 0? Gọi $G=\frac{\partial L}{\partial W'}$ là gradient của bảng đầy đủ. Theo [quy tắc chuỗi](/vi/writing/backpropagation/),
+Vậy sao không cho cả hai bằng 0? Gọi $G=\frac{\partial L}{\partial W'}$ là gradient của bảng đầy đủ, mỗi ô $G_{ij}$ cho biết loss đổi bao nhiêu khi $W'_{ij}$ nhích lên. $W$ thì bị khóa nhưng $W'$ vẫn đổi theo $A$ và $B$. ($G$ chỉ để viết công thức. PyTorch tính thẳng gradient của $A$ và $B$, không tạo ra cả bảng này.) Viết từng ô của $W'$ ra:
+
+$$
+W'_{ij}=W_{ij}+s\sum_kB_{ik}A_{kj} .
+$$
+
+Con số $B_{ik}$ có mặt ở mọi ô của hàng $i$, và ở ô $(i,j)$ nó được nhân với $sA_{kj}$. Theo [quy tắc chuỗi](/vi/writing/backpropagation/), cộng ảnh hưởng qua mọi ô đó lại:
+
+$$
+\frac{\partial L}{\partial B_{ik}}=\sum_jG_{ij}\,sA_{kj}=s\,(GA^\top)_{ik} .
+$$
+
+Làm y như vậy với $A_{kj}$, con số có mặt ở mọi ô của cột $j$, thì được cả hai công thức:
 
 $$
 \frac{\partial L}{\partial B}=s\,GA^\top,\qquad
 \frac{\partial L}{\partial A}=s\,B^\top G .
 $$
+
+Kích thước cũng khớp: $G$ cỡ $2048\times1024$ nhân $A^\top$ cỡ $1024\times8$ ra $2048\times8$, đúng cỡ của $B$.
 
 $B=0$ thì gradient của $A$ bằng 0, nhưng gradient của $B$ thì không, nên bước đầu tiên $B$ nhúc nhích và từ bước hai cả hai cùng học. Nếu $A$ cũng bằng 0 thì cả hai gradient đều bằng 0 và không bao giờ có gì xảy ra.
 
@@ -183,6 +217,8 @@ người sống thế tục thế tục,
 
 ## Học 150 bước
 
+Mỗi bước lấy ngẫu nhiên 4 đoạn dài 129 token, dùng 128 token đầu để đoán 128 token sau. 150 bước là gần 77 nghìn lần đoán trên 33 nghìn token, nên mỗi chỗ trong thơ được gặp hơn hai lần.
+
 ```python
 torch.manual_seed(0)
 toi_uu = torch.optim.AdamW(tham_so, lr=3e-4, weight_decay=0)
@@ -210,7 +246,7 @@ bước  Kiều  blog
 
 Cả lượt này mất khoảng 15 phút trên CPU. Perplexity trên Kiều thấp nhất ở bước 100 rồi nhích lên, dấu hiệu nó bắt đầu học thuộc những câu đã thấy. Lần đầu mình để learning rate `1e-3`, tới bước 200 con số này đã quay lên 4,39.
 
-Cột bên phải thì chỉ có đi lên, từ 2,76 tới 3,59. Càng quen với Kiều, nó càng đọc kém văn của thế kỷ này. Chỉ học 0,19% số tham số mà vẫn quên được.
+Cột bên phải thì chỉ có đi lên, từ 2,76 tới 3,59. Càng quen với Kiều, nó càng đoán kém trên các bài blog này. Bảng $W$ bị khóa nên không có gì trong đó bị xóa. Nhưng phần cộng thêm $BA$ có mặt ở mọi câu mô hình đọc, kể cả những câu chẳng liên quan gì tới thơ, và nó kéo dự đoán về phía Kiều. Tháo LoRA ra thì mô hình lại y như cũ.
 
 ```python
 tho = viet()
@@ -234,7 +270,7 @@ Nửa truyền xuống hòe, nửa nước xanh trường.
 
 Từ 48% lên 64% số câu đúng 6 hoặc 8 tiếng, và không câu nào chép nguyên. Chữ nào cũng là chữ thật, có những câu đọc lên gần như hiểu được, điều GPT nhỏ không làm nổi.
 
-Vần thì chỉ được 3%, trong khi GPT nhỏ được 13%. Mình đoán là do token. GPT nhỏ viết từng ký tự nên thấy "ta" và "là" cùng kết thúc bằng "a", còn với Qwen thì đó là hai con số chẳng liên quan gì nhau.
+Vần thì chỉ được 3%, trong khi GPT nhỏ được 13%. Mình đoán là do token. GPT nhỏ viết từng ký tự nên thấy "ta" và "xa" cùng kết thúc bằng "a", còn với Qwen thì đó là hai con số chẳng liên quan gì nhau.
 
 ## Gộp lại
 

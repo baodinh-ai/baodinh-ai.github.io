@@ -35,7 +35,7 @@ Giờ mình có đủ đồ để thử cả hai trên cùng một mô hình và
 
 ## Cho nó học thuộc blog
 
-Mình gắn [LoRA](/vi/writing/lora-fine-tuning/) vào Qwen3-0.6B và cho nó đọc cả 53 bài. `hoi_blog.py` là phần hỏi, tìm và chấm của bài trước.
+Mình gắn [LoRA](/vi/writing/lora-fine-tuning/) vào Qwen3-0.6B và cho nó đọc cả 53 bài. Nó học đúng kiểu của một mô hình Base, đọc nguyên văn bài viết và đoán token tiếp theo. Nó không được xem câu hỏi nào trong 24 câu kia. `hoi_blog.py` là phần hỏi, tìm và chấm của bài trước.
 
 ```python
 import random
@@ -56,6 +56,8 @@ print(f"{len(ids):,} token, một vòng {len(ids) // 512} bước")
 ```text
 80,545 token, một vòng 157 bước
 ```
+
+Mỗi bước lấy 4 đoạn, mỗi đoạn 128 token, tức là 512 token, nên cả blog hết 157 bước. Trong code ở dưới, `lech` dời chỗ cắt đoạn đi một chút ở mỗi vòng, để không phải vòng nào cũng cắt câu ở đúng những chỗ cũ.
 
 Mình đo ba thứ lúc chưa học, sau vòng đầu và sau vòng ba: hỏi thẳng được mấy câu, hỏi kèm RAG được mấy câu, và perplexity trên [một bài blog nó chưa đọc](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/fine-tuning-or-retrieval/bai_moi.txt).
 
@@ -137,17 +139,25 @@ Vì sao cần tập test? Bài này không chỉ nói về lý do. Mình thử m
 Vì sao cần tập test? Bài này
 ```
 
-Đọc lên thì đúng là giọng blog này: "mình thử một cách khác", rồi mấy căn nhà, rồi chia train với test. Câu đầu của phần overfitting còn gần đúng. Sau đó thì nó cứ thử đi thử lại trên 10 căn nhà.
+Đọc lên thì đúng là giọng blog này: "mình thử một cách khác", rồi mấy căn nhà, rồi chia train với test. Câu đầu của phần overfitting còn gần đúng (nói cho đủ thì đó là học tốt trên tập train mà kém trên dữ liệu mới). Sau đó thì nó cứ thử đi thử lại trên 10 căn nhà.
 
 Lúc học, mô hình được thưởng khi đoán trúng token tiếp theo. Giọng văn lặp lại ở câu nào cũng có, nên nó học được ngay. Còn chuyện bộ tin nhắn SMS có 403 dòng trùng thì cả 53 bài chỉ nhắc đúng một lần, đoán sai cũng chẳng mất bao nhiêu.
 
-Tính ra số thì rõ. Loss là trung bình trên 80.545 token. Giả sử mô hình nâng xác suất của đúng token "403" từ 0,01 lên 0,9, loss chỉ giảm
+Thử tính ra số. Loss là trung bình trên khoảng 80.545 token. Giả sử mô hình nâng xác suất của đúng token "403" từ 0,01 lên 0,9. Loss của riêng token đó giảm từ $-\log0{,}01\approx4{,}6$ xuống $-\log0{,}9\approx0{,}1$, tức là giảm nhiều. Nhưng chia đều ra cả blog thì loss chỉ giảm
 
 $$
 \frac{\log0{,}9-\log0{,}01}{80{.}545}\approx\frac{4{,}5}{80{.}545}\approx0{,}00006 .
 $$
 
-Trong khi đó, perplexity trên bài mới từ 57,3 xuống 35,4 nghĩa là mỗi token bớt được $\log\frac{57{,}3}{35{,}4}\approx0{,}48$, chỉ nhờ quen giọng. Gradient descent đi theo hướng loss giảm nhanh nhất, nên nó học giọng văn trước.
+Giờ lấy một kiểu nói lặp lại 1.000 lần trong blog, và mỗi lần xác suất của token đúng chỉ tăng từ 0,1 lên 0,2. Loss giảm
+
+$$
+\frac{1000\times\log2}{80{.}545}\approx0{,}0086 ,
+$$
+
+gấp khoảng 150 lần, dù ở mỗi chỗ mô hình chỉ khá lên một chút. Gradient cũng là trung bình qua mọi token, $\nabla L=\frac1N\sum_i\nabla\ell_i$. Một kiểu nói lặp lại nghìn lần góp vào tổng đó nghìn số hạng kéo về gần cùng một hướng, còn con số 403 góp đúng một. Mình nghĩ đó là lý do nó học giọng văn trước.
+
+Perplexity trên bài mới cũng khớp với chuyện này. Perplexity là $e^L$ nên $L$ là log của perplexity: từ $\log57{,}3\approx4{,}05$ xuống $\log35{,}4\approx3{,}57$, mỗi token bớt được 0,48, trên một bài mà nó chưa đọc chữ nào. Phần khá lên đó hẳn đến từ những thứ nhiều bài cùng có: giọng văn, từ vựng, chủ đề, cách sắp xếp.
 
 ## Khi bài viết thay đổi
 
@@ -175,7 +185,7 @@ trước: Bộ Fashion-MNIST có 70.000 ảnh.
 sau:   Bộ Fashion-MNIST có 90.000 ảnh.
 ```
 
-Mình tắt LoRA để về lại mô hình gốc, rồi sửa một con số trong blog. Lần hỏi sau nó trả lời theo con số mới, vì nó đọc bài viết ngay lúc được hỏi.
+Mình tắt LoRA để về lại mô hình gốc, rồi cố tình sửa sai một con số trong bản sao của blog. (Fashion-MNIST thật có 70.000 ảnh.) Lần hỏi sau nó trả lời theo con số mới, vì nó đọc bài viết ngay lúc được hỏi. Ở đây mình không tính lại embedding, vì đổi một con số thì đoạn văn vẫn nói về chuyện cũ. Nếu viết lại cả đoạn thì phải tính lại vector của riêng đoạn đó.
 
 Với cách học thuộc thì phải dạy lại, và cũng không có gì bảo đảm con số cũ đã biến mất. Mà bài trên blog thì viết xong vẫn còn sửa.
 

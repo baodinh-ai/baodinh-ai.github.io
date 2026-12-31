@@ -65,7 +65,7 @@ Sau "Hà Nội là thủ đô của nước", năm token đã chiếm hết 90% 
 
 ## Bốn cái núm
 
-- **Nhiệt độ** $T$ chia mọi điểm số trước khi qua softmax, như ở [bài mô hình ngôn ngữ](/vi/writing/neural-language-models/). $T$ nhỏ thì token cao càng cao, $T = 0$ là luôn lấy token đứng đầu, gọi là **greedy**.
+- **Nhiệt độ** $T$ chia mọi điểm số trước khi qua softmax, như ở [bài mô hình ngôn ngữ](/vi/writing/neural-language-models/). $T$ nhỏ thì token cao càng cao, $T$ càng gần 0 thì càng dồn hết vào token đứng đầu. Không chia cho 0 được, nên $T=0$ được quy ước là luôn lấy token đó, gọi là **greedy**.
 - **Top-k** chỉ giữ $k$ token đứng đầu.
 - **Top-p** giữ vừa đủ token để tổng xác suất đạt $p$. Chỗ chắc thì còn vài token, chỗ phân vân thì còn vài trăm.
 - **Min-p** bỏ những token có xác suất nhỏ hơn một phần nào đó của token đứng đầu.
@@ -74,18 +74,24 @@ Thử với năm token có xác suất 0,50; 0,25; 0,15; 0,07; 0,03.
 
 | Cách | Còn lại | Sau khi chia lại |
 | --- | --- | --- |
-| $T=0{,}5$ | cả năm | 0,73; 0,18; 0,07; 0,01; 0,00 |
+| $T=0{,}5$ | cả năm | 0,734; 0,183; 0,066; 0,014; 0,003 |
 | top-k với $k=2$ | hai | 0,67; 0,33 |
 | top-p với $p=0{,}8$ | ba, vì $0{,}50+0{,}25$ chưa đủ | 0,56; 0,28; 0,17 |
 | min-p 0,1 | bốn, bỏ dưới $0{,}1\times0{,}50$ | 0,52; 0,26; 0,15; 0,07 |
 
-Dòng đầu tính được từ chính các xác suất: chia điểm số cho $T$ rồi lấy softmax thì cũng bằng nâng xác suất lên lũy thừa $1/T$ rồi chia lại cho tổng,
+Dòng đầu tính được từ chính các xác suất, không cần biết điểm số $z$. Gọi $Z=\sum_je^{z_j}$ thì $p_i=e^{z_i}/Z$. Nâng lên lũy thừa $1/T$:
 
 $$
-p_i^{(T)}=\frac{e^{z_i/T}}{\sum_je^{z_j/T}}=\frac{p_i^{1/T}}{\sum_jp_j^{1/T}} .
+p_i^{1/T}=\frac{e^{z_i/T}}{Z^{1/T}} .
 $$
 
-Với $T=0{,}5$ là bình phương từng số. Các cách còn lại giữ một tập $S$ rồi chia cho tổng xác suất của $S$.
+Mẫu $Z^{1/T}$ giống nhau cho mọi token, nên khi chia cho tổng thì nó mất đi:
+
+$$
+\frac{p_i^{1/T}}{\sum_jp_j^{1/T}}=\frac{e^{z_i/T}}{\sum_je^{z_j/T}}=p_i^{(T)} .
+$$
+
+Vế phải đúng là softmax của điểm số đã chia cho $T$. Với $T=0{,}5$ thì chỉ cần bình phương từng số: $0{,}25;\ 0{,}0625;\ 0{,}0225;\ 0{,}0049;\ 0{,}0009$, cộng lại được 0,3408, và $0{,}25/0{,}3408\approx0{,}734$. Các cách còn lại giữ một tập $S$ rồi chia cho tổng xác suất của $S$.
 
 ```python
 def chon(z, T=1.0, top_k=0, top_p=1.0, min_p=0.0):
@@ -100,7 +106,17 @@ def chon(z, T=1.0, top_k=0, top_p=1.0, min_p=0.0):
     return i.gather(-1, torch.multinomial(p, 1))
 ```
 
-Sau khi bỏ bớt, `torch.multinomial` tự chia lại tỉ lệ cho những token còn lại rồi bốc thăm.
+Dòng khó đọc nhất là dòng của top-p. `p.cumsum(-1)` là tổng cộng dồn tính cả token đang xét, trừ đi `p` thì còn tổng của những token đứng trên nó. Với $p=0{,}8$:
+
+| Token | 1 | 2 | 3 | 4 | 5 |
+| --- | --- | --- | --- | --- | --- |
+| Xác suất | 0,50 | 0,25 | 0,15 | 0,07 | 0,03 |
+| Cộng dồn | 0,50 | 0,75 | 0,90 | 0,97 | 1,00 |
+| Tổng phía trên | 0 | 0,50 | 0,75 | 0,90 | 0,97 |
+
+Token bị bỏ khi phía trên nó đã đủ 0,8, tức là token 4 và 5. Token 3 được giữ vì trước nó mới có 0,75.
+
+Sau khi bỏ bớt, `torch.multinomial` tự chia lại tỉ lệ cho những token còn lại rồi bốc thăm. Nó trả về vị trí trong danh sách đã xếp hạng, nên phải tra ngược lại bằng `i.gather`. Ví dụ ba token mã 0, 1, 2 có xác suất 0,2; 0,5; 0,3. Xếp lại thì `p` là 0,5; 0,3; 0,2 còn `i` là 1, 2, 0. Bốc trúng vị trí thứ hai tức là token có mã 2.
 
 ## Nghe thử
 
@@ -139,13 +155,13 @@ Vậy làm thế
 [T = 0,8, top-p 0,9] Hôm qua mình đi chợ và thấy một tấm ảnh ấn tượng về một bức tranh vẽ Khi nào 1 người ta bị bắt chước , bao nhiêu thì bị bắt chước . Ảnh được chụp ở Quảng Trị, ngày 26 tháng 6 năm 1940. Khi
 ```
 
-Hàm này nhận nhiều câu mở cùng lúc nên phải đệm cho dài bằng nhau, và `che` cho mô hình biết chỗ nào là đệm. `kho` thì để [bài sau](/vi/writing/kv-cache/) nói.
+Hàm này nhận nhiều câu mở cùng lúc nên phải đệm cho dài bằng nhau, và `che` cho mô hình biết chỗ nào là đệm. Lượt đầu mô hình đọc cả câu mở, từ lượt hai `x` chỉ còn đúng token vừa bốc, vì những gì đã đọc được giữ lại trong `kho`. [Bài sau](/vi/writing/kv-cache/) nói kỹ về cái kho đó.
 
 Bản greedy đọc trôi nhất nhưng cứ quanh quẩn với chiếc xe hơi. Bản $T = 1$ thì có hươu sữa, có khách trader. Bản thứ ba nằm giữa, dù chuyện cũng chẳng đi tới đâu. Mô hình 0,6 tỉ tham số chưa đủ để kể chuyện, nhưng đủ để thấy khác biệt giữa ba cách.
 
 ## Đếm
 
-Đọc ba đoạn thì dễ bị ấn tượng nhất thời. Mình cho mỗi cách viết 20 đoạn từ bốn câu mở (greedy chỉ có bốn, vì chạy lại cũng ra y như cũ), rồi đo hai thứ: bao nhiêu cụm bốn token đã xuất hiện trước đó trong cùng đoạn, và trung bình mỗi token được chọn có xác suất bao nhiêu. Trung bình ở đây là trung bình nhân, $\exp\bigl(\frac1n\sum_t\log p_t\bigr)$, tức là nghịch đảo của perplexity.
+Đọc ba đoạn thì dễ bị ấn tượng nhất thời. Mình cho mỗi cách viết 20 đoạn từ bốn câu mở (greedy chỉ có bốn, vì chạy lại cũng ra y như cũ), rồi đo hai thứ: bao nhiêu cụm bốn token đã xuất hiện trước đó trong cùng đoạn (trong `A B C D A B C D` có năm cụm bốn token liền nhau, cụm cuối trùng cụm đầu, nên tỷ lệ lặp là 20%), và trung bình mỗi token được chọn có xác suất bao nhiêu. Trung bình ở đây là trung bình nhân, $\exp\bigl(\frac1n\sum_t\log p_t\bigr)$, tức là nghịch đảo của perplexity. Hai token được 0,9 và 0,1 thì trung bình nhân là $\sqrt{0{,}09}=0{,}3$. $p_t$ luôn là xác suất gốc của mô hình, trước khi chỉnh nhiệt độ hay cắt đuôi, để các cách được chấm bằng cùng một thước.
 
 ```python
 def lap(ids, n=4):         # tỷ lệ cụm n token đã gặp rồi
@@ -180,7 +196,7 @@ top-p 0,9    2%   0.08
 min-p 0,1    6%   0.24
 ```
 
-Greedy lặp nhiều nhất, 24%. Chuyện này tự nuôi nó: một cụm vừa viết ra làm cho chính cụm đó dễ xuất hiện lần nữa, và greedy thì không có cách nào thoát ra. Chỉ cần $T = 0{,}7$ là còn 8%.
+Greedy lặp nhiều nhất, 24%. Chuyện này tự nuôi nó: một cụm vừa viết ra làm cho chính cụm đó dễ xuất hiện lần nữa, và greedy cứ lấy token dễ nhất nên rất khó thoát ra. Chỉ cần $T = 0{,}7$ là còn 8%.
 
 Ở đầu kia, $T = 1$ gần như không lặp nhưng token trung bình chỉ có xác suất 4%. Mỗi token hiếm thì vô hại. Nhưng có hơn 150 nghìn token, phần đuôi cộng lại không nhỏ, và chỉ cần trúng một token lạc quẻ là cả đoạn sau phải viết tiếp theo nó. Ba cách cắt đuôi đều nâng con số này lên ít nhất gấp đôi mà vẫn ít lặp hơn $T = 0{,}7$.
 
@@ -210,7 +226,7 @@ lệch lớn nhất: 0.0000
 khác nhau từ token: 84
 ```
 
-Ở token đầu tiên hai lần cho điểm số giống hệt nhau. Tới token thứ 84 thì hai bài viết rẽ sang hai hướng. Tính một câu và tính tám câu đi qua các phép nhân ma trận chia khối khác nhau, thứ tự cộng khác nhau, nên lệch ở những chữ số cuối. Phép cộng trong máy không có tính kết hợp: gõ `(0.1 + 0.2) + 0.3 == 0.1 + (0.2 + 0.3)` vào Python thì được `False`. Bình thường chẳng sao, nhưng khi hai token đứng đầu gần bằng nhau thì chừng đó đủ để đổi ngôi.
+Ở token đầu tiên, điểm số của hai lần giống nhau tới bốn chữ số. Tới token thứ 84 thì hai bài viết rẽ sang hai hướng. Tính một câu và tính tám câu có thể đi qua các phép nhân ma trận chia khối khác nhau. Thứ tự cộng khác nhau thì kết quả lệch ở những chữ số cuối. Phép cộng trong máy không có tính kết hợp: gõ `(0.1 + 0.2) + 0.3 == 0.1 + (0.2 + 0.3)` vào Python thì được `False`. Bình thường chẳng sao, nhưng khi hai token đứng đầu gần bằng nhau thì chừng đó đủ để đổi ngôi.
 
 Một dịch vụ chạy câu hỏi của bạn chung lượt với câu hỏi của người khác cũng vậy. Đặt nhiệt độ bằng 0 thì bớt ngẫu nhiên đi nhiều, chứ không bảo đảm lần nào cũng như nhau.
 

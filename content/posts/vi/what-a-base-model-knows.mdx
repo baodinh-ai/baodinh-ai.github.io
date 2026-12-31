@@ -77,20 +77,44 @@ MLP của 28 khối: 264,241,152
 tổng: 596,049,920
 ```
 
-Những con số này đếm lại được. Embedding là $151{.}936\times1024$. Trong một khối, bốn ma trận của attention có $1024\times2048$, $1024\times1024$, $1024\times1024$ và $2048\times1024$ số, vì có 16 đầu query mà chỉ có 8 đầu key và value, mỗi đầu 128 chiều. MLP là ba ma trận $1024\times3072$. Lớp ra thì không thấy đâu, vì nó dùng chung bảng với embedding: điểm của một token là tích vô hướng giữa vector cuối và hàng của token đó.
+Những con số này đếm lại được. Embedding có một hàng cho mỗi token, nên là $151{.}936\times1024$. MLP của một khối là ba ma trận, hai cái $1024\times3072$ và một cái $3072\times1024$.
+
+Attention thì khác GPT nhỏ một chút. Có 16 đầu query, mỗi đầu 128 chiều, nhưng chỉ có 8 đầu key và 8 đầu value: cứ hai đầu query dùng chung một cặp key và value. Giống hai người cùng tra một cuốn danh bạ. Đầu 1 dùng $Q_1,K_1,V_1$, đầu 2 dùng $Q_2,K_1,V_1$. Hai query khác nhau nên chú ý vào những chỗ khác nhau, và mỗi đầu vẫn cho ra vector 128 chiều của riêng nó. Cách này tên là *grouped-query attention*, và nó tiết kiệm bộ nhớ lúc chạy, như [bài về KV cache](/vi/writing/kv-cache/) sẽ cho thấy.
+
+| Ma trận | Cỡ | Vì sao |
+| --- | --- | --- |
+| $W_Q$ | $1024\times2048$ | 16 đầu, mỗi đầu 128 |
+| $W_K$ | $1024\times1024$ | 8 đầu, mỗi đầu 128 |
+| $W_V$ | $1024\times1024$ | 8 đầu, mỗi đầu 128 |
+| lớp ra | $2048\times1024$ | ghép 16 đầu rồi đưa về 1024 |
+
+Cộng bốn ma trận rồi nhân 28 khối được 176.160.768. Phần lẻ còn lại là của mấy lớp chuẩn hóa.
+
+Lớp ra ở cuối mạng thì không thấy đâu, vì nó dùng chung bảng với embedding: điểm của một token là tích vô hướng giữa vector cuối và hàng của token đó.
 
 596 triệu tham số, gấp khoảng 700 lần GPT nhỏ. Mỗi khối vẫn gồm attention rồi MLP, cái nào cũng có chuẩn hóa ở trước và đường tắt ở ngoài, đúng như [bài Transformer](/vi/writing/transformer/).
 
 <Visual id="hai-mo-hinh" />
 
-Có vài chi tiết đã thay. LayerNorm thành RMSNorm, chỉ chia cho độ lớn mà không trừ trung bình. MLP có thêm một cổng để tự tắt bớt đầu ra. Bảng vị trí thì biến mất: mỗi vector query và key được xoay đi một góc tùy chỗ đứng, nên tích của chúng chỉ phụ thuộc vào khoảng cách giữa hai token. Cách này tên là RoPE, đã nói ở [bài Transformer](/vi/writing/transformer/). Hai thứ kia viết ra là
+### Ba chi tiết đã thay
+
+**Bảng vị trí biến mất.** Mỗi vector query và key được xoay đi một góc tùy chỗ đứng, nên vị trí chỉ ảnh hưởng tới tích của chúng qua khoảng cách giữa hai token. Cách này tên là RoPE, đã nói ở [bài Transformer](/vi/writing/transformer/).
+
+**LayerNorm thành RMSNorm**, chỉ chia cho độ lớn mà không trừ trung bình:
 
 $$
-\text{RMSNorm}(x)=\gamma\odot\frac{x}{\sqrt{\frac1d\sum_jx_j^2}},\qquad
-\text{MLP}(x)=\bigl(\text{SiLU}(xW_1)\odot xW_2\bigr)W_3,
+\text{RMSNorm}(x)=\gamma\odot\frac{x}{\sqrt{\frac1d\sum_jx_j^2}} .
 $$
 
-với $\text{SiLU}(z)=z\,\sigma(z)$. Phần $\text{SiLU}(xW_1)$ là cái cổng, nhân vào từng số của $xW_2$. Vì có hai ma trận đi lên nên mỗi khối cần ba ma trận chứ không phải hai.
+Lấy $x=(3,4)$. Trung bình của bình phương là $\frac{9+16}2=12{,}5$, căn ra khoảng 3,54, nên $x$ thành $(0{,}85;\ 1{,}13)$. $\gamma$ là một dãy số học được, để mạng tự phóng to thu nhỏ từng chiều. (Trong code còn cộng một số rất nhỏ vào dưới dấu căn để khỏi chia cho 0.)
+
+**MLP có thêm một cái cổng.** MLP cũ đi lên, qua hàm kích hoạt, rồi đi xuống. MLP này đi lên hai lần, bằng hai ma trận khác nhau:
+
+$$
+a=\text{SiLU}(xW_1),\qquad b=xW_2,\qquad y=(a\odot b)\,W_3 .
+$$
+
+$x$ có 1024 số, $a$ và $b$ mỗi cái 3072 số, $y$ lại là 1024. Hàm $\text{SiLU}(z)=z\,\sigma(z)$ gần bằng 0 khi $z$ rất âm và gần bằng $z$ khi $z$ lớn. Vì $a$ nhân vào từng số của $b$ nên chỗ nào $a$ gần 0 thì số tương ứng của $b$ bị tắt. Hai ma trận đi lên cộng một ma trận đi xuống là ba, đúng như đã đếm.
 
 ## Nó đoán token tiếp theo
 
@@ -162,15 +186,17 @@ Trả lời: Hà Nội
 C
 ```
 
-Một ví dụ là đủ để nó hiểu khuôn. Nó trả lời đúng Nhật Bản rồi tự ra đề, tự trả lời tiếp, và chép luôn Hà Nội vào Trung Quốc. Nó không có khái niệm đúng sai, chỉ có chữ nào nghe hợp với chữ trước.
+Một ví dụ là đủ để nó hiểu khuôn. Nó trả lời đúng Nhật Bản rồi tự ra đề, tự trả lời tiếp, và chép luôn Hà Nội vào Trung Quốc. Nó được dạy để đoán chữ nào hợp với chữ trước, và chữ nghe hợp thì chưa chắc đúng.
 
 ## So với GPT nhỏ
 
-GPT nhỏ được perplexity 4,89 trên 300 câu cuối Truyện Kiều. Mô hình này dùng token chứ không dùng ký tự, nên muốn so thì phải chia tổng loss cho số ký tự. Làm vậy là hợp lệ, vì xác suất của cả văn bản không phụ thuộc vào việc mình đếm nó bằng đơn vị nào. Nếu văn bản có $T$ token và $C$ ký tự thì
+GPT nhỏ được perplexity 4,89 trên 300 câu cuối Truyện Kiều. Mô hình này dùng token chứ không dùng ký tự, nên muốn so thì phải chia tổng loss cho số ký tự. Làm vậy là hợp lệ. Mô hình cho cả văn bản một xác suất $P=p_1p_2\cdots p_T$. Con số đó giữ nguyên, chỉ khác là lấy trung bình trên $T$ token hay trên $C$ ký tự:
 
 $$
 \text{PP}_{\text{char}}=\exp\Bigl(-\frac1C\sum_{t=1}^{T}\log p_t\Bigr)=\bigl(\text{PP}_{\text{token}}\bigr)^{T/C}.
 $$
+
+Ví dụ một đoạn 10 ký tự được cắt thành 5 token, và perplexity trên mỗi token là 16. Tổng loss là $5\ln16$. Chia cho 10 ký tự rồi lấy mũ thì được $16^{5/10}=4$. Mỗi token gồm hai ký tự, phân vân giữa 16 khả năng cho cả hai cũng như phân vân giữa 4 khả năng cho mỗi ký tự.
 
 ```python
 @torch.no_grad()
@@ -268,15 +294,27 @@ for d in (32, 64, 128, 256):
 3,267,731 tham số: loss 1.858
 ```
 
-Mỗi lần to gấp khoảng bốn lần, loss lại giảm, nhưng giảm ít dần: 0,25 rồi 0,16 rồi 0,06. Với chừng ấy chữ và chừng ấy bước, mô hình lớn nhất chưa kịp dùng hết sức của nó. Làm mô hình to hơn chỉ đáng khi cho nó đọc nhiều hơn theo, nên một mô hình 596 triệu tham số mới phải đi cùng hàng nghìn tỉ token.
+Mỗi lần to gấp khoảng bốn lần, loss lại giảm, nhưng giảm ít dần: 0,25 rồi 0,16 rồi 0,06. Mình đoán với chừng ấy chữ và chừng ấy bước, mô hình lớn nhất chưa kịp dùng hết sức của nó. Muốn biết chắc thì phải đổi cả lượng chữ, tức là train rất nhiều lần.
 
-Nhóm làm Chinchilla ở DeepMind đã train hàng trăm mô hình rồi khớp ra một công thức cho loss theo số tham số $N$ và số token $D$:
+Nhóm làm Chinchilla ở DeepMind đã làm đúng việc đó. Mỗi lần train cho họ một bộ ba: số tham số $N$, số token đã đọc $D$ và loss $L$. Có hàng trăm bộ như vậy, họ chọn sẵn một dạng công thức rồi tìm các hệ số khớp nhất, giống hồi quy ở chương II:
 
 $$
 L(N,D)\approx1{,}69+\frac{406{,}4}{N^{0{,}34}}+\frac{410{,}7}{D^{0{,}28}} .
 $$
 
-Các hệ số này là của dữ liệu và token của họ, không dùng cho bốn mô hình ký tự ở trên được. Nhưng hình dạng thì giống. Giữ nguyên $D$ mà tăng $N$ thì chỉ phần thứ hai nhỏ đi, còn phần thứ ba đứng yên và loss chạm sàn. Phần đầu, 1,69, là chỗ khó đoán của chính ngôn ngữ, to đến mấy cũng không bớt được.
+Phần thứ hai nhỏ đi khi mô hình to ra, phần thứ ba nhỏ đi khi đọc nhiều hơn. Thử vài con số:
+
+| $N$ | $D$ | Phần theo $N$ | Phần theo $D$ | Loss |
+| --- | --- | --- | --- | --- |
+| 1 tỉ | 20 tỉ | 0,35 | 0,54 | 2,58 |
+| 10 tỉ | 20 tỉ | 0,16 | 0,54 | 2,39 |
+| 10 tỉ | 200 tỉ | 0,16 | 0,28 | 2,13 |
+
+Từ hàng đầu xuống hàng hai, mô hình to gấp mười mà phần theo $D$ đứng yên. To thêm nữa thì loss cũng không xuống dưới $1{,}69+0{,}54=2{,}23$ được. Muốn đi tiếp thì phải cho đọc nhiều hơn, như ở hàng ba. Vì vậy mô hình to luôn đi cùng nhiều chữ.
+
+Số mũ nhỏ cũng có nghĩa là tiến bộ rất đắt. Gấp đôi $N$ thì phần thứ hai chỉ còn $2^{-0{,}34}\approx79\%$.
+
+Con số 1,69 là mức sàn họ ước lượng được, coi như phần khó đoán của chính ngôn ngữ. Các hệ số này là của dữ liệu và token của họ, không dùng cho bốn mô hình ký tự ở trên được, chỉ hình dạng là giống.
 
 ## Giới hạn
 

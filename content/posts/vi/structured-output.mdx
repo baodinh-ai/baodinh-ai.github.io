@@ -91,7 +91,7 @@ print(ra[2])
 ```
 ````
 
-Đọc thì hiểu, nhưng `json.loads` không nhận vì có dấu ``` bọc ngoài. Mình viết hàm chấm: đúng khuôn là đọc được và có đủ ba khóa với giá trị là số hoặc null, rồi đếm từng khóa xem mấy tin đúng.
+Đọc thì hiểu, nhưng `json.loads` không nhận vì có dấu ``` bọc ngoài. Mình viết hàm chấm: đúng khuôn là đọc được, có đủ ba khóa theo đúng thứ tự mình dặn, với giá trị là số hoặc null, rồi đếm từng khóa xem mấy tin đúng.
 
 ```python
 KHOA = ["dien_tich", "phong_ngu", "gia_ty"]
@@ -165,20 +165,44 @@ Hai ví dụ làm được điều mà câu dặn không làm được. Dấu ``
 
 ## Chỉ cho chọn token hợp khuôn
 
-Mô hình viết từng token một, và [chọn token nào là việc của mình](/vi/writing/choosing-the-next-token/). Vậy ở mỗi bước chỉ cần bỏ qua những token làm hỏng khuôn. Gọi $u$ là phần đã viết và $\mathcal P$ là tập mọi đoạn đầu của các chuỗi đúng khuôn. Xác suất của token $i$ được sửa thành
+Mô hình viết từng token một, và [chọn token nào là việc của mình](/vi/writing/choosing-the-next-token/). Vậy ở mỗi bước chỉ cần bỏ qua những token làm hỏng khuôn.
+
+Giả sử đã viết tới `{"gia_ty": ` và mô hình cho ba token tiếp theo là `khoảng` 0,6, `7` 0,3 và `8` 0,1. Chỗ này phải là số nên `khoảng` bị loại. Hai token còn lại cộng được 0,4, chia lại cho đủ 1 thì `7` được $0{,}3/0{,}4=0{,}75$ và `8` được 0,25.
+
+Viết tổng quát thì cần ba ký hiệu. $u$ là phần đã viết, $ui$ là phần đó nối thêm token $i$, và $\mathcal P$ là tập mọi đoạn đầu của các chuỗi đúng khuôn, tức là những đoạn viết dở mà vẫn còn cứu được. $\mathbb 1[\dots]$ bằng 1 nếu điều trong ngoặc đúng và bằng 0 nếu sai. Xác suất của token $i$ được sửa thành
 
 $$
 p'(i\mid u)=\frac{p(i\mid u)\,\mathbb 1[\,ui\in\mathcal P\,]}{\sum_jp(j\mid u)\,\mathbb 1[\,uj\in\mathcal P\,]} .
 $$
 
-Token không hợp lệ nhận 0, các token còn lại chia lại cho đủ 1, giống lúc cắt đuôi ở top-p. Vì $u$ luôn nằm trong $\mathcal P$ nên bao giờ cũng còn đường đi tiếp.
+Tử số giữ nguyên xác suất của token hợp lệ và xóa token không hợp lệ, mẫu số là tổng của những gì còn lại, giống lúc cắt đuôi ở top-p.
 
-Khuôn được viết thành một biểu thức chính quy. Thư viện `regex` có chế độ `partial`, cho biết một đoạn viết dở có còn cơ hội trở thành chuỗi đúng khuôn hay không.
+Lượt đầu đưa cả đề bài vào mạng. Từ lượt sau, KV cache đã giữ phần cũ nên chỉ cần đưa token vừa chọn.
+
+Mình luôn lấy token cao nhất. Chia lại không làm đổi thứ hạng, nên code không cần tính $p'$: cứ đi từ token cao nhất xuống, gặp cái đầu tiên hợp khuôn thì lấy.
+
+Khuôn được viết thành một biểu thức chính quy, một cách tả hình dạng của chuỗi. Phần cho một con số đọc như sau:
+
+| Mẩu | Nghĩa |
+| --- | --- |
+| `0\|[1-9]\d{0,3}` | số 0, hoặc một tới bốn chữ số không bắt đầu bằng 0, vì JSON không nhận `007` |
+| `(\.\d{1,3})?` | có thể thêm dấu chấm và một tới ba chữ số nữa, `?` là có cũng được không cũng được |
+| `\|null` | hoặc là chữ `null` |
+
+Nó nhận `75`, `4.2` và `null`, và không nhận `18500` vì dài năm chữ số. Còn `4.` thì chưa đủ nhưng viết tiếp được thành `4.2`. Thư viện `regex` có chế độ `partial` để hỏi đúng điều đó: một đoạn viết dở có còn cơ hội trở thành chuỗi đúng khuôn hay không. Ví dụ đang viết giá và đã có `4.`:
+
+| Thử nối thêm | Được | Quyết định |
+| --- | --- | --- |
+| `}` | `4.}` | loại, sau dấu chấm phải có chữ số |
+| `2` | `4.2` | nhận, nhưng chưa xong |
+| `2}` | `4.2}` | nhận, và cả chuỗi đã xong |
+
+Số phòng ngủ thì mình chỉ cho một chữ số, đủ cho 20 tin này. Nhà mười phòng thì phải nới ra.
 
 ```python
 import regex
 
-SO = r"(\d{1,4}(\.\d{1,3})?|null)"
+SO = r"((0|[1-9]\d{0,3})(\.\d{1,3})?|null)"
 KHUON = regex.compile(
     r'\{"dien_tich": ' + SO + r', "phong_ngu": (\d|null)'
     r', "gia_ty": ' + SO + r"\}")
@@ -239,13 +263,27 @@ Penthouse 210 m², 4 phòng ngủ, hồ bơi riêng, 18 tỷ 500.
 
 Tin đầu cần nhân 5 với 16, tin thứ hai cần nhân 60 triệu với 90. Cả hai đều vượt sức nó khi phải trả lời ngay.
 
-Tin thứ ba đáng ngại hơn. Để tự do thì nó viết 18500, tức là 18.500 triệu, đúng số mà sai đơn vị. Khuôn của mình chỉ cho bốn chữ số nên 18500 bị cắt thành 1850. Một lỗi dễ thấy biến thành một con số trông hợp lý.
+Tin thứ ba đáng ngại hơn. Để tự do thì nó viết 18500, tức là 18.500 triệu, đúng số mà sai đơn vị. Khuôn của mình chỉ cho bốn chữ số, nên viết tới 1850 thì số 0 cuối không được nhận nữa, và con số dừng ở đó. Một lỗi dễ thấy biến thành một con số trông hợp lý.
 
-Nhiều tin khác cũng đúng các chữ số nhưng tính theo triệu. Nếu làm thật, mình sẽ hỏi giá theo triệu rồi chia cho 1.000 bằng code, để mô hình chỉ phải chép.
+Nhiều tin khác cũng đúng các chữ số nhưng tính theo triệu. Nếu làm thật, mình sẽ hỏi giá theo triệu rồi chia cho 1.000 bằng code, để mô hình chỉ phải chép. Riêng tin ghi giá theo mét vuông thì vẫn cần thêm một phép nhân, và phép nhân đó cũng nên để code làm.
 
 ## Giới hạn
 
-Thử từng token như ở đây đủ nhanh cho một khuôn nhỏ. Các thư viện như Outlines hay phần grammar của llama.cpp tính sẵn token nào hợp lệ ở mỗi trạng thái nên gần như không tốn thêm thời gian. Làm được vậy vì một biểu thức chính quy đổi được thành một máy hữu hạn trạng thái. Muốn biết token nào đi tiếp được thì chỉ cần biết đang đứng ở trạng thái nào, ví dụ "đã viết hai chữ số của giá", chứ không cần cả đoạn đã viết. Số trạng thái thì ít, nên lập bảng một lần là xong. JSON lồng nhau tùy ý thì phải dùng ngữ pháp có ngăn xếp để nhớ còn bao nhiêu ngoặc chưa đóng. Nhiều dịch vụ cũng nhận thẳng một JSON Schema.
+Thử từng token như ở đây đủ nhanh cho một khuôn nhỏ. Các thư viện như Outlines hay phần grammar của llama.cpp tính sẵn token nào hợp lệ ở mỗi trạng thái nên gần như không tốn thêm thời gian. Nhiều dịch vụ cũng nhận thẳng một JSON Schema.
+
+Làm được vậy vì muốn biết token nào đi tiếp được thì không cần nhớ cả đoạn đã viết, chỉ cần biết đang đứng ở đâu trong khuôn. Lấy riêng phần con số:
+
+| Đang ở | Được viết tiếp |
+| --- | --- |
+| chưa viết gì | chữ số, hoặc `null` |
+| mới có một số 0 | dấu chấm, hoặc hết số |
+| đã có 1 chữ số | chữ số, dấu chấm, hoặc hết số |
+| đã có 2 chữ số | chữ số, dấu chấm, hoặc hết số |
+| đã có 3 chữ số | chữ số, dấu chấm, hoặc hết số |
+| đã có 4 chữ số | dấu chấm, hoặc hết số |
+| vừa viết dấu chấm | chữ số |
+
+Đã viết 12 hay 98 thì cũng đang ở hàng "2 chữ số", và việc được làm tiếp y như nhau. Ba hàng 1, 2, 3 chữ số nhìn giống nhau nhưng phải tách ra, vì thêm một chữ số là sang hàng kế tiếp, và tới bốn thì hết đường. Mỗi hàng là một *trạng thái*, và biểu thức chính quy nào cũng đổi được thành một bảng hữu hạn như vậy. Số trạng thái ít nên lập bảng một lần là xong. JSON lồng nhau tùy ý thì không đủ, vì còn phải nhớ bao nhiêu ngoặc chưa đóng.
 
 Khuôn bảo đảm chương trình đọc được câu trả lời, không bảo đảm câu trả lời đúng. Muốn đúng thì mô hình phải có chỗ để dựa vào. [Bài sau](/vi/writing/retrieval-augmented-generation/) đưa cho nó các bài blog này để đọc.
 
