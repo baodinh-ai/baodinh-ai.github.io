@@ -41,22 +41,47 @@ Blog này đã có hơn năm mươi bài, và có lúc mình không nhớ nổi 
 
 [BERT](/vi/writing/bert-and-contextual-embeddings/) cho mỗi chữ một vector. Muốn có vector của cả câu thì lấy trung bình lại, nhưng BERT chưa từng được dạy rằng hai câu cùng ý thì hai trung bình đó phải gần nhau. Phải train thêm cho đúng việc này.
 
-Cách train khá gọn. Lấy một loạt cặp câu hỏi và đoạn trả lời, tính điểm giống nhau giữa mọi câu hỏi $q_i$ và mọi đoạn $p_j$, rồi coi đó là bài phân loại: với câu hỏi thứ $i$, lớp đúng là đoạn thứ $i$, các đoạn khác trong cùng lượt là lớp sai.
+Trước hết xem người ta train loại mô hình này thế nào. (Lát nữa mình tải một mô hình đã train sẵn về dùng.) Dữ liệu là nhiều cặp câu hỏi và đoạn trả lời. Lấy hai cặp:
+
+| | Câu hỏi | Đoạn trả lời |
+| --- | --- | --- |
+| 1 | Máy đọc tới cuối câu thì quên đầu câu | đoạn nói về trí nhớ của RNN |
+| 2 | Làm sao chia khách hàng thành nhóm? | đoạn nói về k-means |
+
+Cả bốn đoạn chữ đi qua cùng một mạng. Với mỗi đoạn, lấy trung bình các vector chữ được $v$, rồi chia $v$ cho độ dài của nó, $v/\lVert v\rVert$. Mình được hai vector câu hỏi $q_1,q_2$ và hai vector đoạn văn $p_1,p_2$, đều dài 1, nên tích vô hướng của chúng chính là cosine. Mình muốn $q_1$ gần $p_1$ hơn $p_2$, còn $q_2$ thì ngược lại. Giả sử lúc này bảng điểm $q_i\cdot p_j$ đang là
+
+| | đoạn 1 | đoạn 2 |
+| --- | --- | --- |
+| câu hỏi 1 | **0,9** | 0,7 |
+| câu hỏi 2 | 0,6 | **0,8** |
+
+Mỗi hàng là một bài phân loại: trong các đoạn này, đoạn nào trả lời câu hỏi của hàng? Lớp đúng nằm trên đường chéo. Đoạn trả lời của câu hỏi khác trở thành lớp sai, khỏi phải đi tìm thêm ví dụ sai. Với câu hỏi 1, chia điểm cho $T=0{,}1$ được 9 và 7, softmax cho 0,88 và 0,12, loss là $-\log0{,}88\approx0{,}13$. Nếu $T=1$ thì softmax chỉ ra 0,55 và 0,45. Cosine không bao giờ vượt quá 1, nên phải có $T$ nhỏ thì chênh lệch 0,2 mới đáng kể.
+
+Với $n$ cặp thì làm y như vậy cho từng câu hỏi rồi lấy trung bình:
 
 $$
-L = -\frac{1}{n}\sum_{i=1}^{n} \log \frac{e^{\,q_i \cdot p_i / T}}{\sum_{j} e^{\,q_i \cdot p_j / T}} .
+L_i=-\log \frac{e^{\,q_i \cdot p_i / T}}{\sum_{j} e^{\,q_i \cdot p_j / T}},\qquad
+L = \frac{1}{n}\sum_{i=1}^{n} L_i .
 $$
 
-Vẫn là [softmax với cross-entropy](/vi/writing/softmax-regression/), có cả nhiệt độ $T$. Loss này hay được gọi là **InfoNCE**, hoặc học đối chiếu (contrastive learning).
+Vẫn là [softmax với cross-entropy](/vi/writing/softmax-regression/), có cả nhiệt độ $T$. Loss này tên là **InfoNCE**, hay dùng nhất trong **học đối chiếu** (contrastive learning), kiểu học bằng cách so cặp đúng với cặp sai.
 
-Gradient cho thấy nó làm gì. Gọi $s_j=q_i\cdot p_j$ và $\pi_j$ là xác suất mà softmax gán cho đoạn $j$. Như ở bài softmax, đạo hàm theo điểm là xác suất trừ nhãn:
+Gradient cho thấy nó làm gì. Gọi $s_j=q_i\cdot p_j$ và $\pi_j$ là xác suất mà softmax gán cho đoạn $j$. Như ở bài softmax, đạo hàm theo điểm là xác suất trừ nhãn. Ở đây điểm bị chia cho $T$ trước khi vào softmax, nên quy tắc dây chuyền thêm một thừa số $\frac1T$:
 
 $$
 \frac{\partial L_i}{\partial s_i}=\frac{\pi_i-1}{T}\le0,\qquad
 \frac{\partial L_i}{\partial s_j}=\frac{\pi_j}{T}\ge0\quad(j\ne i).
 $$
 
-Bước gradient descent tăng điểm của cặp đúng và giảm điểm của mọi cặp sai. Đoạn sai nào đang giống câu hỏi nhất thì bị đẩy ra mạnh nhất. $T$ nhỏ càng dồn lực vào những đoạn khó đó. Hình 1 là bảng điểm đó, tính bằng một mô hình đã train xong trên năm bài của blog.
+Thay số của câu hỏi 1 vào: đạo hàm theo điểm của cặp đúng là $\frac{0{,}88-1}{0{,}1}=-1{,}2$, theo điểm của cặp sai là $\frac{0{,}12}{0{,}1}=1{,}2$. Gradient descent đi ngược dấu đạo hàm. Nếu sửa thẳng được hai điểm số với tốc độ học 0,01 thì
+
+$$
+0{,}9-0{,}01\times(-1{,}2)=0{,}912,\qquad 0{,}7-0{,}01\times1{,}2=0{,}688 .
+$$
+
+Điểm của cặp đúng tăng, của cặp sai giảm. Lúc train thật thì không sửa thẳng điểm được, mà các đạo hàm này đi ngược tiếp vào mạng để sửa trọng số.
+
+Có nhiều đoạn sai thì đoạn nào đang giống câu hỏi nhất bị đẩy ra mạnh nhất, vì $\pi_j$ của nó lớn nhất. $T$ càng nhỏ thì lực đẩy càng dồn vào những đoạn khó đó. Hình 1 là một bảng điểm thật. Mình lấy mô hình đã train sẵn ở phần sau, chấm năm câu hỏi với năm bài của blog.
 
 <Visual id="khop-cau-hoi" />
 
@@ -108,7 +133,7 @@ print(P.shape)
 torch.Size([1043, 384])
 ```
 
-Khoảng một phút trên CPU, và chỉ phải làm một lần. Vector của câu là trung bình các vector chữ, $v=\frac{\sum_tm_th_t}{\sum_tm_t}$, với $m_t$ bằng 1 ở chữ thật và 0 ở phần đệm. Mỗi vector đã được chuẩn hóa về độ dài 1, nên [tích vô hướng](/vi/writing/vectors-and-dot-products/) cũng là cosine. Tìm kiếm chỉ còn là một phép nhân ma trận.
+Khoảng một phút trên CPU, và chỉ phải làm một lần. Vector của câu là trung bình các vector chữ, $v=\frac{\sum_tm_th_t}{\sum_tm_t}$, với $m_t$ bằng 1 ở chữ thật và 0 ở phần đệm. Phần đệm là các token rỗng thêm vào cuối câu ngắn để cả lô dài bằng nhau. Câu có hai chữ với vector $(1,3)$ và $(3,5)$, cộng hai chỗ đệm, thì $v=\frac{(1,3)+(3,5)}2=(2,4)$. Trong code, `h` có cỡ (số câu, số token, 384) và `co` có cỡ (số câu, số token, 1), nên nhân với nhau thì vector ở chỗ đệm thành 0 hết, và `sum(1)` cộng theo các token. Mỗi vector đã được chuẩn hóa về độ dài 1, nên [tích vô hướng](/vi/writing/vectors-and-dot-products/) cũng là cosine. Tìm kiếm chỉ còn là một phép nhân ma trận.
 
 ```python
 def tim(hoi, k=2):
@@ -133,21 +158,37 @@ tim("Đếm từ trong thư để biết có phải thư rác không")
 
 <Visual id="ban-do-blog" />
 
-Bản đồ trên dùng t-SNE để ép 384 chiều xuống hai. Mô hình không hề biết bài nào thuộc chương nào, vậy mà các bài cùng chủ đề vẫn tự nằm gần nhau.
+Bản đồ trên dùng t-SNE để ép 384 chiều xuống hai. Khác với PCA, t-SNE chỉ cố giữ cho những điểm gần nhau vẫn gần nhau, nên khoảng cách giữa hai cụm ở xa thì đừng đọc kỹ. Mô hình không hề biết bài nào thuộc chương nào, vậy mà các bài cùng chủ đề vẫn tự nằm gần nhau.
 
 ## So với tìm theo từ khóa
 
 Hai ví dụ đẹp thì chưa chứng minh được gì. Mình viết [20 câu hỏi](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/semantic-search/cau_hoi.tsv) theo kiểu người chưa biết thuật ngữ, ghi sẵn bài nào trả lời được, rồi đếm xem bao nhiêu câu có bài đúng trong ba đoạn đầu.
 
-Con số này gọi là hit rate ở $k=3$.
+Ví dụ một câu hỏi về chia khách hàng thành nhóm, bài đúng là bài k-means. Giả sử ba đoạn đứng đầu là:
 
-Đối thủ là TF-IDF: đếm số từ trùng nhau, từ càng hiếm thì càng nặng điểm. Với từ $w$ xuất hiện $c$ lần trong đoạn, và có mặt trong $n_w$ trên tổng số $n$ đoạn, bản của scikit-learn dùng ở đây cho nó số điểm
+| Hạng | Đoạn thuộc bài | Đúng bài? |
+| --- | --- | --- |
+| 1 | gaussian mixture | không |
+| 2 | gaussian mixture | không |
+| 3 | k-means | có |
+
+Câu này được tính là trúng trong ba đoạn đầu, nhưng không trúng ở đoạn đầu tiên. Hai đoạn cùng một bài vẫn chiếm hai chỗ. Tỉ lệ câu hỏi trúng trong $k$ đoạn đầu gọi là hit rate ở $k$. Nó chỉ cho biết có tìm ra đúng bài không, chưa nói đoạn đó có trả lời đúng câu hỏi hay không.
+
+Đối thủ là TF-IDF: đếm số từ trùng nhau, từ càng hiếm thì càng nặng điểm. Mỗi từ trong từ điển là một cột, đoạn nào không có từ đó thì ô ấy bằng 0. Với từ $w$ xuất hiện $c\ge1$ lần trong đoạn, và có mặt trong $n_w$ trên tổng số $n$ đoạn, bản của scikit-learn dùng ở đây cho nó số điểm
 
 $$
 (1+\log c)\left(\log\frac{1+n}{1+n_w}+1\right),
 $$
 
-rồi chia vector của cả đoạn cho độ dài của nó. Phần đầu tăng chậm theo số lần lặp lại. Phần sau nhỏ với những từ đoạn nào cũng có như "là", "của".
+rồi chia vector của cả đoạn cho độ dài của nó. Phần đầu tăng chậm theo số lần lặp lại. Phần sau nhỏ với những từ đoạn nào cũng có như "là", "của". Trong 1.043 đoạn, một từ có mặt ở 3 đoạn được $\log\frac{1044}{4}+1\approx6{,}6$, còn một từ có mặt ở 900 đoạn chỉ được $\log\frac{1044}{901}+1\approx1{,}1$. Trùng một từ hiếm đáng giá bằng trùng nhiều từ thường.
+
+Điểm của một đoạn là cosine giữa vector của nó và vector của câu hỏi. Thử với từ điển chỉ có ba từ "máy", "học", "thơ" và các số cho tròn: câu hỏi $q=(1,1,0)$, đoạn 1 là $(2,1,0)$, đoạn 2 là $(0,0,3)$. Khi đó
+
+$$
+\cos(q,p_1)=\frac{1\times2+1\times1}{\sqrt2\,\sqrt5}\approx0{,}95,\qquad \cos(q,p_2)=0 .
+$$
+
+Vậy cả hai cách đều đổi chữ thành vector rồi lấy cosine. Khác nhau ở chỗ vector từ đâu ra: một bên đếm từ, một bên do mạng học được.
 
 ```python
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -196,7 +237,9 @@ $$
 \frac{1}{60+r_A}+\frac{1}{60+r_B},
 $$
 
-với $r_A$, $r_B$ là thứ hạng của nó trong hai danh sách, bắt đầu từ 0. Con số 60 là mức quen dùng, để hạng nhất không át hết các hạng sau. Chẳng hạn một đoạn đứng đầu danh sách này nhưng thứ 20 ở danh sách kia được $\frac1{60}+\frac1{80}\approx0{,}0292$, thua một đoạn đứng thứ 5 ở cả hai, $\frac2{65}\approx0{,}0308$.
+với $r_A$, $r_B$ là thứ hạng của nó trong hai danh sách, bắt đầu từ 0. Con số 60 là mức quen dùng, để hạng nhất không át hết các hạng sau. Chẳng hạn một đoạn có hạng 0 ở danh sách này nhưng hạng 20 ở danh sách kia được $\frac1{60}+\frac1{80}\approx0{,}0292$, thua một đoạn có hạng 5 ở cả hai, $\frac2{65}\approx0{,}0308$.
+
+Trong code, hàm `hang` gọi `argsort` hai lần. Với điểm (0,2; 0,9; 0,5), lần đầu cho thứ tự các đoạn từ cao xuống thấp, $(1,2,0)$. Lần sau đổi ngược lại thành hạng của từng đoạn, $(2,0,1)$: đoạn đầu tiên đứng chót, đoạn thứ hai đứng đầu.
 
 ```python
 def hang(S):                              # đứng đầu là 0

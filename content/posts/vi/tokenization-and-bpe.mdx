@@ -60,7 +60,7 @@ gặp đúng một lần: 11,328
 
 Tiếng Việt chỉ có vài nghìn tiếng thường dùng, vậy mà ở đây có hơn 20.000 tiếng khác nhau, vì còn tên riêng, từ mượn và lỗi gõ. Hơn một nửa chỉ gặp đúng một lần. Danh sách này không bao giờ đủ: ngày mai có người viết một cái tên mới là mô hình bí.
 
-Cách ngược lại là mỗi chữ cái một số. Chỉ cần vài trăm số và không bao giờ bí, nhưng câu nào cũng dài gấp bốn năm lần, và mô hình phải tự học lại từ đầu rằng n, h, à đi với nhau thành "nhà".
+Cách ngược lại là mỗi chữ cái một số. Chỉ cần vài trăm số, và chỉ bí khi gặp một ký tự lạ hẳn, chẳng hạn một emoji. Nhưng câu nào cũng dài gấp bốn năm lần, và mô hình phải tự học lại từ đầu rằng n, h, à đi với nhau thành "nhà".
 
 **BPE** (byte pair encoding) nằm ở giữa: những gì hay gặp thì được một token riêng, những gì hiếm thì ghép từ các mảnh nhỏ.
 
@@ -86,6 +86,8 @@ def ghep(t, a, b):
     return tuple(ra)
 ```
 
+`tu` là một từ điển: khóa là một tiếng đã tách thành các mảnh, giá trị là số lần gặp nó. `zip(t, t[1:])` xếp mỗi mảnh cạnh mảnh ngay sau, nên `("n", "h", "à")` cho ra hai cặp n–h và h–à. Hàm `ghep` đi từ trái sang phải, gặp `a` rồi tới `b` thì dính chúng lại.
+
 Thử với ba tiếng: "nhà" gặp 5 lần, "nhanh" 4 lần, "thanh" 3 lần.
 
 ```python
@@ -107,7 +109,7 @@ nh + anh (4 lần): nhà, nhanh, t h anh
 
 Cặp n + h có mặt 16 lần nên được ghép trước: 5 lần trong "nhà", 3 lần trong "thanh", và 8 lần trong "nhanh" vì mỗi "nhanh" có hai cặp. Bốn lần ghép là "nhà" và "nhanh" đã thành một mảnh, còn "thanh" vẫn là ba mảnh vì hiếm hơn.
 
-Vì sao lại chọn cặp hay gặp nhất? Mỗi lần ghép một cặp, hai mảnh thành một, nên văn bản ngắn đi đúng bằng số lần cặp đó xuất hiện. Ban đầu có $5\times3+4\times5+3\times5=50$ chữ cái. Sau bốn lần ghép còn $50-16-7-5-4=18$ mảnh. Mỗi luật là một chỗ trong bảng token, và BPE lần nào cũng tiêu chỗ đó vào cặp làm văn bản ngắn đi nhiều nhất lúc ấy. Nó tham lam, không nhìn trước, nên kết quả không chắc là tốt nhất có thể.
+Vì sao lại chọn cặp hay gặp nhất? Mỗi lần ghép một cặp, hai mảnh thành một, nên mỗi lần cặp đó xuất hiện là văn bản ngắn đi một mảnh. (Trừ khi các cặp chồng lên nhau: "aaa" có hai cặp a + a nhưng chỉ ghép được một.) Ban đầu có $5\times3+4\times5+3\times5=50$ chữ cái. Sau bốn lần ghép còn $50-16-7-5-4=18$ mảnh. Mỗi luật là một chỗ trong bảng token, và BPE lần nào cũng tiêu chỗ đó vào cặp đang hay gặp nhất, gần như luôn là cặp làm văn bản ngắn đi nhiều nhất lúc ấy. Nó tham lam, không nhìn trước, nên kết quả không chắc là tốt nhất có thể.
 
 ## Cho nó đọc Wikipedia
 
@@ -141,6 +143,28 @@ Mười sáu luật đầu tiên gần như toàn phụ âm đầu: t, c, đ, v,
 
 Để cắt một tiếng mới, mình tách nó thành chữ cái rồi áp dụng các luật theo đúng thứ tự đã học. Phải đúng thứ tự, vì luật sau được học trên những mảnh do luật trước tạo ra: luật a + nh chỉ có nghĩa khi n + h đã được ghép.
 
+Lấy bốn luật nhỏ ở trên và cắt "ranh", một tiếng không có trong ba tiếng đã học:
+
+| Luật | Kết quả |
+| --- | --- |
+| ban đầu | `r a n h` |
+| 1. n + h | `r a nh` |
+| 2. a + nh | `r anh` |
+| 3. nh + à | không có cặp này |
+| 4. nh + anh | không có cặp này |
+
+Còn lại hai mảnh, `r` và `anh`.
+
+Code thì không dò từng luật như bảng trên, vì có tới 2.000 luật mà một tiếng chỉ có vài cặp. Nó làm ngược lại: nhìn các cặp đang có, tra xem mỗi cặp là luật thứ mấy (`hang`, đếm từ 0), rồi ghép cặp có luật sớm nhất.
+
+| Mảnh đang có | Các cặp và số luật | Ghép |
+| --- | --- | --- |
+| `r a n h` | r+a: không có, a+n: không có, n+h: 0 | n + h |
+| `r a nh` | r+a: không có, a+nh: 1 | a + nh |
+| `r anh` | r+anh: không có | dừng |
+
+Cặp không có luật thì được tính là `so_luat`, lớn hơn mọi số luật thật, nên `min` không bao giờ chọn nó khi còn cặp khác. Truyền `so_luat` nhỏ hơn thì chỉ những luật đầu được dùng, lát nữa mình sẽ cần tới.
+
 ```python
 hang = {cap: i for i, cap in enumerate(luat)}
 
@@ -168,6 +192,14 @@ _to k en i z er _của _ch at g p t
 <Visual id="ghep-dan" />
 
 "trường học ở hà nội" mỗi tiếng một token. "khuya khoắt" hiếm hơn nên bị cắt vụn. "tokenizer" và "chatgpt" thì chưa từng gặp, nhưng vẫn viết được từ các mảnh nhỏ, không có gì phải bí.
+
+Bước cuối là đổi mảnh thành số. Bảng token gồm các chữ cái ban đầu, rồi tới những mảnh do luật tạo ra, đánh số lần lượt. Với ba tiếng và bốn luật ở đầu bài thì bảng chỉ có chín mảnh:
+
+| Mảnh | a | h | n | t | à | nh | anh | nhà | nhanh |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Số | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+
+"nhà" thành `[7]`, còn "thanh" cắt ra `t h anh` nên thành `[3, 1, 6]`. Mô hình chỉ nhận các con số này. Lúc nó viết ra số 6 thì tra ngược bảng để được "anh". Riêng "ranh" thì vẫn bí, vì bảng tí hon này không có chữ "r". Tokenizer thật có một cách để chuyện đó không bao giờ xảy ra, lát nữa sẽ gặp.
 
 ## Bao nhiêu luật là vừa?
 
@@ -233,7 +265,21 @@ multilingual-e5-small  250,002 token, vi: 20, en: 15
 
 <Visual id="hai-ngon-ngu" />
 
-Tokenizer của GPT-2 được học gần như hoàn toàn trên tiếng Anh. Mỗi từ tiếng Anh là một token. Gặp tiếng Việt, nó không có luật nào cho "ấ" hay "ườ", nên phải lùi về từng byte, và một chữ "ấ" đã mất ba byte. GPT-2 bắt đầu từ 256 giá trị byte thay vì từ chữ cái, nhờ vậy văn bản nào cũng viết được, chỉ có dài hay ngắn. Câu dài gấp sáu lần, tức là trả tiền gấp sáu lần và chiếm chỗ gấp sáu lần trong ngữ cảnh. Tokenizer của multilingual-e5 học trên nhiều thứ tiếng thì chỉ cần 20 token.
+Để hiểu con số 83 thì phải biết máy lưu chữ thế nào. Mọi văn bản trong máy là một dãy **byte**, mỗi byte là một số từ 0 đến 255. Theo cách lưu phổ biến nhất, UTF-8, chữ cái tiếng Anh tốn một byte, còn chữ có dấu của tiếng Việt tốn hai hoặc ba:
+
+```python
+for c in "aấ":
+    print(c, list(c.encode("utf-8")))
+```
+
+```text
+a [97]
+ấ [225, 186, 165]
+```
+
+(Hình trên ghi ba số này theo hệ 16: E1, BA, A5.) GPT-2 chạy BPE trên byte thay vì trên chữ cái, bắt đầu với đúng 256 mảnh. Chữ nào, emoji nào cũng là một dãy byte, nên văn bản nào cũng viết được, chỉ có dài hay ngắn. Chữ "byte" trong tên byte pair encoding cũng từ đây mà ra.
+
+Tokenizer này được học gần như hoàn toàn trên tiếng Anh, nên mỗi từ tiếng Anh trong câu trên là một token. Gặp tiếng Việt, nó không có luật nào cho "ấ" hay "ườ", phải lùi về từng byte, mà một chữ "ấ" đã là ba byte. Câu dài gấp sáu lần, tức là với cùng một đơn giá thì trả tiền gấp sáu lần và chiếm chỗ gấp sáu lần trong ngữ cảnh. Tokenizer của multilingual-e5 học trên nhiều thứ tiếng thì chỉ cần 20 token.
 
 ## Hai chữ "Việt" trông giống hệt nhau
 
@@ -255,11 +301,30 @@ Tiếng Việt Tiếng Việt False 10 14
 
 In ra thì y như nhau, so sánh thì khác. Unicode cho phép viết "ế" thành một ký tự duy nhất, hoặc thành chữ e cộng dấu mũ cộng dấu sắc. Văn bản lấy từ PDF hay từ máy Mac thường ở dạng thứ hai. Tokenizer thấy hai chuỗi khác nhau, và ở đây số token tăng từ 2 lên 5. Trước khi làm gì với tiếng Việt, nên đưa hết về một dạng bằng `unicodedata.normalize("NFC", s)`.
 
+## Hai họ hàng của BPE
+
+**WordPiece**, dùng trong [BERT](/vi/writing/bert-and-contextual-embeddings/), cũng ghép từng cặp nhưng chọn cặp theo tiêu chí khác. BPE chọn cặp hay gặp nhất. WordPiece chọn cặp có
+
+$$
+\frac{\text{count}(ab)}{\text{count}(a)\,\text{count}(b)}
+$$
+
+lớn nhất, tức là cặp đi với nhau nhiều hơn mức tình cờ. Đem hai cặp trong ba tiếng ở đầu bài ra so:
+
+| Cặp | Số lần cặp | Số lần từng chữ | Điểm |
+| --- | --- | --- | --- |
+| n + h | 16 | 16 và 19 | 16/304 ≈ 0,053 |
+| a + n | 7 | 7 và 16 | 7/112 ≈ 0,063 |
+
+BPE ghép n + h trước, WordPiece ghép a + n trước: "a" ít gặp hơn, nhưng lần nào cũng có "n" theo sau.
+
+**Unigram**, dùng trong multilingual-e5, đi ngược lại. Nó bắt đầu với thật nhiều mảnh, thử xem bỏ mảnh nào thì các câu vẫn cắt được gần như cũ, rồi bỏ dần những mảnh ít ảnh hưởng nhất. "Ảnh hưởng" được đo bằng xác suất của cả văn bản, thứ mình sẽ tính ở [bài mô hình ngôn ngữ](/vi/writing/neural-language-models/).
+
 ## Giới hạn
 
 BPE cắt theo tần suất nên không biết gì về nghĩa. Nó cũng khiến mô hình mù với những thứ nằm trong một token: hỏi một mô hình ngôn ngữ xem có mấy chữ r trong "strawberry" thì dễ sai, vì nó nhận được vài con số chứ không nhận được mười chữ cái.
 
-Tokenizer thật còn làm trên byte thay vì chữ cái, xử lý dấu câu, số và chữ hoa. Phần lõi thì vẫn là vòng lặp ở trên. Có hai họ hàng hay gặp. WordPiece, dùng trong [BERT](/vi/writing/bert-and-contextual-embeddings/), chọn cặp có $\frac{\text{count}(ab)}{\text{count}(a)\,\text{count}(b)}$ lớn nhất, tức là cặp đi với nhau nhiều hơn mức tình cờ. Unigram, dùng trong multilingual-e5, đi ngược lại: bắt đầu với thật nhiều mảnh rồi bỏ dần những mảnh mà thiếu nó thì xác suất của văn bản giảm ít nhất.
+Tokenizer thật còn phải xử lý dấu câu, số và chữ hoa. Phần lõi thì vẫn là vòng lặp ở trên.
 
 Bây giờ mỗi token đã có một con số, nhưng số thứ tự 512 và 513 đứng cạnh nhau chẳng có nghĩa gì. [Bài sau](/vi/writing/word-embeddings/) thay mỗi con số bằng một vector, sao cho những từ gần nghĩa nằm gần nhau.
 

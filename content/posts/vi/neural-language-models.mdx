@@ -35,7 +35,7 @@ visuals:
     caption: 'Hình 3. Mạng đoán chữ đứng sau “Chữ t” ở câu Kiều thứ hai, với ba nhiệt độ.'
 ---
 
-ChatGPT trả lời câu hỏi bằng cách đoán token tiếp theo, viết nó ra, rồi lại đoán tiếp. Bài này làm đúng việc đó ở cỡ nhỏ nhất có thể: đọc Truyện Kiều và đoán từng chữ.
+ChatGPT trả lời câu hỏi bằng cách đoán token tiếp theo, viết nó ra, rồi lại đoán tiếp. Bài này làm đúng việc đó ở cỡ nhỏ nhất có thể: đọc Truyện Kiều và đoán từng chữ. Token là gì thì do mình chọn. Ở đây mình chọn ký tự thay vì mảnh BPE, để bảng đếm nhỏ và nhìn được bằng mắt.
 
 ## Dữ liệu
 
@@ -79,7 +79,7 @@ print(hai["g"].most_common(5))
 [(' ', 2605), ('i', 321), (',', 289), ('ư', 238), ('h', 237)]
 ```
 
-Sau "q" luôn là "u". Sau "g" thì hay là dấu cách, vì "ng" thường kết thúc một tiếng.
+Đổi số lần đếm thành xác suất thì chỉ cần chia cho tổng. "g" có mặt 4.850 lần, sau nó 321 lần là "i", vậy xác suất của "i" sau "g" là $321/4850\approx6{,}6\%$. Sau "q" luôn là "u". Sau "g" thì hay là dấu cách, vì "ng" thường kết thúc một tiếng.
 
 <Visual id="chu-tiep-theo" />
 
@@ -91,13 +91,35 @@ $$
 P(c_1c_2\dots c_T)=\prod_{t=1}^{T}P(c_t\mid c_1\dots c_{t-1}),
 $$
 
-và công thức này đúng tuyệt đối, chưa giả định gì. Giả định nằm ở chỗ rút gọn vế phải: mô hình **n-gram** cho rằng chỉ $n$ chữ gần nhất là đáng kể. Khi đó xác suất ước lượng bằng tỉ lệ đếm được,
+và công thức này đúng tuyệt đối, chưa giả định gì. Giả định nằm ở chỗ rút gọn vế phải: chỉ $n$ chữ gần nhất là đáng kể. Mô hình như vậy gọi là **n-gram**. (Tên gọi tính cả chữ đang đoán, nên nhìn lại một chữ là bigram, nhìn lại hai chữ là trigram. Trong bài mình chỉ nói "nhìn lại $n$ chữ" cho khỏi nhầm.) Khi đó xác suất ước lượng bằng tỉ lệ đếm được,
 
 $$
 P(c\mid u)=\frac{\text{count}(uc)}{\sum_{c'}\text{count}(uc')},
 $$
 
-với $u$ là $n$ chữ đứng trước. Đây cũng là lời giải [hợp lý cực đại](/vi/writing/maximum-likelihood-estimation/), cùng lý do với việc ước lượng xác suất đồng xu bằng số lần ngửa chia số lần tung. Muốn nó viết thì bốc một chữ theo xác suất đó, nối vào, rồi lặp lại. Mình cho nó nhìn lại 1, 3 rồi 6 ký tự.
+với $u$ là $n$ chữ đứng trước. Đây cũng là lời giải [hợp lý cực đại](/vi/writing/maximum-likelihood-estimation/), cùng lý do với việc ước lượng xác suất đồng xu bằng số lần ngửa chia số lần tung.
+
+Đồng xu chỉ có hai mặt, ở đây có 127 chữ, nên thử chứng minh lại. Giữ nguyên $u$, gọi $n_c$ là số lần $c$ đứng sau $u$ và $p_c$ là xác suất cần tìm. Log của xác suất cả tập học, phần có ngữ cảnh $u$, là
+
+$$
+\ell=\sum_cn_c\log p_c,\qquad\sum_cp_c=1 .
+$$
+
+Chữ chưa gặp lần nào có $n_c=0$, cho nó xác suất chỉ phí phần của chữ khác, nên $p_c=0$. Còn lại các chữ có $n_c>0$. Lấy hai chữ $c$ và $c'$ bất kỳ, chuyển một lượng $\varepsilon$ từ $p_{c'}$ sang $p_c$. Tổng vẫn bằng 1, và chỉ hai số hạng thay đổi:
+
+$$
+\ell(\varepsilon)=n_c\log(p_c+\varepsilon)+n_{c'}\log(p_{c'}-\varepsilon)+\dots
+$$
+
+Đạo hàm tại $\varepsilon=0$ là
+
+$$
+\ell'(0)=\frac{n_c}{p_c}-\frac{n_{c'}}{p_{c'}} .
+$$
+
+Nếu nó dương thì chuyển thêm sẽ có lợi, nếu âm thì chuyển ngược lại có lợi. Ở chỗ tốt nhất nó phải bằng 0, tức là $\frac{n_c}{p_c}$ bằng nhau ở mọi chữ. Vậy $p_c$ tỉ lệ với $n_c$, và chia cho tổng thì ra công thức trên.
+
+Muốn nó viết thì bốc một chữ theo xác suất đó, nối vào, rồi lặp lại. Mình cho nó nhìn lại 1, 3 rồi 6 ký tự.
 
 ```python
 rng = np.random.default_rng(seed=0)
@@ -143,8 +165,10 @@ Nhìn một ký tự thì ra chữ không đọc nổi. Nhìn ba ký tự thì h
 Để biết mô hình nào tốt hơn, mình xem nó cho chữ đúng xác suất bao nhiêu trên 300 câu chưa đọc, rồi gộp lại thành **perplexity**, bằng $e$ mũ [cross-entropy](/vi/writing/cross-entropy-loss/):
 
 $$
-\text{perplexity} = \exp\Big(-\frac{1}{n}\sum_{i} \log p(c_i\mid u_i)\Big).
+\text{perplexity} = \exp\Big(-\frac{1}{M}\sum_{i=1}^{M} \log p(c_i\mid u_i)\Big).
 $$
+
+Ở đây $M$ là số chữ được chấm. Tính thử với ba chữ. Giả sử mô hình cho ba chữ đúng các xác suất $\frac12$, $\frac14$ và $\frac18$. Trung bình của $-\log p$ là $\frac{\log2+\log4+\log8}3=\log4$, vì $2\times4\times8=64=4^3$. Perplexity là $e^{\log4}=4$.
 
 Đọc nó như sau: perplexity 8,9 nghĩa là mô hình phân vân như đang chọn đều giữa khoảng 9 chữ. Đoán trúng chắc chắn mọi lần thì được 1. Kiểm tra lại bằng công thức: nếu lần nào chữ đúng cũng được xác suất $\frac1m$ thì trung bình của $-\log\frac1m$ là $\log m$, và $e^{\log m}=m$. Chọn đều trong 127 ký tự thì perplexity là 127.
 
@@ -203,14 +227,26 @@ data: |
   5; 25.0
   6; 44.2
   7; 65.3
-caption: 'Hình 2. Tốt nhất là nhìn lại hai ký tự. Xa hơn thì phần lớn ngữ cảnh chưa từng gặp.'
+caption: 'Hình 2. Tốt nhất là nhìn lại hai ký tự. Nhìn xa hơn thì ngày càng nhiều ngữ cảnh chưa từng gặp.'
 ```
 
-Hai ký tự là tốt nhất, sau đó tệ dần. Nhìn sáu ký tự thì 43% số lần nó rơi vào một ngữ cảnh chưa từng thấy, và cách đếm không có gì để nói về thứ chưa thấy. Có tới $127^6\approx4{,}2\cdot10^{12}$ ngữ cảnh sáu ký tự, trong khi tập học chỉ dài 94.851 ký tự. Nó không biết rằng "thương nh" và "thường nh" gần giống nhau. Với nó, đó là hai chuỗi khác hẳn.
+Hai ký tự là tốt nhất, sau đó tệ dần. Nhìn sáu ký tự thì 43% số lần nó rơi vào một ngữ cảnh chưa từng thấy, và cách đếm không có gì để nói về thứ chưa thấy: mọi số đếm đều bằng 0, chữ nào cũng được $\frac{0{,}1}{127\times0{,}1}=\frac1{127}$, tức là đoán bừa. Có tới $127^6\approx4{,}2\cdot10^{12}$ ngữ cảnh sáu ký tự, trong khi tập học chỉ dài 94.851 ký tự. Ngữ cảnh đã gặp thì cũng thường chỉ gặp một lần. Khi đó chữ duy nhất từng đứng sau nó được $\frac{1+0{,}1}{1+12{,}7}\approx8\%$, dù có đoán đúng. Mình thử giảm $a$: với $a=0{,}01$ thì nhìn hai ký tự được 6,1, còn nhìn sáu ký tự vẫn là 34,6. Vấn đề không nằm ở con số $a$.
+
+Bảng đếm không biết rằng "thương nh" và "thường nh" gần giống nhau. Với nó, đó là hai chuỗi khác hẳn.
 
 ## Để mạng đoán
 
-Mạng nơ-ron tránh được chuyện này, vì nó đổi mỗi ký tự thành một vector. Hai ngữ cảnh giống nhau có vector gần nhau, nên những gì học từ cái này dùng được cho cái kia. Mình cho mạng nhìn 12 ký tự trước.
+Mạng nơ-ron tránh được chuyện này, vì nó đổi mỗi ký tự thành một vector. Hai ngữ cảnh gần giống nhau thì dùng chung phần lớn con số đầu vào, nên những gì học từ cái này có cơ hội dùng lại cho cái kia.
+
+Xem kỹ hơn với "thương nh" và "thường nh". Hai chuỗi dài chín ký tự, chỉ khác một chỗ, "ơ" với "ờ". Gọi $e_j$ là vector của ký tự thứ $j$, và $W_j$ là phần trọng số của lớp đầu dành cho vị trí đó. Lớp đầu tính
+
+$$
+h=\text{ReLU}(e_1W_1+e_2W_2+\dots+e_9W_9+b).
+$$
+
+Đổi "ơ" thành "ờ" thì tám số hạng giữ nguyên, tổng chỉ xê dịch $(e'_4-e_4)W_4$. Mạng đã học được gì về phần đuôi "ng nh" sau "thương" thì dùng lại được gần hết cho "thường". Nếu thấy "ơ" và "ờ" hay được dùng giống nhau, nó còn có thể học cho hai vector đó gần nhau.
+
+Mình cho mạng nhìn 12 ký tự trước.
 
 ```python
 import torch
@@ -238,7 +274,17 @@ print(sum(p.numel() for p in mang.parameters()), "tham số")
 
 `nn.Embedding` là một bảng có mỗi ký tự một hàng 24 số, giống [word embedding](/vi/writing/word-embeddings/), chỉ khác là bảng này được học cùng lúc với cả mạng. Lấy hàng thứ $c$ của bảng $C$ cũng là nhân vector one-hot của $c$ với $C$, nên gradient đi qua nó như qua mọi lớp tuyến tính khác.
 
-Đếm tham số thì thấy vì sao cách này đi xa hơn được: bảng ký tự có $127\times24=3{.}048$ số, lớp đầu có $288\times256+256=73{.}984$, lớp cuối có $256\times127+127=32{.}639$. Nhìn thêm một ký tự chỉ tốn thêm $24\times256$ trọng số, còn bảng đếm thì to ra 127 lần.
+Hàm `tao` cắt bài thơ thành các cửa sổ 13 ký tự: 12 ký tự để nhìn, ký tự thứ 13 là đáp án. Với $N=3$ thì "Trăm năm" cho ra `Tră → m`, `răm → dấu cách`, `ăm␣ → n`, cứ thế trượt đi. Một lô 256 cửa sổ đổi cỡ như sau:
+
+| Sau bước | Cỡ |
+| --- | --- |
+| 12 số thứ tự của ký tự | (256, 12) |
+| `Embedding`: mỗi ký tự thành 24 số | (256, 12, 24) |
+| `Flatten`: nối thành một hàng | (256, 288) |
+| lớp ẩn | (256, 256) |
+| điểm số cho 127 ký tự | (256, 127) |
+
+Đếm tham số thì thấy vì sao cách này đi xa hơn được: bảng ký tự có $127\times24=3{.}048$ số, lớp đầu có $288\times256+256=73{.}984$, lớp cuối có $256\times127+127=32{.}639$. Nhìn thêm một ký tự chỉ tốn thêm $24\times256$ trọng số, còn với bảng đếm thì số ngữ cảnh có thể có tăng 127 lần.
 
 ```python
 toi_uu = torch.optim.AdamW(mang.parameters(), lr=3e-3,
@@ -272,7 +318,7 @@ vòng  4: perplexity 6.17
 vòng 12: perplexity 5.63
 ```
 
-Từ 6,6 xuống 5,63, dù nhìn lại 12 ký tự và gần như chưa ngữ cảnh nào từng xuất hiện nguyên vẹn. Kiểu mạng này có từ một bài báo của Bengio và cộng sự năm 2003.
+Bảng đếm tốt nhất được 6,6, hay 6,1 nếu chỉnh $a$. Mạng được 5,63, dù nhìn lại 12 ký tự và gần như chưa ngữ cảnh nào từng xuất hiện nguyên vẹn. Kiểu mạng này có từ một bài báo của Bengio và cộng sự năm 2003.
 
 ## Nhiệt độ
 
@@ -282,6 +328,14 @@ $$
 p_c=\frac{e^{z_c/T}}{\sum_{c'}e^{z_{c'}/T}},\qquad
 \frac{p_a}{p_b}=e^{(z_a-z_b)/T}.
 $$
+
+Lấy ba chữ có điểm 2, 1 và 0:
+
+| | điểm 2 | điểm 1 | điểm 0 |
+| --- | --- | --- | --- |
+| $T=0{,}3$ | 96,4% | 3,4% | 0,1% |
+| $T=1$ | 66,5% | 24,5% | 9,0% |
+| $T=1{,}5$ | 56,3% | 28,9% | 14,8% |
 
 Tỉ số giữa hai chữ cho thấy tác dụng của $T$. Hai chữ có điểm lệch nhau 1 thì ở $T=1$ chữ trên có xác suất gấp 2,7 lần, ở $T=0{,}3$ gấp 28 lần, ở $T=1{,}5$ chỉ còn gấp 1,9 lần.
 

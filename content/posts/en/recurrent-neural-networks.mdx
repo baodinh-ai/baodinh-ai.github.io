@@ -28,7 +28,7 @@ visuals:
     src: /images/posts/recurrent-neural-networks/influence.svg
     srcDark: /images/posts/recurrent-neural-networks/influence-dark.svg
     alt: 'Influence of each symbol on the answer, on a power-of-ten axis. For the RNN and the standard LSTM it falls from about 10⁻² at the end of the sequence to below 10⁻¹⁴ at the start. For the LSTM with an open forget gate it stays nearly level around 10⁻³.'
-    caption: 'Figure 3. Gradient of the answer with respect to each symbol in a sequence of 60, measured before training.'
+    caption: 'Figure 3. Length of the gradient of the loss with respect to each symbol in a sequence of 60, measured before training.'
   - kind: image
     id: three-gates
     src: /images/posts/recurrent-neural-networks/three-gates.svg
@@ -48,6 +48,30 @@ h_t = \tanh(x_t W_x + h_{t-1} W_h + b).
 $$
 
 <Visual id="one-word-at-a-time" />
+
+To see how the memory works, shrink everything to a single number. Take $W_x=1$, $W_h=0.5$, $b=0$, and read the sequence $1, 0, 0$:
+
+$$
+\begin{aligned}
+h_1&=\tanh(1)\approx0.762\\
+h_2&=\tanh(0+0.5\times0.762)\approx0.363\\
+h_3&=\tanh(0+0.5\times0.363)\approx0.180
+\end{aligned}
+$$
+
+The 1 only appears at the first step, and two steps later $h$ is still not 0. That's memory. It's also fading, with about half left after each step.
+
+In the full version each input is a vector and the products are matrix products. In the code below, an input has 3 numbers and the memory has 5:
+
+| | Size | What it is |
+| --- | --- | --- |
+| $x_t$ | 1 × 3 | the input being read |
+| $h_{t-1}$ | 1 × 5 | the memory before reading |
+| $W_x$ | 3 × 5 | turns the input into 5 numbers |
+| $W_h$ | 5 × 5 | transforms the old memory |
+| $h_t$, $b$ | 1 × 5 | the new memory, the bias |
+
+Both products come out as 5 numbers, so they can be added. Before anything is read, $h_0=0$. Reading two sequences in parallel turns each row vector into a table with two rows.
 
 ```python title="rnn.py"
 import torch
@@ -120,7 +144,9 @@ length 40: RNN correct 52%
 length 80: RNN correct 31%
 ```
 
-Twenty symbols are no problem. At 40 it's down to 52%, and at 80 it's close to guessing. The information could still travel to the end of the sequence, but the network never learns to hold on to it. The gradient shows why:
+Twenty symbols are no problem. At 40 it's down to 52%, and at 80 it's close to guessing. The information could still travel to the end of the sequence, but the network never learns to hold on to it. 
+
+To find out why, I look at the gradient. Normally I take derivatives with respect to the weights, in order to change the weights. This time the question is a different one: if I nudge the symbol at step $t$ a little, does the loss at the end change? That's the derivative of the loss with respect to the input itself, which is why the code has `X.requires_grad_()`. Each step holds 128 sequences of 8 numbers, and `norm` turns those $128\times8$ derivatives into one number, their length.
 
 ```python
 def influence(layer, length=60):
@@ -139,21 +165,40 @@ print(" ".join(f"{v:.0e}" for v in g[[0, 20, 40, 59]]))
 5e-17 3e-12 2e-07 1e-02
 ```
 
-These four numbers are the influence of symbols 1, 21, 41, and 60 on the answer, in a sequence of 60. For the first symbol, about $10^{-17}$ is left. It's the [vanishing gradient](/en/writing/vanishing-gradients-and-initialization/) again: going back 59 steps means multiplying by the same matrix 59 times. To an RNN, a sequence of 60 is a network 60 layers deep.
+These four numbers say how sensitive the loss is to symbols 1, 21, 41, and 60, in a sequence of 60. For the first symbol, only $5\cdot10^{-17}$ is left. It's the [vanishing gradient](/en/writing/vanishing-gradients-and-initialization/) again: going back 59 steps means multiplying by the same matrix 59 times. To an RNN, a sequence of 60 is a network 60 layers deep.
 
-Written out, it's easy to see. From $h_t=\tanh(x_tW_x+h_{t-1}W_h+b)$, a small change in $h_{t-1}$ is multiplied by $W_h$ and then by the derivative of tanh, $1-h_t^2$. The gradient goes back the same way:
+Written out, it's easy to see. From $h_t=\tanh(x_tW_x+h_{t-1}W_h+b)$, a small change in $h_{t-1}$ is multiplied by $W_h$ and then by the derivative of tanh, $1-h_t^2$. The gradient goes back the same way ($\odot$ multiplies cell by cell):
 
 $$
 \frac{\partial L}{\partial h_{t-1}}=\Bigl(\frac{\partial L}{\partial h_t}\odot(1-h_t^2)\Bigr)W_h^\top .
 $$
 
-No element of $1-h_t^2$ is larger than 1, and multiplying by $W_h^\top$ makes a vector at most $s$ times longer, where $s$ is the largest singular value of $W_h$. Over $k$ steps,
+Try it on the three numbers from before. When $h_1$ is nudged, $h_3$ changes at a rate of
+
+$$
+\frac{\partial h_3}{\partial h_1}=\underbrace{0.5\,(1-0.363^2)}_{0.43}\times\underbrace{0.5\,(1-0.180^2)}_{0.48}\approx0.21 .
+$$
+
+After only two steps, a fifth is left.
+
+With vectors, no element of $1-h_t^2$ is larger than 1 either. And multiplying a vector by $W_h^\top$ makes it at most $s$ times longer, where $s$ is the largest singular value of $W_h$, the strongest stretch this matrix can produce. Over $k$ steps,
 
 $$
 \Bigl\lVert\frac{\partial L}{\partial h_{t-k}}\Bigr\rVert\le s^{k}\,\Bigl\lVert\frac{\partial L}{\partial h_t}\Bigr\rVert .
 $$
 
-Whenever $s<1$, the gradient is certain to fade exponentially. The measurements above fall from $10^{-2}$ to $5\cdot10^{-17}$ over 59 steps, a factor of about 0.57 per step. When $s$ is larger than 1, the gradient can blow up instead. The `clip_grad_norm_` line in `train` deals with that. If the gradient $g$ is longer than 1, it's replaced by $g/\lVert g\rVert$, which keeps the direction and cuts the length. Clipping can tame a gradient that is too large, but nothing brings back one that has gone to 0.
+Whenever $s<1$, the gradient is certain to fade exponentially. The measurements above fall from $10^{-2}$ to $5\cdot10^{-17}$ over 59 steps, a factor of about 0.57 per step. 
+
+What does the input have to do with learning? Let $\delta_t=\frac{\partial L}{\partial h_t}\odot(1-h_t^2)$ be the error signal that makes it back to step $t$. Then
+
+$$
+\frac{\partial L}{\partial x_t}=\delta_tW_x^\top,\qquad
+\nabla_{W_x}L=\sum_tx_t^\top\delta_t .
+$$
+
+The left one is what I just measured. The right one is the gradient that changes $W_x$. It's a sum over the steps because $W_x$ is used at every step, and each term is the familiar $H^\top D$ from the [backpropagation post](/en/writing/backpropagation/). Both contain $\delta_t$. At the first step, where the symbol to remember is, $\delta_1$ is close to 0, so the term $x_1^\top\delta_1$ vanishes from the sum. What remains is the opinion of the last few steps, and those are all noise.
+
+When $s$ is larger than 1, the gradient can blow up instead. The `clip_grad_norm_` line in `train` deals with that. If the gradient $g$ is longer than 1, it's replaced by $g/\lVert g\rVert$, which keeps the direction and cuts the length. Clipping can tame a gradient that is too large, but nothing brings back one that has gone to 0.
 
 ## LSTM: a separate line for memory
 
@@ -161,7 +206,28 @@ An **LSTM** (long short-term memory, 1997) moves the long-term memory into its o
 
 <Visual id="three-gates" />
 
-The three **gates** are vectors of numbers from 0 to 1, computed from the current input and the hidden state. The forget gate multiplies $c$: close to 1 keeps, close to 0 erases. The input gate decides what gets written. The output gate decides which part of $c$ is used at this step. With $[x_t,h_{t-1}]$ for the two vectors joined together, one step of an LSTM is
+At each step, $c$ is changed by one multiplication and one addition:
+
+$$
+c_t=f_t\odot c_{t-1}+i_t\odot g_t .
+$$
+
+There are four things to know:
+
+- $f_t$, the **forget gate**: how much of the old memory to keep. Close to 1 keeps, close to 0 erases.
+- $g_t$: the new content on offer, from −1 to 1.
+- $i_t$, the **input gate**: how much of that new content to write.
+- $o_t$, the **output gate**: which part of $c$ is used at this step, $h_t=\tanh(c_t)\odot o_t$.
+
+Take one memory cell as an example. $c_{t-1}$ holds a 2. The forget gate is 0.9, the input gate 0.5, and the new content is $g_t=-1$. Then
+
+$$
+c_t=0.9\times2+0.5\times(-1)=1.3 .
+$$
+
+With an output gate of 0.5, $h_t=\tanh(1.3)\times0.5\approx0.43$. The 1.3 stays in $c$, and the 0.43 is what gets used at this step.
+
+Where do the gates come from? Each one is a small [logistic regression](/en/writing/logistic-regression/) that looks at the current input and the hidden state and returns numbers from 0 to 1. The new content $g_t$ uses tanh, because it needs negative numbers too. With $[x_t,h_{t-1}]$ for the two vectors joined together, the whole step is
 
 $$
 \begin{aligned}
@@ -171,7 +237,7 @@ c_t&=f_t\odot c_{t-1}+i_t\odot g_t, & h_t&=\tanh(c_t)\odot o_t .
 \end{aligned}
 $$
 
-Look at the formula for $c_t$. Going straight back from $c_t$ to $c_{t-1}$, the gradient is only multiplied by $f_t$, with no matrix and no tanh. Over $k$ steps that's a product of $k$ forget gates. When the forget gate is close to 1, $c$ passes through any number of steps almost untouched. The idea is very close to the [shortcuts](/en/writing/residual-connections/) in ResNet, and nearly twenty years older.
+Back to the formula for $c_t$. Going straight back from $c_t$ to $c_{t-1}$, the gradient is only multiplied by $f_t$, with no matrix and no tanh. Over $k$ steps that's a product of $k$ forget gates. The closer the forget gate is to 1, the slower the memory fades. Twenty steps with a gate of 0.99 keep $0.99^{20}\approx82\%$, and with a gate of 0.5 only a millionth. The idea is very close to the [shortcuts](/en/writing/residual-connections/) in ResNet, and nearly twenty years older.
 
 ```python
 def lstm_step(x, h, c, W, b):
@@ -228,11 +294,24 @@ The fix is one line: start the forget gate's bias at 3, so that $\sigma(3) \appr
 
 <Visual id="influence" />
 
-Length 80 still doesn't work within 600 training steps, because even $0.95^{80}$ is only about 2%.
+Length 80 still doesn't work within 600 training steps, probably because even $0.95^{80}$ is only about 2%.
 
 ## Back to the poem
 
-I put an LSTM in place of the 12-character network from the previous post, scored on the same last 300 lines. The gradient only goes back 64 steps before it's cut, so the program doesn't have to keep the whole poem in memory, while the hidden state is still passed on.
+I put an LSTM in place of the 12-character network from the previous post, scored on the same last 300 lines. I split the training text into 32 stretches of 2,964 characters and read all 32 in parallel, 64 characters at a time, which makes 46 steps per epoch. 
+
+A tiny version makes it easier to see, with 12 characters in two stretches, read three at a time:
+
+| | step 1 | step 2 |
+| --- | --- | --- |
+| stretch 1 | a b c | d e f |
+| stretch 2 | g h i | j k l |
+
+When it reads "d", the network still carries the memory it had after "c". But `detach()` tells PyTorch to treat that memory as a given number and not to trace back where it came from. The memory crosses from one step to the next, and the gradient stops at the border. That way the gradient goes back 64 characters at most, and the program doesn't have to keep the operations for the whole poem in memory.
+
+Unlike in the memory game above, the network now has to guess at every step. For "a b c" the answers are "b c d". Each step has 32 stretches of 64 characters, so `flatten(0, 1)` gathers $32\times64=2{,}048$ questions for the loss.
+
+In the code, `state` holds both $h$ and $c$, and `batch_first=True` puts the number of stretches in the first dimension, ahead of the time steps.
 
 ```python
 lines = open("kieu.txt").read().splitlines()

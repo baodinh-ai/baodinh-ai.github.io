@@ -31,7 +31,7 @@ visuals:
     id: bo-tung-phan
     src: /images/posts/transformer/bo-tung-phan.svg
     srcDark: /images/posts/transformer/bo-tung-phan-dark.svg
-    alt: 'Biểu đồ thanh ngang của perplexity: đủ bộ phận 6,83; bỏ LayerNorm 6,55; bỏ vị trí 7,22; bỏ MLP 8,02; bỏ attention 9,06; bỏ đường tắt 36,17.'
+    alt: 'Biểu đồ thanh ngang của perplexity: đủ bộ phận 6,83; bỏ LayerNorm 6,55; bỏ vị trí 7,22; bỏ MLP 8,02; bỏ attention 9,06; bỏ đường tắt 28,55.'
     caption: 'Hình 2. Perplexity trên 300 câu cuối của Truyện Kiều, càng thấp càng tốt.'
 ---
 
@@ -39,14 +39,14 @@ Năm 2017, một nhóm ở Google viết bài báo tên là *Attention Is All Yo
 
 ## Nhiều đầu
 
-Một lớp [attention](/vi/writing/attention/) chỉ có một kiểu nhìn. Nhưng để đoán chữ tiếp theo có khi cần nhìn cùng lúc chữ ngay trước, đầu tiếng, và tiếng cuối của câu trên. **Multi-head attention** cắt vector ra thành nhiều phần nhỏ, cho mỗi phần chạy attention riêng, rồi ghép kết quả lại. Với $h$ đầu, mỗi đầu có ba ma trận riêng cỡ $d\times\frac dh$:
+Một lớp [attention](/vi/writing/attention/) chỉ có một kiểu nhìn. Nhưng để đoán chữ tiếp theo có khi cần nhìn cùng lúc chữ ngay trước, đầu tiếng, và tiếng cuối của câu trên. **Multi-head attention** cho nhiều lớp attention nhỏ chạy cạnh nhau. Mỗi lớp nhỏ gọi là một **đầu**. Với vector 64 số và bốn đầu, đầu nào cũng được đọc đủ 64 số của mỗi chữ, nhưng chỉ rút ra query, key và value dài 16 số, theo trọng số riêng của nó. Mỗi đầu có một bảng trọng số riêng, tức là một kiểu nhìn riêng. Cuối cùng bốn kết quả 16 số được ghép lại thành 64. Viết chung cho $h$ đầu, mỗi đầu có ba ma trận riêng cỡ $d\times\frac dh$:
 
 $$
 H_i=\text{Attention}(XW_Q^{(i)},\,XW_K^{(i)},\,XW_V^{(i)}),\qquad
 \text{MultiHead}(X)=[H_1,\dots,H_h]\,W_O .
 $$
 
-Ma trận $W_O$ cỡ $d\times d$ trộn kết quả của các đầu lại với nhau. Nhiều đầu mà không tốn thêm: mỗi đầu chỉ làm việc trên $\frac dh$ chiều, nên tổng số tham số và số phép tính vẫn như một đầu $d$ chiều.
+Ma trận $W_O$ cỡ $d\times d$ trộn kết quả của các đầu lại với nhau. Nhiều đầu mà không thêm tham số nào. Mỗi đầu có $3\times d\times\frac dh$ tham số cho ba ma trận, $h$ đầu là $3d^2$, bằng đúng một đầu $d$ chiều. Lượng tính toán cũng gần như nhau.
 
 ```python title="transformer.py"
 import torch
@@ -69,7 +69,19 @@ class NhieuDau(nn.Module):
         return self.ra(H.transpose(1, 2).reshape(b, t, d))
 ```
 
-`qkv` là ba ma trận $W_q, W_k, W_v$ gộp làm một cho gọn. Với $d = 64$ và bốn đầu, mỗi đầu làm việc trên 16 số. `is_causal=True` là mặt nạ không cho nhìn phía sau.
+`qkv` là ba ma trận $W_q, W_k, W_v$ gộp làm một cho gọn. Từ 64 số của một chữ nó tính ra 192 số: 64 cho query, 64 cho key, 64 cho value. Mỗi nhóm 64 lại là bốn đầu, mỗi đầu 16, nên 12 ma trận trong công thức đều nằm trong một lớp `Linear` này. Phần còn lại của `forward` chủ yếu là xếp lại các con số. Với 2 đoạn, mỗi đoạn 10 chữ, $d=64$ và bốn đầu:
+
+| Bước | Cỡ |
+| --- | --- |
+| `x` | (2, 10, 64) |
+| `qkv(x)`, rồi `chunk` thành ba phần | ba bảng (2, 10, 64) |
+| `view`: 64 số thành 4 đầu, mỗi đầu 16 số | (2, 10, 4, 16) |
+| `transpose`: đưa số đầu lên trước | (2, 4, 10, 16) |
+| bảng trọng số, tính bên trong hàm attention | (2, 4, 10, 10) |
+| kết quả của attention | (2, 4, 10, 16) |
+| `transpose` và `reshape`: ghép lại | (2, 10, 64) |
+
+Đưa số đầu lên trước là để PyTorch coi mỗi đầu như một bài attention riêng: 10 chữ, mỗi chữ 16 số. Dòng (2, 4, 10, 10) là bốn bảng 10 × 10 cho mỗi đoạn, mỗi đầu một bảng. `is_causal=True` là mặt nạ không cho nhìn phía sau.
 
 ## Một khối
 
@@ -100,7 +112,7 @@ X''&=X'+\text{MLP}(\text{LN}(X')),\qquad \text{MLP}(x)=\text{GELU}(xW_1+b_1)\,W_
 \end{aligned}
 $$
 
-GELU là $z\,\Phi(z)$, với $\Phi$ là hàm phân phối của phân phối chuẩn. Nó giống ReLU nhưng trơn ở quanh 0. Bài báo gốc đặt LayerNorm sau dấu cộng. Đặt trước như ở đây thì đường tắt chạy suốt từ đầu tới cuối mà không bị gì chen vào, và mạng sâu train ổn định hơn.
+GELU là $z\,\Phi(z)$, với $\Phi$ là hàm phân phối của phân phối chuẩn. Tức là $z$ được nhân với xác suất một số bốc từ phân phối chuẩn nhỏ hơn $z$. Số lớn thì gần như giữ nguyên, $3\to2{,}996$. Số rất âm thì gần như thành 0, $-3\to-0{,}004$. Ở giữa thì chuyển dần, $1\to0{,}84$ và $-1\to-0{,}16$, nên nó giống ReLU nhưng trơn ở quanh 0. Bài báo gốc đặt LayerNorm sau dấu cộng. Đặt trước như ở đây thì đường tắt chạy suốt từ đầu tới cuối mà không bị gì chen vào, và mạng sâu train ổn định hơn.
 
 <Visual id="cau-truc" />
 
@@ -146,7 +158,18 @@ một khối: attention 16,640, MLP 33,088, LayerNorm 256
 cả mạng: 170,559
 ```
 
-Các con số này đếm tay được. Attention có bốn ma trận $d\times d$ kèm độ lệch, $4(d^2+d)=16{.}640$. MLP đi từ $d$ lên $4d$ rồi về $d$, $8d^2+5d=33{.}088$. Mỗi LayerNorm có $\gamma$ và $\beta$, hai cái là $4d=256$.
+Đưa vào 10 ký tự thì nhận về 10 hàng điểm, không phải một. Mỗi vị trí trả lời một câu hỏi riêng: chữ đứng sau mình là gì. Với bốn ký tự đầu của "Trăm năm", và `z` là kết quả của mạng:
+
+| Hàng | Được nhìn | Phải đoán |
+| --- | --- | --- |
+| `z[0, 0]` | `T` | `r` |
+| `z[0, 1]` | `Tr` | `ă` |
+| `z[0, 2]` | `Tră` | `m` |
+| `z[0, 3]` | `Trăm` | dấu cách |
+
+Mặt nạ giữ cho không hàng nào thấy trước đáp án của nó. Vì vậy một lần chạy cho luôn nhiều bài tập để học. Lát nữa, lúc tính loss, `flatten(0, 1)` gom mọi vị trí của mọi đoạn thành một danh sách dài.
+
+Các con số tham số thì đếm tay được. Attention có bốn ma trận $d\times d$ kèm độ lệch, $4(d^2+d)=16{.}640$. MLP đi từ $d$ lên $4d$ rồi về $d$, $8d^2+5d=33{.}088$. Mỗi LayerNorm có $\gamma$ và $\beta$, hai cái là $4d=256$. Cộng lại một khối có 49.984, ba khối là 149.952. Thêm bảng chữ $127\times64=8{.}128$, bảng vị trí $64\times64=4{.}096$, LayerNorm cuối 128 và lớp ra $64\times127+127=8{.}255$, vừa đúng 170.559.
 
 Phần MLP nhiều tham số gấp đôi attention. Ở các mô hình lớn cũng vậy, phần lớn trọng số nằm trong MLP.
 
@@ -173,40 +196,27 @@ có vị trí, hai câu cho cùng kết quả: False
 bỏ vị trí, hai câu cho cùng kết quả: True
 ```
 
-Bỏ vị trí thì hai câu là một.
+Bỏ vị trí thì hai câu là một. Nhưng đó là với một khối. Có từ hai khối trở lên thì mặt nạ để lộ ra một phần thứ tự. Xem hai câu "A B C" và "B A C" đều không có vị trí:
 
-Bảng vị trí học được như ở đây có một nhược điểm: nó chỉ có $N$ hàng, không biết gì về vị trí thứ $N+1$. Nhiều mô hình hiện nay dùng **RoPE**. Thay vì cộng, nó xoay. Chia $q$ và $k$ thành từng cặp hai số, và ở vị trí $m$ thì xoay mỗi cặp một góc $m\theta$. Gọi $R_\alpha$ là ma trận xoay góc $\alpha$. Vì $R_\alpha^\top R_\beta=R_{\beta-\alpha}$, tích vô hướng giữa chữ ở vị trí $m$ và chữ ở vị trí $n$ là
+| Chữ | Trong "A B C" nhìn thấy | Trong "B A C" nhìn thấy |
+| --- | --- | --- |
+| A | A | B, A |
+| B | A, B | B |
+| C | A, B, C | B, A, C |
 
-$$
-(R_{m\theta}\,q)^\top(R_{n\theta}\,k)=q^\top R_{(n-m)\theta}\,k .
-$$
-
-Chỉ còn khoảng cách $n-m$, vị trí tuyệt đối biến mất:
-
-```python
-def xoay(v, m, goc=0.3):
-    a = torch.tensor(m * goc)
-    R = torch.stack([torch.stack([a.cos(), -a.sin()]),
-                     torch.stack([a.sin(), a.cos()])])
-    return R @ v
-
-q, k = torch.tensor([1.0, 2.0]), torch.tensor([0.5, -1.0])
-for i, j in [(3, 7), (13, 17), (3, 8)]:
-    diem = xoay(q, i) @ xoay(k, j)
-    print(f"vị trí {i:2d} và {j:2d}: {diem:.3f}")
-```
-
-```text
-vị trí  3 và  7: 1.321
-vị trí 13 và 17: 1.321
-vị trí  3 và  8: 1.889
-```
-
-Hai cặp đầu cách nhau 4 nên có cùng điểm. Mỗi cặp số dùng một góc $\theta$ khác nhau, có cặp xoay nhanh để phân biệt các chữ gần, có cặp xoay chậm cho những khoảng cách xa.
+Ở khối đầu, C thấy cùng ba chữ nên ra cùng kết quả, đúng như thí nghiệm. Nhưng A và B thì khác: chữ nào đứng trước thì nhìn được ít hơn. Sang khối thứ hai, C nhìn vào A và B đã khác nhau đó, nên phân biệt được hai câu.
 
 ## Tháo từng bộ phận
 
-Để biết mỗi bộ phận đáng giá bao nhiêu, mình train sáu bản nhỏ (3 khối, $d = 64$) trên Truyện Kiều, mỗi bản thiếu một thứ. Cách chấm giống [bài mô hình ngôn ngữ](/vi/writing/neural-language-models/).
+Để biết mỗi bộ phận đáng giá bao nhiêu, mình train sáu bản nhỏ (3 khối, $d = 64$) trên Truyện Kiều, mỗi bản thiếu một thứ. Vẫn chấm bằng perplexity trên 300 câu cuối như ở [bài mô hình ngôn ngữ](/vi/writing/neural-language-models/), chỉ khác là phần thơ đó được cắt thành từng đoạn 64 ký tự. Trong code, hàm `bo` lo việc tháo:
+
+| Bỏ | Thay bằng | Khối còn lại tính gì |
+| --- | --- | --- |
+| vị trí | bảng vị trí toàn số 0, không cho học | như cũ |
+| LayerNorm | `nn.Identity()`, trả lại đúng đầu vào | $X+\text{MultiHead}(X)$, rồi MLP |
+| attention | trả về 0 | chỉ còn đường tắt và MLP |
+| MLP | trả về 0 | chỉ còn đường tắt và attention |
+| đường tắt | lớp `KhongTat`, bỏ hai dấu cộng | $\text{MLP}(\text{LN}(\text{MultiHead}(\text{LN}(X))))$ |
 
 ```python
 cau = open("kieu.txt").read().splitlines()
@@ -219,7 +229,8 @@ N = 64
 
 class KhongTat(Khoi):                     # bỏ hai dấu cộng
     def forward(self, x):
-        return self.mlp(self.ln2(self.attn(self.ln1(x))))
+        x = self.drop(self.attn(self.ln1(x)))
+        return self.drop(self.mlp(self.ln2(x)))
 
 def bo(m, gi):
     if gi == "vị trí":
@@ -272,20 +283,59 @@ bỏ vị trí     : perplexity 7.22
 bỏ LayerNorm  : perplexity 6.55
 bỏ MLP        : perplexity 8.02
 bỏ attention  : perplexity 9.06
-bỏ đường tắt  : perplexity 36.17
+bỏ đường tắt  : perplexity 28.55
 ```
 
 <Visual id="bo-tung-phan" />
 
-Hai con số ở cuối làm mình thích nhất. Bỏ attention thì được 9,06, gần bằng bảng đếm chỉ nhìn một chữ trước đó (8,9). Đúng là như vậy: không có attention thì mỗi chữ chỉ còn thấy chính nó. Bỏ đường tắt thì được 36,17, bằng mức 36,1 khi chỉ biết chữ nào hay gặp mà không nhìn gì cả. Mạng không học được gì thêm.
+Hai con số ở cuối làm mình thích nhất. Bỏ attention thì được 9,06, gần bằng bảng đếm chỉ nhìn một chữ trước đó (8,9). Đúng là như vậy: không có attention thì mỗi chữ chỉ còn thấy chính nó. Bỏ đường tắt thì được 28,55, tệ hơn hẳn mọi bản khác. Mình thử một lần khởi tạo khác thì được 36,28, ngang mức 36,1 khi chỉ biết chữ nào hay gặp mà không nhìn gì cả. Chỉ ba khối thôi mà thiếu đường tắt là gần như không train nổi.
 
-Bỏ vị trí thì mất ít hơn mình tưởng, 7,22. Lý do nằm ở mặt nạ. Chữ thứ năm chỉ thấy năm chữ, chữ thứ sáu thấy sáu, nên từ khối thứ hai trở đi mạng đã đoán được phần nào thứ tự.
+Bỏ vị trí thì mất ít hơn mình tưởng, 7,22. Lý do là cái mặt nạ ở ví dụ "A B C": mạng có ba khối, nên từ khối thứ hai trở đi nó đoán được phần nào thứ tự.
 
-Còn bỏ LayerNorm thì kết quả lại nhỉnh hơn một chút. Mạng ba khối còn quá nông để cần tới nó. Nó phát huy khi xếp hàng chục khối, giống BatchNorm với mạng mười lớp.
+Còn bỏ LayerNorm thì kết quả lại nhỉnh hơn một chút, 6,55. Mình train lại với hai lần khởi tạo nữa thì vẫn vậy: 6,64 so với 6,90, rồi 6,58 so với 6,87. Mình đoán là ba khối còn quá nông để cần tới nó. Nó thường phát huy khi xếp hàng chục khối, giống BatchNorm với mạng mười lớp.
+
+## Xoay thay vì cộng: RoPE
+
+Bảng vị trí của lớp `GPT` ở trên chỉ có $N$ hàng, không biết gì về vị trí thứ $N+1$. Nó còn phải học riêng từng chỗ. Một đầu muốn nhìn chữ ngay trước thì ở vị trí 10 phải tìm vị trí 9, ở vị trí 50 phải tìm vị trí 49, trong khi cả hai chỉ là một việc: lùi lại một bước. Giá mà điểm khớp giữa query và key phụ thuộc thẳng vào khoảng cách.
+
+**RoPE** làm được điều đó, và nhiều mô hình hiện nay dùng nó. Thay vì cộng một vector vị trí, nó xoay query và key. Coi $q$ và $k$ là vector cột. Chia $q$ và $k$ thành từng cặp hai số, và ở vị trí $m$ thì xoay mỗi cặp một góc $m\theta$. Gọi $R_\alpha$ là ma trận xoay góc $\alpha$:
+
+$$
+R_\alpha=\begin{bmatrix}\cos\alpha&-\sin\alpha\\\sin\alpha&\cos\alpha\end{bmatrix}.
+$$
+
+Chuyển vị nó thì hai số $\sin$ đổi dấu cho nhau, thành ma trận xoay ngược lại: $R_\alpha^\top=R_{-\alpha}$. Xoay ngược $\alpha$ sau khi xoay $\beta$ là xoay $\beta-\alpha$, nên $R_\alpha^\top R_\beta=R_{\beta-\alpha}$. Vậy tích vô hướng giữa chữ ở vị trí $m$ và chữ ở vị trí $n$ là
+
+$$
+(R_{m\theta}\,q)^\top(R_{n\theta}\,k)=q^\top R_{m\theta}^\top R_{n\theta}\,k=q^\top R_{(n-m)\theta}\,k .
+$$
+
+Chỉ còn khoảng cách $n-m$, vị trí tuyệt đối biến mất:
+
+```python
+def xoay(v, m, goc=0.3):
+    a = torch.tensor(m * goc)
+    R = torch.stack([torch.stack([a.cos(), -a.sin()]),
+                     torch.stack([a.sin(), a.cos()])])
+    return R @ v
+
+q, k = torch.tensor([1.0, 2.0]), torch.tensor([0.5, -1.0])
+for i, j in [(3, 7), (13, 17), (3, 8)]:
+    diem = xoay(q, i) @ xoay(k, j)
+    print(f"vị trí {i:2d} và {j:2d}: {diem:.3f}")
+```
+
+```text
+vị trí  3 và  7: 1.321
+vị trí 13 và 17: 1.321
+vị trí  3 và  8: 1.889
+```
+
+Hai cặp đầu cách nhau 4 nên có cùng điểm. Mỗi cặp số dùng một góc $\theta$ khác nhau, có cặp xoay nhanh để phân biệt các chữ gần, có cặp xoay chậm cho những khoảng cách xa.
 
 ## Giới hạn
 
-Mỗi bản chỉ chạy 500 bước và chạy một lần, nên chênh lệch cỡ 0,3 thì đừng tin quá. Các mô hình hiện nay cũng đã thay nhiều chi tiết: vị trí thường được đưa vào bằng cách xoay vector (RoPE), LayerNorm được thay bằng RMSNorm. Khung thì vẫn là hình ở trên.
+Mỗi bản chỉ chạy 500 bước, train lâu hơn thì thứ hạng có thể khác. Các mô hình hiện nay cũng đã thay nhiều chi tiết: vị trí thường được đưa vào bằng RoPE, LayerNorm được thay bằng RMSNorm. Khung thì vẫn là hình ở trên.
 
 Bộ phận đã đủ. [Bài sau](/vi/writing/tiny-gpt/) dùng đúng lớp `GPT` này, train lâu hơn, và bắt nó làm thơ lục bát.
 

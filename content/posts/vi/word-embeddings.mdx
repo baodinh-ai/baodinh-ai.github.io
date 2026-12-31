@@ -60,6 +60,14 @@ print(f"{len(tu):,} tiếng")
 
 Tiếng Việt có một rắc rối: dấu cách ngăn các tiếng, không phải các từ. "hà" và "nội" đứng riêng thì chẳng nói lên gì. Mình ghép những cặp tiếng đi với nhau nhiều hơn hẳn mức tình cờ.
 
+Thế nào là mức tình cờ? Giả sử trong một triệu tiếng, "hà" có mặt 1.000 lần và "nội" 2.000 lần. Nếu chúng chẳng liên quan gì thì "hà nội" chỉ gặp khoảng $1000\times2000/1{.}000{.}000=2$ lần. Đếm được 500 lần thì phải ghép. Trong code, cặp $(a,b)$ gặp $k$ lần được ghép khi
+
+$$
+\frac{k-50}{\text{count}(a)\,\text{count}(b)/n}>20 .
+$$
+
+Mẫu số là số lần gặp do tình cờ. Trừ 50 ở tử để những cặp ít gặp khó lọt qua hơn, và code bỏ luôn các cặp gặp không quá 100 lần. Các ngưỡng này do mình chọn sau vài lần thử.
+
 ```python
 def ghep_cum(tu, nguong):
     mot, hai = Counter(tu), Counter(zip(tu, tu[1:]))
@@ -83,9 +91,16 @@ print([t for t, _ in dem.most_common(600) if "_" in t][:12])
 ['tháng_năm', 'có_thể', 'việt_nam', 'sử_dụng', 'ngày_tháng', 'một_số', 'thành_phố', 'đầu_tiên', 'quốc_gia', 'sau_khi', 'sau_đó', 'vào_ngày']
 ```
 
-Cách này thô nhưng được việc. Nó cũng ghép nhầm vài cụm như "vào ngày", còn "hồ chí minh" thì bị tách đôi vì mỗi lần chỉ ghép hai tiếng.
+Cách này thô nhưng được việc. Đơn vị ở đây là tiếng và cụm tiếng chứ không phải mảnh BPE của bài trước, để lúc xem kết quả mình còn đọc được. Nó cũng ghép nhầm vài cụm như "vào ngày", còn "hồ chí minh" thì bị tách đôi vì mỗi lần chỉ ghép hai tiếng.
 
-Giờ tới phần đếm. Với mỗi từ, xem bốn từ trước và bốn từ sau nó là gì.
+Giờ tới phần đếm. Thử trước với một câu ngắn, "nhà nuôi chó và nuôi mèo", và chỉ nhìn một từ mỗi bên. Cạnh "chó" có "nuôi" và "và", cạnh "mèo" chỉ có "nuôi":
+
+| | nhà | nuôi | chó | và | mèo |
+| --- | --- | --- | --- | --- | --- |
+| chó | 0 | 1 | 0 | 1 | 0 |
+| mèo | 0 | 1 | 0 | 0 | 0 |
+
+"chó" và "mèo" không đứng cạnh nhau lần nào, nhưng hàng của chúng đã hơi giống nhau vì cùng có "nuôi". Làm thật thì mình nhìn bốn từ trước và bốn từ sau. Trong code, `a[:-d]` và `a[d:]` là hai dãy lệch nhau `d` chỗ, nên đặt cạnh nhau thì ra mọi cặp cách nhau đúng `d` từ. Cộng thêm `C.T` để đếm cả hai chiều. Mình chỉ giữ 12.000 từ hay gặp nhất và bỏ các từ khác ra trước khi đếm. Phần lớn bảng là số 0 nên không lưu cả bảng: `coo_matrix` chỉ giữ ba danh sách, là hàng, cột và giá trị của các ô khác 0 (`C.row`, `C.col`, `C.data`).
 
 ```python
 from scipy.sparse import coo_matrix
@@ -108,13 +123,13 @@ print(f"{C.sum():,.0f} lượt đứng gần nhau")
 71,343,980 lượt đứng gần nhau
 ```
 
-Kết quả là một bảng 12.000 × 12.000, mỗi ô là số lần hai từ đứng gần nhau. Số đếm thô thì bị các từ như "và", "của" chiếm hết, vì từ nào cũng đứng gần chúng. Câu hỏi đúng hơn là: hai từ này gặp nhau nhiều hơn mức tình cờ bao nhiêu lần? Lấy log của tỉ lệ đó thì được **PMI**. Mình chỉ giữ các giá trị dương.
+Kết quả là một bảng 12.000 × 12.000, mỗi ô là số lần hai từ đứng gần nhau. Số đếm thô thì bị các từ như "và", "của" chiếm hết, vì từ nào cũng đứng gần chúng. Câu hỏi đúng hơn là: hai từ này gặp nhau nhiều hơn mức tình cờ bao nhiêu lần? Lấy log của tỉ lệ đó thì được **PMI**. Cặp chưa gặp nhau lần nào có tỉ lệ 0, mà $\log0=-\infty$, nên mình chỉ giữ các giá trị dương, mọi ô còn lại cho bằng 0.
 
 $$
 \text{PMI}(a, b) = \log \frac{P(a, b)}{P(a)\,P(b)} .
 $$
 
-Thay xác suất bằng số đếm thì dễ tính hơn. Gọi $N$ là tổng số lượt, $C_{ab}$ là số lượt $a$ và $b$ gặp nhau, $C_a$ và $C_b$ là tổng của từng từ. Khi đó
+Thay xác suất bằng số đếm thì dễ tính hơn. Gọi $C_{ab}$ là số lượt $a$ và $b$ gặp nhau, $C_a$ và $C_b$ là tổng hàng của từng từ trong bảng, $N$ là tổng cả bảng. Trong câu "nhà nuôi chó và nuôi mèo", "chó" chỉ xuất hiện một lần nhưng có hai hàng xóm, nên tổng hàng của nó là 2. Câu có năm cặp đứng cạnh nhau, đếm cả hai chiều thì $N=10$. Khi đó
 
 $$
 \text{PMI}(a,b)=\log\frac{C_{ab}/N}{(C_a/N)(C_b/N)}=\log\frac{C_{ab}\,N}{C_a\,C_b}.
@@ -122,7 +137,21 @@ $$
 
 Lấy ví dụ với số tròn. Trong 10.000 lượt, "chó" có mặt 100 lượt và "nuôi" 50 lượt. Nếu chúng chẳng liên quan thì số lượt gặp nhau vào khoảng $100\times50/10{.}000=0{,}5$. Đếm được 10 lượt, tức là gấp 20 lần, và PMI là $\log20\approx3{,}0$. Độc lập với nhau thì tỉ số bằng 1 và PMI bằng 0.
 
-Công thức này có một tật: nó thổi phồng từ hiếm. Một từ chỉ gặp một lượt, tình cờ cạnh "chó", có tỉ số $1\times10{.}000/(100\times1)=100$. Lũy thừa 0,75 ở cột trong code dưới đây làm mẫu số của từ hiếm lớn lên một cách tương đối, nên bớt được chuyện đó.
+Công thức này có một tật: nó thổi phồng từ hiếm. Một từ chỉ gặp một lượt, tình cờ cạnh "chó", có tỉ số $1\times10{.}000/(100\times1)=100$. 
+
+Cách chữa là coi từ hiếm như thể nó hay gặp hơn một chút. Thay $P(b)=C_b/N$ bằng
+
+$$
+q(b)=\frac{C_b^{0{,}75}}{\sum_j C_j^{0{,}75}},
+$$
+
+với mẫu số để các xác suất vẫn cộng lại bằng 1. Lũy thừa 0,75 nén các con số lại gần nhau. Từ gặp 10.000 lượt và từ gặp 1 lượt vốn lệch nhau 10.000 lần, sau khi lũy thừa chỉ còn lệch 1.000 lần. Thay vào công thức cũ:
+
+$$
+\log\frac{C_{ab}/N}{(C_a/N)\,q(b)}=\log\frac{C_{ab}\,\sum_jC_j^{0{,}75}}{C_a\,C_b^{0{,}75}} .
+$$
+
+Đây đúng là dòng `pmi` trong code: `hang` là $C_a$, `cot` là $C_b^{0{,}75}$, và `cot.sum()` đứng vào chỗ của $N$. Bảng $C$ đối xứng nên tổng theo hàng cũng là tổng theo cột.
 
 ```python
 hang = np.asarray(C.sum(axis=1)).ravel()
@@ -155,9 +184,31 @@ Hàng của "chó" và "mèo" gần như giống nhau. Hàng của "paris" và "
 
 ## Từ 12.000 cột còn 200
 
-Vector 12.000 chiều mà phần lớn bằng 0 thì cồng kềnh. SVD, họ hàng gần của [PCA](/vi/writing/principal-component-analysis/), rút bảng này còn 200 cột mà vẫn giữ những gì chung nhất. Nó viết $P\approx U\Sigma V^\top$ với $U$ và $V$ chỉ có 200 cột, và trong mọi ma trận có hạng 200 thì đây là ma trận gần $P$ nhất tính theo tổng bình phương sai số.
+Vector 12.000 chiều mà phần lớn bằng 0 thì cồng kềnh. SVD, họ hàng gần của [PCA](/vi/writing/principal-component-analysis/), rút bảng này còn 200 cột mà vẫn giữ những gì chung nhất. Rút được là vì các hàng lặp lại nhau nhiều. Chẳng hạn
 
-Chia đều $\Sigma$ cho hai bên, $E=U\Sigma^{1/2}$ và $F=V\Sigma^{1/2}$, thì $P\approx EF^\top$. Nghĩa là PMI của từ $a$ với từ $b$ xấp xỉ tích vô hướng của hàng $a$ trong $E$ và hàng $b$ trong $F$. Hai từ có hàng PMI giống nhau sẽ phải có hàng trong $E$ giống nhau.
+$$
+\begin{bmatrix}2&4&0\\1&2&0\end{bmatrix}=\begin{bmatrix}2\\1\end{bmatrix}\begin{bmatrix}1&2&0\end{bmatrix}.
+$$
+
+Hàng trên gấp đôi hàng dưới, nên chỉ cần một hàng mẫu, và mỗi từ còn một con số cho biết nó lấy mấy phần của mẫu đó. SVD làm việc này với 200 hàng mẫu. Nó viết $P\approx U\Sigma V^\top$ với $U$ và $V$ chỉ có 200 cột, và trong mọi ma trận có hạng 200 thì đây là ma trận gần $P$ nhất tính theo tổng bình phương sai số.
+
+$\Sigma$ là ma trận chéo, mỗi số trên đường chéo cho biết một hàng mẫu quan trọng tới đâu. Mình chia nó đều cho hai bên: số 9 thì mỗi bên nhận 3. Đặt $E=U\Sigma^{1/2}$ và $F=V\Sigma^{1/2}$ thì $P\approx EF^\top$.
+
+| Ma trận | Cỡ | Mỗi hàng là |
+| --- | --- | --- |
+| $P$ | 12.000 × 12.000 | PMI (đã chữa, bỏ phần âm) của một từ với mọi từ khác |
+| $E$ | 12.000 × 200 | vector của một từ, khi nó là từ đang xét |
+| $F$ | 12.000 × 200 | vector của một từ, khi nó đứng bên cạnh |
+
+Nghĩa là PMI của từ $a$ với từ $b$ xấp xỉ tích vô hướng của hàng $a$ trong $E$ và hàng $b$ trong $F$. Hai từ hay đi cùng nhau thì tích này lớn.
+
+Nhưng mình cần chuyện khác: "chó" với "mèo" có giống nhau không, tức là so hàng $E$ với hàng $E$. Hai từ có hàng PMI giống nhau thì hàng trong $E$ có giống nhau không? Các cột của $V$ vuông góc với nhau và dài 1, nên nhân $P$ với $V$ thì được $PV=U\Sigma$. Chia mỗi cột cho căn của số tương ứng trên đường chéo, tức là nhân thêm với $\Sigma^{-1/2}$:
+
+$$
+P\,V\,\Sigma^{-1/2}=U\,\Sigma\,\Sigma^{-1/2}=U\Sigma^{1/2}=E .
+$$
+
+Mỗi hàng của $E$ là hàng tương ứng của $P$ nhân với cùng một ma trận. Hai hàng của $P$ gần giống nhau thì hai hàng của $E$ cũng gần giống nhau. Để tìm hàng xóm thì chỉ hướng của vector là quan trọng, nên dòng cuối trong code chia mỗi hàng của $E$ cho độ dài của nó.
 
 ```python
 from sklearn.utils.extmath import randomized_svd
@@ -216,7 +267,7 @@ london - anh + nga: xô_viết 0.52, liên_xô 0.46, isbn 0.46
 vua - nam + nữ: hoàng_tử 0.60, lên_ngôi 0.58, công_chúa 0.56
 ```
 
-Lấy Paris, bớt đi phần "Pháp", thêm vào phần "Nhật Bản", và từ gần nhất là Tokyo. Với Đức thì ra Berlin. Hướng đi từ nước tới thủ đô gần như giống nhau ở mọi nước:
+Lấy Paris, bớt đi phần "Pháp", thêm vào phần "Nhật Bản", và từ gần nhất là Tokyo. Với Đức thì ra Berlin. Với các nước mình vẽ dưới đây, hướng đi từ nước tới thủ đô khá giống nhau:
 
 <Visual id="nuoc-va-thu-do" />
 
@@ -224,21 +275,35 @@ Hai dòng cuối thì không đẹp như vậy. Ví dụ vua − nam + nữ rấ
 
 ## Còn word2vec?
 
-Tên hay được nhắc tới nhất là **word2vec** (2013). Nó không đếm trước, mà cho một mạng rất nhỏ tập đoán các từ xung quanh từ một từ cho trước, rồi lấy trọng số của mạng làm vector. Hai cách nghe khác nhau, nhưng năm 2014 Levy và Goldberg chỉ ra rằng word2vec đang ngầm phân tích một bảng PMI rất giống bảng ở trên.
+Tên hay được nhắc tới nhất là **word2vec** (2013). Nó không đếm trước, mà cho một mạng rất nhỏ tập đoán các từ xung quanh từ một từ cho trước, rồi lấy trọng số của mạng làm vector. (Bản mình nói ở đây tên đầy đủ là skip-gram với negative sampling.) Hai cách nghe khác nhau, nhưng năm 2014 Levy và Goldberg chỉ ra rằng word2vec đang ngầm phân tích một bảng PMI rất giống bảng ở trên.
 
-Chứng minh khá ngắn. Mỗi từ $a$ có vector $u_a$, mỗi từ xung quanh $b$ có vector $v_b$. Với mỗi cặp thật, word2vec bốc thêm $k$ từ ngẫu nhiên làm cặp giả, rồi train một [logistic regression](/vi/writing/logistic-regression/) phân biệt thật với giả, điểm số là $x=u_a\cdot v_b$. Cặp $(a,b)$ xuất hiện $C_{ab}$ lần với nhãn thật, và khoảng $k\,C_aC_b/N$ lần với nhãn giả. Phần loss của nó là
+Phần còn lại của mục này là chứng minh. Bỏ qua cũng không ảnh hưởng gì tới các bài sau.
+
+Mỗi từ $a$ có vector $u_a$, mỗi từ xung quanh $b$ có vector $v_b$. Với mỗi cặp thật, word2vec bốc thêm $k$ từ ngẫu nhiên làm cặp giả, rồi train một [logistic regression](/vi/writing/logistic-regression/) phân biệt thật với giả, điểm số là $x=u_a\cdot v_b$. Cặp $(a,b)$ xuất hiện $C_{ab}$ lần với nhãn thật. Còn với nhãn giả thì mấy lần? Lấy lại ví dụ "chó" có mặt 100 lượt. Mỗi lượt bốc thêm $k=5$ từ, vậy là 500 lần bốc. "nuôi" chiếm $50/10{.}000$ số lượt, nên trung bình bốc trúng nó $500\times0{,}005=2{,}5$ lần. Viết chung là
+
+$$
+C_a\times k\times\frac{C_b}{N}=\frac{k\,C_aC_b}{N},
+$$
+
+tức là số lượt gặp $a$, nhân số từ bốc mỗi lượt, nhân xác suất bốc trúng $b$. Phần loss của cặp này là
 
 $$
 -C_{ab}\log\sigma(x)-k\,\frac{C_aC_b}{N}\log\sigma(-x).
 $$
 
-Cho đạo hàm bằng 0 thì $\sigma(x)$ phải bằng tỉ lệ cặp thật trên tổng số cặp. Đổi ra logit, $x$ bằng log của số cặp thật chia số cặp giả:
+Đặt $A=C_{ab}$ là số cặp thật và $K=k\,C_aC_b/N$ là số cặp giả. Đạo hàm của $\log\sigma(x)$ là $1-\sigma(x)$, còn của $\log\sigma(-x)$ là $-\sigma(x)$. Cho đạo hàm của loss bằng 0:
+
+$$
+-A\bigl(1-\sigma(x)\bigr)+K\,\sigma(x)=0\quad\Rightarrow\quad\sigma(x)=\frac{A}{A+K}.
+$$
+
+Đó là tỉ lệ cặp thật trên tổng số cặp. Từ $\sigma(x)=\frac{1}{1+e^{-x}}$ suy ra $e^{-x}=\frac KA$, tức là $x=\log\frac AK$ (với những cặp có gặp nhau, $A>0$):
 
 $$
 u_a\cdot v_b=\log\frac{C_{ab}\,N}{k\,C_aC_b}=\text{PMI}(a,b)-\log k .
 $$
 
-Vậy tích vô hướng mà word2vec học chính là PMI trừ đi một hằng số. Mình chọn cách đếm vì nhìn thấy được từng bước.
+Vậy nếu các vector đủ dài để mỗi cặp tự chọn được điểm của nó, tích vô hướng mà word2vec học chính là PMI trừ đi một hằng số. Với vector vài trăm chiều thì chỉ gần được tới đó, giống SVD ở trên. Bản gốc của word2vec còn bốc từ giả theo đúng $q(b)$ có lũy thừa 0,75, nên thứ nó học là bản PMI đã chữa tật từ hiếm. Mình chọn cách đếm vì nhìn thấy được từng bước.
 
 ## Giới hạn
 

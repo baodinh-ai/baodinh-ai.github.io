@@ -31,7 +31,7 @@ visuals:
     src: /images/posts/recurrent-neural-networks/anh-huong.svg
     srcDark: /images/posts/recurrent-neural-networks/anh-huong-dark.svg
     alt: 'Ảnh hưởng của mỗi ký hiệu tới đáp án, trục dọc là lũy thừa của 10. RNN và LSTM thường giảm từ khoảng 10⁻² ở cuối chuỗi xuống dưới 10⁻¹⁴ ở đầu chuỗi. LSTM mở cổng quên gần như đi ngang quanh 10⁻³.'
-    caption: 'Hình 3. Gradient của đáp án theo từng ký hiệu trong chuỗi dài 60, đo lúc chưa train.'
+    caption: 'Hình 3. Độ dài gradient của loss theo từng ký hiệu trong chuỗi dài 60, đo lúc chưa train.'
   - kind: image
     id: ba-cong
     src: /images/posts/recurrent-neural-networks/ba-cong.svg
@@ -51,6 +51,30 @@ h_t = \tanh(x_t W_x + h_{t-1} W_h + b).
 $$
 
 <Visual id="doc-tung-tu" />
+
+Để thấy trí nhớ hoạt động ra sao, cho mọi thứ còn một con số. Lấy $W_x=1$, $W_h=0{,}5$, $b=0$, và đọc dãy $1, 0, 0$:
+
+$$
+\begin{aligned}
+h_1&=\tanh(1)\approx0{,}762\\
+h_2&=\tanh(0+0{,}5\times0{,}762)\approx0{,}363\\
+h_3&=\tanh(0+0{,}5\times0{,}363)\approx0{,}180
+\end{aligned}
+$$
+
+Số 1 chỉ xuất hiện ở bước đầu, vậy mà hai bước sau $h$ vẫn khác 0. Đó là trí nhớ. Nó cũng đang phai đi, mỗi bước còn khoảng một nửa.
+
+Bản đầy đủ thì mỗi chữ là một vector, và phép nhân thành nhân ma trận. Trong đoạn code dưới đây, mỗi chữ có 3 số và trí nhớ có 5 số:
+
+| | Cỡ | Là gì |
+| --- | --- | --- |
+| $x_t$ | 1 × 3 | chữ đang đọc |
+| $h_{t-1}$ | 1 × 5 | trí nhớ trước khi đọc |
+| $W_x$ | 3 × 5 | đổi chữ thành 5 số |
+| $W_h$ | 5 × 5 | biến đổi trí nhớ cũ |
+| $h_t$, $b$ | 1 × 5 | trí nhớ mới, độ lệch |
+
+Cả hai tích đều ra 5 số nên cộng được với nhau. Lúc chưa đọc gì thì $h_0=0$. Đọc hai câu song song thì mỗi vector hàng thành một bảng hai hàng.
 
 ```python title="rnn.py"
 import torch
@@ -122,7 +146,9 @@ dài 40: RNN đúng 52%
 dài 80: RNN đúng 31%
 ```
 
-Chuỗi 20 ký hiệu thì không sao. Tới 40 thì chỉ còn 52%, tới 80 thì gần như đoán bừa. Thông tin vẫn đi được tới cuối chuỗi, nhưng mạng không học được cách giữ nó lại. Nhìn gradient thì hiểu ngay:
+Chuỗi 20 ký hiệu thì không sao. Tới 40 thì chỉ còn 52%, tới 80 thì gần như đoán bừa. Thông tin vẫn đi được tới cuối chuỗi, nhưng mạng không học được cách giữ nó lại. 
+
+Muốn biết vì sao thì phải nhìn gradient. Bình thường mình lấy đạo hàm theo trọng số để sửa trọng số. Lần này mình hỏi một câu khác: nhích ký hiệu ở bước $t$ một chút thì loss ở cuối chuỗi có đổi không? Đó là đạo hàm của loss theo chính đầu vào, nên trong code có `X.requires_grad_()`. Mỗi bước có 128 câu, mỗi câu 8 số, và `norm` gom $128\times8$ đạo hàm đó thành một con số, là độ dài của chúng.
 
 ```python
 def anh_huong(lop, dai=60):
@@ -141,21 +167,40 @@ print(" ".join(f"{v:.0e}" for v in g[[0, 20, 40, 59]]))
 5e-17 3e-12 2e-07 1e-02
 ```
 
-Bốn số này là ảnh hưởng của ký hiệu thứ 1, 21, 41 và 60 lên đáp án, trong chuỗi dài 60. Ký hiệu đầu tiên chỉ còn khoảng $10^{-17}$. Đây lại là [gradient tiêu biến](/vi/writing/vanishing-gradients-and-initialization/): đi ngược 59 bước là nhân 59 lần với cùng một ma trận. Một câu dài 60 chữ, với RNN, cũng là một mạng sâu 60 lớp.
+Bốn số này cho biết loss nhạy với ký hiệu thứ 1, 21, 41 và 60 tới đâu, trong chuỗi dài 60. Ký hiệu đầu tiên chỉ còn $5\cdot10^{-17}$. Đây lại là [gradient tiêu biến](/vi/writing/vanishing-gradients-and-initialization/): đi ngược 59 bước là nhân 59 lần với cùng một ma trận. Một câu dài 60 chữ, với RNN, cũng là một mạng sâu 60 lớp.
 
-Viết ra thì thấy rõ. Từ $h_t=\tanh(x_tW_x+h_{t-1}W_h+b)$, một thay đổi nhỏ ở $h_{t-1}$ được nhân với $W_h$ rồi với đạo hàm của tanh là $1-h_t^2$. Gradient đi ngược cũng vậy:
+Viết ra thì thấy rõ. Từ $h_t=\tanh(x_tW_x+h_{t-1}W_h+b)$, một thay đổi nhỏ ở $h_{t-1}$ được nhân với $W_h$ rồi với đạo hàm của tanh là $1-h_t^2$. Gradient đi ngược cũng vậy ($\odot$ là nhân từng ô với nhau):
 
 $$
 \frac{\partial L}{\partial h_{t-1}}=\Bigl(\frac{\partial L}{\partial h_t}\odot(1-h_t^2)\Bigr)W_h^\top .
 $$
 
-Mỗi phần tử của $1-h_t^2$ không quá 1, còn nhân với $W_h^\top$ làm độ dài tăng nhiều nhất $s$ lần, với $s$ là giá trị suy biến lớn nhất của $W_h$. Qua $k$ bước,
+Thử với ba con số vừa tính. Nhích $h_1$ thì $h_3$ đổi theo tốc độ
+
+$$
+\frac{\partial h_3}{\partial h_1}=\underbrace{0{,}5\,(1-0{,}363^2)}_{0{,}43}\times\underbrace{0{,}5\,(1-0{,}180^2)}_{0{,}48}\approx0{,}21 .
+$$
+
+Mới hai bước mà còn một phần năm.
+
+Với vector thì mỗi phần tử của $1-h_t^2$ cũng không quá 1. Còn nhân một vector với $W_h^\top$ thì độ dài của nó tăng nhiều nhất $s$ lần, với $s$ là giá trị suy biến lớn nhất của $W_h$, tức là mức kéo dài mạnh nhất mà ma trận này làm được. Qua $k$ bước,
 
 $$
 \Bigl\lVert\frac{\partial L}{\partial h_{t-k}}\Bigr\rVert\le s^{k}\,\Bigl\lVert\frac{\partial L}{\partial h_t}\Bigr\rVert .
 $$
 
-Hễ $s<1$ thì gradient chắc chắn tắt theo cấp số nhân. Số đo ở trên giảm từ $10^{-2}$ xuống $5\cdot10^{-17}$ qua 59 bước, trung bình mỗi bước còn chừng 0,57. Còn khi $s$ lớn hơn 1, gradient có thể phình ra. Dòng `clip_grad_norm_` trong hàm `hoc` lo chuyện đó: nếu gradient $g$ dài hơn 1 thì thay bằng $g/\lVert g\rVert$, giữ hướng và cắt độ dài. Cắt được cái quá lớn, nhưng không cách nào dựng lại cái đã về 0.
+Hễ $s<1$ thì gradient chắc chắn tắt theo cấp số nhân. Số đo ở trên giảm từ $10^{-2}$ xuống $5\cdot10^{-17}$ qua 59 bước, trung bình mỗi bước còn chừng 0,57. 
+
+Đầu vào thì liên quan gì tới việc học? Đặt $\delta_t=\frac{\partial L}{\partial h_t}\odot(1-h_t^2)$ là tín hiệu lỗi về tới bước $t$. Khi đó
+
+$$
+\frac{\partial L}{\partial x_t}=\delta_tW_x^\top,\qquad
+\nabla_{W_x}L=\sum_tx_t^\top\delta_t .
+$$
+
+Vế trái là thứ mình vừa đo. Vế phải là gradient dùng để sửa $W_x$, một tổng qua các bước vì $W_x$ được dùng ở mọi bước, và mỗi số hạng là $H^\top D$ quen thuộc ở [bài lan truyền ngược](/vi/writing/backpropagation/). Cả hai đều chứa $\delta_t$. Ở bước đầu, nơi có ký hiệu cần nhớ, $\delta_1$ gần như bằng 0, nên số hạng $x_1^\top\delta_1$ biến mất khỏi tổng. Tổng chỉ còn lại ý kiến của mấy bước cuối, mà mấy bước đó toàn là nhiễu.
+
+Còn khi $s$ lớn hơn 1, gradient có thể phình ra. Dòng `clip_grad_norm_` trong hàm `hoc` lo chuyện đó: nếu gradient $g$ dài hơn 1 thì thay bằng $g/\lVert g\rVert$, giữ hướng và cắt độ dài. Cắt được cái quá lớn, nhưng không cách nào dựng lại cái đã về 0.
 
 ## LSTM: thêm một đường riêng cho trí nhớ
 
@@ -163,7 +208,28 @@ Hễ $s<1$ thì gradient chắc chắn tắt theo cấp số nhân. Số đo ở
 
 <Visual id="ba-cong" />
 
-Ba **cổng** là ba vector số từ 0 đến 1, tính từ chữ vừa đọc và trạng thái ẩn. Cổng quên nhân vào $c$: gần 1 là giữ, gần 0 là xóa. Cổng vào quyết định ghi thêm gì. Cổng ra quyết định phần nào của $c$ được dùng ở bước này. Viết $[x_t,h_{t-1}]$ là hai vector nối lại, thì một bước của LSTM là
+Mỗi bước, $c$ được sửa bằng một phép nhân và một phép cộng:
+
+$$
+c_t=f_t\odot c_{t-1}+i_t\odot g_t .
+$$
+
+Có bốn thứ cần biết:
+
+- $f_t$, **cổng quên**: giữ lại bao nhiêu của trí nhớ cũ. Gần 1 là giữ, gần 0 là xóa.
+- $g_t$: nội dung mới muốn ghi, từ −1 tới 1.
+- $i_t$, **cổng vào**: ghi bao nhiêu phần của nội dung mới đó.
+- $o_t$, **cổng ra**: phần nào của $c$ được đem ra dùng ở bước này, $h_t=\tanh(c_t)\odot o_t$.
+
+Lấy một ô nhớ làm ví dụ. Trong $c_{t-1}$ đang có số 2. Cổng quên bằng 0,9, cổng vào bằng 0,5, và nội dung mới là $g_t=-1$. Khi đó
+
+$$
+c_t=0{,}9\times2+0{,}5\times(-1)=1{,}3 .
+$$
+
+Cổng ra bằng 0,5 thì $h_t=\tanh(1{,}3)\times0{,}5\approx0{,}43$. Số 1,3 ở lại trong $c$, còn 0,43 là phần đem ra dùng ở bước này.
+
+Các cổng lấy ở đâu ra? Mỗi cổng là một [logistic regression](/vi/writing/logistic-regression/) nhỏ, nhìn chữ vừa đọc và trạng thái ẩn, rồi cho ra các số từ 0 đến 1. Nội dung mới $g_t$ thì dùng tanh, vì nó cần cả số âm. Viết $[x_t,h_{t-1}]$ là hai vector nối lại, thì cả bước là
 
 $$
 \begin{aligned}
@@ -173,7 +239,7 @@ c_t&=f_t\odot c_{t-1}+i_t\odot g_t, & h_t&=\tanh(c_t)\odot o_t .
 \end{aligned}
 $$
 
-Để ý công thức của $c_t$. Đi thẳng từ $c_t$ về $c_{t-1}$, gradient chỉ nhân với $f_t$, không có ma trận nào và không có tanh nào. Qua $k$ bước là tích của $k$ cổng quên. Khi cổng quên gần 1, $c$ đi qua bao nhiêu bước cũng gần như nguyên vẹn. Ý tưởng này rất gần với [đường tắt](/vi/writing/residual-connections/) của ResNet, mà ra đời trước gần hai mươi năm.
+Quay lại công thức của $c_t$. Đi thẳng từ $c_t$ về $c_{t-1}$, gradient chỉ nhân với $f_t$, không có ma trận nào và không có tanh nào. Qua $k$ bước là tích của $k$ cổng quên. Cổng quên càng gần 1 thì trí nhớ phai càng chậm: 20 bước với cổng 0,99 còn giữ được $0{,}99^{20}\approx82\%$, với cổng 0,5 thì chỉ còn một phần triệu. Ý tưởng này rất gần với [đường tắt](/vi/writing/residual-connections/) của ResNet, mà ra đời trước gần hai mươi năm.
 
 ```python
 def buoc_lstm(x, h, c, W, b):
@@ -229,11 +295,24 @@ Cách sửa chỉ có một dòng: cho độ lệch của cổng quên bắt đ�
 
 <Visual id="anh-huong" />
 
-Chuỗi 80 thì vẫn chưa được trong 600 bước train, vì $0{,}95^{80}$ cũng chỉ còn khoảng 2%.
+Chuỗi 80 thì vẫn chưa được trong 600 bước train. Có lẽ vì ngay cả $0{,}95^{80}$ cũng chỉ còn khoảng 2%.
 
 ## Truyện Kiều, lần nữa
 
-Mình đặt LSTM vào chỗ của mạng 12 ký tự ở bài trước, cùng 300 câu cuối để chấm. Gradient chỉ được đi ngược 64 bước rồi cắt, để khỏi phải nhớ cả tập thơ, còn trạng thái ẩn thì vẫn chuyền tiếp.
+Mình đặt LSTM vào chỗ của mạng 12 ký tự ở bài trước, cùng 300 câu cuối để chấm. Mình chia tập học thành 32 khúc, mỗi khúc 2.964 ký tự, và đọc cả 32 khúc song song, mỗi lượt 64 ký tự. Một vòng vì vậy có 46 lượt. 
+
+Lấy bản thu nhỏ cho dễ thấy, 12 ký tự chia thành hai khúc, mỗi lượt đọc ba:
+
+| | lượt 1 | lượt 2 |
+| --- | --- | --- |
+| khúc 1 | a b c | d e f |
+| khúc 2 | g h i | j k l |
+
+Lúc đọc "d", mạng vẫn mang theo trí nhớ có được sau "c". Nhưng `detach()` bảo PyTorch coi trí nhớ đó như một con số cho sẵn, đừng lần ngược xem nó từ đâu ra. Trí nhớ đi qua các lượt, gradient thì dừng ở đầu lượt. Nhờ vậy gradient chỉ đi ngược nhiều nhất 64 bước, và không phải giữ các phép tính của cả tập thơ trong bộ nhớ.
+
+Khác với trò nhớ ký hiệu ở trên, lần này mạng phải đoán ở mọi bước. Đọc "a b c" thì đáp án là "b c d". Mỗi lượt có 32 khúc, mỗi khúc 64 ký tự, nên `flatten(0, 1)` gom được $32\times64=2{.}048$ câu hỏi để tính loss.
+
+Trong code, `nho` gồm cả $h$ lẫn $c$, còn `batch_first=True` đưa số khúc lên chiều đầu tiên, trước số bước.
 
 ```python
 cau = open("kieu.txt").read().splitlines()

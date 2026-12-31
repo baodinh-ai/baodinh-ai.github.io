@@ -61,7 +61,7 @@ print(f"{len(train):,} characters,",
 94,851 characters, 842,367 parameters
 ```
 
-The formula from the previous post with $d=128$ gives $4(d^2+d)+(8d^2+5d)+4d=198{,}272$ parameters per block and 793,088 for all four. The rest is the character table, the position table, the last LayerNorm and the output layer.
+The formula from the previous post with $d=128$ gives $4(d^2+d)+(8d^2+5d)+4d=198{,}272$ parameters per block and 793,088 for all four. The rest is the character table, $127\times128=16{,}256$, the position table, $128\times128=16{,}384$, the last LayerNorm, 256, and the output layer, $128\times127+127=16{,}383$. Together that's 842,367.
 
 Four blocks, four heads, 128-dimensional vectors. It can look back 128 characters, about four lines. GPT-3 has 175 billion parameters, over 200 thousand times as many, with the same kind of structure.
 
@@ -81,13 +81,33 @@ def perplexity(ids):
     return F.cross_entropy(z, ids[1:k + 1]).exp().item()
 ```
 
-Each batch is 32 random passages. The answer `y` is `x` shifted by one character, so a passage of 128 characters gives 128 "what comes next?" questions at once. For $B$ passages of length $N$, the loss is the average over all of those questions:
+Each batch is 32 random passages. The `batch` function draws 32 starting points and adds the sequence $0,1,\dots,N$ to get the position of every character. For example, with two passages of length $N=3$ starting at 5 and 12:
+
+$$
+\begin{bmatrix}5\\12\end{bmatrix}+\begin{bmatrix}0&1&2&3\end{bmatrix}=\begin{bmatrix}5&6&7&8\\12&13&14&15\end{bmatrix}.
+$$
+
+The first three columns are the input `x`, and the last three are the answers `y`. The answer `y` is `x` shifted by one character, so a passage of 128 characters gives 128 "what comes next?" questions at once. For the short passage "Trăm n" they are:
+
+| The model sees | Answer |
+| --- | --- |
+| `T` | `r` |
+| `Tr` | `ă` |
+| `Tră` | `m` |
+| `Trăm` | space |
+| `Trăm` and a space | `n` |
+
+For $B$ passages of length $N$, the loss is the average over all of those questions:
 
 $$
 L=-\frac{1}{BN}\sum_{b=1}^{B}\sum_{t=1}^{N}\log p\bigl(x_{t+1}^{(b)}\mid x_1^{(b)},\dots,x_t^{(b)}\bigr).
 $$
 
-The mask is what lets a single forward pass answer them all. Character $t$ only sees $x_1$ to $x_t$, so none of the answers is given away. Without a mask, the network would have to run 128 times for the same number of questions.
+The mask is what lets a single forward pass answer them all. Character $t$ only sees $x_1$ to $x_t$, so none of the answers is given away. Without a mask, each beginning would have to go in separately, `T`, `Tr`, `Tră`, and the parts they share would be computed over and over.
+
+The `perplexity` function cuts the text into back-to-back passages of 128 characters, drops what's left over at the end, and also asks for the next character at every position.
+
+In the training loop below, `m(x)` has shape (32, 128, 127). `flatten(0, 1)` turns it into 4,096 rows of 127 scores, matching the 4,096 answers in `y.flatten()`. `cross_entropy` averages over exactly the $BN=4{,}096$ questions in the formula.
 
 ## Training
 
@@ -137,6 +157,8 @@ data: |
   GPT; 4.89
 caption: 'Figure 1. Lower is better. The first two bars are tables of counts that look back one and two characters. Looking at nothing gives 36.1.'
 ```
+
+A score of 4.89 means that at each step the model is as unsure as if it were choosing evenly among about five characters. But while it's being scored, what comes before is always the real poem. Writing from scratch is a very different test.
 
 ## Writing
 
@@ -200,11 +222,22 @@ print(f"off by one: {off.float().mean():.0%}")
 off by one: 38%
 ```
 
-62% of the lines have exactly 6 or 8 syllables. Nearly all the others are off by one. It knows about how long a line should be and just doesn't count precisely.
+62% of the lines have exactly 6 or 8 syllables. Nearly all the others are off by one. It knows about how long a line should be and just doesn't count precisely. (This only looks at the length of each line, not at whether sixes and eights take turns.)
 
-There's a reason writing is harder than guessing. In training, the text so far is always the real poem. When writing, the text so far is whatever the model drew itself. After one bad draw, the next characters have to continue from a place that never occurred in training, and the errors pile up.
+There's a reason writing is harder than guessing. In training, the text so far is always the real poem. When writing, the text so far is whatever the model drew itself. After one bad draw, the next characters have to continue from a place that never occurred in training, and the errors pile up. If every character had the same 1% chance of going wrong, a line of 30 characters would only have a $0.99^{30}\approx74\%$ chance of getting through without a mistake.
 
-Rhyme is harder. I strip the tone mark and the opening consonant from both syllables, then check whether what's left is the same.
+Rhyme is harder. I strip the tone mark and the opening consonant from both syllables, then check whether what's left is the same:
+
+| Syllable | Without the tone | Without the consonant |
+| --- | --- | --- |
+| trời | trơi | ơi |
+| chơi | chơi | ơi |
+| tình | tinh | inh |
+| nghòng | nghong | ong |
+
+In the code, `normalize("NFD", t)` separates each letter from its marks, so the five tone marks can be removed while the marks that make â, ê, ô, ơ and ư different letters stay. The `re.sub` cuts off the opening consonant. `rhyme_rate` only looks at pairs where the upper line has exactly six syllables and the lower one exactly eight.
+
+For comparison, I pair each six-syllable line of the real poem with an eight-syllable line from seven couplets later. The two have nothing to do with each other, so any rhyme between them is a coincidence.
 
 ```python
 import unicodedata
@@ -244,7 +277,7 @@ print(f"The Tale of Kiều {rhyme_rate([real]):.0%}, "
 The Tale of Kiều 61%, GPT 13%, random pairs 6%
 ```
 
-Even the real poem only gets 61%, because this check accepts exact rhymes only and the poem often uses near ones. The GPT gets 13%, twice as often as random pairs and still far from the original.
+Even the real poem only gets 61%, because this check accepts exact rhymes only and the poem often uses near ones. The GPT gets 13%, counting only the pairs with the right lengths, twice as often as random pairs and still far from the original.
 
 ## Does it know it should rhyme?
 
@@ -252,7 +285,18 @@ That 13% made me curious, so I put the model in exactly that situation. It reads
 
 <Visual id="rhyme-head" />
 
-Figure 3 is the clearest example. Averaged over the last 150 pairs of lines:
+Figure 3 is the clearest example. The model reads characters, so "95% on tình" is the sum of the weights on its four characters t, ì, n, h. Spread evenly over the roughly 80 characters read so far, those four would only get $4/80=5\%$.
+
+One example doesn't prove much, so I average over the last 150 pairs of lines. The `look` function runs the first three blocks as usual, then computes the table of weights $\text{softmax}(QK^\top/\sqrt{32})$ from the [attention post](/en/writing/attention/) itself for the last block, because PyTorch's built-in function doesn't return it. With $S$ for the number of characters read:
+
+| Expression | Shape | What it is |
+| --- | --- | --- |
+| `q`, `key` after splitting into heads | (4, S, 32) | four heads, 32 numbers each |
+| `q[:, -1:]` | (4, 1, 32) | only the last character, about to write the rhyme |
+| `Z` | (4, 1, S) | its score with every character read |
+| `Z.softmax(-1)[:, 0]` | (4, S) | the weights of each head |
+
+`look_at_rhyme` sets up the situation for line `i`. It finds the rhyming syllable, lets the model read up to the opening consonant of the syllable that should rhyme with it, and adds up the weights that fall on the rhyming syllable.
 
 ```python
 @torch.no_grad()
@@ -292,7 +336,7 @@ four heads: [0.23 0.   0.08 0.11]
 spread evenly: 0.04
 ```
 
-One head gives 23% of its weight to the rhyming syllable, while spreading evenly over all characters would give 4%. So it has found the right place to look, even if it can't always use what it finds there. When it writes on its own, it's also often off by one syllable, and then the spot that needs the rhyme shifts too.
+One head gives 23% of its weight to the rhyming syllable, while spreading evenly over all characters would give 4%. It seems to know where to look. Whether it uses what it sees there to rhyme is a question this measurement can't answer. One way to find out would be to replace "tình" in the line above and see what it wants to write after "m". When it writes on its own, it's also often off by one syllable, and then the spot that needs the rhyme shifts too.
 
 An LSTM would have to carry "tình" through almost twenty characters to do this. Here, "m" looks straight at it.
 
@@ -312,7 +356,7 @@ lines copied whole: 0
 syllables found in the poem: 97%
 ```
 
-No line is copied whole. 97% of the syllables are real ones from the poem, even though the model writes one character at a time. The rest are made up, like "nghòng", which does sound Vietnamese.
+No line is copied whole. 97% of the syllables are real ones from the poem, even though the model writes one character at a time. The rest aren't in the poem, like "nghòng", which is made up but does sound Vietnamese.
 
 ## From here to ChatGPT
 

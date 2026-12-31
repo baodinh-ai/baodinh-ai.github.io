@@ -78,6 +78,8 @@ bank loan | looks at: [0.5 0.5] | bank: [0.5 1.5]
 
 The first phrase can be checked by hand. The score of "bank" with "river" is $1\times2+1\times0=2$, and with itself $1\times1+1\times1=2$. Equal scores mean a softmax of 0.5 each, and the new vector is $0.5\,(2,0)+0.5\,(1,1)=(1.5,\ 0.5)$.
 
+"river" doesn't split evenly like that. Its score with itself is $2\times2=4$ and with "bank" 2, so the softmax gives 0.88 and 0.12, and it keeps most of its own vector. Every word divides its attention in its own way.
+
 The same word with the same starting vector. After "river" it tilts toward nature, before "loan" it tilts toward money. The vector now depends on the whole phrase.
 
 ## Query, key, value
@@ -88,9 +90,37 @@ Above, each word used one vector for three jobs: asking, being asked, and being 
 - **key**: what I am, for others to compare with their query,
 - **value**: what I hand over if I'm picked.
 
+With the word vectors as the rows of $X$, converting the whole sentence takes three matrix products:
+
+$$
+Q=XW_Q,\qquad K=XW_K,\qquad V=XW_V .
+$$
+
+$W_Q,W_K,W_V$ are what gets learned, and all words share them. Then come the same three steps as in the first example: compare every query with every key, take the softmax along each row, and average the values. It all fits in one line, with $d$ for the number of dimensions of the queries and keys (the reason for dividing by $\sqrt d$ comes later):
+
 $$
 \text{Attention}(Q, K, V) = \text{softmax}\!\left(\frac{Q K^\top}{\sqrt{d}}\right) V .
 $$
+
+Take the sentence "the cat slept, it was tired" and watch "it" look at just three words. I make up two-dimensional vectors, with "noun" in the first column and "action" in the second. "it" is looking for a noun, so its query is $q=(2,0)$:
+
+| | key | $q\cdot k$ | over $\sqrt2$ | softmax | value |
+| --- | --- | --- | --- | --- | --- |
+| cat | (2, 0) | 4 | 2.83 | 0.85 | (1, 0) |
+| slept | (0, 2) | 0 | 0 | 0.05 | (0, 1) |
+| it | (0.5, 0) | 1 | 0.71 | 0.10 | (0, 0) |
+
+The new vector of "it" is $0.85\,(1,0)+0.05\,(0,1)+0.10\,(0,0)=(0.85,\ 0.05)$, nearly a copy of the value of "cat". The query of "it" is (2, 0) while its key is only (0.5, 0). It looks hard for a noun, but isn't much of a find for others.
+
+Where do the vectors in the table come from? Say the original vectors have three numbers, "noun", "action" and "pronoun", with "cat" at $(2,0,0)$, "slept" at $(0,2,0)$ and "it" at $(0,0,1)$. The three matrices
+
+$$
+W_Q=\begin{bmatrix}0&0\\0&0\\2&0\end{bmatrix},\qquad
+W_K=\begin{bmatrix}1&0\\0&1\\0.5&0\end{bmatrix},\qquad
+W_V=\begin{bmatrix}0.5&0\\0&0.5\\0&0\end{bmatrix}
+$$
+
+give exactly the query, the keys and the values above. "cat" times $W_V$ is $(1,0)$. "it" times $W_Q$ is $(2,0)$, and times $W_K$ it's $(0.5,\ 0)$. One vector goes through two matrices and comes out as two very different ones. The last row of $W_Q$ can be read as "a pronoun looks for a noun". In training, gradient descent has to find numbers like these by itself.
 
 For word $i$ alone, with $q_i,k_j,v_j$ for the rows of $Q$, $K$ and $V$:
 
@@ -128,7 +158,7 @@ print(A.round(2))
  [0.   0.45 0.04 0.51 0.  ]]
 ```
 
-The `mask` option is for models that guess the next word. If the third word could see the fourth, the answer would be given away, so everything ahead is set to $-\infty$ before the softmax and becomes 0. That's why the upper right half of the weight matrix is all zeros.
+The `mask` option is for models that guess the next word. If the third word could see the fourth, the answer would be given away, so everything ahead is set to $-\infty$ before the softmax. Since $e^{-\infty}=0$, the weights there are 0, and the ones it may look at still add up to 1. That's why everything above the diagonal of the weight matrix is zero. The few other zeros are just small numbers that got rounded.
 
 Compared with PyTorch's built-in function:
 
@@ -148,13 +178,21 @@ True
 
 ## Why divide by the square root of d?
 
-The dot product of two long vectors adds up many numbers, so its size is around $\sqrt{d}$. Suppose all elements of $q$ and $k$ are independent with mean 0 and variance 1. Each product $q_jk_j$ has mean 0 and variance $\mathbb E[q_j^2]\,\mathbb E[k_j^2]=1$, so
+The dot product of two long vectors adds up many numbers, so its size is around $\sqrt{d}$. Suppose all elements of $q$ and $k$ are independent with mean 0 and variance 1. Each product $q_jk_j$ has mean $\mathbb E[q_j]\,\mathbb E[k_j]=0$, so its variance is the mean of its square, $\mathbb E[q_j^2k_j^2]=\mathbb E[q_j^2]\,\mathbb E[k_j^2]=1$. Adding $d$ independent products adds their variances:
 
 $$
 \operatorname{Var}(q\cdot k)=\sum_{j=1}^{d}\operatorname{Var}(q_jk_j)=d,
 $$
 
 and the standard deviation is $\sqrt d$. Dividing by $\sqrt d$ brings it back to 1. The further apart the scores, the more the softmax puts everything on one word.
+
+I try it on random vectors, 1,000 times, each time with one query against 10 keys. The code uses `np.einsum`, which writes a product by naming its dimensions. `"nd,nkd->nk"` means
+
+$$
+Z_{nk}=\sum_{d}q_{nd}\,K_{nkd}.
+$$
+
+The dimension $d$ is in the inputs but not in the output, so it gets summed over. That's one dot product for each pair of a query and a key.
 
 ```python
 for d in [4, 64, 1024]:
@@ -172,11 +210,22 @@ d =   64: largest weight 0.87, scaled 0.32
 d = 1024: largest weight 0.97, scaled 0.32
 ```
 
-At $d = 1024$ without scaling, the largest weight already averages 0.97 even though the vectors are completely random. A softmax that saturated has a gradient close to 0, and the network struggles to learn. The derivative of a weight $a_i$ with respect to its own score is $a_i(1-a_i)$, as for a sigmoid. At 0.3 that's 0.21, and at 0.97 only 0.03. Dividing by $\sqrt{d}$ keeps this number around 0.3 for any $d$. It's the same calculation as in [weight initialization](/en/writing/vanishing-gradients-and-initialization/).
+At $d = 1024$ without scaling, the largest weight already averages 0.97 even though the vectors are completely random. A softmax that saturated has a gradient close to 0, and the network struggles to learn. The derivative of a weight $a_i$ with respect to its own score is $a_i(1-a_i)$, as for a sigmoid. At 0.3 that's 0.21, and at 0.97 only 0.03. Dividing by $\sqrt{d}$ keeps the largest weight around 0.3 for any $d$. It's the same calculation as in [weight initialization](/en/writing/vanishing-gradients-and-initialization/).
 
 ## Letting it learn to look things up
 
 In the first example I set the vectors myself. Now I let an attention layer learn from scratch. The puzzle is a phone book with six names, each with one digit, and both change every time. Given a name, answer with its digit.
+
+In a sentence, every word both asks and is asked, and $Q$, $K$ and $V$ all come from the same sentence. That's called **self-attention**. Here the question comes from outside: the query from the name being asked, the keys from the names in the book, and the values from the digits. The computation is the same. Each `nn.Embedding` is a lookup table, which is also a one-hot vector times a matrix, so it plays the part of $W_Q$, $W_K$ or $W_V$. For a batch of 256 books and 32-dimensional vectors, `forward` goes through these steps:
+
+| Step | Shape |
+| --- | --- |
+| query of the name being asked | (256, 32) |
+| keys of the six names | (256, 6, 32) |
+| `einsum`: dot product of the query with each key | (256, 6) |
+| softmax: six weights | (256, 6) |
+| weighted average of the six values | (256, 32) |
+| `Linear`: scores for ten digits | (256, 10) |
 
 ```python
 from torch import nn
@@ -227,7 +276,7 @@ step  300: correct 100%
 step 1000: correct 100%
 ```
 
-After a hundred steps, everything is correct. It can't have memorized the answers, because the book is different every time. Here is where it looks:
+After a hundred steps, it gets practically every question right. It can't have memorized the answers, because the book is different every time. Here is where it looks:
 
 ```python
 letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -259,13 +308,21 @@ In Python this lookup would be `book["F"]`. Attention is a soft version of it. E
 
 All pairs of words are computed at once in a single matrix multiplication, and nobody waits for anybody. Word 100 is exactly one step from word 1, the same as from word 99. Both weaknesses of the RNN disappear together.
 
-As for the amount of work with vectors of length $d$, an attention layer takes on the order of $n^2d$ multiplications and an RNN layer $n\,d^2$. For sentences shorter than $d$, attention is even cheaper. The biggest difference is that the RNN has $n$ steps to do in order, while attention does everything in one go.
+As for the amount of work with vectors of length $d$, an RNN layer takes on the order of $n\,d^2$ multiplications. With $n=100$ and $d=512$, that's 26 million. Attention compares all pairs of words in $n^2d$, about 5 million, but making $Q$, $K$ and $V$ also costs $3nd^2$, about 79 million. So it isn't less work at all. The biggest difference is that the RNN has $n$ steps to do in order, while attention does everything in one go.
 
 ## Limits
 
 A sentence of $n$ words has $n^2$ pairs to compare. Twice the length costs four times as much, which is why models with long context windows are expensive.
 
-Attention also doesn't know about order. "Dog bites man" and "man bites dog" are the same bag of words to it unless I tell it the positions as well. The reason is in the formula: $h_i$ is a sum over words, and a sum doesn't depend on the order of its terms. Shuffle the sentence and the rows of the result are shuffled in the same way:
+When every word can see every other, attention also doesn't know about order. "Dog bites man" and "man bites dog" are the same bag of words to it unless I tell it the positions as well. The reason is in the formula: $h_i$ is a sum over words, and a sum doesn't depend on the order of its terms. Shuffle the sentence and the rows of the result are shuffled in the same way.
+
+It can also be written with matrices. Let $\Pi$ be the matrix that reorders rows, so the shuffled sentence is $\Pi X$. Then $Q$, $K$ and $V$ become $\Pi Q$, $\Pi K$ and $\Pi V$, and the table of scores becomes $\Pi\,QK^\top\Pi^\top$, with rows and columns reordered in the same way. The softmax runs along each row, so the table of weights $A$ becomes $\Pi A\Pi^\top$ as well. Multiply by the values:
+
+$$
+(\Pi A\Pi^\top)(\Pi V)=\Pi A\,(\Pi^\top\Pi)\,V=\Pi\,(AV),
+$$
+
+because reordering and then undoing it changes nothing, $\Pi^\top\Pi=I$. It's the old result with its rows in a new order:
 
 ```python
 P = np.array([3, 0, 4, 1, 2])

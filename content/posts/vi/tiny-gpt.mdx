@@ -65,7 +65,7 @@ print(f"{len(hoc):,} ký tự,",
 94,851 ký tự, 842,367 tham số
 ```
 
-Đếm lại theo công thức ở bài trước với $d=128$: mỗi khối có $4(d^2+d)+(8d^2+5d)+4d=198{.}272$ tham số, bốn khối là 793.088. Phần còn lại là bảng ký tự, bảng vị trí, LayerNorm cuối và lớp ra.
+Đếm lại theo công thức ở bài trước với $d=128$: mỗi khối có $4(d^2+d)+(8d^2+5d)+4d=198{.}272$ tham số, bốn khối là 793.088. Phần còn lại là bảng ký tự $127\times128=16{.}256$, bảng vị trí $128\times128=16{.}384$, LayerNorm cuối 256 và lớp ra $128\times127+127=16{.}383$. Cộng hết là 842.367.
 
 Bốn khối, bốn đầu, vector 128 chiều. Nó nhìn lại được 128 ký tự, khoảng bốn câu thơ. GPT-3 có 175 tỉ tham số, gấp hơn 200 nghìn lần, nhưng cấu trúc thì cùng một kiểu.
 
@@ -84,13 +84,33 @@ def perplexity(van):
     return F.cross_entropy(z, van[1:k + 1]).exp().item()
 ```
 
-Mỗi lượt lấy 32 đoạn ngẫu nhiên. Đáp án `y` là chính đoạn `x` dịch đi một chữ, nên một đoạn 128 ký tự cho luôn 128 câu hỏi "chữ tiếp theo là gì". Với $B$ đoạn dài $N$, loss là trung bình của tất cả các câu hỏi đó:
+Mỗi lượt lấy 32 đoạn ngẫu nhiên. Hàm `lo` bốc 32 chỗ bắt đầu, rồi cộng với dãy $0,1,\dots,N$ để ra vị trí của mọi ký tự trong đoạn. Chẳng hạn hai đoạn dài $N=3$, bắt đầu ở 5 và 12:
+
+$$
+\begin{bmatrix}5\\12\end{bmatrix}+\begin{bmatrix}0&1&2&3\end{bmatrix}=\begin{bmatrix}5&6&7&8\\12&13&14&15\end{bmatrix}.
+$$
+
+Ba cột đầu là đầu vào `x`, ba cột cuối là đáp án `y`. Đáp án `y` là chính đoạn `x` dịch đi một chữ, nên một đoạn 128 ký tự cho luôn 128 câu hỏi "chữ tiếp theo là gì". Với đoạn ngắn "Trăm n":
+
+| Mô hình được thấy | Đáp án |
+| --- | --- |
+| `T` | `r` |
+| `Tr` | `ă` |
+| `Tră` | `m` |
+| `Trăm` | dấu cách |
+| `Trăm` và dấu cách | `n` |
+
+Với $B$ đoạn dài $N$, loss là trung bình của tất cả các câu hỏi đó:
 
 $$
 L=-\frac{1}{BN}\sum_{b=1}^{B}\sum_{t=1}^{N}\log p\bigl(x_{t+1}^{(b)}\mid x_1^{(b)},\dots,x_t^{(b)}\bigr).
 $$
 
-Nhờ có mặt nạ mà một lần đi tới trả lời được hết: chữ thứ $t$ chỉ thấy từ $x_1$ tới $x_t$, nên không câu hỏi nào bị lộ đáp án. Không có mặt nạ thì phải chạy mạng 128 lần cho cùng chừng đó câu hỏi.
+Nhờ có mặt nạ mà một lần đi tới trả lời được hết: chữ thứ $t$ chỉ thấy từ $x_1$ tới $x_t$, nên không câu hỏi nào bị lộ đáp án. Không có mặt nạ thì phải đưa vào từng đoạn đầu riêng, `T`, `Tr`, `Tră`, và tính đi tính lại những phần giống nhau.
+
+Hàm `perplexity` cắt văn bản thành những đoạn 128 ký tự liền nhau, bỏ phần lẻ ở cuối, và cũng hỏi chữ tiếp theo ở mọi vị trí.
+
+Trong vòng lặp train dưới đây, `m(x)` có cỡ (32, 128, 127). `flatten(0, 1)` gom lại thành 4.096 hàng, mỗi hàng 127 điểm, ứng với 4.096 đáp án trong `y.flatten()`. `cross_entropy` lấy trung bình trên đúng $BN=4{.}096$ câu hỏi trong công thức.
 
 ## Train
 
@@ -140,6 +160,8 @@ data: |
   GPT; 4.89
 caption: 'Hình 1. Càng thấp càng tốt. Hai cột đầu là bảng đếm, nhìn lại một và hai chữ. Không nhìn gì thì được 36,1.'
 ```
+
+4,89 nghĩa là ở mỗi bước mô hình phân vân như đang chọn đều giữa chừng năm chữ. Nhưng lúc chấm, phần đứng trước luôn là thơ thật. Tự viết từ đầu là một bài kiểm tra khác hẳn.
 
 ## Viết thơ
 
@@ -202,11 +224,22 @@ print(f"lệch một tiếng: {lech.float().mean():.0%}")
 lệch một tiếng: 38%
 ```
 
-62% số câu có đúng 6 hoặc 8 tiếng. Phần còn lại gần như đều chỉ lệch một tiếng. Nó biết câu dài chừng nào, chỉ đếm chưa chuẩn.
+62% số câu có đúng 6 hoặc 8 tiếng. Phần còn lại gần như đều chỉ lệch một tiếng. Nó biết câu dài chừng nào, chỉ đếm chưa chuẩn. (Phép đếm này chỉ xem độ dài từng câu, chưa xem câu sáu và câu tám có thay phiên nhau không.)
 
-Có một lý do khiến viết khó hơn đoán. Lúc train, phần đứng trước luôn là thơ thật. Lúc viết, phần đứng trước là chữ nó tự bốc ra. Bốc nhầm một chữ thì các chữ sau phải viết tiếp từ một chỗ chưa từng gặp trong tập train, và lỗi cứ thế chồng lên.
+Có một lý do khiến viết khó hơn đoán. Lúc train, phần đứng trước luôn là thơ thật. Lúc viết, phần đứng trước là chữ nó tự bốc ra. Bốc nhầm một chữ thì các chữ sau phải viết tiếp từ một chỗ chưa từng gặp trong tập train, và lỗi cứ thế chồng lên. Giả sử ở mỗi ký tự, khả năng bốc hỏng luôn là 1%, thì một câu 30 ký tự chỉ có $0{,}99^{30}\approx74\%$ cơ hội đi trọn mà không hỏng chỗ nào.
 
-Vần khó hơn. Tiếng thứ sáu của câu tám phải vần với tiếng thứ sáu của câu sáu ngay trên. Mình bỏ dấu thanh và phụ âm đầu, rồi xem phần còn lại có giống nhau không.
+Vần khó hơn. Tiếng thứ sáu của câu tám phải vần với tiếng thứ sáu của câu sáu ngay trên. Mình bỏ dấu thanh và phụ âm đầu, rồi xem phần còn lại có giống nhau không:
+
+| Tiếng | Bỏ dấu thanh | Bỏ phụ âm đầu |
+| --- | --- | --- |
+| trời | trơi | ơi |
+| chơi | chơi | ơi |
+| tình | tinh | inh |
+| nghòng | nghong | ong |
+
+Trong code, `normalize("NFD", t)` tách mỗi chữ thành chữ gốc và dấu, nên xóa được riêng năm dấu thanh mà vẫn giữ mũ của â, ê, ô và râu của ơ, ư. Phần `re.sub` cắt phụ âm đầu. Hàm `hop_van` chỉ xét những cặp có câu trên đúng sáu tiếng và câu dưới đúng tám tiếng.
+
+Để có mốc so sánh, mình ghép mỗi câu sáu của Truyện Kiều với một câu tám ở cách đó bảy cặp. Hai câu chẳng liên quan gì nhau nên có vần cũng chỉ là tình cờ.
 
 ```python
 import unicodedata
@@ -243,7 +276,7 @@ print(f"Truyện Kiều {hop_van([that]):.0%}, "
 Truyện Kiều 61%, GPT 13%, ghép bừa 6%
 ```
 
-Bản thật cũng chỉ được 61% vì cách chấm này chỉ nhận vần trùng hẳn. Vần thông như "tiên" với "đen" bị tính là sai. GPT được 13%, gấp đôi ghép bừa và còn xa mới tới bản thật.
+Bản thật cũng chỉ được 61% vì cách chấm này chỉ nhận vần trùng hẳn. Vần thông như "tiên" với "đen" bị tính là sai. GPT được 13%, tính trên những cặp nó viết đúng độ dài, gấp đôi ghép bừa và còn xa mới tới bản thật.
 
 ## Nó có biết phải gieo vần không?
 
@@ -251,7 +284,18 @@ Con số 13% làm mình tò mò, nên mình đặt nó vào đúng tình huống
 
 <Visual id="dau-tim-van" />
 
-Hình 3 là ví dụ rõ nhất. Tính trung bình trên 150 cặp câu cuối:
+Hình 3 là ví dụ rõ nhất. Mô hình đọc từng ký tự, nên "95% cho tiếng tình" là cộng trọng số của bốn ký tự t, ì, n, h. Nếu chia đều cho khoảng 80 ký tự đã đọc thì bốn ký tự này chỉ được $4/80=5\%$.
+
+Một ví dụ thì chưa nói lên gì, nên mình tính trung bình trên 150 cặp câu cuối. Hàm `nhin` chạy ba khối đầu như thường, tới khối cuối thì tự tính bảng trọng số $\text{softmax}(QK^\top/\sqrt{32})$ của [bài attention](/vi/writing/attention/), vì hàm có sẵn của PyTorch không trả bảng đó ra. Gọi $S$ là số ký tự đã đọc:
+
+| Biểu thức | Cỡ | Là gì |
+| --- | --- | --- |
+| `q`, `key` sau khi chia đầu | (4, S, 32) | bốn đầu, mỗi đầu 32 số |
+| `q[:, -1:]` | (4, 1, 32) | chỉ lấy ký tự cuối, chỗ sắp viết phần vần |
+| `Z` | (4, 1, S) | điểm của nó với từng ký tự đã đọc |
+| `Z.softmax(-1)[:, 0]` | (4, S) | trọng số của từng đầu |
+
+`nhin_van` dựng tình huống cho câu thứ `i`: tìm chỗ của tiếng gieo vần, cho đọc tới phụ âm đầu của tiếng cần vần, rồi cộng các trọng số rơi vào tiếng gieo vần đó.
 
 ```python
 @torch.no_grad()
@@ -290,7 +334,7 @@ bốn đầu: [0.23 0.   0.08 0.11]
 nếu chia đều: 0.04
 ```
 
-Một đầu dành 23% trọng số cho tiếng gieo vần, trong khi chia đều cho mọi chữ thì chỉ được 4%. Vậy là nó đã tìm ra chỗ cần nhìn, dù chưa phải lúc nào cũng dùng được thông tin đó. Khi tự viết, nó còn hay đếm lệch một tiếng, và lệch rồi thì chỗ cần gieo vần cũng trượt theo.
+Một đầu dành 23% trọng số cho tiếng gieo vần, trong khi chia đều cho mọi chữ thì chỉ được 4%. Có vẻ nó đã biết nhìn về đúng chỗ. Nhìn rồi có dùng để gieo vần hay không thì phép đo này chưa trả lời được. Muốn biết thì thử đổi tiếng "tình" ở câu trên thành một tiếng khác, xem nó định viết gì sau chữ "m". Khi tự viết, nó còn hay đếm lệch một tiếng, và lệch rồi thì chỗ cần gieo vần cũng trượt theo.
 
 LSTM muốn làm việc này thì phải ôm chữ "tình" qua gần hai chục ký tự. Ở đây chữ "m" nhìn thẳng tới nó.
 
@@ -310,7 +354,7 @@ câu chép nguyên: 0
 tiếng có trong Truyện Kiều: 97%
 ```
 
-Không câu nào chép nguyên. 97% số tiếng là tiếng có thật trong truyện, dù nó viết từng ký tự một. Phần còn lại là những tiếng tự chế như "nghòng", nghe cũng ra tiếng Việt.
+Không câu nào chép nguyên. 97% số tiếng là tiếng có thật trong truyện, dù nó viết từng ký tự một. Phần còn lại không có trong truyện, chẳng hạn "nghòng", một tiếng tự chế mà nghe cũng ra tiếng Việt.
 
 ## Từ đây tới ChatGPT
 

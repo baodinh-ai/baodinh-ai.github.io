@@ -31,17 +31,29 @@ visuals:
     caption: 'Figure 2. Each dot is the word “bank” in one passage, squeezed from 768 dimensions to two with PCA.'
 ---
 
-A GPT guesses the next word, so it may only look to the left. That's unavoidable when writing, since the right side doesn't exist yet. But when reading a sentence that's already there, ignoring the second half is a waste. **BERT**, released by Google in 2018, is also a stack of [Transformer](/en/writing/transformer/) blocks. The difference is that it has no mask, so every word sees the whole sentence.
+A GPT guesses the next word, so it may only look to the left. That's unavoidable when writing, since the right side doesn't exist yet. But when reading a sentence that's already there, ignoring the second half is a waste. **BERT**, released by Google in 2018, is also a stack of [Transformer](/en/writing/transformer/) blocks. The main difference is that nothing ahead is hidden, so every word sees the whole sentence.
 
 ## Fill in the blank
 
-Without the mask, guessing the next word no longer works as an exercise, because the answer is right there in the sentence. BERT changes the exercise. About 15% of the tokens are hidden, and the network has to guess what was there. Let $M$ be the set of chosen positions and $\tilde x$ the sentence after hiding. The loss is a cross-entropy counted only at those positions:
+If every word sees the whole sentence, guessing the next word no longer works as an exercise, because the answer is right there in the sentence. BERT changes the exercise. About 15% of the tokens are hidden, and the network has to guess what was there.
+
+That's two kinds of hiding, which are easy to mix up, so here they are side by side:
+
+| | GPT's mask | BERT's `[MASK]` |
+| --- | --- | --- |
+| What it hides | the view of the words that come later | the content of a few words |
+| Every word sees the whole sentence? | no | yes |
+| Example | `She poured the` → guess the next word | `She poured the [MASK] into her coffee` → fill the blank |
+
+Let $M$ be the set of chosen positions and $\tilde x$ the sentence after hiding. The loss is a cross-entropy counted only at those positions:
 
 $$
 L=-\frac{1}{|M|}\sum_{i\in M}\log p(x_i\mid\tilde x).
 $$
 
-There's one small detail. If every position to guess were a `[MASK]`, the network would only need to do well at `[MASK]`, and real sentences don't contain that symbol. So of the chosen tokens, 80% are replaced by `[MASK]`, 10% by a random token, and 10% are left as they are. The network can't tell which words are suspicious and has to understand the whole sentence.
+For example, a sentence has two hidden tokens, and the network gives the right ones probabilities 0.68 and 0.42. The loss is $\frac{-\log0.68-\log0.42}2\approx\frac{0.39+0.87}2=0.63$. Tokens that weren't chosen don't count, because the network could simply copy them.
+
+There's one small detail. If every position to guess were a `[MASK]`, the network would only need to do well at `[MASK]`, and real sentences don't contain that symbol. So of the chosen tokens, 80% are replaced by `[MASK]`, 10% by a random token, and 10% are left as they are. In a passage of 200 tokens, about 30 are chosen: 24 become `[MASK]`, 3 are swapped at random, and 3 stay unchanged but still have to be guessed. The network can't tell which words are suspicious and has to understand the whole sentence. (The original BERT had one more exercise, guessing whether two sentences follow each other. Later versions usually drop it.)
 
 <Visual id="both-sides" />
 
@@ -99,7 +111,16 @@ print(v.shape)
 torch.Size([13, 768])
 ```
 
-That's 13 vectors: one from the embedding table (layer 0) and 12 from the 12 blocks.
+This is how it works. `hidden_states` is a list of 13 tables. Layer 0 is the embedding before any block, followed by the results of the 12 blocks. Each table has shape (1, number of tokens, 768). Here the tokens are drawn from left to right to make it easier to see, and each cell is a vector of 768 numbers:
+
+| | `[CLS]` | … | the | **bank** | of | … | `[SEP]` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| layer 0 | · | … | · | $v_0$ | · | … | · |
+| layer 1 | · | … | · | $v_1$ | · | … | · |
+| … | | | | … | | | |
+| layer 12 | · | … | · | $v_{12}$ | · | … | · |
+
+`i` is the position of the token "bank" in the sentence. `layer[0, i]` picks that cell in each layer, and stacking the 13 cells gives the (13, 768). The tokenizer adds the tokens `[CLS]` and `[SEP]` at the start and the end by itself.
 
 From the same [slice of Wikipedia](https://mattmahoney.net/dc/textdata.html) as in the word embedding post, I kept the passages that contain "bank" exactly once, then used a few keywords to pick out two senses. The passages are in [bank.txt](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/bert-and-contextual-embeddings/bank.txt), under the same [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/) license as Wikipedia.
 
@@ -139,14 +160,14 @@ At layer 0, every "bank" shares one vector, plus its position in the passage. Mo
 
 ## Measuring each layer
 
-Two dimensions on a plot can't tell the whole story of 768, so I measure it directly. Take one passage out, average the vectors of each group over the remaining ones, and see which group the passage is closest to. Repeat for all 200. With $v$ for the vector of the current passage and $S_k$ for the remaining passages with sense $k$:
+Two dimensions on a plot can't tell the whole story of 768, so I measure it directly. Take one passage, say "he fished from the bank of the river", and pretend not to know what "bank" means in it. The meaning in the other 199 is known from the keywords. I average the vectors of "bank" for each sense, which gives two centers, and see which one the "bank" in question is closest to. The passage has to be set aside first. If it counted toward the average of its own group, it would pull that center toward itself and the score would be too high. Repeat for all 200. With $v$ for the vector of "bank" in the current passage and $S_k$ for the remaining passages with sense $k$:
 
 $$
 \mu_k=\frac{1}{|S_k|}\sum_{j\in S_k}v_j,\qquad
 \hat k=\arg\max_k\ \cos(v,\mu_k).
 $$
 
-Nothing is trained here, so if this works, the information must already be in the vectors.
+These centers are like the ones in [k-means](/en/writing/k-means-clustering/), except that I already know which passage belongs where and don't have to search for the groups. The labels of the other 199 are used, but none of BERT's weights change. If something this simple works, the senses must already sit apart in the vectors.
 
 ```python
 def cos(a, b):
@@ -184,7 +205,7 @@ layer 11: 95.5%
 layer 12: 95.5%
 ```
 
-A single attention layer takes it from 57.5%, barely better than a coin flip, to 97.0%. The later layers don't improve on that, because a word like "river" or "loan" is usually close by and one look is enough. The last layers also specialize in filling in blanks. When borrowing vectors from BERT, the last layer isn't always the best one.
+A single attention layer takes it from 57.5%, barely better than a coin flip, to 97.0%. The later layers don't improve on that, probably because a word like "river" or "loan" is usually close by and one look is enough. The last layers may also be specializing in filling in blanks. When borrowing vectors from BERT, the last layer isn't always the best one.
 
 ## Sentences I wrote myself
 
@@ -218,13 +239,13 @@ That settles the debt from the [word embedding post](/en/writing/word-embeddings
 
 ## What it's used for
 
-It works like the [ResNet in the transfer learning post](/en/writing/transfer-learning/): keep the body, replace the last layer, and train a bit more on your own data. Classifying product reviews, finding names in text, and filtering spam can all be done with a few thousand examples. In this post I didn't even train anything, only averaged.
+It works like the [ResNet in the transfer learning post](/en/writing/transfer-learning/): reuse the body, replace the last layer, and train a bit more on your own data. The usual place to read from is the `[CLS]` token at the start. It isn't a word, but it gets to look at every word like the other tokens. Call its vector in the last layer $h$. During the extra training, BERT's own weights are adjusted a little as well. The loss is computed from $h$ alone, so the gradient makes it gather whatever the classification needs. To sort sentences into $K$ classes, all you add is a $768\times K$ matrix $W$ and take $\text{softmax}(hW+b)$, just like [softmax regression](/en/writing/softmax-regression/). Classifying product reviews or filtering spam often takes only a few thousand examples. To find names in a text, put the same layer on the vector of every token, so that it answers for each word. In this post I didn't even train anything, only averaged.
 
 ## Limits
 
-BERT can't write, because it never learned to go from left to right. This version is also from 2018 and only knows English in lowercase. Newer encoders such as ModernBERT read longer texts and are faster.
+BERT isn't made for writing, because it never learned to go from left to right. This version is also from 2018 and only knows English in lowercase. Newer encoders such as ModernBERT read longer texts and are faster.
 
-It also gives a vector per word, and often I need one for a whole sentence, to ask whether two sentences mean the same thing. Averaging BERT's word vectors does this rather badly. The [next post](/en/writing/semantic-search/) uses a model trained for exactly that and builds a search box for this blog.
+It also gives a vector per word, and often I need one for a whole sentence, to ask whether two sentences mean the same thing. Averaging BERT's word vectors, or taking `[CLS]` as it is, does this rather badly, because nobody taught it that sentences with the same meaning should have vectors close together. The [next post](/en/writing/semantic-search/) uses a model trained for exactly that and builds a search box for this blog.
 
 ## Further reading
 

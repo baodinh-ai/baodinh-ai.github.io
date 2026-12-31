@@ -56,6 +56,14 @@ print(f"{len(words):,} words")
 
 Some words only mean something together. "new" and "york" on their own say very little about the city, so I join pairs that occur together far more often than chance would explain.
 
+How often is chance? Say that in a million words, "new" occurs 1,000 times and "york" 200 times. If they had nothing to do with each other, "new york" would occur about $1000\times200/1{,}000{,}000=0.2$ times. If it's there 150 times, they belong together. In the code, a pair $(a,b)$ seen $k$ times is joined when
+
+$$
+\frac{k-50}{\text{count}(a)\,\text{count}(b)/n}>200 .
+$$
+
+The denominator is the number of times expected by chance. Subtracting 50 on top makes it harder for uncommon pairs to get in, and the code skips any pair seen 100 times or fewer. I picked these thresholds after a few tries.
+
 ```python
 def join_phrases(words, threshold):
     one, two = Counter(words), Counter(zip(words, words[1:]))
@@ -79,9 +87,16 @@ print([t for t, _ in counts.most_common(600) if "_" in t][:12])
 ['united_states', 'th_century', 'external_links', 'new_york', 'does_not', 'did_not', 'rather_than', 'world_war', 'e_g', 'at_least']
 ```
 
-It's crude, but it does the job. It also joins a few pairs that aren't really phrases, such as "did not."
+It's crude, but it does the job. The units here are words and phrases, not the BPE pieces from the previous post, so that the results stay readable. It also joins a few pairs that aren't really phrases, such as "did not."
 
-Now the counting. For each word, look at the four words before it and the four after it.
+Now the counting. I try it first on a short sentence, "we feed dogs and feed cats", looking at one word on each side. Next to "dogs" are "feed" and "and", and next to "cats" there is only "feed":
+
+| | we | feed | dogs | and | cats |
+| --- | --- | --- | --- | --- | --- |
+| dogs | 0 | 1 | 0 | 1 | 0 |
+| cats | 0 | 1 | 0 | 0 | 0 |
+
+"dogs" and "cats" are never next to each other, but their rows already look a little alike because both have "feed". For the real thing I look at the four words before and the four after. In the code, `a[:-d]` and `a[d:]` are the same sequence shifted by `d` places, so side by side they give every pair that is exactly `d` words apart. Adding `C.T` counts both directions. Only the 12,000 most common words are kept, and the others are dropped before counting. Most of the table is zeros, so it isn't stored whole: a `coo_matrix` keeps only three lists, the rows, columns and values of the cells that aren't 0 (`C.row`, `C.col`, `C.data`).
 
 ```python
 from scipy.sparse import coo_matrix
@@ -104,13 +119,13 @@ print(f"{C.sum():,.0f} co-occurrences")
 91,572,884 co-occurrences
 ```
 
-The result is a 12,000 by 12,000 table where each cell says how often two words appear near each other. The raw counts are dominated by words like "the" and "of," because everything appears near them. A better question is how many times more often two words meet than they would by chance. The log of that ratio is called **PMI**. I keep only the positive values.
+The result is a 12,000 by 12,000 table where each cell says how often two words appear near each other. The raw counts are dominated by words like "the" and "of," because everything appears near them. A better question is how many times more often two words meet than they would by chance. The log of that ratio is called **PMI**. A pair that never met has a ratio of 0, and $\log0=-\infty$, so I keep only the positive values and set every other cell to 0.
 
 $$
 \text{PMI}(a, b) = \log \frac{P(a, b)}{P(a)\,P(b)} .
 $$
 
-It's easier to compute with counts in place of probabilities. Let $N$ be the total number of meetings, $C_{ab}$ the number of times $a$ and $b$ meet, and $C_a$ and $C_b$ the totals for each word. Then
+It's easier to compute with counts in place of probabilities. Let $C_{ab}$ be the number of times $a$ and $b$ meet, $C_a$ and $C_b$ the row totals of each word in the table, and $N$ the total of the whole table. In "we feed dogs and feed cats", "dogs" occurs only once but has two neighbors, so its row total is 2. The sentence has five neighboring pairs, and counting both directions gives $N=10$. Then
 
 $$
 \text{PMI}(a,b)=\log\frac{C_{ab}/N}{(C_a/N)(C_b/N)}=\log\frac{C_{ab}\,N}{C_a\,C_b}.
@@ -118,7 +133,21 @@ $$
 
 Here's an example with round numbers. Out of 10,000 meetings, "dog" takes part in 100 and "breed" in 50. If they had nothing to do with each other, they would meet about $100\times50/10{,}000=0.5$ times. If the count is 10, that's 20 times as often, and the PMI is $\log20\approx3.0$. For independent words the ratio is 1 and the PMI is 0.
 
-The formula has a flaw: it inflates rare words. A word seen only once, by chance next to "dog," has a ratio of $1\times10{,}000/(100\times1)=100$. The power of 0.75 in the code below makes the denominator relatively larger for rare words, which reduces the problem.
+The formula has a flaw: it inflates rare words. A word seen only once, by chance next to "dog," has a ratio of $1\times10{,}000/(100\times1)=100$. 
+
+The remedy is to treat rare words as if they were a little more common. Replace $P(b)=C_b/N$ with
+
+$$
+q(b)=\frac{C_b^{0.75}}{\sum_j C_j^{0.75}},
+$$
+
+where the denominator keeps the probabilities adding up to 1. The power of 0.75 squeezes the numbers together. A word seen 10,000 times and one seen once are a factor of 10,000 apart, and after the power only 1,000. Put it into the formula:
+
+$$
+\log\frac{C_{ab}/N}{(C_a/N)\,q(b)}=\log\frac{C_{ab}\,\sum_jC_j^{0.75}}{C_a\,C_b^{0.75}} .
+$$
+
+That's the `pmi` line in the code: `rows` is $C_a$, `cols` is $C_b^{0.75}$, and `cols.sum()` takes the place of $N$. The table $C$ is symmetric, so its row sums are also its column sums.
 
 ```python
 rows = np.asarray(C.sum(axis=1)).ravel()
@@ -153,9 +182,31 @@ The rows for "cat" and "dog" look alike. So do the rows for "paris" and "tokyo,"
 
 ## From 12,000 columns to 200
 
-A 12,000-dimensional vector that is mostly zeros is clumsy. SVD, a close relative of [PCA](/en/writing/principal-component-analysis/), shrinks the table to 200 columns while keeping what the rows have most in common. It writes $P\approx U\Sigma V^\top$ where $U$ and $V$ have only 200 columns, and among all matrices of rank 200 this is the one closest to $P$ in total squared error.
+A 12,000-dimensional vector that is mostly zeros is clumsy. SVD, a close relative of [PCA](/en/writing/principal-component-analysis/), shrinks the table to 200 columns while keeping what the rows have most in common. That's possible because the rows repeat each other a lot. For example,
 
-Split $\Sigma$ evenly between the two sides, $E=U\Sigma^{1/2}$ and $F=V\Sigma^{1/2}$, and $P\approx EF^\top$. In other words, the PMI of $a$ with $b$ is approximately the dot product of row $a$ of $E$ with row $b$ of $F$. Two words with similar PMI rows have to end up with similar rows in $E$.
+$$
+\begin{bmatrix}2&4&0\\1&2&0\end{bmatrix}=\begin{bmatrix}2\\1\end{bmatrix}\begin{bmatrix}1&2&0\end{bmatrix}.
+$$
+
+The top row is twice the bottom one, so a single pattern row is enough, and each word is left with one number saying how much of the pattern it takes. SVD does this with 200 pattern rows. It writes $P\approx U\Sigma V^\top$ where $U$ and $V$ have only 200 columns, and among all matrices of rank 200 this is the one closest to $P$ in total squared error.
+
+$\Sigma$ is a diagonal matrix, and each number on its diagonal says how much one pattern matters. I split it evenly between the two sides, so a 9 becomes a 3 on each. With $E=U\Sigma^{1/2}$ and $F=V\Sigma^{1/2}$, $P\approx EF^\top$.
+
+| Matrix | Size | Each row is |
+| --- | --- | --- |
+| $P$ | 12,000 × 12,000 | the PMI (remedied, positive part) of one word with every other word |
+| $E$ | 12,000 × 200 | the vector of a word as the one being described |
+| $F$ | 12,000 × 200 | the vector of a word as a neighbor |
+
+In other words, the PMI of $a$ with $b$ is approximately the dot product of row $a$ of $E$ with row $b$ of $F$. Words that keep each other's company have a large one.
+
+But I'm after something else: whether "cat" and "dog" are alike, which compares a row of $E$ with another row of $E$. If two words have similar PMI rows, do they get similar rows in $E$? The columns of $V$ are perpendicular to each other and have length 1, so multiplying $P$ by $V$ gives $PV=U\Sigma$. Divide each column by the square root of its number on the diagonal, which is multiplying by $\Sigma^{-1/2}$:
+
+$$
+P\,V\,\Sigma^{-1/2}=U\,\Sigma\,\Sigma^{-1/2}=U\Sigma^{1/2}=E .
+$$
+
+Each row of $E$ is the matching row of $P$ times the same matrix. When two rows of $P$ are nearly alike, so are the two rows of $E$. For finding neighbors only the direction of a vector matters, so the last step in the code divides each row of $E$ by its length.
 
 ```python
 from sklearn.utils.extmath import randomized_svd
@@ -216,7 +267,7 @@ bigger - big + small: larger 0.64, smaller 0.61, large 0.55
 king - man + woman: throne 0.61, daughter 0.60, iv 0.59
 ```
 
-Take Paris, subtract the "France" part, add the "Japan" part, and the nearest word is Tokyo. The same trick turns "walk" and "walked" plus "play" into "played." The direction from a country to its capital is nearly the same for every country:
+Take Paris, subtract the "France" part, add the "Japan" part, and the nearest word is Tokyo. The same trick turns "walk" and "walked" plus "play" into "played." For the countries drawn below, the direction from country to capital is much the same:
 
 <Visual id="countries-and-capitals" />
 
@@ -224,21 +275,35 @@ The last line isn't as pretty. King − man + woman is the most famous example o
 
 ## What about word2vec?
 
-The name that comes up most often is **word2vec** (2013). Instead of counting first, it trains a very small network to guess the words around a given word, then uses the network's weights as vectors. The two approaches sound different, but in 2014 Levy and Goldberg showed that word2vec is implicitly factorizing a PMI table much like the one above.
+The name that comes up most often is **word2vec** (2013). Instead of counting first, it trains a very small network to guess the words around a given word, then uses the network's weights as vectors. (The version discussed here is called skip-gram with negative sampling.) The two approaches sound different, but in 2014 Levy and Goldberg showed that word2vec is implicitly factorizing a PMI table much like the one above.
 
-The proof is fairly short. Each word $a$ has a vector $u_a$ and each neighbor $b$ has a vector $v_b$. For every real pair, word2vec draws $k$ random words to make fake pairs, then trains a [logistic regression](/en/writing/logistic-regression/) to tell real from fake using the score $x=u_a\cdot v_b$. The pair $(a,b)$ shows up $C_{ab}$ times labeled real and about $k\,C_aC_b/N$ times labeled fake. Its part of the loss is
+The rest of this section is the proof. Skipping it does no harm for the posts that follow.
+
+Each word $a$ has a vector $u_a$ and each neighbor $b$ has a vector $v_b$. For every real pair, word2vec draws $k$ random words to make fake pairs, then trains a [logistic regression](/en/writing/logistic-regression/) to tell real from fake using the score $x=u_a\cdot v_b$. The pair $(a,b)$ shows up $C_{ab}$ times labeled real. And how often labeled fake? Take "dog" again, with its 100 meetings. Each one draws another $k=5$ words, which makes 500 draws. "breed" has a share of $50/10{,}000$, so it's drawn $500\times0.005=2.5$ times on average. In general that's
+
+$$
+\underbrace{C_a}_{\text{meetings of }a}\times\underbrace{k}_{\text{draws each}}\times\underbrace{C_b/N}_{P(b)}=\frac{k\,C_aC_b}{N}.
+$$
+
+The pair's part of the loss is
 
 $$
 -C_{ab}\log\sigma(x)-k\,\frac{C_aC_b}{N}\log\sigma(-x).
 $$
 
-Setting the derivative to zero, $\sigma(x)$ has to equal the share of real pairs among all of them. As a logit, $x$ is the log of the number of real pairs divided by the number of fake ones:
+Let $A=C_{ab}$ be the number of real pairs and $K=k\,C_aC_b/N$ the number of fake ones. The derivative of $\log\sigma(x)$ is $1-\sigma(x)$, and that of $\log\sigma(-x)$ is $-\sigma(x)$. Set the derivative of the loss to zero:
+
+$$
+-A\bigl(1-\sigma(x)\bigr)+K\,\sigma(x)=0\quad\Rightarrow\quad\sigma(x)=\frac{A}{A+K}.
+$$
+
+That's the share of real pairs among all of them. From $\sigma(x)=\frac{1}{1+e^{-x}}$ it follows that $e^{-x}=\frac KA$, so $x=\log\frac AK$ (for pairs that do meet, $A>0$):
 
 $$
 u_a\cdot v_b=\log\frac{C_{ab}\,N}{k\,C_aC_b}=\text{PMI}(a,b)-\log k .
 $$
 
-So the dot product that word2vec learns is the PMI minus a constant. I chose counting because every step is visible.
+So if the vectors are long enough for every pair to pick its own score, the dot product that word2vec learns is the PMI minus a constant. With a few hundred dimensions it can only come close, like the SVD above. The original word2vec also draws its fake words from $q(b)$, with the same power of 0.75, so what it learns is the PMI with the remedy for rare words built in. I chose counting because every step is visible.
 
 ## Limits
 

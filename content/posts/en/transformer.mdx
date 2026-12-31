@@ -27,7 +27,7 @@ visuals:
     id: removing-parts
     src: /images/posts/transformer/removing-parts.svg
     srcDark: /images/posts/transformer/removing-parts-dark.svg
-    alt: 'Horizontal bars of perplexity: everything 6.83, no LayerNorm 6.55, no positions 7.22, no MLP 8.02, no attention 9.06, no shortcuts 36.17.'
+    alt: 'Horizontal bars of perplexity: everything 6.83, no LayerNorm 6.55, no positions 7.22, no MLP 8.02, no attention 9.06, no shortcuts 28.55.'
     caption: 'Figure 2. Perplexity on the last 300 lines of the poem. Lower is better.'
 ---
 
@@ -35,14 +35,14 @@ In 2017, a group at Google published a paper called *Attention Is All You Need*.
 
 ## Several heads
 
-One [attention](/en/writing/attention/) layer has only one way of looking. But guessing the next character may call for several at once: the character right before, the start of the syllable, the last syllable of the previous line. **Multi-head attention** cuts each vector into smaller parts, lets each part run its own attention, and joins the results. With $h$ heads, each has its own three matrices of size $d\times\frac dh$:
+One [attention](/en/writing/attention/) layer has only one way of looking. But guessing the next character may call for several at once: the character right before, the start of the syllable, the last syllable of the previous line. **Multi-head attention** runs several small attention layers side by side, and each of them is called a **head**. With 64-number vectors and four heads, every head reads all 64 numbers of each word but only draws a query, a key and a value of 16 numbers from them, using weights of its own. So every head has its own table of weights, its own way of looking. At the end, the four results of 16 numbers are joined back into 64. In general, with $h$ heads, each has its own three matrices of size $d\times\frac dh$:
 
 $$
 H_i=\text{Attention}(XW_Q^{(i)},\,XW_K^{(i)},\,XW_V^{(i)}),\qquad
 \text{MultiHead}(X)=[H_1,\dots,H_h]\,W_O .
 $$
 
-The $d\times d$ matrix $W_O$ mixes the results of the heads together. Several heads cost nothing extra. Each one works on only $\frac dh$ dimensions, so the total number of parameters and operations is the same as for one head with $d$ dimensions.
+The $d\times d$ matrix $W_O$ mixes the results of the heads together. Several heads add no parameters. Each one has $3\times d\times\frac dh$ parameters in its three matrices, and $h$ of them make $3d^2$, exactly as many as one head with $d$ dimensions. The amount of computation is about the same too.
 
 ```python title="transformer.py"
 import torch
@@ -66,7 +66,19 @@ class MultiHead(nn.Module):
         return self.out(H.transpose(1, 2).reshape(b, t, d))
 ```
 
-`qkv` is the three matrices $W_q, W_k, W_v$ packed into one. With $d = 64$ and four heads, each head works on 16 numbers. `is_causal=True` is the mask that blocks looking ahead.
+`qkv` is the three matrices $W_q, W_k, W_v$ packed into one. From the 64 numbers of a character it computes 192: 64 for the query, 64 for the key, 64 for the value. Each group of 64 is four heads of 16, so all 12 matrices in the formula live inside this one `Linear` layer. The rest of `forward` is mostly rearranging numbers. With 2 passages of 10 characters, $d=64$ and four heads:
+
+| Step | Shape |
+| --- | --- |
+| `x` | (2, 10, 64) |
+| `qkv(x)`, then `chunk` into three parts | three tables (2, 10, 64) |
+| `view`: 64 numbers become 4 heads of 16 | (2, 10, 4, 16) |
+| `transpose`: move the heads forward | (2, 4, 10, 16) |
+| tables of weights, inside the attention function | (2, 4, 10, 10) |
+| result of the attention | (2, 4, 10, 16) |
+| `transpose` and `reshape`: join again | (2, 10, 64) |
+
+With the heads in front, PyTorch treats each one as an attention problem of its own: 10 characters with 16 numbers each. The (2, 4, 10, 10) is four 10 × 10 tables per passage, one for each head. `is_causal=True` is the mask that blocks looking ahead.
 
 ## One block
 
@@ -97,7 +109,7 @@ X''&=X'+\text{MLP}(\text{LN}(X')),\qquad \text{MLP}(x)=\text{GELU}(xW_1+b_1)\,W_
 \end{aligned}
 $$
 
-GELU is $z\,\Phi(z)$, where $\Phi$ is the cumulative distribution of a standard normal. It looks like ReLU but is smooth around 0. The original paper puts LayerNorm after the plus sign. With it in front, as here, the shortcut runs from the first block to the last with nothing in its way, and deep networks train more reliably.
+GELU is $z\,\Phi(z)$, where $\Phi$ is the cumulative distribution of a standard normal. So $z$ is multiplied by the probability that a draw from a standard normal is smaller than $z$. Large numbers stay almost the same, $3\to2.996$. Very negative ones go almost to 0, $-3\to-0.004$. In between the change is gradual, $1\to0.84$ and $-1\to-0.16$, so it looks like ReLU but is smooth around 0. The original paper puts LayerNorm after the plus sign. With it in front, as here, the shortcut runs from the first block to the last with nothing in its way, and deep networks train more reliably.
 
 <Visual id="architecture" />
 
@@ -143,7 +155,18 @@ one block: attention 16,640, MLP 33,088, LayerNorm 256
 whole network: 170,559
 ```
 
-These can be counted by hand. Attention has four $d\times d$ matrices with offsets, $4(d^2+d)=16{,}640$. The MLP goes from $d$ up to $4d$ and back, $8d^2+5d=33{,}088$. Each LayerNorm has a $\gamma$ and a $\beta$, and two of them make $4d=256$.
+Put in 10 characters and 10 rows of scores come out, not one. Each position answers its own question: which character comes after me? For the first four characters of "Trăm năm", with `z` for the network's output:
+
+| Row | Sees | Has to guess |
+| --- | --- | --- |
+| `z[0, 0]` | `T` | `r` |
+| `z[0, 1]` | `Tr` | `ă` |
+| `z[0, 2]` | `Tră` | `m` |
+| `z[0, 3]` | `Trăm` | space |
+
+The mask keeps every row from seeing its own answer in advance. That way one pass gives many exercises to learn from. When the loss is computed later on, `flatten(0, 1)` gathers all positions of all passages into one long list.
+
+The parameter counts can be checked by hand. Attention has four $d\times d$ matrices with offsets, $4(d^2+d)=16{,}640$. The MLP goes from $d$ up to $4d$ and back, $8d^2+5d=33{,}088$. Each LayerNorm has a $\gamma$ and a $\beta$, and two of them make $4d=256$. That's 49,984 for a block and 149,952 for three. Add the character table, $127\times64=8{,}128$, the position table, $64\times64=4{,}096$, the last LayerNorm, 128, and the output layer, $64\times127+127=8{,}255$, and the total is exactly 170,559.
 
 The MLP has twice as many parameters as attention. That's also true of large models, where most of the weights are in the MLPs.
 
@@ -170,40 +193,27 @@ with positions, same result: False
 without positions, same result: True
 ```
 
-Without positions, the two inputs are the same thing.
+Without positions, the two inputs are the same thing. But that's with a single block. With two or more, the mask gives away part of the order. Take "A B C" and "B A C", both without positions:
 
-A learned table of positions like this one has a weakness. It has only $N$ rows and knows nothing about position $N+1$. Many current models use **RoPE** instead, which rotates where this one adds. Split $q$ and $k$ into pairs of numbers, and at position $m$ rotate each pair by an angle $m\theta$. Let $R_\alpha$ be the matrix that rotates by $\alpha$. Since $R_\alpha^\top R_\beta=R_{\beta-\alpha}$, the dot product between a word at position $m$ and one at position $n$ is
+| Character | In "A B C" it sees | In "B A C" it sees |
+| --- | --- | --- |
+| A | A | B, A |
+| B | A, B | B |
+| C | A, B, C | B, A, C |
 
-$$
-(R_{m\theta}\,q)^\top(R_{n\theta}\,k)=q^\top R_{(n-m)\theta}\,k .
-$$
-
-Only the distance $n-m$ is left, and the absolute positions are gone:
-
-```python
-def rotate(v, m, angle=0.3):
-    a = torch.tensor(m * angle)
-    R = torch.stack([torch.stack([a.cos(), -a.sin()]),
-                     torch.stack([a.sin(), a.cos()])])
-    return R @ v
-
-q, k = torch.tensor([1.0, 2.0]), torch.tensor([0.5, -1.0])
-for i, j in [(3, 7), (13, 17), (3, 8)]:
-    match = rotate(q, i) @ rotate(k, j)
-    print(f"positions {i:2d} and {j:2d}: {match:.3f}")
-```
-
-```text
-positions  3 and  7: 1.321
-positions 13 and 17: 1.321
-positions  3 and  8: 1.889
-```
-
-The first two pairs are both 4 apart and get the same score. Each pair of numbers uses a different angle $\theta$. Some turn quickly to tell nearby words apart, others slowly for long distances.
+In the first block, C sees the same three characters and gets the same result, as in the experiment. A and B don't: whichever comes first sees less. In the second block, C looks at an A and a B that are now different, and can tell the two inputs apart.
 
 ## Taking parts out
 
-To find out what each part is worth, I train six small versions (3 blocks, $d = 64$) on *The Tale of Kiều*, each missing one thing. The scoring is the same as in the [language model post](/en/writing/neural-language-models/).
+To find out what each part is worth, I train six small versions (3 blocks, $d = 64$) on *The Tale of Kiều*, each missing one thing. The score is again the perplexity on the last 300 lines, as in the [language model post](/en/writing/neural-language-models/), except that the text is cut into passages of 64 characters. In the code, the `remove` function takes the parts out:
+
+| Without | Replaced by | What a block still computes |
+| --- | --- | --- |
+| positions | a position table of zeros that can't learn | the same as before |
+| LayerNorm | `nn.Identity()`, which returns its input | $X+\text{MultiHead}(X)$, then the MLP |
+| attention | an output of 0 | only the shortcut and the MLP |
+| MLP | an output of 0 | only the shortcut and attention |
+| shortcuts | the class `NoShortcut`, without both plus signs | $\text{MLP}(\text{LN}(\text{MultiHead}(\text{LN}(X))))$ |
 
 ```python
 lines = open("kieu.txt").read().splitlines()
@@ -216,7 +226,8 @@ N = 64
 
 class NoShortcut(Block):  # drop both plus signs
     def forward(self, x):
-        return self.mlp(self.ln2(self.attn(self.ln1(x))))
+        x = self.drop(self.attn(self.ln1(x)))
+        return self.drop(self.mlp(self.ln2(x)))
 
 def remove(m, what):
     if what == "positions":
@@ -271,20 +282,59 @@ without positions: perplexity 7.22
 without LayerNorm: perplexity 6.55
 without MLP      : perplexity 8.02
 without attention: perplexity 9.06
-without shortcuts: perplexity 36.17
+without shortcuts: perplexity 28.55
 ```
 
 <Visual id="removing-parts" />
 
-The last two numbers are my favorites. Without attention it gets 9.06, almost the same as the table of counts that looks at a single previous character (8.9). That makes sense, because without attention each character can only see itself. Without shortcuts it gets 36.17, the same as the 36.1 you get from knowing how common each character is and looking at nothing at all. The network learned nothing beyond that.
+The last two numbers are my favorites. Without attention it gets 9.06, almost the same as the table of counts that looks at a single previous character (8.9). That makes sense, because without attention each character can only see itself. Without shortcuts it gets 28.55, far worse than any other version. With another random start I got 36.28, about the 36.1 you get from knowing how common each character is and looking at nothing at all. Only three blocks, and without shortcuts it can hardly be trained.
 
-Removing positions costs less than I expected, 7.22. The reason is the mask. The fifth character sees five characters and the sixth sees six, so from the second block on, the network can partly work out the order.
+Removing positions costs less than I expected, 7.22. The reason is the mask from the "A B C" example. The network has three blocks, so from the second one on it can partly work out the order.
 
-Removing LayerNorm even gives a slightly better result. Three blocks are too shallow to need it. It earns its place when dozens are stacked, like BatchNorm in the ten-layer network.
+Removing LayerNorm even gives a slightly better result, 6.55. I trained both versions again from two more random starts, and it stayed that way: 6.64 against 6.90, then 6.58 against 6.87. My guess is that three blocks are too shallow to need it. It usually earns its place when dozens are stacked, like BatchNorm in the ten-layer network.
+
+## Rotating instead of adding: RoPE
+
+The table of positions in the `GPT` class above has only $N$ rows and knows nothing about position $N+1$. It also has to learn every place separately. A head that wants the character right before has to look for position 9 when it's at 10, and for 49 when it's at 50, though both are the same job: one step back. It would be nice if the match between query and key depended directly on the distance.
+
+**RoPE** does that, and many current models use it. Instead of adding a position vector, it rotates the query and the key. Treat $q$ and $k$ as column vectors. Split $q$ and $k$ into pairs of numbers, and at position $m$ rotate each pair by an angle $m\theta$. Let $R_\alpha$ be the matrix that rotates by $\alpha$:
+
+$$
+R_\alpha=\begin{bmatrix}\cos\alpha&-\sin\alpha\\\sin\alpha&\cos\alpha\end{bmatrix}.
+$$
+
+Transposing it swaps the signs of the two sines, which gives the rotation in the other direction: $R_\alpha^\top=R_{-\alpha}$. Rotating by $\beta$ and then back by $\alpha$ is a rotation by $\beta-\alpha$, so $R_\alpha^\top R_\beta=R_{\beta-\alpha}$. The dot product between a word at position $m$ and one at position $n$ is
+
+$$
+(R_{m\theta}\,q)^\top(R_{n\theta}\,k)=q^\top R_{m\theta}^\top R_{n\theta}\,k=q^\top R_{(n-m)\theta}\,k .
+$$
+
+Only the distance $n-m$ is left, and the absolute positions are gone:
+
+```python
+def rotate(v, m, angle=0.3):
+    a = torch.tensor(m * angle)
+    R = torch.stack([torch.stack([a.cos(), -a.sin()]),
+                     torch.stack([a.sin(), a.cos()])])
+    return R @ v
+
+q, k = torch.tensor([1.0, 2.0]), torch.tensor([0.5, -1.0])
+for i, j in [(3, 7), (13, 17), (3, 8)]:
+    match = rotate(q, i) @ rotate(k, j)
+    print(f"positions {i:2d} and {j:2d}: {match:.3f}")
+```
+
+```text
+positions  3 and  7: 1.321
+positions 13 and 17: 1.321
+positions  3 and  8: 1.889
+```
+
+The first two pairs are both 4 apart and get the same score. Each pair of numbers uses a different angle $\theta$. Some turn quickly to tell nearby words apart, others slowly for long distances.
 
 ## Limits
 
-Each version ran once for 500 steps, so don't read much into differences of around 0.3. Today's models have also changed many details. Positions are usually added by rotating the vectors (RoPE), and LayerNorm has been replaced by RMSNorm. The frame is still the one in the figure.
+Each version only ran for 500 steps, and with longer training the ranking could change. Today's models have also changed many details. Positions usually come in through RoPE, and LayerNorm has been replaced by RMSNorm. The frame is still the one in the figure.
 
 All the parts are here. The [next post](/en/writing/tiny-gpt/) takes this same `GPT` class, trains it longer, and makes it write verse.
 

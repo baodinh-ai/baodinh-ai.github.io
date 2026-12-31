@@ -31,7 +31,7 @@ visuals:
     caption: 'Figure 3. The network’s guess for the character after “Chữ t” in the poem’s second line, at three temperatures.'
 ---
 
-ChatGPT answers a question by guessing the next token, writing it down, and guessing again. This post does exactly that at the smallest possible scale: read one long poem and guess it letter by letter.
+ChatGPT answers a question by guessing the next token, writing it down, and guessing again. This post does exactly that at the smallest possible scale: read one long poem and guess it letter by letter. What counts as a token is up to me. Here I use characters instead of BPE pieces, which keeps the tables of counts small enough to look at.
 
 ## The data
 
@@ -78,7 +78,7 @@ print(bigram["g"].most_common(5))
 [(' ', 2605), ('i', 321), (',', 289), ('ư', 238), ('h', 237)]
 ```
 
-"q" is always followed by "u," as in English. "g" is often followed by a space, because "ng" usually ends a syllable.
+To turn counts into probabilities, divide by the total. "g" occurs 4,850 times and is followed by "i" 321 times, so the probability of "i" after "g" is $321/4850\approx6.6\%$. "q" is always followed by "u," as in English. "g" is often followed by a space, because "ng" usually ends a syllable.
 
 <Visual id="next-character" />
 
@@ -90,13 +90,33 @@ $$
 P(c_1c_2\dots c_T)=\prod_{t=1}^{T}P(c_t\mid c_1\dots c_{t-1}),
 $$
 
-and this is exact, with no assumptions yet. The assumption enters when the right side is shortened: an **n-gram** model says that only the last $n$ characters matter. The probability is then estimated by the counted share,
+and this is exact, with no assumptions yet. The assumption enters when the right side is shortened: only the last $n$ characters matter. A model like this is called an **n-gram** model. (The names count the character being guessed as well, so looking back one character is a bigram and looking back two is a trigram. To avoid confusion I'll just say how many characters it looks back.) The probability is then estimated by the counted share,
 
 $$
 P(c\mid u)=\frac{\text{count}(uc)}{\sum_{c'}\text{count}(uc')},
 $$
 
 where $u$ is the $n$ characters before. This is also the [maximum likelihood](/en/writing/maximum-likelihood-estimation/) answer, for the same reason that the probability of a coin is estimated by heads divided by tosses.
+
+A coin has two sides and here there are 127 characters, so the proof is worth redoing. Keep $u$ fixed, let $n_c$ be the number of times $c$ follows $u$, and $p_c$ the probability I'm looking for. The log of the probability of the training text, for the part with context $u$, is
+
+$$
+\ell=\sum_cn_c\log p_c,\qquad\sum_cp_c=1 .
+$$
+
+A character that never occurred has $n_c=0$. Giving it any probability only takes away from the others, so its $p_c$ is 0. That leaves the characters with $n_c>0$. Take any two of them, $c$ and $c'$, and move an amount $\varepsilon$ from $p_{c'}$ to $p_c$. The sum is still 1, and only two terms change:
+
+$$
+\ell(\varepsilon)=n_c\log(p_c+\varepsilon)+n_{c'}\log(p_{c'}-\varepsilon)+\dots
+$$
+
+The derivative at $\varepsilon=0$ is
+
+$$
+\ell'(0)=\frac{n_c}{p_c}-\frac{n_{c'}}{p_{c'}} .
+$$
+
+If it's positive, moving a bit more helps. If it's negative, moving some back helps. At the best point it has to be 0, so $\frac{n_c}{p_c}$ is the same for every character. That makes $p_c$ proportional to $n_c$, and dividing by the total gives the formula above.
 
 To make it write, draw a character from those probabilities, append it, and repeat. I let it look back 1, 3, and then 6 characters.
 
@@ -144,8 +164,10 @@ Looking back one character, the output can't be read in any language. At three, 
 To tell which model is better, I look at the probability it gives to the correct character on the 300 lines it hasn't read, and combine those into **perplexity**, which is $e$ to the power of the [cross-entropy](/en/writing/cross-entropy-loss/):
 
 $$
-\text{perplexity} = \exp\Big(-\frac{1}{n}\sum_{i} \log p(c_i\mid u_i)\Big).
+\text{perplexity} = \exp\Big(-\frac{1}{M}\sum_{i=1}^{M} \log p(c_i\mid u_i)\Big).
 $$
+
+Here $M$ is the number of characters scored. Try it with three. Say the model gives the three correct ones probabilities $\frac12$, $\frac14$ and $\frac18$. The mean of $-\log p$ is $\frac{\log2+\log4+\log8}3=\log4$, because $2\times4\times8=64=4^3$. The perplexity is $e^{\log4}=4$.
 
 Read it like this: a perplexity of 8.9 means the model is as unsure as if it were choosing evenly among about 9 characters. Being certain and right every time would score 1. The formula agrees: if the correct character always gets probability $\frac1m$, the mean of $-\log\frac1m$ is $\log m$, and $e^{\log m}=m$. Choosing evenly among all 127 characters has a perplexity of 127.
 
@@ -204,14 +226,26 @@ data: |
   5; 25.0
   6; 44.2
   7; 65.3
-caption: 'Figure 2. Two characters of context work best. Beyond that, most contexts have never been seen.'
+caption: 'Figure 2. Two characters of context work best. Beyond that, more and more contexts have never been seen.'
 ```
 
-Two characters are best, and it gets worse from there. Looking back six, it lands on a context it has never seen 43% of the time, and counting has nothing to say about things it hasn't seen. There are $127^6\approx4.2\cdot10^{12}$ possible contexts of six characters, and the training text is only 94,851 characters long. It doesn't know that "thương nh" and "thường nh" are nearly the same. To a table of counts, those are two unrelated strings.
+Two characters are best, and it gets worse from there. Looking back six, it lands on a context it has never seen 43% of the time, and counting has nothing to say about things it hasn't seen. All the counts are 0, every character gets $\frac{0.1}{127\times0.1}=\frac1{127}$, and that's a blind guess. There are $127^6\approx4.2\cdot10^{12}$ possible contexts of six characters, and the training text is only 94,851 characters long. Even a context it has seen has often been seen only once. The one character that ever followed it then gets $\frac{1+0.1}{1+12.7}\approx8\%$, even when it's the right guess. I tried a smaller $a$. With $a=0.01$, looking back two characters gets 6.1 and looking back six still gets 34.6, so the trouble isn't the value of $a$.
+
+The table of counts doesn't know that "thương nh" and "thường nh" are nearly the same. To a table of counts, those are two unrelated strings.
 
 ## Letting a network guess
 
-A neural network avoids this because it turns each character into a vector. Similar contexts have similar vectors, so what is learned from one carries over to the other. I let the network look back 12 characters.
+A neural network avoids this because it turns each character into a vector. Two similar contexts share most of their input numbers, so what is learned from one has a chance of being reused for the other.
+
+Look more closely at "thương nh" and "thường nh". Both are nine characters long and differ in one place, "ơ" against "ờ". Let $e_j$ be the vector of character $j$, and $W_j$ the part of the first layer's weights that belongs to that position. The first layer computes
+
+$$
+h=\text{ReLU}(e_1W_1+e_2W_2+\dots+e_9W_9+b).
+$$
+
+Changing "ơ" to "ờ" leaves eight terms as they were, and the sum only shifts by $(e'_4-e_4)W_4$. Whatever the network has learned about the ending "ng nh" after "thương" can be reused almost entirely for "thường". And if "ơ" and "ờ" turn out to be used in similar ways, it can learn to give them similar vectors.
+
+I let the network look back 12 characters.
 
 ```python
 import torch
@@ -239,7 +273,17 @@ print(sum(p.numel() for p in net.parameters()), "parameters")
 
 `nn.Embedding` is a table with a row of 24 numbers per character, like the [word embeddings](/en/writing/word-embeddings/) from last time, except that this table is learned together with the rest of the network. Taking row $c$ of the table $C$ is the same as multiplying the one-hot vector of $c$ by $C$, so the gradient passes through it as through any other linear layer.
 
-Counting parameters shows why this can look further back. The character table has $127\times24=3{,}048$ numbers, the first layer $288\times256+256=73{,}984$, and the last $256\times127+127=32{,}639$. Seeing one more character costs only another $24\times256$ weights, while a table of counts would become 127 times larger.
+The `windows` function cuts the poem into windows of 13 characters: 12 to look at, and the 13th is the answer. With $N=3$, "Trăm năm" would give `Tră → m`, `răm → space`, `ăm␣ → n`, and so on. A batch of 256 windows changes shape like this:
+
+| After | Shape |
+| --- | --- |
+| 12 character numbers | (256, 12) |
+| `Embedding`: 24 numbers per character | (256, 12, 24) |
+| `Flatten`: joined into one row | (256, 288) |
+| hidden layer | (256, 256) |
+| scores for 127 characters | (256, 127) |
+
+Counting parameters shows why this can look further back. The character table has $127\times24=3{,}048$ numbers, the first layer $288\times256+256=73{,}984$, and the last $256\times127+127=32{,}639$. Seeing one more character costs only another $24\times256$ weights, while for a table of counts the number of possible contexts grows 127 times.
 
 ```python
 optimizer = torch.optim.AdamW(net.parameters(), lr=3e-3,
@@ -273,7 +317,7 @@ epoch  4: perplexity 6.17
 epoch 12: perplexity 5.63
 ```
 
-That's down from 6.6 to 5.63, even though it looks at 12 characters and almost none of those contexts have ever appeared before. This kind of network goes back to a 2003 paper by Bengio and colleagues.
+The best table of counts got 6.6, or 6.1 with a better $a$. The network gets 5.63, even though it looks at 12 characters and almost none of those contexts have ever appeared before. This kind of network goes back to a 2003 paper by Bengio and colleagues.
 
 ## Temperature
 
@@ -283,6 +327,14 @@ $$
 p_c=\frac{e^{z_c/T}}{\sum_{c'}e^{z_{c'}/T}},\qquad
 \frac{p_a}{p_b}=e^{(z_a-z_b)/T}.
 $$
+
+Take three characters with scores 2, 1 and 0:
+
+| | score 2 | score 1 | score 0 |
+| --- | --- | --- | --- |
+| $T=0.3$ | 96.4% | 3.4% | 0.1% |
+| $T=1$ | 66.5% | 24.5% | 9.0% |
+| $T=1.5$ | 56.3% | 28.9% | 14.8% |
 
 The ratio between two characters shows what $T$ does. If their scores differ by 1, the higher one is 2.7 times as likely at $T=1$, 28 times at $T=0.3$, and only 1.9 times at $T=1.5$.
 

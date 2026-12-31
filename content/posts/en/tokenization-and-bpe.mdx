@@ -56,7 +56,7 @@ seen only once: 19,102
 
 Over 40,000 different words, and almost half of them show up exactly once: names, foreign words, typos. The list is never complete. Tomorrow someone writes a new name and the model is stuck.
 
-The opposite is one number per letter. A few dozen numbers are enough and the model never gets stuck, but every sentence becomes about six times longer, and the model has to learn from scratch that t, h, and e together make "the".
+The opposite is one number per letter. A few dozen numbers are enough, and the model only gets stuck on a character it has never seen, such as an emoji. But every sentence becomes about six times longer, and the model has to learn from scratch that t, h, and e together make "the".
 
 **BPE** (byte pair encoding) sits in between. Common things get a token of their own, and rare ones are built from smaller pieces.
 
@@ -82,6 +82,8 @@ def merge(t, a, b):
     return tuple(out)
 ```
 
+`words` is a dictionary. Each key is a word split into pieces, and its value is how often the word occurs. `zip(t, t[1:])` puts each piece next to the one after it, so `("t", "h", "e")` gives the two pairs t–h and h–e. The `merge` function walks from left to right and glues `a` and `b` together wherever they meet.
+
 I try it with three words: "the" seen 5 times, "then" 4 times, "other" 3 times.
 
 ```python
@@ -103,7 +105,7 @@ o + the (3 times): the, then, othe r
 
 The pair t + h occurs in all three words, $5+4+3=12$ times, and is merged first. After four merges, "the" and "then" are single pieces, while the rarer "other" still has two.
 
-Why pick the most common pair? Each merge turns two pieces into one, so the text gets shorter by exactly the number of times the pair occurs. It starts out with $5\times3+4\times4+3\times5=46$ letters. The four merges remove 12, 12, 4 and 3, which leaves 15 pieces. Every rule takes up a slot in the token table, and BPE always spends the slot on the pair that shortens the text the most at that moment. It's greedy and never looks ahead, so the result isn't guaranteed to be the best possible.
+Why pick the most common pair? Each merge turns two pieces into one, so every occurrence of the pair makes the text one piece shorter. (Unless they overlap: "aaa" has two a + a pairs, and only one can be merged.) It starts out with $5\times3+4\times4+3\times5=46$ letters. The four merges remove 12, 12, 4 and 3, which leaves 15 pieces. Every rule takes up a slot in the token table, and BPE always spends the slot on the most common pair, which is nearly always the one that shortens the text the most at that moment. It's greedy and never looks ahead, so the result isn't guaranteed to be the best possible.
 
 ## Letting it read Wikipedia
 
@@ -138,6 +140,28 @@ The first rules pick up common first letters, and already "th", "in", "er", and 
 
 To cut a new word, I split it into letters and apply the rules in the order they were learned. The order matters, because later rules were learned on pieces made by earlier ones: th + e only makes sense once t + h has been merged.
 
+Take the four small rules above and cut "there", which wasn't among the three words:
+
+| Rule | Result |
+| --- | --- |
+| start | `t h e r e` |
+| 1. t + h | `th e r e` |
+| 2. th + e | `the r e` |
+| 3. the + n | no such pair |
+| 4. o + the | no such pair |
+
+Three pieces are left: `the`, `r` and `e`.
+
+The code doesn't go through the rules one by one like this table, because there are 2,000 rules and only a few pairs in a word. It works from the other end. It looks at the pairs that are there, finds the number of each one's rule (`rank`, counting from 0), and merges the pair with the earliest rule.
+
+| Pieces so far | Pairs and rule numbers | Merge |
+| --- | --- | --- |
+| `t h e r e` | t+h: 0, h+e: none, e+r: none, r+e: none | t + h |
+| `th e r e` | th+e: 1, e+r: none, r+e: none | th + e |
+| `the r e` | the+r: none, r+e: none | stop |
+
+A pair without a rule counts as `limit`, larger than any real rule number, so `min` never picks it while there's another choice. Passing a smaller `limit` uses only the first rules, which will come in handy shortly.
+
 ```python
 rank = {pairs: i for i, pairs in enumerate(rules)}
 
@@ -167,6 +191,14 @@ _to k en iz er _of _ch at g pt
 <Visual id="step-by-step-merges" />
 
 In "the school near the river" every word is one token. "flabbergasted" is rare and gets chopped up. "tokenizer" and "chatgpt" have never been seen, but they can still be written with smaller pieces, so nothing gets stuck.
+
+The last step turns pieces into numbers. The token table holds the original letters, followed by the pieces the rules made, numbered in order. For the three words and four rules from before, it has only ten entries:
+
+| Piece | e | h | n | o | r | t | th | the | then | othe |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Number | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+
+"other" is cut into `othe r` and becomes `[9, 4]`, and "there" becomes `[7, 4, 0]`. These numbers are all the model receives. When it writes a 7, the table is read backwards to get "the". "that" is still stuck, because this tiny table has no "a". Real tokenizers have a way to make sure that never happens, and it's coming up.
 
 ## How many rules are enough?
 
@@ -214,7 +246,7 @@ This is the first article of the Universal Declaration of Human Rights, in two l
 ```python
 from transformers import AutoTokenizer
 
-sentence = {"vi": "Tất cả mọi người sinh out đều được tự do "
+sentence = {"vi": "Tất cả mọi người sinh ra đều được tự do "
              "và bình đẳng về nhân phẩm và quyền lợi.",
        "en": "All human beings are born free and equal "
              "in dignity and rights."}
@@ -233,7 +265,21 @@ multilingual-e5-small  250,002 tokens, vi: 20, en: 15
 
 <Visual id="two-languages" />
 
-GPT-2's tokenizer learned almost entirely from English, so each English word is one token. For Vietnamese it has no rule for letters like "ấ" or "ườ" and has to fall back to single bytes, and one "ấ" alone takes three. GPT-2 starts from the 256 byte values instead of from letters, so it can write any text at all, only some of it takes longer. The sentence is six times longer, which means paying six times as much and using six times as much of the context window. The multilingual-e5 tokenizer, which learned from many languages, needs only 20 tokens.
+To understand the 83, it helps to know how a computer stores text. All text is a sequence of **bytes**, and each byte is a number from 0 to 255. In UTF-8, the most common way of storing it, an English letter takes one byte and an accented Vietnamese one takes two or three:
+
+```python
+for c in "aấ":
+    print(c, list(c.encode("utf-8")))
+```
+
+```text
+a [97]
+ấ [225, 186, 165]
+```
+
+(The figure above writes these three in base 16: E1, BA, A5.) GPT-2 runs BPE on bytes instead of letters, starting with exactly 256 pieces. Every letter and every emoji is some sequence of bytes, so it can write any text at all, only some of it takes longer. That's also where the "byte" in byte pair encoding comes from.
+
+This tokenizer learned almost entirely from English, so each English word in this sentence is one token. For Vietnamese it has no rule for letters like "ấ" or "ườ" and has to fall back to single bytes, and one "ấ" alone is three of them. The sentence is six times longer, which at the same price per token means paying six times as much and using six times as much of the context window. The multilingual-e5 tokenizer, which learned from many languages, needs only 20 tokens.
 
 ## Two strings that look the same
 
@@ -255,11 +301,30 @@ Tiếng Việt Tiếng Việt False 10 14
 
 They print the same but don't compare equal. Unicode allows "ế" to be written as one character, or as an e plus a circumflex plus an acute accent. Text extracted from PDFs or coming from a Mac is often in the second form. The tokenizer sees two different strings, and here the count goes from 2 tokens to 5. Before doing anything with accented text, bring it all into one form with `unicodedata.normalize("NFC", s)`.
 
+## Two relatives of BPE
+
+**WordPiece**, used in [BERT](/en/writing/bert-and-contextual-embeddings/), also merges one pair at a time but chooses it differently. BPE takes the most common pair. WordPiece takes the one with the largest
+
+$$
+\frac{\text{count}(ab)}{\text{count}(a)\,\text{count}(b)},
+$$
+
+the pair that occurs together more than chance would explain. Suppose a text has these counts:
+
+| Pair | Times together | Times each | Score |
+| --- | --- | --- | --- |
+| e + r | 2,000 | 40,000 and 20,000 | 0.0000025 |
+| q + u | 100 | 100 and 1,000 | 0.001 |
+
+BPE merges e + r first and WordPiece q + u, because a q always has a u after it.
+
+**Unigram**, used in multilingual-e5, works the other way around. It starts with a great many pieces, checks which ones could go while the sentences can still be cut almost as well, and keeps dropping those that matter least. How much a piece matters is measured by the probability of the whole text, which the [language model post](/en/writing/neural-language-models/) will compute.
+
 ## Limits
 
 BPE cuts by frequency and knows nothing about meaning. It also blinds the model to whatever is inside a token. Ask a language model how many r's are in "strawberry" and it can easily get it wrong, because it receives a few numbers and not ten letters.
 
-Real tokenizers also work on bytes instead of letters and have to handle punctuation, digits, and capital letters. The core is still the loop above. Two relatives come up often. WordPiece, used in [BERT](/en/writing/bert-and-contextual-embeddings/), picks the pair with the largest $\frac{\text{count}(ab)}{\text{count}(a)\,\text{count}(b)}$, the one that occurs together more than chance would explain. Unigram, used in multilingual-e5, works the other way around. It starts with a great many pieces and keeps dropping the ones whose loss lowers the probability of the text the least.
+Real tokenizers also have to handle punctuation, digits, and capital letters. The core is still the loop above.
 
 Every token now has a number, but the fact that numbers 512 and 513 are neighbors means nothing. The [next post](/en/writing/word-embeddings/) replaces each number with a vector, so that words with similar meanings end up close together.
 

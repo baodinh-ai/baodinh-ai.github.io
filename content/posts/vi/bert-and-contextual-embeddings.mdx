@@ -35,17 +35,29 @@ visuals:
     caption: 'Hình 2. Mỗi chấm là chữ “đá” trong một câu, ép từ 768 chiều xuống hai chiều bằng PCA.'
 ---
 
-GPT đoán chữ tiếp theo nên chỉ được nhìn về bên trái. Khi viết thì phải vậy, vì phần bên phải chưa tồn tại. Nhưng khi đọc hiểu một câu có sẵn, bỏ qua nửa câu sau là phí. **BERT**, Google công bố năm 2018, cũng là một chồng khối [Transformer](/vi/writing/transformer/), chỉ khác là không có mặt nạ: mỗi chữ nhìn được cả câu.
+GPT đoán chữ tiếp theo nên chỉ được nhìn về bên trái. Khi viết thì phải vậy, vì phần bên phải chưa tồn tại. Nhưng khi đọc hiểu một câu có sẵn, bỏ qua nửa câu sau là phí. **BERT**, Google công bố năm 2018, cũng là một chồng khối [Transformer](/vi/writing/transformer/), khác biệt chính là không che phía sau: mỗi chữ nhìn được cả câu.
 
 ## Bài tập điền chữ
 
-Bỏ mặt nạ thì không thể train bằng cách đoán chữ tiếp theo nữa, vì đáp án nằm ngay trong câu. BERT đổi bài tập: che đi khoảng 15% số token rồi bắt mạng đoán lại những chỗ bị che. Gọi $M$ là tập các vị trí được chọn và $\tilde x$ là câu sau khi che, loss là cross-entropy chỉ tính ở những vị trí đó:
+Cho nhìn cả câu thì không thể train bằng cách đoán chữ tiếp theo nữa, vì đáp án nằm ngay trong câu. BERT đổi bài tập: che đi khoảng 15% số token rồi bắt mạng đoán lại những chỗ bị che.
+
+Hai chữ "che" ở đây dễ lẫn, nên để cạnh nhau cho rõ:
+
+| | Mặt nạ của GPT | `[MASK]` của BERT |
+| --- | --- | --- |
+| Che cái gì | đường nhìn sang các chữ phía sau | nội dung của vài chữ trong câu |
+| Chữ nào cũng nhìn được cả câu? | không | có |
+| Ví dụ | `Ông là` → đoán chữ tiếp | `Ông là [MASK] sĩ người Pháp` → điền chỗ trống |
+
+Gọi $M$ là tập các vị trí được chọn và $\tilde x$ là câu sau khi che, loss là cross-entropy chỉ tính ở những vị trí đó:
 
 $$
 L=-\frac{1}{|M|}\sum_{i\in M}\log p(x_i\mid\tilde x).
 $$
 
-Có một chi tiết nhỏ. Nếu chỗ nào phải đoán cũng là `[MASK]` thì mạng chỉ cần làm tốt ở `[MASK]`, mà lúc dùng thật thì câu không có ký hiệu đó. Vì vậy trong số các token được chọn, 80% bị thay bằng `[MASK]`, 10% bị thay bằng một token bất kỳ, 10% để nguyên. Mạng không biết chữ nào đáng ngờ nên phải hiểu cả câu.
+Ví dụ câu có hai chỗ bị che, và mạng cho hai chữ đúng xác suất 0,68 và 0,42. Loss là $\frac{-\log0{,}68-\log0{,}42}2\approx\frac{0{,}39+0{,}87}2=0{,}63$. Các chữ không bị chọn thì không tính, vì mạng chỉ việc chép lại.
+
+Có một chi tiết nhỏ. Nếu chỗ nào phải đoán cũng là `[MASK]` thì mạng chỉ cần làm tốt ở `[MASK]`, mà lúc dùng thật thì câu không có ký hiệu đó. Vì vậy trong số các token được chọn, 80% bị thay bằng `[MASK]`, 10% bị thay bằng một token bất kỳ, 10% để nguyên. Trong một đoạn 200 token thì khoảng 30 token được chọn: 24 thành `[MASK]`, 3 bị đổi lung tung, 3 không đổi gì nhưng vẫn phải đoán. Mạng không biết chữ nào đáng ngờ nên phải hiểu cả câu. (BERT gốc còn tập thêm một bài nữa, đoán xem hai câu có đứng liền nhau không. Các bản sau thường bỏ bài này.)
 
 <Visual id="hai-phia" />
 
@@ -103,7 +115,16 @@ print(v.shape)
 torch.Size([13, 768])
 ```
 
-13 vector: một từ bảng embedding (lớp 0) và 12 từ 12 khối.
+Cách lấy như sau. `hidden_states` là danh sách 13 bảng: lớp 0 là embedding trước khi vào khối nào, rồi tới kết quả của 12 khối. Mỗi bảng có cỡ (1, số token, 768). Vẽ các token theo chiều ngang cho dễ nhìn, mỗi ô là một vector 768 số:
+
+| | `[CLS]` | … | đi | **đá** | bóng | … | `[SEP]` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| lớp 0 | · | … | · | $v_0$ | · | … | · |
+| lớp 1 | · | … | · | $v_1$ | · | … | · |
+| … | | | | … | | | |
+| lớp 12 | · | … | · | $v_{12}$ | · | … | · |
+
+`i` là vị trí của token "đá" trong câu. `lop[0, i]` lấy đúng ô đó ở mỗi lớp, và xếp 13 ô lại thì được bảng (13, 768). Hai token `[CLS]` và `[SEP]` do tokenizer tự thêm vào đầu và cuối câu.
 
 Mình lọc sẵn từ [Wikipedia tiếng Việt](https://dumps.wikimedia.org/viwiki/) những câu có đúng một chữ "đá", rồi dùng vài mẫu chữ để gom ra ba nghĩa. Danh sách câu nằm trong file [da.txt](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/bert-and-contextual-embeddings/da.txt), giấy phép [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/) như Wikipedia.
 
@@ -147,14 +168,14 @@ nước đá: 21 câu, ví dụ: Khi nhiệt độ tiếp tục hạ thấp thì
 
 ## Đo từng lớp
 
-Hai chiều trên hình không nói hết được 768 chiều, nên mình đo trực tiếp. Lấy một câu ra, tính vector trung bình của mỗi nhóm từ các câu còn lại, rồi xem câu đó gần nhóm nào nhất. Làm lần lượt với cả 221 câu. Viết ra, với $v$ là vector của câu đang xét và $S_k$ là các câu còn lại của nghĩa $k$:
+Hai chiều trên hình không nói hết được 768 chiều, nên mình đo trực tiếp. Lấy câu "Anh ấy đá phạt rất tốt" chẳng hạn, và giả vờ chưa biết nghĩa của chữ "đá" trong đó. 220 câu còn lại thì đã biết nghĩa nhờ các mẫu chữ. Mình tính vector trung bình của mỗi nghĩa, được ba "tâm", rồi xem vector của chữ "đá" đang xét gần tâm nào nhất. Phải để riêng câu đang xét ra trước, vì nếu để nó góp vào trung bình của nhóm mình thì nó tự kéo tâm nhóm về phía nó, và điểm sẽ cao hơn thực tế. Làm lần lượt với cả 221 câu. Viết ra, với $v$ là vector của chữ "đá" trong câu đang xét và $S_k$ là các câu còn lại của nghĩa $k$:
 
 $$
 \mu_k=\frac{1}{|S_k|}\sum_{j\in S_k}v_j,\qquad
 \hat k=\arg\max_k\ \cos(v,\mu_k).
 $$
 
-Không có tham số nào được train, nên nếu cách này đoán đúng thì thông tin phải có sẵn trong vector.
+Các tâm này giống tâm cụm của [k-means](/vi/writing/k-means-clustering/), chỉ khác là mình đã biết câu nào thuộc nhóm nào nên không phải tự tìm. Nhãn của 220 câu kia có được dùng, nhưng BERT không được sửa một trọng số nào. Nếu cách đơn giản này đoán đúng thì các nghĩa đã nằm tách nhau sẵn trong vector.
 
 ```python
 def cos(a, b):
@@ -192,7 +213,7 @@ lớp 11: 91.0%
 lớp 12: 90.0%
 ```
 
-Chỉ một lớp attention đã đưa từ 38,5% lên 82,4%, vì chữ quyết định thường đứng ngay bên cạnh. Các lớp giữa nhặt thêm những manh mối ở xa hơn. Vài lớp cuối tụt nhẹ, vì chúng chuyên dần cho việc điền chữ. Đây là kinh nghiệm chung khi mượn vector của BERT: lớp cuối chưa chắc là lớp tốt nhất.
+Có 221 câu mà 100 câu là "đá bóng", nên lúc nào cũng trả lời "đá bóng" thì được 45%. Lớp 0 còn thua cả cách đó. Cũng dễ hiểu, vì ở đó chưa chữ nào được nhìn chữ nào. Chỉ một lớp attention đã đưa từ 38,5% lên 82,4%, vì chữ quyết định thường đứng ngay bên cạnh. Các lớp giữa tăng thêm từng chút, có lẽ nhờ những manh mối ở xa hơn. Vài lớp cuối tụt nhẹ, có thể vì chúng chuyên dần cho việc điền chữ. Đây là kinh nghiệm chung khi mượn vector của BERT: lớp cuối chưa chắc là lớp tốt nhất.
 
 ## Thử với câu tự viết
 
@@ -220,19 +241,19 @@ nước đá  Trời nóng, ai cũng gọi thêm đá vào ly nước mía.
 nước đá  Cậu bé đá vỡ cửa kính nhà hàng xóm.
 ```
 
-Sáu trên bảy. Ở câu đầu, manh mối là "quán" và "cà phê". Câu cuối nó đoán sai: thằng bé đá vỡ kính thành ra nước đá. Câu này không có chữ nào về bóng, còn trong Wikipedia thì "đá" kiểu đó hiếm.
+Sáu câu đầu đều đúng. Ở câu thứ nhất, manh mối là "quán" và "cà phê". Câu cuối thì nó chịu: thằng bé đá vỡ kính thành ra nước đá. Mà cũng tại mình đố khó, vì câu này là động tác đá nhưng không phải đá bóng, không hẳn thuộc nhóm nào trong ba nhóm.
 
 Vậy là hết nợ với [bài word embedding](/vi/writing/word-embeddings/). Một từ không còn một vector cố định, mà có một vector cho mỗi lần xuất hiện.
 
 ## Dùng để làm gì?
 
-Cách dùng giống hệt [ResNet ở bài học lại](/vi/writing/transfer-learning/): giữ nguyên phần thân, thay lớp cuối, train thêm trên dữ liệu của mình. Phân loại đánh giá sản phẩm, tìm tên người trong văn bản, lọc thư rác đều làm được với vài nghìn ví dụ. Ở trên mình còn chưa train gì, chỉ lấy trung bình.
+Cách dùng giống hệt [ResNet ở bài học lại](/vi/writing/transfer-learning/): lấy lại phần thân, thay lớp cuối, train thêm trên dữ liệu của mình. Chỗ hay lấy ra dùng là token `[CLS]` ở đầu câu. Nó không phải chữ nào cả, nhưng cũng được nhìn mọi chữ như các token khác. Gọi vector của nó ở lớp cuối là $h$. Khi train thêm, trọng số của BERT cũng được sửa nhẹ. Loss chỉ tính từ $h$, nên gradient ép nó gom về những gì cần cho việc phân loại. Muốn chia câu vào $K$ loại thì chỉ cần thêm một ma trận $W$ cỡ $768\times K$ và lấy $\text{softmax}(hW+b)$, y như [softmax regression](/vi/writing/softmax-regression/). Phân loại đánh giá sản phẩm hay lọc thư rác thường chỉ cần vài nghìn ví dụ. Muốn tìm tên người trong văn bản thì đặt lớp đó lên vector của từng token, để nó trả lời cho từng chữ. Ở trên mình còn chưa train gì, chỉ lấy trung bình.
 
 ## Giới hạn
 
-BERT không viết được văn, vì nó chưa từng học viết từ trái sang phải. Bản đa ngữ phải chia sức cho hơn trăm thứ tiếng, nên với tiếng Việt thì các bản train riêng như PhoBERT thường tốt hơn.
+BERT không hợp để viết văn, vì nó chưa từng học viết từ trái sang phải. Bản đa ngữ phải chia sức cho hơn trăm thứ tiếng, nên với tiếng Việt thì các bản train riêng như PhoBERT thường tốt hơn.
 
-Nó cho vector của từng chữ, còn nhiều khi mình cần một vector cho cả câu, để hỏi hai câu có cùng ý hay không. Lấy trung bình các chữ của BERT cho việc này khá tệ. [Bài sau](/vi/writing/semantic-search/) dùng một mô hình được train riêng cho chuyện đó, và làm ô tìm kiếm cho chính blog này.
+Nó cho vector của từng chữ, còn nhiều khi mình cần một vector cho cả câu, để hỏi hai câu có cùng ý hay không. Lấy trung bình các chữ của BERT, hay lấy luôn `[CLS]`, thì khá tệ cho việc này, vì chưa ai dạy nó rằng hai câu cùng ý thì vector phải gần nhau. [Bài sau](/vi/writing/semantic-search/) dùng một mô hình được train riêng cho chuyện đó, và làm ô tìm kiếm cho chính blog này.
 
 ## Đọc thêm
 
