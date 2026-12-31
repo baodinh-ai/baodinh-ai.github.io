@@ -5,6 +5,7 @@ slug: descriptive-statistics
 lang: en
 type: guide
 date: 2026-09-15
+updated: 2026-12-30
 tags: [statistics, numpy, python, ml]
 draft: false
 series: ml-den-agent
@@ -77,9 +78,43 @@ The mode is 5.00001, with 965 occurrences. `np.unique` pairs each distinct value
 
 For a measured quantity the mode can depend heavily on how someone rounded or recorded the data. I'd want to know why so many block groups share exactly the maximum before describing it as a typical price.
 
+## Each summary wins a different contest
+
+Why have several ways to compute a center at all? Here's a way to look at it that leads straight to the loss functions in chapter II. Suppose I have to guess the price of every block group with a single number $c$. Which number is best?
+
+That depends on the scoring. With squared differences I need the $c$ that minimizes $\sum_i(y_i-c)^2$. Slip $\bar y$ into the middle and expand:
+
+$$
+\begin{aligned}
+\sum_i(y_i-c)^2 &= \sum_i\bigl((y_i-\bar y)+(\bar y-c)\bigr)^2\\
+&=\sum_i(y_i-\bar y)^2+2(\bar y-c)\sum_i(y_i-\bar y)+n(\bar y-c)^2 .
+\end{aligned}
+$$
+
+The sum in the middle term is zero, because deviations from the mean always cancel out. The first term doesn't involve $c$. Only $n(\bar y-c)^2$ is left to adjust, and it's smallest when $c=\bar y$. The mean is the best guess under squared differences.
+
+With absolute differences, $\sum_i|y_i-c|$, try nudging $c$ a little to the right. Every point to the left of $c$ gets farther away by that amount, and every point to the right gets closer by the same amount. The total keeps falling as long as more points lie on the right than on the left. It stops falling when the two sides are equal in number, and the point that splits the data in half is the median.
+
+```python
+for name, c in [("mean  ", mean), ("median", median)]:
+    print(name, f"squared {np.mean((y - c) ** 2):.4f},",
+          f"absolute {np.mean(np.abs(y - c)):.4f}")
+```
+
+```text
+mean   squared 1.3316, absolute 0.9117
+median squared 1.4053, absolute 0.8835
+```
+
+Each one wins under its own scoring rule. The nudging argument also shows why the median barely reacts to extreme values: it only counts how many points are on each side and ignores how far away they are. Later, a model trained on squared error will aim for the mean, and one trained on absolute error will aim for the median.
+
 ## A small difference between NumPy and pandas
 
-Subtract the mean $\bar y$ from each value. The signed differences sum to zero apart from floating-point error. To measure spread, square each difference before adding. Dividing that sum by $n$ gives the **variance** of the values in the file.
+Subtract the mean $\bar y$ from each value. The signed differences sum to zero apart from floating-point error. To measure spread, square each difference before adding. Dividing that sum by $n$ gives the **variance** of the values in the file:
+
+$$
+s_n^2=\frac1n\sum_{i=1}^n(y_i-\bar y)^2 .
+$$
 
 The **standard deviation** is the square root of the variance. It has the same units as the target, so we can read it on the price axis. Variance has squared units.
 
@@ -99,9 +134,43 @@ print(round(y.std(), 6), round(df["MedHouseVal"].std(), 6))
 
 The argument `ddof` tells NumPy how much to subtract from the divisor. With `ddof=0`, the default for `y.std()`, we're describing the distribution obtained by giving every row equal probability. That's also the convention we'll use to scale a training feature to unit variance.
 
-With `ddof=1`, the default for the pandas Series method, the divisor is $n-1$. Once we use the sample mean, the deviations have to sum to zero. Knowing all but one fixes the last one. For independent observations drawn from the same distribution with finite variance, dividing by $n-1$ corrects the downward bias in the estimate of the population variance.
+With `ddof=1`, the default for the pandas Series method, the divisor is $n-1$. Once we use the sample mean, the deviations have to sum to zero. Knowing all but one fixes the last one.
 
-That correction applies to variance. Taking a square root doesn't in general give an unbiased estimate of the population standard deviation. And choosing a divisor doesn't make nearby census blocks independent. Here I mainly need to match the convention used by `describe()`.
+### Why $n-1$
+
+"We lose a degree of freedom" is the usual phrase, but it doesn't explain why we subtract exactly 1. Working it out makes it clearer. Suppose the observations are independent draws from one distribution with mean $\mu$ and variance $\sigma^2$. We want to estimate $\sigma^2$, the average squared distance from $\mu$. We don't know $\mu$, so we use $\bar y$ in its place.
+
+But we just saw that $\bar y$ is the number that makes the sum of squares smallest. Measuring around $\bar y$ therefore always gives a result no larger than measuring around $\mu$. How much smaller? Take the same expansion with $c=\mu$:
+
+$$
+\sum_i(y_i-\bar y)^2=\sum_i(y_i-\mu)^2-n(\bar y-\mu)^2 .
+$$
+
+Take the expectation of each part. The first sum has $n$ terms with expectation $\sigma^2$ each, for a total of $n\sigma^2$. In the second part, the expectation of $(\bar y-\mu)^2$ is the variance of an average of $n$ independent draws, which is $\sigma^2/n$ (the [post on distributions](/en/writing/probability-distributions/) checks this by simulation). Multiplying by $n$ leaves exactly one $\sigma^2$:
+
+$$
+E\Bigl[\sum_i(y_i-\bar y)^2\Bigr]=n\sigma^2-\sigma^2=(n-1)\sigma^2 .
+$$
+
+To get $\sigma^2$ on average, we have to divide by $n-1$. As a test, treat the whole file as the population and draw 200,000 small samples of 5 block groups each:
+
+```python
+rng = np.random.default_rng(seed=0)
+draws = rng.choice(y, size=(200_000, 5))
+print("variance of the whole file:", round(y.var(), 3))
+for ddof in [0, 1]:
+    print(f"ddof={ddof}:", round(draws.var(axis=1, ddof=ddof).mean(), 3))
+```
+
+```text
+variance of the whole file: 1.332
+ddof=0: 1.069
+ddof=1: 1.336
+```
+
+Dividing by 5 gives about four fifths of the right number on average, and dividing by 4 gets it right. With 20,640 rows, the two only differ from the fourth decimal place on.
+
+The correction applies only to variance. Taking a square root doesn't in general give an unbiased estimate of the population standard deviation. And choosing a divisor doesn't make nearby census blocks independent. Here I mainly need to match the convention used by `describe()`.
 
 ## Rebuilding the summary
 
@@ -224,7 +293,11 @@ For two arrays $a$ and $b$, subtract each array's own mean to get centered vecto
 
 $$
 r = \frac{u\cdot v}{\sqrt{(u\cdot u)(v\cdot v)}}
+=\frac{\sum_i(a_i-\bar a)(b_i-\bar b)}
+{\sqrt{\sum_i(a_i-\bar a)^2}\,\sqrt{\sum_i(b_i-\bar b)^2}}
 $$
+
+The numerator divided by $n$ is called the **covariance**. Each block group contributes one product: positive if both columns are above or both below their averages, negative if one is above and the other below. The Cauchy–Schwarz inequality from the vectors post gives $-1\le r\le1$ right away, and $r=\pm1$ only when the points lie exactly on a straight line.
 
 Centering makes the comparison about departures from each column's average. Dividing by the lengths removes the units. A constant column has zero length after centering, so its correlation is undefined.
 

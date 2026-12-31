@@ -5,6 +5,7 @@ slug: xgboost
 lang: en
 type: guide
 date: 2026-10-19
+updated: 2026-12-31
 tags: [ml, ensemble, optimization]
 draft: false
 series: ml-den-agent
@@ -27,7 +28,7 @@ visuals:
 
 ## Two numbers per person
 
-The task is still whether someone earns over 50K. There are no trees yet, so everyone has a logit of 0 and a probability of 0.5. For log loss, the first derivative with respect to the logit is $g = p - y$ and the second is $h = p(1 - p)$.
+The task is still whether someone earns over 50K. There are no trees yet, so everyone has a logit of 0 and a probability of 0.5. For log loss, the first derivative with respect to the logit is $g = p - y$ and the second is $h = p(1 - p)$. Both come from the [logistic regression post](/en/writing/logistic-regression/): the loss of one person is $-yz+\log(1+e^z)$, differentiating once gives $\sigma(z)-y$, and differentiating again gives $\sigma'(z)=p(1-p)$.
 
 ```python title="xgboost_by_hand.py"
 import numpy as np
@@ -45,17 +46,31 @@ g: [ 0.5  0.5  0.5 -0.5  0.5 -0.5]
 h: [0.25 0.25 0.25 0.25 0.25 0.25]
 ```
 
-From here on, the tree doesn't need to see the labels. Everything it needs is in $g$ and $h$. Switching to a different problem only takes the $g$ and $h$ of a different loss.
+From here on, the tree doesn't need to see the labels. Everything it needs is in $g$ and $h$. Switching to a different problem only takes the $g$ and $h$ of a different loss. Squared loss $\frac12(y-F)^2$, for example, has $g=F-y$ and $h=1$.
 
 ## The best value for a leaf
 
-Suppose a leaf adds $w$ to the logit of everyone in it. The new loss is awkward to compute exactly, but near the current point a parabola can stand in for it. Let $G$ and $H$ be the sums of $g$ and $h$ in the leaf, and add a Ridge penalty $\frac{\lambda}{2}w^2$:
+A new tree $f$ gives each person a number to add to their logit. XGBoost wants the $f$ that minimizes the total loss plus a charge for the complexity of the tree:
+
+$$
+\sum_i\ell\bigl(y_i,\,F_i+f(x_i)\bigr)+\gamma T+\frac\lambda2\sum_{j=1}^{T}w_j^2 .
+$$
+
+$T$ is the number of leaves and $w_j$ is the value of leaf $j$. Every leaf costs $\gamma$, and larger values are penalized more.
+
+The new loss is awkward to compute exactly, but near the current point a second-order Taylor expansion can stand in for it:
+
+$$
+\ell(y_i,F_i+w)\approx\ell(y_i,F_i)+g_iw+\tfrac12h_iw^2 .
+$$
+
+Everyone lands in exactly one leaf, and everyone in a leaf gets the same $w$. So the sum over people splits into one part per leaf, and no leaf affects another. For a single leaf, let $G$ and $H$ be the sums of $g$ and $h$ over the people in it. Its part of the loss is
 
 $$
 L(w) \approx L(0) + G w + \tfrac12 (H + \lambda) w^2 .
 $$
 
-The bottom of this parabola, and the drop in loss $\Delta$ from moving there, have closed forms:
+Setting the derivative $G+(H+\lambda)w$ to zero gives the bottom of the parabola. Substituting that back into $Gw+\frac12(H+\lambda)w^2$ gives $-\frac{G^2}{H+\lambda}+\frac12\cdot\frac{G^2}{H+\lambda}$, so the drop in loss is the $\Delta$ below:
 
 $$
 w^* = -\frac{G}{H + \lambda}, \qquad \Delta = \frac12 \cdot \frac{G^2}{H + \lambda} .
@@ -92,13 +107,22 @@ With three people who are all label 0, the true loss keeps falling as $w$ become
 
 ## Scoring a cut
 
-To see whether a question is worth asking, compare the drop in loss with two leaves against the drop with one:
+To see whether a question is worth asking, compare the drop in loss with two leaves against the drop with one. Splitting one leaf into two raises $T$ by 1, which costs another $\gamma$:
 
 $$
 \text{gain} = \frac12\left[\frac{G_L^2}{H_L + \lambda} + \frac{G_R^2}{H_R + \lambda} - \frac{G^2}{H + \lambda}\right] - \gamma .
 $$
 
-The number $\gamma$ is a fee for each added leaf. If the gain isn't positive, there's no cut. This takes the place of Gini in a [decision tree](/en/writing/decision-trees/).
+If the gain isn't positive, there's no cut. This takes the place of Gini in a [decision tree](/en/writing/decision-trees/).
+
+By hand for the cut between 31 and 38 years, with $\lambda=1$ and $\gamma=0$: the left side has three people with label 0, so $G_L=1.5$ and $H_L=0.75$. The right side has one label 0 and two label 1, so $G_R=0.5-0.5-0.5=-0.5$ and $H_R=0.75$. Together, $G=1$ and $H=1.5$:
+
+$$
+\text{gain}=\frac12\left[\frac{1.5^2}{1.75}+\frac{0.5^2}{1.75}-\frac{1^2}{2.5}\right]
+=\frac12\,[1.286+0.143-0.4]\approx0.514 .
+$$
+
+The two leaves get the values $-1.5/1.75\approx-0.857$ and $0.5/1.75\approx0.286$. Now let the computer do every cut:
 
 ```python
 def score(g, h, lam=1.0):
@@ -146,6 +170,8 @@ print(m.get_booster().get_dump(with_stats=True)[0])
 ```
 
 It picks the same cut and the same two leaf values. XGBoost reports a `gain` of 1.0286, exactly twice mine, because it drops the $\frac12$ in front. `cover` is the sum of $h$, which is $H$.
+
+The formula also covers ordinary regression trees. Take squared loss with $\lambda=\gamma=0$: $H$ is the number of people, $-G/H$ is the mean residual, and the gain reduces to $\frac12\cdot\frac{n_Ln_R}{n}(\bar r_L-\bar r_R)^2$, the drop in variance from the [decision tree post](/en/writing/decision-trees/) times $n/2$. What's new is $h$. With log loss, someone who is already predicted with confidence, $p$ near 0 or 1, has an $h$ near 0 and hardly gets a say anymore. The `min_child_weight` setting puts a minimum on the $H$ of a leaf, so it counts people the model is still unsure about instead of heads.
 
 ## Small leaves get pulled toward 0
 
@@ -293,3 +319,8 @@ The validation set both decided the number of trees and compared the configurati
 On tabular data, a model like this is hard to beat. It still can't extrapolate, though, and it's a poor fit for images or text, where a single column means nothing by itself.
 
 My hand version tried every cut, because there were only five. With millions of rows, that's where most of the time goes. The next post looks at what LightGBM and CatBoost do to avoid trying them all.
+
+## Further reading
+
+- [Introduction to Boosted Trees](https://xgboost.readthedocs.io/en/stable/tutorials/model.html) in the XGBoost documentation, which follows the same second-order route.
+- [XGBoost: A Scalable Tree Boosting System](https://arxiv.org/abs/1603.02754) by Tianqi Chen and Carlos Guestrin (2016), the original paper.

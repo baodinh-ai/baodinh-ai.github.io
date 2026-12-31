@@ -7,6 +7,7 @@ slug: agent-loop
 lang: vi
 type: guide
 date: 2026-12-17
+updated: 2026-12-31
 tags:
   - ai-agent
   - llm
@@ -265,6 +266,14 @@ bước  prompt  đọc mới  viết ra  đọc (s)  viết (s)
 
 Thời gian đọc tăng từ 1,3 lên 4,6 giây, và bước nào cũng lâu hơn bước trước. Hội thoại vài chục bước thì phần này sẽ đáng kể.
 
+Đáng kể cỡ nào thì tính được. Nếu câu mở đầu dài $s$ token và mỗi bước thêm $a$ token, bước $k$ phải đọc $s+(k-1)a$ token. Không có cache thì sau $n$ bước đã đọc
+
+$$
+\sum_{k=1}^{n}\bigl(s+(k-1)a\bigr)=ns+a\,\frac{n(n-1)}2,
+$$
+
+tăng theo bình phương số bước. Có cache thì mỗi token chỉ đọc một lần, tổng là $s+(n-1)a$. Ở đây $s=528$ và $a$ khoảng 400. Với năm bước là 5.984 so với chừng 2.100 token, ít hơn nữa trong bảng vì những gì mô hình tự viết ra thì đã nằm sẵn trong cache. Với năm mươi bước là hơn 500 nghìn so với 20 nghìn.
+
 Còn ở lượt chạy này, dù có cache hay không thì phần viết vẫn tốn 25 giây. Hai bước ba và bốn chiếm 21 giây trong số đó. Mỗi bước là một chương trình khoảng 375 token, và hai chương trình ấy gần như giống hệt nhau: để đổi `n = 20` thành `n = 500`, mô hình chép lại toàn bộ code từ dòng `import` đầu tiên.
 
 Agent hay bị chê là chậm vì cứ phải đọc lại hội thoại. Với việc này thì nó chậm vì chép bài.
@@ -272,6 +281,14 @@ Agent hay bị chê là chậm vì cứ phải đọc lại hội thoại. Với
 ## Đoán trước đoạn sắp chép
 
 Chép bài thì đoán trước được. Nếu mấy token vừa viết giống hệt một chỗ trong hội thoại, nhiều khả năng đoạn tiếp theo cũng giống. llama.cpp có sẵn một lựa chọn làm đúng việc đó: nó lấy luôn cả đoạn kế tiếp làm phương án nháp, rồi cho mô hình kiểm cả đoạn trong một lần tính. Token nào mô hình không chịu thì bỏ từ chỗ đó. Vì mô hình vẫn là bên quyết định, chữ viết ra không đổi, chỉ nhanh hơn.
+
+Kiểm cả đoạn trong một lần tính được là nhờ mặt nạ: đưa vào $k$ token nháp thì mô hình trả về xác suất ở cả $k$ vị trí, vị trí nào cũng chỉ nhìn những token đứng trước nó. Ở mỗi vị trí, mình bốc token như bình thường rồi so với bản nháp. Giống thì đi tiếp, khác thì lấy token vừa bốc và bỏ phần nháp còn lại. Nếu mỗi token nháp trúng với xác suất $\alpha$, một lần tính cho ra trung bình
+
+$$
+1+\alpha+\alpha^2+\dots+\alpha^k=\frac{1-\alpha^{k+1}}{1-\alpha}
+$$
+
+token. Với $\alpha=0{,}95$ và $k=16$ là gần 12 token thay vì 1.
 
 Mình mở lại máy chủ với thêm một tham số, `--spec-type ngram-simple`, rồi chạy lại đúng việc cũ.
 
@@ -304,3 +321,10 @@ Việc 500 căn nhà lúc nào cũng gồm chừng ấy bước theo cùng một
 Agent này không nhớ gì giữa hai lần chạy, và hội thoại càng dài thì nó càng phải kéo theo nhiều thứ. Nó cũng tin mọi chữ mà công cụ trả về.
 
 Và một lượt chạy đẹp chưa nói lên điều gì. [Bài sau](/vi/writing/evaluating-agents/) giao cho nó mười hai việc, mỗi việc ba lần, rồi chấm.
+
+## Đọc thêm
+
+- [ReAct](https://arxiv.org/abs/2210.03629) của Yao và các đồng tác giả (2022), vòng lặp nghĩ, làm, nhìn kết quả.
+- [Building Effective AI Agents](https://www.anthropic.com/engineering/building-effective-agents) trên blog của Anthropic, khi nào nên dùng vòng lặp và khi nào không.
+- [Fast Inference from Transformers via Speculative Decoding](https://arxiv.org/abs/2211.17192), chứng minh cho trường hợp bản nháp do một mô hình nhỏ viết.
+- [Prompt lookup decoding](https://github.com/apoorvumang/prompt-lookup-decoding), chép nháp từ chính prompt như ở bài này.

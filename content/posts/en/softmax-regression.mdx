@@ -5,6 +5,7 @@ slug: softmax-regression
 lang: en
 type: guide
 date: 2026-10-06
+updated: 2026-12-30
 tags: [ml, classification, numpy]
 draft: false
 series: ml-den-agent
@@ -58,11 +59,33 @@ For two classes, one score is enough. For ten, I give each digit its own set of 
 
 ## From ten scores to ten probabilities
 
-**Softmax** exponentiates each score to make it positive, then divides by the sum so that everything adds up to 1:
+The ten scores $z_1,\dots,z_{10}$ can be any numbers, positive or negative. I need to turn them into ten probabilities. At the very least, each one has to be positive, they have to add up to 1, and a higher score has to mean a higher probability.
+
+The first idea is to divide each score by the sum, $z_k/\sum_jz_j$. One negative score breaks it. So the scores should first go through a function that's always positive and increasing. There are many of those. Why pick $e^z$?
+
+Go back to logistic regression, where the log of the odds between the two classes was linear in the input. I keep that assumption for every pair of classes. Comparing class $k$ with class $j$, the log odds are the difference between the two scores:
+
+$$
+\log\frac{p_k}{p_j}=z_k-z_j
+\quad\Longrightarrow\quad
+p_k=p_j\,e^{z_k-z_j}.
+$$
+
+Hold $j$ fixed and add over all $k$. The left side is the sum of all probabilities, which is 1:
+
+$$
+1=\sum_kp_k=p_j\,e^{-z_j}\sum_ke^{z_k}
+\quad\Longrightarrow\quad
+p_j=\frac{e^{z_j}}{\sum_ke^{z_k}} .
+$$
+
+Two requirements, "log odds are differences of scores" and "everything adds up to 1", leave only one possible formula. That's **softmax**:
 
 $$
 \text{softmax}(z)_k = \frac{e^{z_k}}{\sum_j e^{z_j}} .
 $$
+
+It meets everything I asked for at the start: the exponential is positive and increasing, and the denominator takes care of the sum. By hand with the scores $2$, $1$, $-1$: exponentiating gives $7.389$, $2.718$ and $0.368$, which add up to $10.475$. Dividing gives $0.705$, $0.259$ and $0.035$.
 
 ```python
 def softmax(z):
@@ -97,15 +120,59 @@ print(softmax(scores + 1000).round(3))
 [0.705 0.259 0.035]
 ```
 
-## The loss and its gradient
+## The loss
 
-If the label is 7, the one-hot distribution has its 1 in the position for 7. As in the [previous post](/en/writing/cross-entropy-loss/), cross-entropy reduces to $-\log$ of the probability the model gave to the true label. The derivative with respect to the scores is still "probability minus label", now as a row of ten numbers:
+Every image has exactly one label, so the label follows a [categorical distribution](/en/writing/probability-distributions/). Write it as a one-hot vector $y$. For a 7, there's a 1 in the position for class 7 and 0 everywhere else. The probability the model gives to the label we saw is $\prod_kp_k^{y_k}$. Its negative log is the cross-entropy from the [previous post](/en/writing/cross-entropy-loss/):
 
 $$
-\nabla_W L = \frac{1}{n} X^\top (P - Y),
+\ell=-\sum_ky_k\log p_k .
 $$
 
-where $P$ is the matrix of probabilities and $Y$ is the one-hot matrix, both $n \times 10$.
+Only one $y_k$ is 1, so the sum really has a single term: $-\log$ of the probability given to the true label.
+
+## The gradient, step by step
+
+This section has the most notation in the post. The direct route starts by differentiating softmax, but every $p_k$ depends on all ten scores, so that gives a $10\times10$ matrix of derivatives. Taking the log first makes it much easier. From the softmax formula:
+
+$$
+\log p_k=z_k-\log\sum_je^{z_j}.
+$$
+
+The fraction is gone and only a difference remains. Put that into the loss, remembering that $\sum_ky_k=1$:
+
+$$
+\ell=-\sum_ky_kz_k+\Bigl(\sum_ky_k\Bigr)\log\sum_je^{z_j}
+=-\sum_ky_kz_k+\log\sum_je^{z_j}.
+$$
+
+**Step 1: the derivative with respect to a score $z_k$.** The first term gives $-y_k$. The second is the log of a sum in which only $e^{z_k}$ contains $z_k$:
+
+$$
+\frac{\partial}{\partial z_k}\log\sum_je^{z_j}=\frac{e^{z_k}}{\sum_je^{z_j}}=p_k .
+$$
+
+That's softmax again. So
+
+$$
+\frac{\partial\ell}{\partial z_k}=p_k-y_k .
+$$
+
+Probability minus label, just as with two classes. Try it on the example above, supposing the true label is the second class. The loss is $-\log0.259\approx1.35$, and the three derivatives are $0.705$, $-0.741$ and $0.035$. Moving against the derivative raises the score of the second class and lowers the other two, and the class that held more probability is pushed down harder. Before rounding, the three numbers add up to 0, because $\sum_kp_k=\sum_ky_k=1$.
+
+**Step 2: from scores to weights.** The weight $W_{dk}$ connects pixel $d$ to class $k$. It appears only in $z_k=\sum_dx_dW_{dk}+b_k$, multiplied by $x_d$:
+
+$$
+\frac{\partial\ell}{\partial W_{dk}}=x_d\,(p_k-y_k),\qquad
+\frac{\partial\ell}{\partial b_k}=p_k-y_k .
+$$
+
+**Step 3: the whole dataset.** Stack the probabilities of $n$ images into a matrix $P$ and the one-hot labels into $Y$, both $n\times10$. The average of $X_{id}(P_{ik}-Y_{ik})$ over $i$ is the entry in row $d$, column $k$ of a matrix product:
+
+$$
+\nabla_WL=\frac1nX^\top(P-Y).
+$$
+
+A shape check to be safe: $X^\top$ is $64\times n$ and $P-Y$ is $n\times10$, so the product is $64\times10$, the same shape as $W$.
 
 ```python
 def loss(W, b, X, y):
@@ -135,6 +202,26 @@ for i, k in [(20, 3), (43, 8)]:           # two arbitrary weights
 ```
 
 The left column is the gradient from the formula and the right one is numerical. They agree to eight decimal places.
+
+### Any side valleys to worry about?
+
+No. The derivative of $p_k$ with respect to $z_j$ is $p_k(1-p_k)$ when $j=k$ and $-p_kp_j$ when $j\ne k$. Those are also the second derivatives of the loss with respect to the scores. The curvature along any direction $v$ in score space is therefore
+
+$$
+\sum_kp_kv_k^2-\Bigl(\sum_kp_kv_k\Bigr)^2 .
+$$
+
+Look closely and this is $E[v^2]-E[v]^2$, the variance of $v$ when a class is drawn with probabilities $p$. A variance can't be negative, so the loss is convex in the scores. The scores are linear in $W$ and $b$, so the loss is convex in those too.
+
+### Why not squared error?
+
+Adding up $(p_k-y_k)^2$ also gives a loss, and the same kind of work gives its derivative with respect to $z_k$:
+
+$$
+2p_k\Bigl[(p_k-y_k)-\sum_jp_j(p_j-y_j)\Bigr].
+$$
+
+The factor $p_k$ in front causes the trouble. When the model is wrong and very sure of itself, the true label has $p_k\approx0$, so its derivative is close to 0 too. The class it wrongly picked has $p\approx1$, and its bracket is close to $1-1=0$. The worst mistakes get almost no correction. With cross-entropy, the log cancels that factor.
 
 ## Training
 
@@ -231,6 +318,16 @@ for i in wrong[np.argsort(-P[wrong, pred[wrong]])][:4]:
 
 I have to guess at these four myself. At 8 by 8 pixels, small strokes disappear, including the gap that separates a 6 from an 8.
 
+## The border between two digits
+
+Softmax is curved, so are the regions of the digits curved too? The model is undecided between class $j$ and class $k$ when $p_j=p_k$, which means $z_j=z_k$:
+
+$$
+(w_j-w_k)^\top x+(b_j-b_k)=0 .
+$$
+
+That's still the equation of a plane, only in a 64-dimensional space. The region of class $k$ is where $z_k$ beats all nine other scores, so it's the intersection of nine half-spaces with flat walls. That's why this model still counts as linear. Curved walls need extra features, or extra layers as in a neural network.
+
 ## What about ten yes-or-no models?
 
 There is another option: train ten separate logistic regressions, each answering "is this the digit $k$?", and pick the one with the highest probability. This is called one-vs-rest.
@@ -261,6 +358,12 @@ test accuracy: 97.7%
 The accuracy is nearly the same. The difference is that the ten probabilities no longer add up to 1. For one image all ten models say no and the total is only 0.14. For another, several models claim it and the total reaches 1.92. When every image has exactly one label, softmax is the better fit. When something can carry several labels at once, like an article that belongs under both business and technology, separate questions are the right choice.
 
 ## With two classes, the sigmoid comes back
+
+With two classes, divide the numerator and denominator of softmax by $e^{z_1}$:
+
+$$
+p_1=\frac{e^{z_1}}{e^{z_1}+e^{z_2}}=\frac{1}{1+e^{-(z_1-z_2)}}=\sigma(z_1-z_2).
+$$
 
 ```python
 z = np.array([1.3, -0.4])
@@ -293,7 +396,7 @@ T = 2   : [0.547 0.331 0.122]
 T = 10  : [0.378 0.342 0.28 ]
 ```
 
-A small $T$ lets the highest score dominate, and a large $T$ evens the probabilities out. The order never changes, so neither does the accuracy. This is the "temperature" setting in language models: they compute a score for every possible next word, apply softmax, and draw at random from the probabilities. It will come back in later chapters.
+A small $T$ lets the highest score dominate, and a large $T$ evens the probabilities out. The ratio between two classes shows why: $p_k/p_j=e^{(z_k-z_j)/T}$. As $T\to0$ the exponent grows without bound and the highest score takes all the probability. As $T\to\infty$ the exponent goes to 0 and every ratio goes to 1. The order never changes, so neither does the accuracy. This is the "temperature" setting in language models: they compute a score for every possible next word, apply softmax, and draw at random from the probabilities. It will come back in later chapters.
 
 ## Limits
 
@@ -318,3 +421,7 @@ original: 98.0%
 From 98.0% down to 44.1%. Each weight is tied to a fixed position, so to this model a 3 shifted to the right is a different shape altogether. It has no notion of "a curve in the upper half". The chapter on convolutional networks deals with exactly this.
 
 The 98% also hides which digits get confused, and with what. The ten digits here are about equally common, so that isn't a serious problem. When one class is much rarer, accuracy can be very high while the model does nothing useful, and the next post starts from such a case.
+
+## Further reading
+
+- The [notes on linear classifiers](https://cs231n.github.io/linear-classify/) from CS231n, which compare softmax with the SVM.

@@ -5,6 +5,7 @@ slug: probability-distributions
 lang: vi
 type: guide
 date: 2026-09-18
+updated: 2026-12-30
 tags: [probability, statistics, numpy]
 draft: false
 series: ml-den-agent
@@ -71,6 +72,14 @@ caption: "Giờ mỗi cột đếm các nhóm năm căn. Chỉ 30 nhóm có cả
 
 Ở biểu đồ thứ hai, số đếm bằng 1 hay gặp nhất, nhưng trung bình lại là 1,51. Trung bình lý thuyết là $5p=1{,}5$, vì mình đang cộng năm biến chỉ báo, mỗi biến có kỳ vọng 0,3. Không nhất thiết phải có thí nghiệm nào cho đúng số đếm bằng trung bình đó.
 
+Cũng nhờ viết $K=Y_1+\dots+Y_n$ mà mình có luôn phương sai. Kỳ vọng thì lúc nào cũng cộng được. Phương sai chỉ cộng được khi các biến độc lập, vì khi đó các tích chéo $E[(Y_i-p)(Y_j-p)]$ tách thành $E[Y_i-p]\,E[Y_j-p]=0$. Mỗi biến Bernoulli có phương sai $p(1-p)$ như [bài trước](/vi/writing/probability-and-bayes-rule/) đã tính, vậy
+
+$$
+E[K]=np,\qquad \operatorname{Var}(K)=np(1-p).
+$$
+
+Với năm căn và $p=0{,}3$, phương sai là 1,05, độ lệch chuẩn khoảng 1,02.
+
 **Hàm khối xác suất** (probability mass function, PMF) cho xác suất của từng giá trị của một biến rời rạc. Với $n$ lần thử Bernoulli độc lập có cùng xác suất $p$, xác suất có đúng $k$ lần thành công là
 
 $$
@@ -100,6 +109,14 @@ Logistic regression ở chương II sẽ cho mỗi căn một giá trị $p$ ri�
 ## Một trong nhiều nhãn
 
 Giả sử mình muốn phân biệt căn sát ngân sách với căn thấp hơn hẳn. Mình định nghĩa ba khoảng giá loại trừ nhau, đặt tên là `below`, `near` và `above` (dưới, sát và trên ngân sách). Phân phối **categorical** cho mỗi nhãn một xác suất riêng. Các xác suất phải không âm và cộng lại bằng 1.
+
+Muốn viết cả ba xác suất đó thành một công thức thì mã hóa nhãn thành vector one-hot $y=(y_1,\dots,y_K)$, có đúng một số 1 ở vị trí của nhãn, còn lại là 0. Khi đó
+
+$$
+P(y)=\prod_{k=1}^{K}p_k^{\,y_k}.
+$$
+
+Số nào mũ 0 cũng bằng 1, nên tích chỉ giữ lại xác suất của nhãn đã xảy ra. Với hai lớp, công thức này thu về $p^{y}(1-p)^{1-y}$, tức Bernoulli. Lấy logarit của nó sẽ ra hàm mất mát cross-entropy ở chương II.
 
 ```python
 labels = np.array(["below", "near", "above"])
@@ -167,6 +184,15 @@ caption: "Mỗi cột rộng 0,1. Các cột chênh nhau là do lấy mẫu."
 
 Với phân phối đều trên khoảng này, xác suất rút được một số từ 0,2 đến 0,5 bằng độ rộng của khoảng đó, tức 0,3. Trong mẫu, tỉ lệ là 0,2922. **Hàm mật độ xác suất** (probability density function, PDF) của phân phối đều có độ cao bằng 1 trên khoảng đơn vị và bằng 0 bên ngoài. Xác suất rơi vào một khoảng là diện tích dưới đường mật độ trên khoảng đó.
 
+Viết bằng tích phân, với mật độ $f$ bất kỳ:
+
+$$
+P(a\le X\le b)=\int_a^b f(x)\,dx,\qquad
+E[X]=\int x f(x)\,dx .
+$$
+
+Tích phân ở đây đóng vai của dấu $\sum$ trong trường hợp rời rạc. Áp vào phân phối đều trên $[0,1]$ thì $E[X]=\int_0^1x\,dx=\tfrac12$ và $E[X^2]=\int_0^1x^2dx=\tfrac13$, nên phương sai là $\tfrac13-\tfrac14=\tfrac1{12}$. Nhớ con số $1/12$ này, lát nữa sẽ dùng.
+
 Với mô hình liên tục, một điểm riêng lẻ có độ rộng bằng 0 nên xác suất bằng 0. Mật độ tại đó thì vẫn có thể dương. NumPy lưu các lần rút với độ chính xác hữu hạn. Làm tròn hai lần rút về cùng một giá trị thập phân là đặt chúng vào cùng một khoảng nhỏ.
 
 Histogram phân phối đều ở trên dùng số đếm trên trục dọc. Muốn ước lượng mật độ từ một cột, chia số đếm cho tổng số lần rút và cho độ rộng của cột. Khi đó nhân độ cao với độ rộng là lấy lại được tỉ lệ số lần rút rơi vào khoảng đó. Phân biệt này quan trọng khi so các histogram có độ rộng cột khác nhau.
@@ -224,6 +250,53 @@ caption: "Mỗi cột rộng nửa độ lệch chuẩn. Biểu đồ phủ ba �
 
 Con số cuối cùng in ra là mật độ tại trung bình, khoảng 1,1398 trên mỗi tỷ đồng. Mật độ lớn hơn 1 không có gì sai. Chỉ cần tổng diện tích dưới đường cong bằng 1. Độ lệch chuẩn càng nhỏ thì diện tích đó càng dồn vào một khoảng hẹp và đỉnh càng cao.
 
+### Công thức đó ráp từ đâu
+
+Nhìn cả cụm thì đáng sợ, nhưng nó chỉ có ba mảnh. Bắt đầu với $e^{-x^2/2}$: cao nhất tại 0, đối xứng, tắt rất nhanh về hai phía. Muốn dời đỉnh tới $\mu$ và kéo giãn ra $\sigma$ lần thì thay $x$ bằng
+
+$$
+z=\frac{x-\mu}{\sigma}.
+$$
+
+Mảnh cuối là hằng số đứng trước, để diện tích bằng 1. Diện tích dưới $e^{-z^2/2}$ là $\sqrt{2\pi}$, và kéo giãn trục ngang $\sigma$ lần thì diện tích cũng nhân $\sigma$, nên phải chia cho $\sigma\sqrt{2\pi}$.
+
+<details>
+<summary>Vì sao lại có số pi trong đó?</summary>
+
+Gọi $I=\int_{-\infty}^{\infty}e^{-x^2/2}dx$. Tính thẳng thì bí, vì $e^{-x^2/2}$ không có nguyên hàm viết được bằng các hàm quen thuộc. Mẹo là tính $I^2$, tức thể tích dưới một quả đồi tròn trong không gian hai chiều:
+
+$$
+I^2=\iint e^{-(x^2+y^2)/2}\,dx\,dy .
+$$
+
+Quả đồi này xoay thế nào cũng như cũ, nên cắt nó thành các vành tròn bán kính $r$, độ dày $dr$. Mỗi vành có diện tích $2\pi r\,dr$ và độ cao $e^{-r^2/2}$:
+
+$$
+I^2=\int_0^\infty 2\pi r\,e^{-r^2/2}dr=2\pi\Bigl[-e^{-r^2/2}\Bigr]_0^\infty=2\pi .
+$$
+
+Vậy $I=\sqrt{2\pi}$. Số pi đến từ mấy cái vành tròn.
+
+</details>
+
+Phép đổi sang $z$ cũng cho biết mọi phân phối chuẩn thật ra là một, chỉ khác chỗ đứng và độ rộng. Xác suất nằm trong vòng $m$ độ lệch chuẩn quanh trung bình vì thế không phụ thuộc vào $\mu$ hay $\sigma$. Tích phân này không tính tay được, máy dùng hàm `erf`:
+
+```python
+from math import erf, sqrt
+
+for m in [1, 2, 3]:
+    trong_mau = np.mean(np.abs(noise) < m * sigma)
+    print(m, round(erf(m / sqrt(2)), 4), round(trong_mau, 4))
+```
+
+```text
+1 0.6827 0.692
+2 0.9545 0.9546
+3 0.9973 0.9971
+```
+
+Đây là quy tắc 68–95–99,7 mà sách nào cũng nhắc. Với nhiễu 0,35 tỷ, khoảng 95% số căn có giá lệch không quá 0,7 tỷ so với công thức. Cột thứ ba là tỉ lệ đếm được trong 10.000 lần rút.
+
 ## Lấy trung bình các lần rút đều
 
 Thí nghiệm cuối bắt đầu với một mảng chữ nhật các lần rút đều. Mỗi hàng là một thí nghiệm riêng. Mình lấy trung bình $n$ phần tử đầu của mỗi hàng và giữ nguyên các cận của cột khi tăng $n$.
@@ -269,9 +342,17 @@ data: |
 caption: "Histogram rộng và gần như phẳng dần thu hẹp quanh 0,5. Với 36 lần rút mỗi trung bình, hai cột giữa chứa gần hết các hàng."
 ```
 
-Với mỗi độ dài hàng, dòng đầu in ra $n$, trung bình của các trung bình, độ lệch chuẩn đo được của chúng và độ lệch chuẩn lý thuyết. Một lần rút đều trên khoảng này có phương sai $1/12$. Cộng $n$ lần rút độc lập thì phương sai nhân lên $n$ lần. Chia tổng cho $n$ thì phương sai chia cho $n^2$, còn lại $1/(12n)$.
+Với mỗi độ dài hàng, dòng đầu in ra $n$, trung bình của các trung bình, độ lệch chuẩn đo được của chúng và độ lệch chuẩn lý thuyết. Một lần rút đều trên khoảng này có phương sai $1/12$, tính ở phần trên. Cộng $n$ lần rút độc lập thì phương sai nhân lên $n$ lần. Chia tổng cho $n$ thì phương sai chia cho $n^2$, còn lại $1/(12n)$.
 
-Biểu đồ cho thấy hai hiệu ứng. Các trung bình dồn quanh 0,5, và hình dạng bắt đầu giống một cái chuông. **Định lý giới hạn trung tâm** (central limit theorem) phát biểu chính xác điều thứ hai. Với các lần rút độc lập từ cùng một phân phối có phương sai hữu hạn và dương, lấy trung bình mẫu trừ trung bình tổng thể rồi chia cho độ lệch chuẩn lý thuyết của nó. Khi $n$ tăng, phân phối của đại lượng đã chuẩn hóa này tiến tới phân phối chuẩn có trung bình 0 và phương sai 1.
+Biểu đồ cho thấy hai hiệu ứng. Các trung bình dồn quanh 0,5, và hình dạng bắt đầu giống một cái chuông. **Định lý giới hạn trung tâm** (central limit theorem) phát biểu chính xác điều thứ hai. Với các lần rút độc lập từ cùng một phân phối có phương sai hữu hạn và dương, lấy trung bình mẫu trừ trung bình tổng thể rồi chia cho độ lệch chuẩn lý thuyết của nó. Khi $n$ tăng, phân phối của đại lượng đã chuẩn hóa này tiến tới phân phối chuẩn có trung bình 0 và phương sai 1. Viết bằng ký hiệu, với $\bar X_n$ là trung bình của $n$ lần rút:
+
+$$
+Z_n=\frac{\bar X_n-\mu}{\sigma/\sqrt n},\qquad
+P(Z_n\le t)\ \longrightarrow\ \int_{-\infty}^{t}\frac{1}{\sqrt{2\pi}}e^{-z^2/2}dz
+\quad\text{khi } n\to\infty .
+$$
+
+Chỗ lạ của định lý là nó không hỏi gì về hình dạng ban đầu. Rút từ phân phối đều, từ đồng xu hay từ cột giá nhà lệch phải thì cuối cùng cũng ra cái chuông. Mẫu số $\sigma/\sqrt n$ cũng đáng nhớ: muốn trung bình chính xác gấp đôi thì phải rút gấp bốn lần.
 
 Phân phối của các trung bình gốc thì cứ hẹp dần. Muốn so hình dạng mà không bị độ rộng thay đổi làm rối, mình vẽ các đại lượng đã chuẩn hóa trên cùng một hệ trục.
 
@@ -319,3 +400,7 @@ Với trung bình của 36 lần rút, trung bình vẫn là 0,5 nhưng độ l�
 ## Giới hạn
 
 Phép giả lập này dùng các lần rút độc lập. Nếu cả hàng chỉ lặp lại một quan sát, trung bình sẽ dao động y như một lần rút. Bài tiếp theo giả định nhiễu Gauss trong mô hình hồi quy và dùng số hạng bình phương trong mật độ của nó để suy ra sai số bình phương trung bình làm hàm mất mát.
+
+## Đọc thêm
+
+- [Mathematics for Machine Learning](https://mml-book.github.io/) của Deisenroth, Faisal và Ong, chương 6 về xác suất và các phân phối.

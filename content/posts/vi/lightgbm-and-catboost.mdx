@@ -7,6 +7,7 @@ slug: lightgbm-and-catboost
 lang: vi
 type: guide
 date: 2026-10-21
+updated: 2026-12-31
 tags:
   - ml
   - ensemble
@@ -67,7 +68,13 @@ Nó tìm đúng chỗ, mất gần 0,2 giây trên máy mình, phần lớn là 
 
 ## Gom vào 255 thùng
 
-Hai căn nhà 70,1 và 70,2 m² thì có cắt ở giữa hay không cũng chẳng khác gì. Nên trước khi train, mình chia mỗi cột thành 255 khoảng, mỗi khoảng chứa số hàng gần bằng nhau, và thay từng giá trị bằng số thứ tự của khoảng. Tới lúc tìm chỗ cắt thì chỉ cần cộng $g$ và $h$ theo từng thùng.
+Hai căn nhà 70,1 và 70,2 m² thì có cắt ở giữa hay không cũng chẳng khác gì. Nên trước khi train, mình chia mỗi cột thành 255 khoảng, mỗi khoảng chứa số hàng gần bằng nhau, và thay từng giá trị bằng số thứ tự của khoảng. Tới lúc tìm chỗ cắt thì chỉ cần cộng $g$ và $h$ theo từng thùng:
+
+$$
+G_b=\sum_{i:\,\text{bin}(i)=b}g_i,\qquad H_b=\sum_{i:\,\text{bin}(i)=b}h_i .
+$$
+
+Đặt chỗ cắt sau thùng $b$ thì $G_L=G_1+\dots+G_b$, và công thức gain dùng lại nguyên vẹn. Dồn $n$ hàng vào thùng vẫn tốn $n$ phép cộng, nhưng không phải sắp xếp, và số chỗ cắt phải chấm chỉ còn 254 cho mỗi cột thay vì $n-1$.
 
 ```python
 moc = np.quantile(x, np.linspace(0, 1, 256)[1:-1])
@@ -144,6 +151,14 @@ Từ 8,7 giây xuống dưới 1 giây, MSE chỉ đổi ở chữ số thứ ba
 
 LightGBM còn một mẹo tên là **GOSS**. Những hàng có gradient lớn là những hàng đang bị đoán sai nhiều, cần giữ hết. Những hàng gradient nhỏ thì bốc một phần, rồi nhân hệ số lên để bù.
 
+Hệ số bù không chọn tùy ý. Giữ tỉ lệ $a$ các hàng có $|g|$ lớn nhất, rồi bốc ngẫu nhiên thêm một lượng bằng tỉ lệ $b$ của cả bộ dữ liệu từ $1-a$ còn lại. Mỗi hàng nhỏ được chọn với xác suất $b/(1-a)$. Muốn tổng $G$ tính trên mẫu có kỳ vọng đúng bằng tổng thật thì phải chia cho xác suất đó, tức nhân với
+
+$$
+\frac{1-a}{b}.
+$$
+
+Với $a=0{,}2$ và $b=0{,}1$ thì hệ số là 8, và chỉ phải đọc 30% số hàng. Vì các hàng nhỏ có $g$ nhỏ, sai số do bốc thiếu chúng cũng nhỏ. Bốc đều 30% trên cả bộ thì không được như vậy, những hàng có $g$ lớn lúc được bốc lúc không sẽ làm $G$ dao động mạnh.
+
 ```python
 # 20% có gradient lớn nhất
 to = np.abs(g) >= np.quantile(np.abs(g), 0.8)
@@ -164,13 +179,15 @@ dùng 30% số hàng: cắt ở 0.699, gain 91666
 
 30% số hàng cho cùng chỗ cắt, gain gần như không đổi. GOSS không bật sẵn, muốn dùng thì đặt `data_sample_strategy="goss"`.
 
+Món thứ ba bớt số cột. Dữ liệu thưa thường có nhiều cột hiếm khi cùng khác 0, chẳng hạn các cột one-hot sinh ra từ một cột chữ. LightGBM gộp những cột như vậy vào chung một histogram, mỗi cột chiếm một dải thùng riêng, nên không mất thông tin. Tài liệu gọi đó là **EFB** (exclusive feature bundling).
+
 ## Mọc theo lá
 
 Khác biệt dễ gặp nhất giữa hai thư viện là hình dáng cây. XGBoost mặc định mở hết tầng này rồi mới xuống tầng sau. LightGBM lúc nào cũng chọn lá có gain cao nhất để tách tiếp, bất kể nó nằm ở đâu.
 
 <Visual id="ba-dang-cay" />
 
-Với cùng số lá, mọc theo lá giảm loss trên train nhiều hơn, vì không phí lá cho những chỗ chẳng còn gì để học. Đổi lại, cây có thể rất sâu. Mình đo trên bộ Adult, chia ba tập như các bài trước.
+Với cùng số lá, mọc theo lá thường giảm loss trên train nhiều hơn, vì không phí lá cho những chỗ chẳng còn gì để học. Đổi lại, cây có thể rất sâu: 31 lá mọc theo tầng chỉ cần độ sâu 5, còn mọc theo lá thì trường hợp xấu nhất là 30. Mình đo trên bộ Adult, chia ba tập như các bài trước.
 
 ```python title="ba_thu_vien.py"
 from catboost import CatBoostClassifier
@@ -212,7 +229,11 @@ Cùng khoảng 31 lá, có cây sâu tới 19 tầng, và ở đây validation c
 
 ## Cột chữ và một cái bẫy
 
-Bộ Adult có cột nghề nghiệp, quốc gia, những cột không có thứ tự lớn nhỏ. Một cách mã hóa hay gặp là thay mỗi loại bằng tỉ lệ nhãn 1 của loại đó. Nghe hợp lý, nhưng thử với một cột mã số hoàn toàn vô nghĩa xem sao: mỗi người nhận ngẫu nhiên một trong 10.000 mã.
+Bộ Adult có cột nghề nghiệp, quốc gia, những cột không có thứ tự lớn nhỏ. Một câu hỏi trên cột như vậy là chia các loại thành hai nhóm bất kỳ. Với $K$ loại có $2^{K-1}-1$ cách chia, 41 quốc gia là hơn một nghìn tỷ.
+
+LightGBM không thử hết. Nó tính $G_k/H_k$ cho từng loại, xếp các loại theo con số đó, rồi chỉ thử $K-1$ chỗ cắt trên thứ tự vừa xếp. Trực giác là $-G_k/H_k$ chính là giá trị mà loại $k$ muốn nhận nếu được ở một mình một lá, nên hai loại muốn gần giống nhau thì nên ở chung. Với loss bậc hai và không phạt, có thể chứng minh cách chia tốt nhất luôn nằm trong $K-1$ chỗ cắt này.
+
+CatBoost đi đường khác, biến loại thành số trước khi dựng cây. Cách mã hóa hay gặp nhất là thay mỗi loại bằng tỉ lệ nhãn 1 của loại đó. Nghe hợp lý, nhưng thử với một cột mã số hoàn toàn vô nghĩa xem sao: mỗi người nhận ngẫu nhiên một trong 10.000 mã.
 
 ```python
 ma = rng.integers(0, 10_000, size=len(y_train))  # mã số vô nghĩa
@@ -240,9 +261,23 @@ mã hóa bằng trung bình: AUC train 0.860, test 0.492
 mã hóa theo thứ tự: AUC train 0.502
 ```
 
-Trên train, cột vô nghĩa này đạt AUC 0,860. Lý do là mỗi mã chỉ có vài người, nên "tỉ lệ nhãn 1 của mã" gần như chính là nhãn của người đó, viết theo cách khác. Nhãn đã rò vào đầu vào. Mô hình nào cũng sẽ mê cột này, và sang test thì nó chỉ còn 0,510, tức là đoán mò.
+Trên train, cột vô nghĩa này đạt AUC 0,860. Lý do là mỗi mã chỉ có vài người, nên "tỉ lệ nhãn 1 của mã" gần như chính là nhãn của người đó, viết theo cách khác. Nhãn đã rò vào đầu vào. Mô hình nào cũng sẽ mê cột này, và sang test thì nó chỉ còn 0,492, tức là đoán mò.
 
-CatBoost sửa bằng một ý đơn giản. Xáo các hàng theo một thứ tự ngẫu nhiên, và khi mã hóa một hàng thì chỉ được dùng nhãn của những hàng đứng trước nó. Nhãn của chính nó không bao giờ được dùng. Dòng cuối cho thấy cột vô nghĩa trở về đúng bản chất: AUC 0,497.
+Nhìn công thức là thấy chỗ rò. Người $i$ mang mã $c$, nhóm đó có $m$ người, và mình có cộng thêm một người giả mang giá trị trung bình $\bar y$:
+
+$$
+\hat x_i=\frac{\sum_{j:\,c_j=c}y_j+\bar y}{m+1}.
+$$
+
+Trong tổng có cả $y_i$. Hai người giống hệt nhau, chỉ khác nhãn của chính mình, sẽ nhận hai giá trị lệch nhau $\frac{1}{m+1}$. Ở đây mỗi mã trung bình có chưa tới 3 người, nên khoảng lệch này rất lớn. Mã nào có cả nghìn người thì gần như không sao.
+
+CatBoost sửa bằng một ý đơn giản. Xáo các hàng theo một thứ tự ngẫu nhiên, và khi mã hóa một hàng thì chỉ được dùng nhãn của những hàng đứng trước nó. Nhãn của chính nó không bao giờ được dùng:
+
+$$
+\hat x_i=\frac{\sum_{j\,\text{before}\,i,\;c_j=c_i}y_j+a\,\bar y}{\#\{j\,\text{before}\,i:\ c_j=c_i\}+a}.
+$$
+
+Số $a$ là trọng lượng của người giả, trong code ở trên là 1. Những hàng đứng đầu chưa có ai trước mình nên nhận luôn $\bar y$, và giá trị của chúng khá thô. CatBoost đỡ chuyện đó bằng cách dùng vài thứ tự ngẫu nhiên khác nhau khi train. Dòng cuối của kết quả cho thấy cột vô nghĩa trở về đúng bản chất: AUC 0,502.
 
 CatBoost còn dùng cây đối xứng, mọi nhánh trong một tầng hỏi cùng một câu. Từng cây thì yếu hơn, nhưng khó học thuộc hơn và dự đoán rất nhanh.
 
@@ -308,3 +343,8 @@ Thời gian ở trên đo trên một máy, bốn luồng, dữ liệu chưa t�
 Chia thùng thì mất chi tiết. Nếu ranh giới quan trọng nằm lọt trong một thùng, ví dụ một mức thuế áp dụng từ đúng một con số, phải tăng `max_bin` hoặc tự thêm cột cho mốc đó.
 
 Giờ mình có một mô hình tốt gồm vài trăm cây, và không ai đọc nổi. Bài cuối chương hỏi nó một câu cụ thể: với người này, vì sao lại đoán như vậy?
+
+## Đọc thêm
+
+- [Trang Features](https://lightgbm.readthedocs.io/en/latest/Features.html) trong tài liệu LightGBM, liệt kê các tối ưu ở trên và cách chia cột chữ.
+- [CatBoost: unbiased boosting with categorical features](https://arxiv.org/abs/1706.09516) của Prokhorenkova và các đồng tác giả, phân tích kỹ chuyện nhãn rò vào phép mã hóa.

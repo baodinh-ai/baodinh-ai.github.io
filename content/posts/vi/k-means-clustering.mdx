@@ -7,6 +7,7 @@ slug: k-means-clustering
 lang: vi
 type: guide
 date: 2026-10-24
+updated: 2026-12-31
 tags:
   - ml
   - unsupervised
@@ -97,7 +98,39 @@ $$
 J = \sum_{i=1}^{n} \lVert x_i - \mu_{c_i} \rVert^2 ,
 $$
 
-với $c_i$ là nhóm của điểm $i$ và $\mu$ là các tâm. Cả hai bước đều không thể làm $J$ tăng. Đổi sang tâm gần hơn thì khoảng cách giảm. Còn khi nhóm đã cố định, trung bình chính là điểm có tổng bình phương khoảng cách nhỏ nhất, giống như ở [bài thống kê mô tả](/vi/writing/descriptive-statistics/). $J$ chỉ đi xuống nên thuật toán phải dừng.
+với $c_i$ là nhóm của điểm $i$ và $\mu$ là các tâm.
+
+### Làm tay trên năm con số
+
+Dữ liệu là 1, 2, 4, 9, 10, cần hai nhóm. Mình cố tình đặt hai tâm dở, ở 1 và 2.
+
+| Vòng | Hai tâm | Hai nhóm | $J$ |
+| --- | --- | --- | --- |
+| 0 | 1 và 2 | {1} và {2, 4, 9, 10} | 117 |
+| 1 | 1 và 6,25 | {1, 2} và {4, 9, 10} | 27,7 |
+| 2 | 1,5 và 7,67 | {1, 2, 4} và {9, 10} | 14,0 |
+| 3 | 2,33 và 9,5 | {1, 2, 4} và {9, 10} | 5,2 |
+
+Tâm ở mỗi dòng là trung bình của hai nhóm ở dòng trên. Tới vòng 3 nhóm không đổi nữa nên tâm cũng đứng yên. Số 4 chuyển sang bên trái muộn nhất: ở vòng 1 nó còn gần 6,25 hơn gần 1, tới vòng 2 tâm bên phải đã bị 9 và 10 kéo ra xa.
+
+### Vì sao chắc chắn dừng?
+
+Tìm cả nhóm lẫn tâm cùng lúc để $J$ nhỏ nhất là việc rất khó. Cố định một thứ rồi tìm thứ kia thì dễ, và mỗi bước của K-means làm đúng một nửa đó.
+
+Cố định các tâm. Mỗi điểm góp vào $J$ một số hạng riêng, nên cứ chọn tâm gần nhất cho từng điểm là $J$ nhỏ nhất có thể.
+
+Cố định các nhóm. Xét một nhóm có $n$ điểm với trung bình $\bar x$, và thử đặt tâm ở một chỗ $m$ bất kỳ. Viết $x_i-m=(x_i-\bar x)+(\bar x-m)$ rồi khai triển bình phương:
+
+$$
+\sum_i\lVert x_i-m\rVert^2
+=\sum_i\lVert x_i-\bar x\rVert^2
++2(\bar x-m)^\top\underbrace{\sum_i(x_i-\bar x)}_{=\,0}
++n\lVert\bar x-m\rVert^2 .
+$$
+
+Số hạng cuối không âm và bằng 0 đúng khi $m=\bar x$. Vậy trung bình là chỗ đặt tâm tốt nhất, giống như ở [bài thống kê mô tả](/vi/writing/descriptive-statistics/), chỉ là giờ có nhiều chiều.
+
+Cả hai bước đều không làm $J$ tăng. Mà $n$ điểm chia vào $k$ nhóm chỉ có hữu hạn cách, nhiều nhất $k^n$, và một cách chia đã bỏ đi vì có $J$ cao hơn thì không quay lại được. Thuật toán vì thế phải dừng.
 
 ## Dừng chưa chắc đã là tốt nhất
 
@@ -122,9 +155,15 @@ Kết quả tốt nhất là 140,0, và chưa tới nửa số lần chạy về
 
 <Visual id="hai-lan-chay" />
 
-Ở khung trái, một tâm phải ôm hai cụm trong khi hai tâm khác chia nhau một cụm. Muốn sửa thì một tâm phải băng qua khoảng trống, và trên đường đi $J$ sẽ tăng. K-means không bao giờ đi lên, nên nó ở lại.
+Ở khung trái, một tâm phải ôm hai cụm trong khi hai tâm khác chia nhau một cụm. Muốn sửa thì một tâm phải băng qua khoảng trống, và trên đường đi $J$ sẽ tăng. K-means không bao giờ đi lên, nên nó ở lại. Chỗ như vậy gọi là **cực tiểu địa phương**.
 
-**K-means++** sửa ngay từ lúc chọn chỗ xuất phát. Tâm đầu tiên bốc ngẫu nhiên. Mỗi tâm sau cũng bốc ngẫu nhiên, nhưng điểm càng xa các tâm đã có thì càng dễ trúng, theo đúng tỉ lệ bình phương khoảng cách.
+**K-means++** sửa ngay từ lúc chọn chỗ xuất phát. Tâm đầu tiên bốc ngẫu nhiên. Mỗi tâm sau cũng bốc ngẫu nhiên, nhưng điểm càng xa các tâm đã có thì càng dễ trúng. Gọi $D(x)$ là khoảng cách từ $x$ tới tâm gần nhất trong số đã chọn, xác suất bốc trúng $x$ là
+
+$$
+P(x)=\frac{D(x)^2}{\sum_{x'}D(x')^2}.
+$$
+
+Một cụm chưa có tâm nào thì cả cụm đều ở xa, nên gộp lại chiếm phần lớn xác suất. Sao không chọn luôn điểm xa nhất? Vì điểm xa nhất hay là một điểm lạc lõng. Bốc theo xác suất thì một điểm lạc hiếm khi thắng nổi cả một cụm đông.
 
 ```python
 def chon_tam(X, k, rng):
@@ -145,11 +184,17 @@ print(f"về được {tot:.1f}: "
 về được 140.0: 72% số lần
 ```
 
-Từ 42% lên 72%. Phần còn lại giải quyết bằng cách chạy nhiều lần rồi giữ lần có $J$ thấp nhất. Mười lần mà lần nào cũng xui thì xác suất chỉ còn khoảng ba phần triệu. Trong scikit-learn, đó là `KMeans(k, n_init=10)`.
+Từ 42% lên 72%. Bài báo gốc còn chứng minh được là $J$ trung bình không quá $8(\ln k+2)$ lần giá trị tốt nhất có thể, một lời hứa mà cách bốc đại không có. Phần còn lại giải quyết bằng cách chạy nhiều lần rồi giữ lần có $J$ thấp nhất. Mười lần mà lần nào cũng xui thì xác suất chỉ còn khoảng ba phần triệu. Trong scikit-learn, đó là `KMeans(k, n_init=10)`.
 
 ## Bao nhiêu nhóm?
 
-Thêm nhóm thì $J$ luôn giảm, tới khi mỗi điểm là một nhóm và $J = 0$. Vậy không thể chọn $k$ bằng cách tìm $J$ nhỏ nhất. Hai cách hay dùng là nhìn xem $J$ giảm chậm lại từ đâu, và **silhouette**. Với mỗi điểm, silhouette so khoảng cách trung bình tới các điểm cùng nhóm với khoảng cách tới nhóm gần thứ hai. Càng gần 1 thì nhóm càng tách bạch.
+Thêm nhóm thì $J$ luôn giảm, tới khi mỗi điểm là một nhóm và $J = 0$. Vậy không thể chọn $k$ bằng cách tìm $J$ nhỏ nhất. Hai cách hay dùng là nhìn xem $J$ giảm chậm lại từ đâu, và **silhouette**. Với mỗi điểm $i$, gọi $a_i$ là khoảng cách trung bình tới các điểm khác cùng nhóm. Tính khoảng cách trung bình tới các điểm của từng nhóm khác, rồi lấy số nhỏ nhất làm $b_i$. Silhouette của điểm đó là
+
+$$
+s_i=\frac{b_i-a_i}{\max(a_i,b_i)} .
+$$
+
+Nó nằm giữa $-1$ và 1. Gần 1 là nhóm mình ở rất gần, nhóm khác ở rất xa. Bằng 0 là đứng ngay ranh giới, còn âm thì có lẽ đã vào nhầm nhóm. Con số in ra là trung bình trên mọi điểm.
 
 ```python
 from sklearn.cluster import KMeans
@@ -235,7 +280,13 @@ Bốn màu đã đủ nhận ra tòa tháp, nhưng mái ngói cam biến mất: 
 
 ## Giới hạn
 
-K-means chia không gian bằng những đường thẳng nằm giữa các tâm, nên nó hợp với những cụm tròn và to ngang nhau. Hai vầng trăng thì nó cắt đôi. Và nó không biết nói "ở đây không có nhóm nào". Mình đưa cho nó 300 điểm rải đều:
+K-means chia không gian bằng những đường thẳng nằm giữa các tâm. Có thể thấy điều đó bằng cách cho khoảng cách tới hai tâm bằng nhau. Khai triển $\lVert x-\mu_1\rVert^2=\lVert x-\mu_2\rVert^2$, hai số $\lVert x\rVert^2$ triệt tiêu, còn lại một phương trình bậc nhất theo $x$:
+
+$$
+2(\mu_2-\mu_1)^\top x=\lVert\mu_2\rVert^2-\lVert\mu_1\rVert^2 .
+$$
+
+Vì vậy nó hợp với những cụm tròn và to ngang nhau. Hai vầng trăng thì nó cắt đôi. Và nó không biết nói "ở đây không có nhóm nào". Mình đưa cho nó 300 điểm rải đều:
 
 ```python
 bua = np.random.default_rng(seed=0).uniform(size=(300, 2))
@@ -253,3 +304,9 @@ print(np.bincount(m.labels_),
 Bốn nhóm gọn gàng, silhouette 0,40, từ dữ liệu hoàn toàn ngẫu nhiên. Trước khi đặt tên cho các nhóm, nên thử xem chạy lại trên một nửa dữ liệu khác có ra những nhóm tương tự không.
 
 Khoảng cách cũng mang theo mọi rắc rối ở [bài kNN](/vi/writing/k-nearest-neighbors/): cột có đơn vị lớn sẽ lấn át, và nhiều cột quá thì điểm nào cũng xa nhau như nhau. Điểm ảnh chỉ có ba con số. Ảnh chữ số có 64, và bài sau tìm cách nén 64 con số đó xuống còn vài con số mà vẫn đọc được chữ.
+
+## Đọc thêm
+
+- [Bài về K-means](https://machinelearningcoban.com/2017/01/01/kmeans/) trên Machine Learning cơ bản, viết bài toán dưới dạng ma trận và dẫn cùng thuật toán.
+- [k-means++: The Advantages of Careful Seeding](https://theory.stanford.edu/~sergei/papers/kMeansPP-soda.pdf) của Arthur và Vassilvitskii (2007), có chứng minh cho con số $8(\ln k+2)$.
+- [Tài liệu về gom cụm](https://scikit-learn.org/stable/modules/clustering.html) của scikit-learn, so K-means với nhiều cách gom nhóm khác, trong đó có cách xử lý được hai vầng trăng.

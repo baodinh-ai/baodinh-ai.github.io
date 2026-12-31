@@ -5,6 +5,7 @@ slug: quantization
 lang: en
 type: guide
 date: 2026-12-03
+updated: 2026-12-31
 tags: [llm, optimization, deep-learning]
 draft: false
 series: ml-den-agent
@@ -37,6 +38,14 @@ q = \operatorname{round}(w / s), \qquad w \approx s \cdot q
 $$
 
 With 4 bits, $q$ runs from -7 to 7. The step has to be large enough for the biggest number to stay on the grid, so $s = \max|w| / 7$.
+
+Rounding to the nearest value is off by at most half a step, $|w-sq|\le\frac s2$. If the error is spread evenly over $[-\frac s2,\frac s2]$, its mean square is
+
+$$
+\frac1s\int_{-s/2}^{s/2}e^2\,de=\frac{s^2}{12}.
+$$
+
+One bit less leaves about half as many levels, so $s$ doubles and the squared error grows fourfold. For a fixed number of bits, everything depends on $\max|w|$.
 
 ```python
 import torch
@@ -95,6 +104,8 @@ group   32: 14% become 0
 This matrix holds over three million numbers, most of them within a few hundredths of zero. One of them is 1.08, which is 38 standard deviations out. With a single shared step, 99% of the matrix turns into zeros.
 
 The fix is not to share. Cut the matrix into groups of 32 neighboring numbers and give each group its own step. An oversized number then only spoils its own group.
+
+A rough calculation by hand lands close to that table. A number is rounded to 0 when $|w|<\frac s2=\frac{\max|w|}{14}$. With one step for the whole matrix, that threshold is $1.08/14\approx0.077$, nearly 2.8 standard deviations, and over 99% of a [normal distribution](/en/writing/probability-distributions/) lies below it. Among 32 numbers drawn from a normal distribution, the largest averages only about $2.35\sigma$. The threshold drops to $0.17\sigma$ and about 13% become 0. The measured figure is 14%.
 
 <Visual id="two-grids" />
 
@@ -215,10 +226,16 @@ Few people write this part themselves. The `.gguf` files used by [llama.cpp](htt
 | Q8_0 | 639 MB | 68 |
 | Q4_K_M | 397 MB | 96 |
 
-I measured these with `llama-bench` on a laptop CPU. The 4-bit file is smaller and also two and a half times faster. To write one token, the machine has to read every weight from memory once, and a smaller file is read sooner.
+I measured these with `llama-bench` on a laptop CPU. The 4-bit file is smaller and also two and a half times faster. To write one token, the machine has to read every weight from memory once, and a smaller file is read sooner. Multiplying the last two columns shows it: 47, 43, and 38 GB per second, almost the same reading speed.
 
 ## Limits
 
 All I did was round to the nearest value. Better methods such as GPTQ and AWQ let the model read some text first, find out which weights deserve more care, and only then round. I also measured with nothing but perplexity on a thousand tokens. That's enough to see where things break, and not enough to say how much 4 bits and 6 bits differ in real work.
 
 A smaller model also opens the door to something else: teaching it more on my own machine. The [next post](/en/writing/lora-fine-tuning/) does that while changing less than 1% of the parameters.
+
+## Further reading
+
+- [GPTQ](https://arxiv.org/abs/2210.17323) by Frantar and coauthors (2022).
+- [AWQ](https://arxiv.org/abs/2306.00978) by Lin and coauthors (2023).
+- [LLM.int8()](https://arxiv.org/abs/2208.07339) by Dettmers and coauthors (2022), on the oversized numbers inside language models.

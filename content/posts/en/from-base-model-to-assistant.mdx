@@ -5,6 +5,7 @@ slug: from-base-model-to-assistant
 lang: en
 type: guide
 date: 2026-12-06
+updated: 2026-12-31
 tags: [llm, nlp, deep-learning]
 draft: false
 series: ml-den-agent
@@ -79,6 +80,8 @@ print([tk.decode([i]) for i in same.nonzero()[::400, 0]])
 `lm_head` keeps one row of numbers per token and uses it to score guesses. The row for `<|im_end|>` is identical to the rows of more than two thousand other rare tokens, most of them pieces of Thai and other languages it read little of.
 
 I only found this out after a failed attempt. At first I ended the answers with `<|im_end|>`, the way Qwen does, and after 500 Vietnamese pairs the model still couldn't stop once. Where it should have stopped, it wrote things like "保驾护". It knew the time had come. It just couldn't pick one token out of two thousand that looked the same.
+
+The formula says that no amount of training would have helped. The score of token $i$ is $z_i=h\cdot w_i$, where $h$ is the final vector and $w_i$ is the token's row. If two rows are equal, $z_i=z_j$ for every $h$, and the softmax splits evenly across the group, at most $\frac1{2241}$ each. The loss at that position can't go below $\log2241\approx7.7$. My LoRA only changes the queries and values inside the blocks, so it can only change $h$, and it can never pull those tokens apart.
 
 So I end the answers with `<|endoftext|>`, the end-of-document marker that the base model saw all through its reading.
 
@@ -161,7 +164,13 @@ Challenges include managing large volumes of data, ensuring data quality, addres
 has to guess: 'Challenges include managing large volumes of data, ensuring data quality, addressing privacy and bias concerns, and selecting appropriate tools and technologies.<|endoftext|>'
 ```
 
-`cross_entropy` skips every position labeled `-100`. The `<|endoftext|>` after the answer is scored, and that's what teaches the model to stop.
+`cross_entropy` skips every position labeled `-100`. Let $A$ be the positions that belong to the answer, end marker included:
+
+$$
+L=-\frac1{|A|}\sum_{t\in A}\log p(x_t\mid x_1,\dots,x_{t-1}).
+$$
+
+The question is still part of the condition $x_1,\dots,x_{t-1}$, so the model reads it and the gradient flows through it. It just isn't asked to predict it. The `<|endoftext|>` after the answer is scored, and that's what teaches the model to stop.
 
 ## Training
 
@@ -225,3 +234,9 @@ Two of the answers are good. The one in the middle was about a city in Vietnam, 
 500 pairs teach a habit. They don't add knowledge. Whatever it says is still what it remembers from its reading, and right or wrong it says it in the same confident tone.
 
 This way of teaching also needs somebody to write the answers. For some tasks a sample is hard to write and a score is easy to give. The [next post](/en/writing/reinforcement-learning-from-rewards/) goes back to the tiny GPT and teaches it with scores.
+
+## Further reading
+
+- [InstructGPT](https://arxiv.org/abs/2203.02155) by Ouyang and coauthors (2022), the steps that turned GPT-3 into an assistant.
+- [LIMA: Less Is More for Alignment](https://arxiv.org/abs/2305.11206), which shows how far a large model gets on a thousand carefully chosen examples.
+- [The Aya dataset paper](https://arxiv.org/abs/2402.06619).

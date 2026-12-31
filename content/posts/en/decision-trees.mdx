@@ -5,6 +5,7 @@ slug: decision-trees
 lang: en
 type: guide
 date: 2026-10-12
+updated: 2026-12-30
 tags: [ml, classification, algorithms]
 draft: false
 series: ml-den-agent
@@ -57,6 +58,14 @@ $$
 $$
 
 Gini is the probability that two people drawn at random (with replacement) are on different sides. Entropy is the average number of bits needed to report the outcome, as in the [entropy post](/en/writing/entropy-cross-entropy-and-kl-divergence/). Both are 0 when everyone is alike and highest at an even split.
+
+With $K$ classes and shares $p_1,\dots,p_K$, the general formulas are
+
+$$
+\text{Gini}=1-\sum_k p_k^2,\qquad \text{entropy}=-\sum_k p_k\log_2p_k .
+$$
+
+Setting $K=2$, $p_1=p$ and $p_2=1-p$ gives back the two above, because $1-p^2-(1-p)^2=2p(1-p)$.
 
 ```chart
 type: line
@@ -122,6 +131,47 @@ entropy: 0.7938 → 0.7250, drop 0.0688
 ```
 
 47.9% of the more-schooled group is over 50K, against 16.0% of the other. This question lowers Gini by 0.0379.
+
+### What does that number measure?
+
+For Gini it simplifies completely. Let $\alpha$ be the share of people who go left, and $p_L$ and $p_R$ the shares over 50K on the two sides, so $p=\alpha p_L+(1-\alpha)p_R$. The drop is
+
+$$
+2p(1-p)-2\alpha\,p_L(1-p_L)-2(1-\alpha)\,p_R(1-p_R).
+$$
+
+The first-order terms cancel, because $p$ is exactly the weighted average of $p_L$ and $p_R$. The squares remain:
+
+$$
+2\bigl[\alpha p_L^2+(1-\alpha)p_R^2-p^2\bigr]=2\alpha(1-\alpha)(p_L-p_R)^2 .
+$$
+
+The last step substitutes $p$ and collects terms. The formula spells out the two things a good question needs: the sides have to be very different, and neither side can be too small.
+
+```python
+a = len(left) / len(y_train)
+gap = left.mean() - right.mean()
+print(f"{2 * a * (1 - a) * gap**2:.4f}")
+```
+
+```text
+0.0379
+```
+
+It also shows that the drop is never negative. On the training data, one more question makes the groups purer or leaves them as they were. The same holds for entropy: its graph is shaped like a dome, so the average of two points on the dome always lies below it.
+
+### Why not count the mistakes?
+
+That sounds more natural: let each group predict its majority, then count how many people are predicted wrong. Take 800 people, 400 from each class, and two questions:
+
+| Question | Left | Right | Error rate | Gini afterward |
+| --- | --- | --- | --- | --- |
+| A | 300 and 100 | 100 and 300 | 25% | 0.375 |
+| B | 200 and 400 | 200 and 0 | 25% | 0.333 |
+
+By counting mistakes, the questions tie. But B has already separated a group of 200 people that is completely pure and needs no more questions, while A leaves two mixed groups. Gini and entropy can see that difference.
+
+Entropy can be read another way too. In a leaf with $n$ people, $k$ of them over 50K, the most likely probability is $\hat p=k/n$, as the [likelihood post](/en/writing/maximum-likelihood-estimation/) worked out. The negative log-likelihood there is $-k\log\hat p-(n-k)\log(1-\hat p)$, which is exactly $n$ times the entropy of the leaf. So picking the question that lowers entropy the most means picking the one that raises the likelihood the most.
 
 ## Trying every question
 
@@ -311,7 +361,21 @@ data: |
 caption: 'Figure 4. The familiar shape from the overfitting post. The test error is lowest around depth 9 or 10, then climbs.'
 ```
 
-There are two common ways to hold it back. One is a stopping rule, such as at least 50 people per leaf. The other is to let the tree grow fully and then **prune** it, removing any branch that reduces impurity by less than some `ccp_alpha`.
+There are two common ways to hold it back. One is a stopping rule, such as at least 50 people per leaf. The other is to let the tree grow fully and then **prune** it, removing any branch whose drop in impurity isn't worth the leaves it uses.
+
+This kind of pruning charges a price $\alpha$ per leaf and looks for the subtree $T$ of the full tree that minimizes
+
+$$
+R_\alpha(T)=\sum_{t\,\in\,\text{leaves}}\frac{n_t}{n}\,\text{Gini}(t)+\alpha\,|T| ,
+$$
+
+where $|T|$ is the number of leaves. Look at a branch starting at node $t$, with $|T_t|$ leaves and total impurity $R(T_t)$. Collapsing it into a single leaf raises the impurity from $R(T_t)$ to $R(t)$ and saves $|T_t|-1$ leaves. That's worth doing when
+
+$$
+\frac{R(t)-R(T_t)}{|T_t|-1}<\alpha .
+$$
+
+The left side is the drop that each extra leaf buys. scikit-learn keeps cutting the branch where this number is lowest until even the weakest one left is worth its price. The price $\alpha$ is the `ccp_alpha` setting.
 
 ```python
 for params in [{"min_samples_leaf": 50}, {"ccp_alpha": 1e-4}]:
@@ -330,7 +394,7 @@ The pruned tree has 93 leaves and slightly beats every depth above. I picked thi
 
 ## A tree for house prices
 
-To predict a number, replace the share in each leaf with the mean and replace Gini with the variance. Everything else stays. Here are the familiar 20 houses with a tree of depth 2 (`area` is in m² and `price` in billions of dong):
+To predict a number, replace the share in each leaf with the mean and replace Gini with the variance. The mean has the smallest sum of squared errors in the leaf, and the variance is the MSE of predicting it, as the [statistics post](/en/writing/descriptive-statistics/) proved. The drop from a cut has the same form as before, $\alpha(1-\alpha)(\bar y_L-\bar y_R)^2$. For labels 0 and 1 the variance is $p(1-p)$, exactly half of Gini, so the two problems are really one. Everything else stays. Here are the familiar 20 houses with a tree of depth 2 (`area` is in m² and `price` in billions of dong):
 
 ```python
 from sklearn.tree import DecisionTreeRegressor
@@ -379,7 +443,7 @@ The 300 m² house gets 6.1 billion, the same as the 110 m² one. A tree can only
 
 ## Limits
 
-Picking one question at a time is greedy: the tree takes the best question right now and never goes back to revise it. Some pairs of questions are only useful together, and it will miss them.
+Picking one question at a time is greedy: the tree takes the best question right now and never goes back to revise it. Some pairs of questions are only useful together, and it will miss them. The usual example is a label that equals 1 when exactly one of two conditions holds. Asking about either condition alone gives $p_L=p_R$ and a drop of 0, although asking about both separates the classes perfectly.
 
 A bigger worry is how easily a tree changes with the data. I drew five groups of 1,000 people, grew five trees of depth 5, and asked each of them about the same person.
 
@@ -404,3 +468,8 @@ first question: capital-gain ≤ 7073.5, prediction for this person: 80%
 ```
 
 The first question is nearly the same every time, yet the probability for this person ranges from 26% to 80%. This is high variance in its most visible form. If every tree is wrong in its own way, what happens when I average all five? The next post does exactly that, with 200 trees.
+
+## Further reading
+
+- The [decision tree documentation](https://scikit-learn.org/stable/modules/tree.html) in scikit-learn, with the pruning formulas and the computational cost.
+- [An Introduction to Statistical Learning](https://www.statlearning.com/), chapter 8, on trees and the ways of combining them in the next few posts.

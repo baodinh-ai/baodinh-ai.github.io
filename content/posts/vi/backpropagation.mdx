@@ -7,6 +7,7 @@ slug: backpropagation
 lang: vi
 type: guide
 date: 2026-10-31
+updated: 2026-12-31
 tags:
   - deep-learning
   - calculus
@@ -132,6 +133,30 @@ $$
 \nabla_W L = H^\top D, \qquad D_{\text{prev}} = (D\, W^\top) \odot [H > 0] .
 $$
 
+Chúng đến từ đâu? Xét một ảnh và một lớp có đầu vào $h$ (một hàng $m$ số), đầu ra $z$ (một hàng $k$ số). Viết ra từng phần tử:
+
+$$
+z_c=\sum_{j}h_jW_{jc}+b_c .
+$$
+
+Gọi $d_c=\partial L/\partial z_c$ là thứ đã biết, được chuyền từ phía sau tới. Trọng số $W_{jc}$ chỉ có mặt trong đúng một đầu ra là $z_c$, với hệ số $h_j$, nên
+
+$$
+\frac{\partial L}{\partial W_{jc}}=d_c\,h_j,\qquad \frac{\partial L}{\partial b_c}=d_c .
+$$
+
+Còn $h_j$ thì có mặt trong **mọi** đầu ra, với hệ số $W_{jc}$. Nhích $h_j$ là nhích hết các $z_c$, nên phải cộng ảnh hưởng qua tất cả các đường:
+
+$$
+\frac{\partial L}{\partial h_j}=\sum_c d_c\,W_{jc} .
+$$
+
+Đó là phần tử thứ $j$ của $d\,W^\top$. Cuối cùng $h_j=\max(z^{\text{prev}}_j,0)$ nên nhân thêm 1 hoặc 0. Với cả lô, xếp mỗi ảnh một hàng thành $H$ và $D$, rồi cộng gradient của các ảnh: $\sum_id_{ic}h_{ij}$ là phần tử $(j,c)$ của $H^\top D$. Cỡ của các ma trận cũng tự khớp, và đây là cách nhớ nhanh khi quên chỗ nào phải chuyển vị:
+
+| | $H$ | $W$ | $D$ | $H^\top D$ | $DW^\top$ |
+| --- | --- | --- | --- | --- | --- |
+| Cỡ | $n\times m$ | $m\times k$ | $n\times k$ | $m\times k$ | $n\times m$ |
+
 Công thức đầu là gradient để sửa trọng số. Công thức sau chuyền phần lỗi về lớp trước, nhân với đạo hàm của ReLU: bằng 1 ở nơ-ron đang bật và bằng 0 ở nơ-ron đang tắt. Một nơ-ron tắt thì không nhận trách nhiệm gì cho lần đoán đó.
 
 Công thức có vẻ hợp lý, nhưng vẫn nên kiểm tra với cách nhích từng trọng số.
@@ -182,7 +207,7 @@ chỉ đi tới: 0.35 ms, tới rồi ngược: 1.08 ms
 tính số cho 2.410 tham số: 1.7 giây
 ```
 
-Đi tới rồi đi ngược tốn khoảng ba lần một lượt đi tới, bất kể có bao nhiêu trọng số. Ở đây nó nhanh hơn cách tính số chừng 1.600 lần, và mạng càng lớn thì khoảng cách càng xa.
+Đi tới rồi đi ngược tốn khoảng ba lần một lượt đi tới, bất kể có bao nhiêu trọng số. Con số ba đếm ra được từ công thức. Ở mỗi lớp, $HW$, $H^\top D$ và $DW^\top$ đều là phép nhân ma trận tốn $n\,m\,k$ phép nhân, một lần khi đi tới và hai lần khi đi ngược. Ở đây nó nhanh hơn cách tính số chừng 1.600 lần, và mạng càng lớn thì khoảng cách càng xa.
 
 ## Train thật
 
@@ -249,7 +274,9 @@ class So:
                 c.grad += n.grad * dao_ham
 ```
 
-Khi cộng, nhân hay lấy `tanh`, một `So` mới ra đời và ghi lại cha của nó. Hàm `nguoc` xếp các số theo thứ tự rồi đi từ cuối về đầu, cộng dồn đạo hàm vào từng cha. Phải cộng dồn, vì một số có thể được dùng ở nhiều chỗ.
+Khi cộng, nhân hay lấy `tanh`, một `So` mới ra đời và ghi lại cha của nó. Hàm `nguoc` xếp các số theo thứ tự rồi đi từ cuối về đầu, cộng dồn đạo hàm vào từng cha. Phải cộng dồn, vì một số có thể được dùng ở nhiều chỗ, y như $h_j$ đi vào mọi $z_c$ ở trên. Thứ tự cũng quan trọng: một số chỉ được chuyền đạo hàm về cho cha khi đã nhận đủ từ mọi chỗ dùng nó. Hàm `tham` bảo đảm điều đó bằng cách luôn xếp cha đứng trước con, gọi là sắp xếp tô-pô.
+
+Sao lại đi từ cuối về đầu mà không đi xuôi? Đi xuôi cũng tính được: chọn một trọng số, chuyền xem mỗi số ở sau đổi bao nhiêu theo nó. Nhưng mỗi lượt như vậy chỉ cho đạo hàm của mọi thứ theo **một** trọng số. Đi ngược thì mỗi lượt cho đạo hàm của **một** số theo mọi trọng số. Mạng nơ-ron có hàng triệu trọng số và đúng một loss, nên đi ngược lợi hơn hẳn.
 
 ```python
 x, tru_y = So(1.5), So(-1.0)
@@ -274,3 +301,9 @@ Nhanh hơn thì đổi lại là tốn bộ nhớ. Mọi giá trị trung gian p
 Một chuyện khác cũng đáng để ý. Đi ngược là nhân liên tiếp nhiều số. Qua hai lớp thì không sao, qua hai mươi lớp thì tích đó có thể nhỏ tới mức những lớp đầu không học được gì. Series sẽ gặp lại chuyện này sau vài bài nữa.
 
 Lớp `So` ở trên làm việc với từng số một nên rất chậm. PyTorch dùng cùng ý tưởng đó trên cả ma trận, và [bài sau](/vi/writing/pytorch-training-loop/) chuyển sang dùng nó.
+
+## Đọc thêm
+
+- [Calculus on Computational Graphs](https://colah.github.io/posts/2015-08-Backprop/) của Christopher Olah, so đi xuôi với đi ngược bằng hình.
+- [micrograd](https://github.com/karpathy/micrograd) của Andrej Karpathy, bản đầy đủ hơn của lớp `So`, vẫn chỉ hơn trăm dòng.
+- [Bài về multi-layer perceptron](https://machinelearningcoban.com/2017/02/24/mlp/) trên Machine Learning cơ bản, dẫn các công thức với ký hiệu ảnh xếp theo cột.

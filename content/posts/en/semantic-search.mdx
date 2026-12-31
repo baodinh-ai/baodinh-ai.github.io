@@ -5,6 +5,7 @@ slug: semantic-search
 lang: en
 type: guide
 date: 2026-11-27
+updated: 2026-12-31
 tags: [nlp, retrieval, evaluation]
 draft: false
 series: ml-den-agent
@@ -42,7 +43,16 @@ $$
 L = -\frac{1}{n}\sum_{i=1}^{n} \log \frac{e^{\,q_i \cdot p_i / T}}{\sum_{j} e^{\,q_i \cdot p_j / T}} .
 $$
 
-It's [softmax with cross-entropy](/en/writing/softmax-regression/) again, temperature $T$ included. Figure 1 shows such a table of scores, computed by a finished model on five posts from this blog.
+It's [softmax with cross-entropy](/en/writing/softmax-regression/) again, temperature $T$ included. This loss is often called **InfoNCE**, or contrastive learning.
+
+The gradient shows what it does. Let $s_j=q_i\cdot p_j$ and let $\pi_j$ be the probability the softmax gives to passage $j$. As in the softmax post, the derivative with respect to a score is the probability minus the label:
+
+$$
+\frac{\partial L_i}{\partial s_i}=\frac{\pi_i-1}{T}\le0,\qquad
+\frac{\partial L_i}{\partial s_j}=\frac{\pi_j}{T}\ge0\quad(j\ne i).
+$$
+
+A step of gradient descent raises the score of the right pair and lowers the scores of all the wrong ones. The wrong passage that currently looks most like the question gets pushed away the hardest, and a small $T$ concentrates the push on those hard ones. Figure 1 shows such a table of scores, computed by a finished model on five posts from this blog.
 
 <Visual id="matching-questions" />
 
@@ -95,7 +105,7 @@ print(P.shape)
 torch.Size([1075, 384])
 ```
 
-This takes about a minute on a CPU and only has to be done once. The vectors are normalized to length 1, so a [dot product](/en/writing/vectors-and-dot-products/) is also the cosine. Searching is now a single matrix multiplication.
+This takes about a minute on a CPU and only has to be done once. The vector of a sentence is the mean of its word vectors, $v=\frac{\sum_tm_th_t}{\sum_tm_t}$, where $m_t$ is 1 for real words and 0 for padding. The vectors are normalized to length 1, so a [dot product](/en/writing/vectors-and-dot-products/) is also the cosine. Searching is now a single matrix multiplication.
 
 ```python
 def search(question, k=2):
@@ -126,7 +136,15 @@ The map uses t-SNE to squeeze 384 dimensions into two. The model has no idea whi
 
 Two nice examples don't prove anything. I wrote [20 questions](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/semantic-search/questions.tsv) the way someone who doesn't know the terms would ask them, noted which posts answer each one, and counted how often a right post shows up in the first three paragraphs.
 
-The opponent is TF-IDF, which counts shared words and gives rare ones more weight.
+This is called the hit rate at $k=3$.
+
+The opponent is TF-IDF, which counts shared words and gives rare ones more weight. For a word $w$ that occurs $c$ times in a paragraph and appears in $n_w$ of the $n$ paragraphs, the scikit-learn version used here gives
+
+$$
+(1+\log c)\left(\log\frac{1+n}{1+n_w}+1\right),
+$$
+
+and then divides the vector of the whole paragraph by its length. The first part grows slowly with repetition. The second is small for words that are in every paragraph, like "is" and "of".
 
 ```python
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -169,7 +187,13 @@ by words:   8/20
 
 ## Combining the two
 
-Many search systems use both, under the name *hybrid search*. The two scores are on different scales, so I only use ranks: a paragraph that is high on both lists gets priority. The 60 is a customary value that keeps first place from drowning out the rest.
+Many search systems use both, under the name *hybrid search*. The two scores are on different scales, so I only use ranks: a paragraph that is high on both lists gets priority. Each paragraph gets
+
+$$
+\frac{1}{60+r_A}+\frac{1}{60+r_B},
+$$
+
+where $r_A$ and $r_B$ are its ranks on the two lists, starting from 0. The 60 is a customary value that keeps first place from drowning out the rest. For example, a paragraph that is first on one list but 20 places down on the other gets $\frac1{60}+\frac1{80}\approx0.0292$ and loses to one with rank 5 on both, at $\frac2{65}\approx0.0308$.
 
 ```python
 def rank(S):                              # first place is 0
@@ -246,3 +270,9 @@ search("What is attention?", k=1)
 There's no post about soup here, yet the score is 0.812, not far below a real question. This model packs all its scores into a narrow range, which makes it hard to set a threshold for "nothing found".
 
 It also only returns the right paragraph. Reading it and working out the answer is still up to me. Handing the paragraphs to a language model and letting it answer is called RAG. Chapter VII gets there, after a look at how an LLM is trained.
+
+## Further reading
+
+- [Sentence-BERT](https://arxiv.org/abs/1908.10084) by Reimers and Gurevych (2019), on how poorly averaged BERT vectors do and how to retrain them.
+- [The E5 paper](https://arxiv.org/abs/2212.03533), the family of the model used here.
+- [HNSW](https://arxiv.org/abs/1603.09320) by Malkov and Yashunin, a way to search approximately when there are millions of passages and comparing with each one takes too long.

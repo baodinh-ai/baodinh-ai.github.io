@@ -5,6 +5,7 @@ slug: vanishing-gradients-and-initialization
 lang: en
 type: guide
 date: 2026-11-05
+updated: 2026-12-31
 tags: [deep-learning, optimization, statistics]
 draft: false
 series: ml-den-agent
@@ -119,7 +120,13 @@ sigmoid, 10 layers: 10.0%
 
 There are ten kinds of clothing, so 10% is random guessing.
 
-The factor of four has an explanation. [Backpropagation](/en/writing/backpropagation/) multiplies by the derivative of the activation at every layer, and the derivative of a sigmoid is never larger than 0.25. The other part is multiplying by the weight matrix. Here, a 100 by 100 matrix with a standard deviation of 0.1 leaves the size roughly unchanged, so each layer keeps about a quarter. This is called the **vanishing gradient** problem.
+The factor of four has an explanation. [Backpropagation](/en/writing/backpropagation/) through one layer multiplies by the weight matrix and then by the derivative of the activation:
+
+$$
+D^{(l-1)}=\bigl(D^{(l)}\,W^{(l)\top}\bigr)\odot\sigma'\bigl(Z^{(l-1)}\bigr).
+$$
+
+The derivative of a sigmoid is $\sigma'(z)=\sigma(z)(1-\sigma(z))$. Two numbers that add up to 1 have the largest product when both are $\frac12$, so $\sigma'$ is never larger than 0.25. The other part is multiplying by the weight matrix. Here, a 100 by 100 matrix with a standard deviation of 0.1 leaves the size roughly unchanged, so each layer keeps about a quarter. From layer 10 down to layer 1 that happens nine times, and $4^9\approx260{,}000$ is close to the measured ratio of $1.3\cdot10^{-3}/4.5\cdot10^{-9}\approx290{,}000$. This is called the **vanishing gradient** problem.
 
 ## Changing the activation
 
@@ -150,13 +157,29 @@ std 0.3   : layer 1 4.8e+00, layer 5 8.8e+01, layer 10 3.3e+03
 
 <Visual id="spread" />
 
-Start with weights slightly too small and the signal fades away. Slightly too large and it grows by thousands of times. Only something around 0.14 works. That number can be derived. A unit adds up $n$ random numbers, so the variance grows by a factor of $n\sigma^2$. ReLU cuts off the negative half, which divides it by 2. To keep the size the same through each layer,
+Start with weights slightly too small and the signal fades away. Slightly too large and it grows by thousands of times. Only something around 0.14 works. That number can be derived.
+
+A unit computes $z=\sum_{j=1}^{n}w_jh_j$, where the $w_j$ are independent with mean 0 and variance $\sigma^2$. The expected value of $z$ is 0. When it's squared, the cross products $w_iw_j$ have expectation 0 and disappear, leaving
+
+$$
+\operatorname{Var}(z)=\sum_j\mathbb E[w_j^2]\,\mathbb E[h_j^2]=n\,\sigma^2\,\mathbb E[h^2].
+$$
+
+Here $h=\max(z',0)$, where $z'$ is the output of the previous layer and is symmetric around 0. ReLU erases the negative half and leaves the positive half alone, so $\mathbb E[h^2]=\frac12\mathbb E[z'^2]=\frac12\operatorname{Var}(z')$. Together, each layer gives
+
+$$
+\operatorname{Var}(z)=\tfrac12\,n\sigma^2\,\operatorname{Var}(z').
+$$
+
+Try it with std 0.05. The factor is $\frac12\cdot100\cdot0.0025=0.125$, so the standard deviation is multiplied by $\sqrt{0.125}\approx0.354$ per layer. Over five layers that's $0.354^5\approx0.0055$, which takes the $1.1\cdot10^{-2}$ at layer 5 down to about $6\cdot10^{-5}$ at layer 10, close to the measured value. To keep the size the same through each layer,
 
 $$
 \tfrac{1}{2}\, n \sigma^2 = 1 \quad\Rightarrow\quad \sigma = \sqrt{2 / n},
 $$
 
 and for $n = 100$ that gives $\sigma \approx 0.141$. This is **He initialization**. For $\tanh$, which is almost a straight line near 0, there is no halving, and the formula is $\sqrt{1/n}$, called **Xavier initialization**. PyTorch has both.
+
+The same argument for the backward direction gives the same formula, except that $n$ is the number of outputs of the layer instead of inputs. When the two differ, Xavier compromises by averaging them, $\sigma=\sqrt{2/(n_{\text{in}}+n_{\text{out}})}$.
 
 ```python
 def normal(std):
@@ -208,10 +231,15 @@ all zeros: accuracy 10.0%
 all rows identical: True
 ```
 
-With all zeros, the signal through the hidden layer is 0 and the first layer gets no gradient at all. With some other constant there is a gradient, but every unit in the layer gets exactly the same one, so they stay identical forever. A hundred units are then worth one. Random weights are there to make them start out different.
+With all zeros, the signal through the hidden layer is 0 and the first layer gets no gradient at all. With some other constant there is a gradient, but every unit in the layer gets exactly the same one, so they stay identical forever. A hundred units are then worth one. The formula from the backpropagation post shows why: the gradient of $W_{jc}$ is $d_c\,h_j$, and if all units have the same weights going in and out, $d_c$ is the same for every $c$. Random weights are there to make them start out different.
 
 ## Limits
 
 The He formula only covers the start. After a few hundred steps the weights have changed, and nothing guarantees that the signal keeps its size. The deeper the network, the less a good start is enough, and the ten layers here still don't beat a network with one hidden layer on the same data.
 
 The [next post](/en/writing/batch-and-layer-normalization/) builds that size control into the network itself, by normalizing after every layer at every step.
+
+## Further reading
+
+- [Understanding the difficulty of training deep feedforward neural networks](https://proceedings.mlr.press/v9/glorot10a.html) by Xavier Glorot and Yoshua Bengio (2010), the paper behind Xavier initialization.
+- [Delving Deep into Rectifiers](https://arxiv.org/abs/1502.01852) by Kaiming He and coauthors (2015), with the ReLU calculation above in both directions.

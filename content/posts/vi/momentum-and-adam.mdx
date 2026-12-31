@@ -7,6 +7,7 @@ slug: momentum-and-adam
 lang: vi
 type: guide
 date: 2026-11-03
+updated: 2026-12-31
 tags:
   - deep-learning
   - optimization
@@ -65,7 +66,16 @@ lr 0.045: sau 50 bước w = [-0.9  0. ]
 lr 0.051: sau 50 bước w = [-0.657 10.66 ]
 ```
 
-Hướng dốc quyết định learning rate tối đa. Ở $w_2$, mỗi bước nhân trọng số với $1 - 40\,\text{lr}$, nên lr vượt quá 0,05 là văng ra ngoài. Nhưng với lr nhỏ như vậy thì hướng thoai thoải $w_1$ hầu như không nhúc nhích: sau 50 bước vẫn còn cách đích khá xa.
+Bài toán này giải tay được. Theo một hướng có độ cong $\lambda$, loss là $\frac12\lambda w^2$ và gradient là $\lambda w$, nên mỗi bước
+
+$$
+w\leftarrow w-\text{lr}\cdot\lambda w=(1-\text{lr}\,\lambda)\,w,
+\qquad w_t=(1-\text{lr}\,\lambda)^t\,w_0 .
+$$
+
+Dãy này về 0 khi $|1-\text{lr}\,\lambda|<1$, tức là $0<\text{lr}<2/\lambda$. Hướng dốc quyết định learning rate tối đa: ở $w_2$, $\lambda=40$, nên lr vượt quá $2/40=0{,}05$ là văng ra ngoài. Nhưng với lr nhỏ như vậy thì hướng thoai thoải $w_1$ hầu như không nhúc nhích. Với lr 0,02, nó còn $0{,}98^{50}\approx0{,}364$ quãng đường sau 50 bước, đúng là $-9\times0{,}364\approx-3{,}28$ như trên.
+
+Khe càng hẹp thì càng tệ. Chọn lr khéo nhất, để hai hướng co lại nhanh ngang nhau, thì mỗi bước vẫn chỉ co được $\frac{\kappa-1}{\kappa+1}$ lần, với $\kappa=\lambda_{\max}/\lambda_{\min}$. Ở đây $\kappa=40$, và tỉ số đó là $39/41\approx0{,}95$.
 
 Loss của mạng nơ-ron thật có rất nhiều khe kiểu này, vì các trọng số ảnh hưởng tới kết quả ở những mức rất khác nhau.
 
@@ -93,11 +103,27 @@ print(momentum(dau, 0.02, 50)[-1].round(3))
 [-0.665 -0.072]
 ```
 
-Ở hướng $w_1$, gradient lần nào cũng cùng chiều, nên vận tốc tích dần lên, tới tối đa khoảng $1/(1-\beta) = 10$ lần. Ở hướng $w_2$, gradient đổi dấu liên tục nên các bước tự triệt tiêu bớt. Với cùng lr 0,02, SGD còn cách đích 3,3 sau 50 bước, momentum còn 0,7.
+Mở vận tốc ra thì thấy nó là tổng của mọi gradient đã gặp, càng cũ càng nhẹ:
+
+$$
+v_t=g_t+\beta g_{t-1}+\beta^2g_{t-2}+\dots
+$$
+
+Ở hướng $w_1$, gradient lần nào cũng cùng chiều. Nếu chúng bằng nhau thì tổng là $g(1+\beta+\beta^2+\dots)$, nên vận tốc tích dần lên, tới tối đa khoảng $1/(1-\beta) = 10$ lần. Ở hướng $w_2$, gradient đổi dấu liên tục nên các bước tự triệt tiêu bớt. Với cùng lr 0,02, SGD còn cách đích 3,3 sau 50 bước, momentum còn 0,7.
 
 ## Adam: mỗi trọng số một cỡ bước
 
-**Adam** giữ thêm một thứ nữa: trung bình của bình phương gradient. Nó cho biết gradient ở trọng số này thường lớn hay nhỏ. Chia bước đi cho căn của số đó thì trọng số nào cũng nhận được bước xấp xỉ bằng nhau.
+**Adam** giữ thêm một thứ nữa: trung bình của bình phương gradient. Nó cho biết gradient ở trọng số này thường lớn hay nhỏ. Chia bước đi cho căn của số đó thì trọng số nào cũng nhận được bước xấp xỉ bằng nhau. Với từng trọng số:
+
+$$
+\begin{aligned}
+m_t&=\beta_1m_{t-1}+(1-\beta_1)\,g_t, & s_t&=\beta_2s_{t-1}+(1-\beta_2)\,g_t^2,\\
+\hat m_t&=\frac{m_t}{1-\beta_1^t}, & \hat s_t&=\frac{s_t}{1-\beta_2^t},\\
+w&\leftarrow w-\text{lr}\,\frac{\hat m_t}{\sqrt{\hat s_t}+\epsilon}. &&
+\end{aligned}
+$$
+
+Số $\epsilon$ rất nhỏ, chỉ để khỏi chia cho 0.
 
 ```python
 def adam(w, lr, so_buoc, b1=0.9, b2=0.999, eps=1e-8):
@@ -123,7 +149,15 @@ print(d[-1].round(3))
 
 Bước đầu tiên là 0,5 ở cả hai hướng, đúng bằng lr, dù gradient ở đó là −9 và 60. Với Adam, learning rate gần như chính là độ dài của mỗi bước.
 
-Hai dòng chia cho $1 - b^t$ là để sửa lúc khởi đầu. Vì `m` và `s` bắt đầu từ 0 nên vài bước đầu chúng thấp hơn thực tế nhiều. Chia như vậy bù lại đúng phần thiếu, và càng về sau thì mẫu số càng gần 1.
+Hai phép chia cho $1-\beta^t$ là để sửa lúc khởi đầu. Vì $m$ và $s$ bắt đầu từ 0 nên vài bước đầu chúng thấp hơn thực tế nhiều. Thấp bao nhiêu thì tính được. Mở công thức truy hồi ra:
+
+$$
+m_t=(1-\beta_1)\sum_{i=1}^{t}\beta_1^{t-i}g_i .
+$$
+
+Nếu gradient cứ là $g$ thì tổng cấp số nhân cho $m_t=(1-\beta_1^t)\,g$. Chia cho $1-\beta_1^t$ là ra lại đúng $g$, và càng về sau thì mẫu số càng gần 1.
+
+Thử ở bước đầu tiên: $\hat m_1=g$ và $\hat s_1=g^2$, nên bước đi là $\text{lr}\cdot g/|g|$, đúng bằng lr theo chiều của $g$, như hai con số 0,5 ở trên. Nếu không sửa thì $m_1=0{,}1g$ và $\sqrt{s_1}=\sqrt{0{,}001}\,|g|\approx0{,}032|g|$, bước đầu dài gấp 3,2 lần lr.
 
 <Visual id="ba-duong-di" />
 
@@ -235,3 +269,9 @@ SGD được lợi nhiều nhất, hơn 4 điểm. Với momentum và Adam thì 
 Mình đo sau vài vòng, tức là đo xem ai chạy nhanh lúc đầu. Có những bài toán, nhất là với ảnh, mà SGD kèm momentum train đủ lâu lại cho kết quả trên tập test tốt hơn Adam. Nếu có thời gian thì nên thử cả hai, và lần nào cũng phải thử vài learning rate trước khi so sánh.
 
 Không optimizer nào cứu được gradient bằng 0. [Bài sau](/vi/writing/vanishing-gradients-and-initialization/) chồng mười lớp lên nhau và gặp đúng chuyện đó.
+
+## Đọc thêm
+
+- [Why Momentum Really Works](https://distill.pub/2017/momentum/) của Gabriel Goh, có hình tương tác và phân tích đầy đủ trên hàm bậc hai như ở đầu bài.
+- [Bài về momentum](https://machinelearningcoban.com/2017/01/16/gradientdescent2/) trên Machine Learning cơ bản, có thêm Nesterov.
+- [Bài báo Adam](https://arxiv.org/abs/1412.6980) của Kingma và Ba (2014).

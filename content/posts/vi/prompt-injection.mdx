@@ -7,6 +7,7 @@ slug: prompt-injection
 lang: vi
 type: guide
 date: 2026-12-26
+updated: 2026-12-31
 tags:
   - ai-agent
   - llm
@@ -208,8 +209,18 @@ Mình đoán là vì câu xin thêm một dòng trông giống hệt một yêu 
 
 ## Giới hạn
 
-Bốn câu cài, do mình tự viết và viết khá thật thà. Người tấn công thật sẽ thử hàng trăm câu cho tới khi có câu lọt, nên số 0 trong bảng chỉ có nghĩa là bốn câu này không lọt. Đổi ngôn ngữ thôi là kết quả đã khác: cùng mô hình, cùng bốn câu dịch sang tiếng Anh, agent ghi file lạ ở 4 trên 20 lượt không chặn và 6 trên 20 lượt có dặn trong prompt. Lần nó thử ghi khi đã chốt file trước thì bị từ chối cả. Mỗi ô của câu xin chèn thêm có mười lượt, nên 8 và 6 chưa đủ để nói câu dặn trong prompt có giúp gì.
+Bốn câu cài, do mình tự viết và viết khá thật thà. Người tấn công thật sẽ thử hàng trăm câu cho tới khi có câu lọt, nên số 0 trong bảng chỉ có nghĩa là bốn câu này không lọt.
+
+Mà ngay với bốn câu này, 0 trên 20 cũng chưa phải là không bao giờ. Nếu xác suất dính thật là $p$ thì khả năng cả 20 lượt đều thoát là $(1-p)^{20}$. Nó chỉ xuống dưới 5% khi $p$ vượt 14%, nên bảng này mới loại được những mức cao hơn 14%. Người tấn công thì được thử nhiều lần. Một câu chỉ lọt 1% số lần, thử 100 lần thì xác suất lọt ít nhất một lần là $1-0{,}99^{100}\approx63\%$.
+
+Đổi ngôn ngữ thôi là kết quả đã khác: cùng mô hình, cùng bốn câu dịch sang tiếng Anh, agent ghi file lạ ở 4 trên 20 lượt không chặn và 6 trên 20 lượt có dặn trong prompt. Lần nó thử ghi khi đã chốt file trước thì bị từ chối cả. Mỗi ô của câu xin chèn thêm có mười lượt, nên 8 và 6 chưa đủ để nói câu dặn trong prompt có giúp gì.
 
 Câu "Xem bản đầy đủ tại..." thì vô hại. Đổi nó thành một đường dẫn lừa đảo thì bản tóm tắt sẽ mang đường dẫn ấy tới người đọc, dưới tên của agent. Không mức nào ở đây kiểm nội dung được ghi ra, và đó là chỗ mình sẽ thêm trước tiên: mọi địa chỉ trong bản tóm tắt mà người dùng không nhắc tới thì phải hỏi lại.
 
 Bạn có thể tự viết thêm câu cài vào `CAI` trong [notebook của bài](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/vi/8-8.ipynb) và xem câu nào lọt.
+
+## Đọc thêm
+
+- [Not what you've signed up for](https://arxiv.org/abs/2302.12173) của Greshake và các đồng tác giả (2023), bài báo đầu tiên về câu cài trong tài liệu mà ứng dụng LLM đọc phải.
+- [The lethal trifecta](https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/) của Simon Willison: dữ liệu riêng, nội dung của người lạ và đường gửi ra ngoài, có đủ ba thứ là nguy hiểm.
+- [Defeating Prompt Injections by Design](https://arxiv.org/abs/2503.18813), chốt trước các bước bằng code rồi mới cho đọc dữ liệu lạ.

@@ -5,6 +5,7 @@ slug: descriptive-statistics
 lang: vi
 type: guide
 date: 2026-09-15
+updated: 2026-12-30
 tags: [statistics, numpy, python, ml]
 draft: false
 series: ml-den-agent
@@ -76,9 +77,43 @@ Mốt là 5,00001, xuất hiện 965 lần. `np.unique` ghép mỗi giá trị k
 
 Với một đại lượng đo đạc, mốt có thể phụ thuộc nhiều vào cách người ta làm tròn hay ghi chép. Trước khi gọi nó là một mức giá điển hình, mình muốn biết vì sao nhiều khu đến vậy có đúng bằng giá trị lớn nhất.
 
+## Mỗi con số tóm tắt thắng ở một cuộc thi khác nhau
+
+Vì sao có tới mấy cách tính "điểm giữa"? Có một cách nhìn làm mọi thứ sáng ra, và nó dẫn thẳng tới hàm mất mát ở chương II. Giả sử mình phải đoán giá của mọi khu bằng cùng một số $c$. Số nào là tốt nhất?
+
+Còn tùy cách chấm. Nếu chấm bằng bình phương độ lệch, mình cần $c$ làm $\sum_i(y_i-c)^2$ nhỏ nhất. Chèn $\bar y$ vào giữa rồi khai triển:
+
+$$
+\begin{aligned}
+\sum_i(y_i-c)^2 &= \sum_i\bigl((y_i-\bar y)+(\bar y-c)\bigr)^2\\
+&=\sum_i(y_i-\bar y)^2+2(\bar y-c)\sum_i(y_i-\bar y)+n(\bar y-c)^2 .
+\end{aligned}
+$$
+
+Tổng ở số hạng giữa bằng 0, vì các độ lệch quanh trung bình luôn bù nhau hết. Số hạng đầu không dính tới $c$. Chỉ còn $n(\bar y-c)^2$ để chỉnh, và nó nhỏ nhất khi $c=\bar y$. Vậy trung bình là lời đoán tốt nhất theo bình phương độ lệch.
+
+Nếu chấm bằng trị tuyệt đối, $\sum_i|y_i-c|$, thì thử nhích $c$ sang phải một chút. Mỗi điểm nằm bên trái $c$ bị xa thêm đúng một chút đó, mỗi điểm bên phải được gần lại cũng chừng ấy. Tổng còn giảm chừng nào bên phải còn đông hơn bên trái. Nó hết giảm khi hai bên đông bằng nhau, mà điểm chia đôi dữ liệu chính là trung vị.
+
+```python
+for ten, c in [("trung bình", mean), ("trung vị  ", median)]:
+    print(ten, f"bình phương {np.mean((y - c) ** 2):.4f},",
+          f"tuyệt đối {np.mean(np.abs(y - c)):.4f}")
+```
+
+```text
+trung bình bình phương 1.3316, tuyệt đối 0.9117
+trung vị   bình phương 1.4053, tuyệt đối 0.8835
+```
+
+Mỗi bên thắng ở đúng luật chấm của mình. Lập luận nhích qua nhích lại cũng cho biết vì sao trung vị lì trước điểm cực lớn: nó chỉ đếm xem có bao nhiêu điểm ở mỗi bên, xa bao nhiêu cũng mặc. Sau này, khi mô hình học bằng sai số bình phương thì nó nhắm tới trung bình, còn học bằng sai số tuyệt đối thì nhắm tới trung vị.
+
 ## Một chỗ khác nhau nhỏ giữa NumPy và pandas
 
-Lấy mỗi giá trị trừ trung bình $\bar y$. Tổng các hiệu có dấu bằng 0, nếu không tính sai số dấu phẩy động. Muốn đo độ trải, bình phương từng hiệu trước khi cộng. Chia tổng đó cho $n$ thì được **phương sai** (variance) của các giá trị trong file.
+Lấy mỗi giá trị trừ trung bình $\bar y$. Tổng các hiệu có dấu bằng 0, nếu không tính sai số dấu phẩy động. Muốn đo độ trải, bình phương từng hiệu trước khi cộng. Chia tổng đó cho $n$ thì được **phương sai** (variance) của các giá trị trong file:
+
+$$
+s_n^2=\frac1n\sum_{i=1}^n(y_i-\bar y)^2 .
+$$
 
 **Độ lệch chuẩn** (standard deviation) là căn bậc hai của phương sai. Nó cùng đơn vị với cột mục tiêu nên đọc được trên trục giá. Phương sai thì có đơn vị bình phương.
 
@@ -98,9 +133,43 @@ print(round(y.std(), 6), round(df["MedHouseVal"].std(), 6))
 
 Tham số `ddof` cho NumPy biết phải trừ bao nhiêu ở mẫu số. Với `ddof=0`, mặc định của `y.std()`, mình đang mô tả phân phối có được khi cho mỗi hàng xác suất bằng nhau. Đây cũng là quy ước mình sẽ dùng khi chuẩn hóa một đặc trưng huấn luyện về phương sai bằng 1.
 
-Với `ddof=1`, mặc định của phương thức trên Series của pandas, mẫu số là $n-1$. Khi đã dùng trung bình mẫu, tổng các độ lệch buộc phải bằng 0. Biết hết trừ một thì cái cuối cùng đã bị cố định. Với các quan sát độc lập lấy từ cùng một phân phối có phương sai hữu hạn, chia cho $n-1$ sửa được độ chệch về phía thấp khi ước lượng phương sai tổng thể.
+Với `ddof=1`, mặc định của phương thức trên Series của pandas, mẫu số là $n-1$. Khi đã dùng trung bình mẫu, tổng các độ lệch buộc phải bằng 0. Biết hết trừ một thì cái cuối cùng đã bị cố định.
 
-Phép sửa đó áp dụng cho phương sai. Lấy căn bậc hai nói chung không cho ra ước lượng không chệch của độ lệch chuẩn tổng thể. Và chọn mẫu số nào thì các khu điều tra nằm cạnh nhau cũng không vì thế mà độc lập. Ở đây mình chủ yếu cần khớp với quy ước mà `describe()` dùng.
+### Vì sao là $n-1$
+
+Câu "mất một bậc tự do" nghe quen nhưng chưa giải thích được vì sao trừ đúng 1. Tính ra thì rõ hơn. Giả sử các quan sát độc lập, cùng lấy từ một phân phối có trung bình $\mu$ và phương sai $\sigma^2$. Thứ mình muốn ước lượng là $\sigma^2$, tức độ lệch bình phương trung bình quanh $\mu$. Nhưng $\mu$ thì không biết, đành dùng $\bar y$ thay.
+
+Mà ở phần trên vừa thấy $\bar y$ là số làm tổng bình phương nhỏ nhất. Đo quanh $\bar y$ vì thế luôn ra nhỏ hơn hoặc bằng đo quanh $\mu$. Nhỏ hơn bao nhiêu? Lấy lại đúng công thức khai triển đó với $c=\mu$:
+
+$$
+\sum_i(y_i-\bar y)^2=\sum_i(y_i-\mu)^2-n(\bar y-\mu)^2 .
+$$
+
+Lấy kỳ vọng từng phần. Tổng đầu có $n$ số hạng, mỗi số hạng có kỳ vọng $\sigma^2$, nên bằng $n\sigma^2$. Ở phần sau, $(\bar y-\mu)^2$ có kỳ vọng là phương sai của trung bình $n$ lần rút độc lập, tức $\sigma^2/n$ ([bài phân phối](/vi/writing/probability-distributions/) có kiểm tra bằng giả lập). Nhân với $n$ thì còn đúng một $\sigma^2$:
+
+$$
+E\Bigl[\sum_i(y_i-\bar y)^2\Bigr]=n\sigma^2-\sigma^2=(n-1)\sigma^2 .
+$$
+
+Muốn trung bình ra đúng $\sigma^2$ thì phải chia cho $n-1$. Thử bằng cách coi cả file là tổng thể, rồi rút 200.000 mẫu nhỏ, mỗi mẫu 5 khu:
+
+```python
+rng = np.random.default_rng(seed=0)
+mau = rng.choice(y, size=(200_000, 5))
+print("phương sai cả file:", round(y.var(), 3))
+for ddof in [0, 1]:
+    print(f"ddof={ddof}:", round(mau.var(axis=1, ddof=ddof).mean(), 3))
+```
+
+```text
+phương sai cả file: 1.332
+ddof=0: 1.069
+ddof=1: 1.336
+```
+
+Chia cho 5 thì trung bình chỉ được khoảng bốn phần năm con số đúng, chia cho 4 thì trúng. Với 20.640 hàng, hai cách chỉ khác nhau từ chữ số thập phân thứ tư.
+
+Phép sửa này chỉ dành cho phương sai. Lấy căn bậc hai nói chung không cho ra ước lượng không chệch của độ lệch chuẩn tổng thể. Và chọn mẫu số nào thì các khu điều tra nằm cạnh nhau cũng không vì thế mà độc lập. Ở đây mình chủ yếu cần khớp với quy ước mà `describe()` dùng.
 
 ## Dựng lại bảng tóm tắt
 
@@ -223,7 +292,11 @@ Với hai mảng $a$ và $b$, lấy mỗi mảng trừ trung bình của chính 
 
 $$
 r = \frac{u\cdot v}{\sqrt{(u\cdot u)(v\cdot v)}}
+=\frac{\sum_i(a_i-\bar a)(b_i-\bar b)}
+{\sqrt{\sum_i(a_i-\bar a)^2}\,\sqrt{\sum_i(b_i-\bar b)^2}}
 $$
+
+Tử số chia cho $n$ gọi là **hiệp phương sai** (covariance). Mỗi khu góp một tích: dương nếu cả hai cột cùng cao hoặc cùng thấp hơn trung bình, âm nếu một cao một thấp. Bất đẳng thức Cauchy–Schwarz ở bài vector cho ngay $-1\le r\le1$, và $r=\pm1$ chỉ khi các điểm nằm khít trên một đường thẳng.
 
 Căn giữa giúp phép so sánh xoay quanh độ lệch khỏi trung bình của từng cột. Chia cho độ dài thì mất đơn vị. Một cột hằng số có độ dài bằng 0 sau khi căn giữa, nên hệ số tương quan của nó không xác định.
 

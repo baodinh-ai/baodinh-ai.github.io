@@ -7,6 +7,7 @@ slug: choosing-the-next-token
 lang: vi
 type: guide
 date: 2026-11-30
+updated: 2026-12-31
 tags:
   - llm
   - nlp
@@ -69,6 +70,23 @@ Sau "Hà Nội là thủ đô của nước", năm token đã chiếm hết 90% 
 - **Top-p** giữ vừa đủ token để tổng xác suất đạt $p$. Chỗ chắc thì còn vài token, chỗ phân vân thì còn vài trăm.
 - **Min-p** bỏ những token có xác suất nhỏ hơn một phần nào đó của token đứng đầu.
 
+Thử với năm token có xác suất 0,50; 0,25; 0,15; 0,07; 0,03.
+
+| Cách | Còn lại | Sau khi chia lại |
+| --- | --- | --- |
+| $T=0{,}5$ | cả năm | 0,73; 0,18; 0,07; 0,01; 0,00 |
+| top-k với $k=2$ | hai | 0,67; 0,33 |
+| top-p với $p=0{,}8$ | ba, vì $0{,}50+0{,}25$ chưa đủ | 0,56; 0,28; 0,17 |
+| min-p 0,1 | bốn, bỏ dưới $0{,}1\times0{,}50$ | 0,52; 0,26; 0,15; 0,07 |
+
+Dòng đầu tính được từ chính các xác suất: chia điểm số cho $T$ rồi lấy softmax thì cũng bằng nâng xác suất lên lũy thừa $1/T$ rồi chia lại cho tổng,
+
+$$
+p_i^{(T)}=\frac{e^{z_i/T}}{\sum_je^{z_j/T}}=\frac{p_i^{1/T}}{\sum_jp_j^{1/T}} .
+$$
+
+Với $T=0{,}5$ là bình phương từng số. Các cách còn lại giữ một tập $S$ rồi chia cho tổng xác suất của $S$.
+
 ```python
 def chon(z, T=1.0, top_k=0, top_p=1.0, min_p=0.0):
     if T == 0:                          # luôn lấy cao nhất
@@ -127,7 +145,7 @@ Bản greedy đọc trôi nhất nhưng cứ quanh quẩn với chiếc xe hơi.
 
 ## Đếm
 
-Đọc ba đoạn thì dễ bị ấn tượng nhất thời. Mình cho mỗi cách viết 20 đoạn từ bốn câu mở (greedy chỉ có bốn, vì chạy lại cũng ra y như cũ), rồi đo hai thứ: bao nhiêu cụm bốn token đã xuất hiện trước đó trong cùng đoạn, và trung bình mỗi token được chọn có xác suất bao nhiêu.
+Đọc ba đoạn thì dễ bị ấn tượng nhất thời. Mình cho mỗi cách viết 20 đoạn từ bốn câu mở (greedy chỉ có bốn, vì chạy lại cũng ra y như cũ), rồi đo hai thứ: bao nhiêu cụm bốn token đã xuất hiện trước đó trong cùng đoạn, và trung bình mỗi token được chọn có xác suất bao nhiêu. Trung bình ở đây là trung bình nhân, $\exp\bigl(\frac1n\sum_t\log p_t\bigr)$, tức là nghịch đảo của perplexity.
 
 ```python
 def lap(ids, n=4):         # tỷ lệ cụm n token đã gặp rồi
@@ -166,6 +184,8 @@ Greedy lặp nhiều nhất, 24%. Chuyện này tự nuôi nó: một cụm vừ
 
 Ở đầu kia, $T = 1$ gần như không lặp nhưng token trung bình chỉ có xác suất 4%. Mỗi token hiếm thì vô hại. Nhưng có hơn 150 nghìn token, phần đuôi cộng lại không nhỏ, và chỉ cần trúng một token lạc quẻ là cả đoạn sau phải viết tiếp theo nó. Ba cách cắt đuôi đều nâng con số này lên ít nhất gấp đôi mà vẫn ít lặp hơn $T = 0{,}7$.
 
+Có một chuyện dễ hiểu nhầm về greedy: nó không tìm ra câu có xác suất cao nhất. Giả sử token đầu có hai lựa chọn, 0,6 và 0,4. Sau lựa chọn thứ nhất, token tốt nhất chỉ được 0,5, còn sau lựa chọn thứ hai được 0,9. Greedy đi đường $0{,}6\times0{,}5=0{,}30$, trong khi đường kia được $0{,}4\times0{,}9=0{,}36$. Beam search giữ lại vài đường cùng lúc để tránh việc này. Nó hợp với dịch máy, còn khi viết tự do thì câu có xác suất cao nhất thường lại là câu lặp.
+
 Bảng này không nói cách nào hay nhất. Hỏi đáp hay viết code thì mình để nhiệt độ thấp, viết truyện thì cao hơn, và để top-p quanh 0,9 cho đỡ những cú trượt.
 
 ## Nhiệt độ 0 có luôn ra cùng một kết quả?
@@ -190,10 +210,16 @@ lệch lớn nhất: 0.0000
 khác nhau từ token: 84
 ```
 
-Ở token đầu tiên hai lần cho điểm số giống hệt nhau. Tới token thứ 84 thì hai bài viết rẽ sang hai hướng. Tính một câu và tính tám câu đi qua các phép nhân ma trận chia khối khác nhau, thứ tự cộng khác nhau, nên lệch ở những chữ số cuối. Bình thường chẳng sao, nhưng khi hai token đứng đầu gần bằng nhau thì chừng đó đủ để đổi ngôi.
+Ở token đầu tiên hai lần cho điểm số giống hệt nhau. Tới token thứ 84 thì hai bài viết rẽ sang hai hướng. Tính một câu và tính tám câu đi qua các phép nhân ma trận chia khối khác nhau, thứ tự cộng khác nhau, nên lệch ở những chữ số cuối. Phép cộng trong máy không có tính kết hợp: gõ `(0.1 + 0.2) + 0.3 == 0.1 + (0.2 + 0.3)` vào Python thì được `False`. Bình thường chẳng sao, nhưng khi hai token đứng đầu gần bằng nhau thì chừng đó đủ để đổi ngôi.
 
 Một dịch vụ chạy câu hỏi của bạn chung lượt với câu hỏi của người khác cũng vậy. Đặt nhiệt độ bằng 0 thì bớt ngẫu nhiên đi nhiều, chứ không bảo đảm lần nào cũng như nhau.
 
 ## Giới hạn
 
 Tỷ lệ lặp và xác suất trung bình đều không đo được một đoạn văn có hay không. Muốn biết thì phải đọc, hoặc giao cho nó một việc chấm được đúng sai, như ở [bài về prompt](/vi/writing/prompting/).
+
+## Đọc thêm
+
+- [The Curious Case of Neural Text Degeneration](https://arxiv.org/abs/1904.09751) của Holtzman và các đồng tác giả (2019), nơi top-p ra đời, có phân tích vì sao văn bản xác suất cao lại dở.
+- [How to generate text](https://huggingface.co/blog/how-to-generate) trên blog Hugging Face, có cả beam search.
+- [Bài báo về min-p](https://arxiv.org/abs/2407.01082).

@@ -5,6 +5,7 @@ slug: agent-loop
 lang: en
 type: guide
 date: 2026-12-17
+updated: 2026-12-31
 tags: [ai-agent, llm]
 draft: false
 series: ml-den-agent
@@ -258,13 +259,29 @@ step  prompt  read new  written  read (s)  write (s)
 
 The answer is the same, though the model took a different route and wrote two programs instead of one. Most likely the rounding comes out a little differently without the cache, and one changed word is enough to send it down another path.
 
-Look at the reading column. It grows with every step, from half a second to 1.25, and in a conversation of several dozen steps that would add up. In a run this short it hardly matters: writing took 14 seconds with the cache and 18 without, against 1 and 4 for reading. Most of that writing is the model copying out the post's whole program, from the first `import` on, in order to change `n = 20` to `n = 500`.
+Look at the reading column. It grows with every step, from half a second to 1.25, and in a conversation of several dozen steps that would add up. If the opening is $s$ tokens long and every step adds $a$, step $k$ reads $s+(k-1)a$ tokens. Without a cache, $n$ steps read
+
+$$
+\sum_{k=1}^{n}\bigl(s+(k-1)a\bigr)=ns+a\,\frac{n(n-1)}2
+$$
+
+in total, which grows with the square of the number of steps. With a cache each token is read once, $s+(n-1)a$ in total. In this run $s=509$ and $a$ is about 290. Fifty steps like these would read about 380 thousand tokens without a cache and 15 thousand with one.
+
+In a run this short it hardly matters: writing took 14 seconds with the cache and 18 without, against 1 and 4 for reading. Most of that writing is the model copying out the post's whole program, from the first `import` on, in order to change `n = 20` to `n = 500`.
 
 Agents have a reputation for being slow because they keep rereading the conversation. This one is slow because it copies.
 
 ## Guessing what gets copied next
 
 Copying is predictable. If the last few tokens match some earlier spot in the conversation, whatever came next there will probably come next here too. llama.cpp has an option that does exactly this: it takes the following stretch as a draft and has the model check all of it in one pass. From the first token the model disagrees with, the draft is thrown away. The model still decides every token, so this saves time without lowering the quality of what gets written.
+
+Checking the whole stretch in one pass works because of the mask. Feed in $k$ drafted tokens and the model returns probabilities at all $k$ positions, each of which only sees the tokens before it. At every position a token is drawn as usual and compared with the draft. If they match, go on. If not, keep the drawn token and drop the rest of the draft. If each drafted token matches with probability $\alpha$, one pass produces on average
+
+$$
+1+\alpha+\alpha^2+\dots+\alpha^k=\frac{1-\alpha^{k+1}}{1-\alpha}
+$$
+
+tokens. With $\alpha=0.95$ and $k=16$ that's almost 12 instead of 1.
 
 I restarted the server with one more flag, `--spec-type ngram-simple`, and ran the same task.
 
@@ -297,3 +314,10 @@ The 500-house task always takes about the same steps in the same order. If that 
 This agent remembers nothing between two runs, and the longer the conversation gets, the more it has to drag along. It also believes every word a tool returns.
 
 And one good run doesn't say much. The [next post](/en/writing/evaluating-agents/) gives it twelve tasks, three times each, and grades them.
+
+## Further reading
+
+- [ReAct](https://arxiv.org/abs/2210.03629) by Yao and coauthors (2022), the loop of thinking, acting and looking at the result.
+- [Building Effective AI Agents](https://www.anthropic.com/engineering/building-effective-agents) on Anthropic's blog, on when to use a loop and when not to.
+- [Fast Inference from Transformers via Speculative Decoding](https://arxiv.org/abs/2211.17192), with the proof for drafts written by a smaller model.
+- [Prompt lookup decoding](https://github.com/apoorvumang/prompt-lookup-decoding), which copies its drafts from the prompt, as in this post.

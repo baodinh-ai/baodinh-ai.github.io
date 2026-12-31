@@ -7,6 +7,7 @@ slug: dropout-and-weight-decay
 lang: vi
 type: guide
 date: 2026-11-08
+updated: 2026-12-31
 tags:
   - deep-learning
   - ml
@@ -136,11 +137,28 @@ tensor([[0., 2., 0., 0., 0., 2., 0., 2.],
 
 <Visual id="tat-ngau-nhien" />
 
-Bước nào cũng thiếu mất vài nơ-ron, nên không nơ-ron nào được phép dựa hẳn vào một nơ-ron khác. Lúc dùng thật thì bật hết. Phép chia cho $1 - p$ giữ cho trung bình không đổi, để lớp sau không thấy khác biệt giữa hai chế độ. Vì hai chế độ khác nhau nên ở đây cũng phải nhớ gọi `m.eval()`, giống [BatchNorm](/vi/writing/batch-and-layer-normalization/).
+Bước nào cũng thiếu mất vài nơ-ron, nên không nơ-ron nào được phép dựa hẳn vào một nơ-ron khác. Lúc dùng thật thì bật hết. Phép chia cho $1 - p$ giữ cho trung bình không đổi, để lớp sau không thấy khác biệt giữa hai chế độ. Gọi $h$ là giá trị của nơ-ron và $r$ là số ngẫu nhiên bằng 1 với xác suất $1-p$, bằng 0 với xác suất $p$. Khi đó
+
+$$
+\tilde h=\frac{r\,h}{1-p},\qquad
+\mathbb E[\tilde h]=\frac{(1-p)\cdot h+p\cdot0}{1-p}=h .
+$$
+
+Trung bình thì giữ nguyên, còn phương sai thì có thêm: $\mathbb E[\tilde h^2]=\frac{h^2}{1-p}$, nên $\operatorname{Var}(\tilde h)=\frac{p}{1-p}h^2$. Với $p=0{,}5$, độ lệch chuẩn của phần nhiễu bằng đúng $|h|$. Nơ-ron nào càng lớn tiếng thì càng bị nhiễu nặng, và mạng muốn đoán ổn định thì phải chia việc cho nhiều nơ-ron.
+
+Có một cách nhìn khác. Mỗi cách tắt là một mạng con. Lớp ẩn 256 nơ-ron có $2^{256}$ mạng con, tất cả dùng chung trọng số, và mỗi bước train sửa một mạng con bốc ngẫu nhiên. Lúc dùng thật, bật hết là cách xấp xỉ rẻ tiền cho việc lấy trung bình của chúng, giống tinh thần của [bagging](/vi/writing/bagging/). Vì hai chế độ khác nhau nên ở đây cũng phải nhớ gọi `m.eval()`, giống [BatchNorm](/vi/writing/batch-and-layer-normalization/).
 
 ## Weight decay và ảnh bị dịch
 
-**Weight decay** kéo mọi trọng số về gần 0 một chút sau mỗi bước. Ý tưởng giống [Ridge](/vi/writing/regularization-ridge-lasso-elastic-net/): mô hình chỉ được dùng hệ số lớn khi thật sự đáng. Trong PyTorch, nó là một tham số của `AdamW`.
+**Weight decay** kéo mọi trọng số về gần 0 một chút sau mỗi bước. Ý tưởng giống [Ridge](/vi/writing/regularization-ridge-lasso-elastic-net/): mô hình chỉ được dùng hệ số lớn khi thật sự đáng. Cộng vào loss phần phạt $\frac\lambda2\lVert w\rVert^2$ thì gradient có thêm $\lambda w$, và một bước SGD trở thành
+
+$$
+w\leftarrow w-\eta\,(g+\lambda w)=(1-\eta\lambda)\,w-\eta\,g .
+$$
+
+Trước khi đi theo $g$, mỗi trọng số bị co lại một chút, vì vậy mới có tên "weight decay".
+
+Với [Adam](/vi/writing/momentum-and-adam/) thì hai cách viết này không còn như nhau. Nếu cộng $\lambda w$ vào gradient, nó cũng bị chia cho $\sqrt{\hat s}$, nên trọng số nào có gradient lớn lại bị kéo về ít hơn. `AdamW` tách riêng ra: nhân $w$ với $1-\eta\lambda$ trước, rồi mới đi bước Adam. Mình dùng $\eta=0{,}001$ và $\lambda=3$, mỗi bước co 0,3%. Qua 800 bước, một trọng số không được gradient nào giữ lại chỉ còn $0{,}997^{800}\approx9\%$.
 
 Cách thứ ba là **tăng cường dữ liệu** (data augmentation): cho mạng xem những bản hơi khác của chính các ảnh đang có. Mình chỉ dịch ảnh đi tối đa một điểm.
 
@@ -202,3 +220,8 @@ Năm nghìn ảnh, không dùng cách nào ở trên, đã hơn tất cả. Nế
 Các mức như `p=0.5` hay `weight_decay=3` là mình chọn sau vài lần thử nhanh, và với mạng khác thì phải thử lại. Còn một cách đơn giản nữa mà mình chưa dùng: dừng train ở khoảng vòng 10, khi loss trên tập validation bắt đầu tăng. Cách đó gọi là early stopping, và nó gần như miễn phí.
 
 Ngoài dữ liệu, còn một thứ nữa có thể thay đổi là cấu trúc của mạng. Mạng ở đây phải nhìn thấy ảnh lệch thì mới biết về ảnh lệch. [Bài sau](/vi/writing/convolution/) đưa thẳng hiểu biết đó vào trong một lớp.
+
+## Đọc thêm
+
+- [Bài báo Dropout](https://jmlr.org/papers/v15/srivastava14a.html) của Srivastava và các đồng tác giả (2014).
+- [Decoupled Weight Decay Regularization](https://arxiv.org/abs/1711.05101) của Loshchilov và Hutter (2017), bài báo về AdamW, phân tích kỹ khác biệt với phạt L2.

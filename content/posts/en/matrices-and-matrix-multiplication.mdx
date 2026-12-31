@@ -5,6 +5,7 @@ slug: matrices-and-matrix-multiplication
 lang: en
 type: guide
 date: 2026-09-10
+updated: 2026-12-30
 tags: [linear-algebra, numpy, math]
 draft: false
 series: ml-den-agent
@@ -54,6 +55,14 @@ $$
 
 The inside dimensions have to agree. They tell us how many products to add for one entry of the result. The outside dimensions give the shape we'll get back.
 
+Written out in full, the entry of $AB$ in row $i$ and column $j$ is the dot product of row $i$ of $A$ with column $j$ of $B$:
+
+$$
+(AB)_{ij} = \sum_{k} A_{ik}B_{kj} .
+$$
+
+The index $k$ runs over the inside dimension. Nearly every property of matrix multiplication comes out of this one line.
+
 ```python
 W = np.column_stack([w, [0.04, 0.2]])
 offsets = np.array([b, 0.3])
@@ -77,11 +86,40 @@ The first column of the predicted prices matches the original result. To find th
 
 Labeling the axes in words helps when two dimensions happen to have the same size. Here `W` is square. We could accidentally use its rows for the competing sets of weights and the multiplication would still run. Checking a single entry by hand catches a mistake that checking the shape alone would miss.
 
+## Reading the product by columns
+
+Up to now I've read $Xw$ by rows, with one dot product per house. The same calculation can be read by columns. Call the area column $x_{(1)}$ and the room column $x_{(2)}$. Then
+
+$$
+Xw = w_1\,x_{(1)} + w_2\,x_{(2)} .
+$$
+
+Check it on the three houses, before adding the intercept:
+
+$$
+0.05\begin{bmatrix}75\\85\\60\end{bmatrix}
++0.1\begin{bmatrix}3\\4\\2\end{bmatrix}
+=\begin{bmatrix}4.05\\4.65\\3.2\end{bmatrix}.
+$$
+
+Add 0.4 and we have the three predictions from the start of the post. This reading answers a different question: with the data we have, which predictions can the model produce at all? Only the vectors we can build from the columns of $X$. That set is called the **column space**. Adding a column gives the model one more direction to move in, as long as the new column can't already be built from the old ones. We'll come back to this at the end.
+
 ## Transposing a table
 
 The transpose $X^\top$, written `X.T`, exchanges rows and columns. Now the first row contains all the areas. In $X^\top X$, the top left entry is the dot product of the area column with itself. The entry to its right is the sum of area times room count over the houses.
 
 In general $X^\top X$ has shape $d \times d$. If we reverse the order, $XX^\top$ has shape $n \times n$ and compares pairs of houses. This distinction comes up in the normal equation for linear regression. We'll need a system with one equation per coefficient, so it's the first product we'll see there.
+
+One rule about transposes will come up constantly. Transposing a product reverses the order. Write out the entry in row $i$ and column $j$ to see it:
+
+$$
+\bigl((AB)^\top\bigr)_{ij} = (AB)_{ji}
+= \sum_k A_{jk}B_{ki}
+= \sum_k (B^\top)_{ik}(A^\top)_{kj}
+= (B^\top A^\top)_{ij}.
+$$
+
+So $(AB)^\top = B^\top A^\top$. Applied to $X^\top X$, this gives $(X^\top X)^\top = X^\top X$, so that matrix is always symmetric.
 
 > [!NOTE] A vector with one axis
 > Transposing `w` leaves its shape at `(2,)`. There's no second axis to exchange with the first. Use `w[:, None]` for a column of shape `(2, 1)` or `w[None, :]` for a row of shape `(1, 2)`.
@@ -152,7 +190,7 @@ print(R @ S @ square[0], S @ R @ square[0])
 [0. 2.] [0.  0.5]
 ```
 
-For one point stored as a column $p$, the rotation is $Rp$. Here each point occupies a row of `square`. Transposing the equation gives $(Rp)^\top = p^\top R^\top$. That's why the code multiplies on the right by `R.T`. Dropping the transpose would rotate this square clockwise.
+For one point stored as a column $p$, the rotation is $Rp$. Here each point occupies a row of `square`. By the transpose rule above, $(Rp)^\top = p^\top R^\top$. That's why the code multiplies on the right by `R.T`. Dropping the transpose would rotate this square clockwise.
 
 ```chart
 type: scatter
@@ -350,6 +388,17 @@ caption: "The dots trace the edges between the computed corners. Rotation moves 
 
 The last line of output applies both operations to the first corner. Read the products from right to left. Scaling first takes $(1,0)$ to $(2,0)$, which rotates to $(0,2)$. Rotating first puts the point on the vertical axis, where scaling cuts its distance from the origin in half. Even when both products are legal, their order matters.
 
+Multiplying two matrices therefore means combining two transformations into one. Here are both orders by hand:
+
+$$
+RS=\begin{bmatrix}0&-1\\1&0\end{bmatrix}\begin{bmatrix}2&0\\0&0.5\end{bmatrix}
+=\begin{bmatrix}0&-0.5\\2&0\end{bmatrix},
+\qquad
+SR=\begin{bmatrix}0&-2\\0.5&0\end{bmatrix}.
+$$
+
+The results differ, so in general $AB\ne BA$. Parentheses, on the other hand, can go anywhere: $(RS)p = R(Sp)$. This associative property is more useful than it looks. If $X$ has a million rows, $X^\top(Xw)$ takes just two matrix-vector products, much cheaper than computing $(X^\top X)w$.
+
 ## Undoing a transformation
 
 The identity matrix $I$ has ones on the diagonal and zeros everywhere else. Each row picks out the matching coordinate unchanged. For a square matrix $A$, an inverse $A^{-1}$ undoes its action, so $A^{-1}A = AA^{-1} = I$.
@@ -378,7 +427,25 @@ True
 
 For this rotation the transpose is the inverse. For the scaling matrix, the inverse halves the horizontal coordinate and doubles the vertical one. Given the transformed corner, `solve` recovers the original by solving the linear equations directly. There's no need to form the inverse to do that.
 
-The last transformation throws away the vertical coordinate. Two distinct corners now land at each endpoint of a line segment. Given an endpoint, no calculation can tell which corner it came from. The matrix is **singular**. Its rank, the number of independent output directions, is only 1. A square matrix needs full rank to have an inverse.
+For a $2\times2$ matrix we can find the inverse ourselves. We need to solve $Ap=q$, that is
+
+$$
+\begin{aligned}
+a p_1 + b p_2 &= q_1,\\
+c p_1 + d p_2 &= q_2.
+\end{aligned}
+$$
+
+Multiply the first line by $d$ and the second by $b$, then subtract. The $p_2$ terms cancel and leave $(ad-bc)\,p_1 = dq_1-bq_2$. Eliminating $p_1$ the same way gives $(ad-bc)\,p_2 = aq_2-cq_1$. If $ad-bc\ne0$, divide both:
+
+$$
+\begin{bmatrix}a&b\\c&d\end{bmatrix}^{-1}
+=\frac{1}{ad-bc}\begin{bmatrix}d&-b\\-c&a\end{bmatrix}.
+$$
+
+The number $ad-bc$ is the **determinant**, written $\det A$. It has a geometric meaning too. Its absolute value tells us how many times larger the area of a shape becomes. The rotation has $\det R = 0\times0-(-1)\times1=1$ and leaves the square's area alone. The scaling has $\det S = 2\times0.5=1$. Doubling one side and halving the other leaves the area unchanged as well.
+
+The last transformation, `flat`, has determinant $1\times0-0\times0=0$. It squashes the square into a line segment with no area. The formula above would divide by zero, and there's no way around that, because this transformation throws away the vertical coordinate. Two distinct corners now land at each endpoint of a line segment. Given an endpoint, no calculation can tell which corner it came from. The matrix is **singular**. Its rank, the number of independent output directions, is only 1. A square matrix needs full rank to have an inverse.
 
 ## Two weights for the same information
 
@@ -403,8 +470,23 @@ Call the area $x$ and the two weights $w_1$ and $w_2$. The prediction is $xw_1 +
 
 In this example `duplicate` is rectangular, so asking for its ordinary inverse wouldn't make sense. Multiplying by its transpose in the order shown gives a square matrix with one row and column per weight. Even then the rank is only one. Making the matrix square didn't restore the missing information.
 
+The precise name for this is **linear dependence**. The columns of $X$ are linearly dependent if some nonzero vector $v$ gives $Xv=0$. Here $v=(2,-1)$ does it: twice the first column minus the second is zero. If no such $v$ exists, the columns are **linearly independent** and the rank equals the number of columns.
+
+We can now prove what the code just showed, that $X^\top X$ is no better off than $X$. Suppose $X^\top Xv=0$. Multiply on the left by $v^\top$:
+
+$$
+0 = v^\top X^\top X v = (Xv)^\top(Xv) = \|Xv\|_2^2 .
+$$
+
+A zero length means $Xv=0$. So $X^\top X$ sends exactly the same vectors to zero as $X$ does. In other words, $X^\top X$ is invertible if and only if the columns of $X$ are linearly independent. That's the condition for linear regression to have a unique solution.
+
 We could add more houses and the ambiguity would persist as long as the second column kept that exact relationship to the first. Dropping either copy would leave one weight to estimate. Adding a genuinely different measurement such as the room count would change the model we can fit.
 
 ## Limits
 
 The duplicate column was exact. When two features are almost identical, the matrix can still be invertible, yet a small change in the data can cause a large change in the fitted weights. The post on the normal equation in chapter II will compare ways to solve that problem. In chapter V, `X @ W + offsets` will compute the outputs of a neural network layer.
+
+## Further reading
+
+- [Mathematics for Machine Learning](https://mml-book.github.io/) by Deisenroth, Faisal and Ong, chapter 2, for more on rank, column space and systems of equations.
+- The [Essence of Linear Algebra](https://www.3blue1brown.com/topics/linear-algebra) video series by 3Blue1Brown, to watch matrix multiplication move.

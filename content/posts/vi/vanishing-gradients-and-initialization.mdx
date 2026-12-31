@@ -7,6 +7,7 @@ slug: vanishing-gradients-and-initialization
 lang: vi
 type: guide
 date: 2026-11-05
+updated: 2026-12-31
 tags:
   - deep-learning
   - optimization
@@ -122,7 +123,13 @@ sigmoid 10 lớp: 10.0%
 
 Có mười loại quần áo, nên 10% là đoán bừa.
 
-Con số bốn lần có lý do. [Lan truyền ngược](/vi/writing/backpropagation/) nhân thêm đạo hàm của hàm kích hoạt ở mỗi lớp, và đạo hàm của sigmoid lớn nhất cũng chỉ bằng 0,25. Phần còn lại là phép nhân với ma trận trọng số. Ở đây ma trận 100 × 100 với độ lệch chuẩn 0,1 giữ độ lớn gần như không đổi, nên mỗi lớp còn lại khoảng một phần tư. Hiện tượng này gọi là **gradient tiêu biến** (vanishing gradient).
+Con số bốn lần có lý do. [Lan truyền ngược](/vi/writing/backpropagation/) qua một lớp là nhân với ma trận trọng số rồi nhân với đạo hàm của hàm kích hoạt:
+
+$$
+D^{(l-1)}=\bigl(D^{(l)}\,W^{(l)\top}\bigr)\odot\sigma'\bigl(Z^{(l-1)}\bigr).
+$$
+
+Đạo hàm của sigmoid là $\sigma'(z)=\sigma(z)(1-\sigma(z))$. Tích của hai số có tổng bằng 1 lớn nhất khi cả hai bằng $\frac12$, nên $\sigma'$ lớn nhất cũng chỉ bằng 0,25. Phần còn lại là phép nhân với ma trận trọng số. Ở đây ma trận 100 × 100 với độ lệch chuẩn 0,1 giữ độ lớn gần như không đổi, nên mỗi lớp còn lại khoảng một phần tư. Từ lớp 10 về lớp 1 là chín lần như vậy, mà $4^9\approx260{.}000$, gần với tỉ số $1{,}3\cdot10^{-3}/4{,}5\cdot10^{-9}\approx290{.}000$ đo được. Hiện tượng này gọi là **gradient tiêu biến** (vanishing gradient).
 
 ## Đổi hàm kích hoạt
 
@@ -152,13 +159,29 @@ std 0.3   : lớp 1 4.8e+00, lớp 5 8.8e+01, lớp 10 3.3e+03
 
 <Visual id="do-trai" />
 
-Trọng số ban đầu nhỏ một chút thì tín hiệu tắt dần, lớn một chút thì nó phình ra hàng nghìn lần. Chỉ chừng 0,14 là vừa. Có thể tính ra con số này. Một nơ-ron cộng $n$ số ngẫu nhiên, nên phương sai tăng lên $n\sigma^2$ lần. ReLU cắt mất nửa âm, tức là chia cho 2. Muốn độ lớn giữ nguyên qua mỗi lớp thì
+Trọng số ban đầu nhỏ một chút thì tín hiệu tắt dần, lớn một chút thì nó phình ra hàng nghìn lần. Chỉ chừng 0,14 là vừa. Có thể tính ra con số này.
+
+Một nơ-ron tính $z=\sum_{j=1}^{n}w_jh_j$, với các $w_j$ độc lập, trung bình 0, phương sai $\sigma^2$. Kỳ vọng của $z$ bằng 0. Khi bình phương lên, các tích chéo $w_iw_j$ có kỳ vọng 0 nên biến mất, chỉ còn
+
+$$
+\operatorname{Var}(z)=\sum_j\mathbb E[w_j^2]\,\mathbb E[h_j^2]=n\,\sigma^2\,\mathbb E[h^2].
+$$
+
+Mà $h=\max(z',0)$, với $z'$ là đầu ra của lớp trước, đối xứng quanh 0. ReLU xóa nửa âm và giữ nguyên nửa dương, nên $\mathbb E[h^2]=\frac12\mathbb E[z'^2]=\frac12\operatorname{Var}(z')$. Ghép lại, qua mỗi lớp
+
+$$
+\operatorname{Var}(z)=\tfrac12\,n\sigma^2\,\operatorname{Var}(z').
+$$
+
+Thử với std 0,05: hệ số là $\frac12\cdot100\cdot0{,}0025=0{,}125$, độ lệch chuẩn nhân với $\sqrt{0{,}125}\approx0{,}354$ mỗi lớp. Năm lớp thì còn $0{,}354^5\approx0{,}0055$, đưa $1{,}1\cdot10^{-2}$ ở lớp 5 xuống khoảng $6\cdot10^{-5}$ ở lớp 10, sát với số đo được. Muốn độ lớn giữ nguyên qua mỗi lớp thì
 
 $$
 \tfrac{1}{2}\, n \sigma^2 = 1 \quad\Rightarrow\quad \sigma = \sqrt{2 / n},
 $$
 
 và với $n = 100$ thì $\sigma \approx 0{,}141$. Đây là **khởi tạo He**. Với $\tanh$, hàm gần như đường thẳng quanh 0 nên không phải chia đôi, và công thức là $\sqrt{1/n}$, gọi là **khởi tạo Xavier**. Cả hai có sẵn trong PyTorch.
+
+Lập luận y hệt cho chiều đi ngược cũng ra cùng công thức, chỉ khác $n$ là số đầu ra của lớp thay vì số đầu vào. Khi hai số này khác nhau, Xavier dung hòa bằng cách lấy trung bình của chúng, $\sigma=\sqrt{2/(n_{\text{in}}+n_{\text{out}})}$.
 
 ```python
 def nho(std):
@@ -211,10 +234,15 @@ toàn số 0: đúng 10.0%
 mọi hàng giống nhau: True
 ```
 
-Toàn số 0 thì tín hiệu qua lớp ẩn bằng 0, và lớp đầu không nhận được gradient nào. Dùng một hằng số khác 0 thì vẫn có gradient, nhưng mọi nơ-ron trong lớp nhận đúng cùng một gradient, nên chúng mãi giống hệt nhau. Một trăm nơ-ron khi đó chỉ có giá trị như một. Trọng số ngẫu nhiên là để chúng bắt đầu khác nhau.
+Toàn số 0 thì tín hiệu qua lớp ẩn bằng 0, và lớp đầu không nhận được gradient nào. Dùng một hằng số khác 0 thì vẫn có gradient, nhưng mọi nơ-ron trong lớp nhận đúng cùng một gradient, nên chúng mãi giống hệt nhau. Một trăm nơ-ron khi đó chỉ có giá trị như một. Công thức ở bài trước cho thấy ngay lý do: gradient của $W_{jc}$ là $d_c\,h_j$, và nếu mọi nơ-ron có cùng trọng số vào và ra thì $d_c$ cũng như nhau với mọi $c$. Trọng số ngẫu nhiên là để chúng bắt đầu khác nhau.
 
 ## Giới hạn
 
 Công thức của He chỉ tính lúc khởi đầu. Sau vài trăm bước, trọng số đã khác đi và không còn gì bảo đảm tín hiệu giữ nguyên độ lớn. Mạng càng sâu thì khởi tạo tốt càng không đủ, và mười lớp ở đây cũng không hơn mạng một lớp ẩn trên cùng dữ liệu.
 
 [Bài sau](/vi/writing/batch-and-layer-normalization/) đưa luôn việc giữ độ lớn vào trong mạng: chuẩn hóa lại sau mỗi lớp, ở mỗi bước.
+
+## Đọc thêm
+
+- [Understanding the difficulty of training deep feedforward neural networks](https://proceedings.mlr.press/v9/glorot10a.html) của Xavier Glorot và Yoshua Bengio (2010), bài báo về khởi tạo Xavier.
+- [Delving Deep into Rectifiers](https://arxiv.org/abs/1502.01852) của Kaiming He và các đồng tác giả (2015), có phép tính cho ReLU ở trên theo cả hai chiều.

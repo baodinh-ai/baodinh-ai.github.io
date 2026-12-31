@@ -7,6 +7,7 @@ slug: semantic-search
 lang: vi
 type: guide
 date: 2026-11-27
+updated: 2026-12-31
 tags:
   - nlp
   - retrieval
@@ -46,7 +47,16 @@ $$
 L = -\frac{1}{n}\sum_{i=1}^{n} \log \frac{e^{\,q_i \cdot p_i / T}}{\sum_{j} e^{\,q_i \cdot p_j / T}} .
 $$
 
-Vẫn là [softmax với cross-entropy](/vi/writing/softmax-regression/), có cả nhiệt độ $T$. Hình 1 là bảng điểm đó, tính bằng một mô hình đã train xong trên năm bài của blog.
+Vẫn là [softmax với cross-entropy](/vi/writing/softmax-regression/), có cả nhiệt độ $T$. Loss này hay được gọi là **InfoNCE**, hoặc học đối chiếu (contrastive learning).
+
+Gradient cho thấy nó làm gì. Gọi $s_j=q_i\cdot p_j$ và $\pi_j$ là xác suất mà softmax gán cho đoạn $j$. Như ở bài softmax, đạo hàm theo điểm là xác suất trừ nhãn:
+
+$$
+\frac{\partial L_i}{\partial s_i}=\frac{\pi_i-1}{T}\le0,\qquad
+\frac{\partial L_i}{\partial s_j}=\frac{\pi_j}{T}\ge0\quad(j\ne i).
+$$
+
+Bước gradient descent tăng điểm của cặp đúng và giảm điểm của mọi cặp sai. Đoạn sai nào đang giống câu hỏi nhất thì bị đẩy ra mạnh nhất. $T$ nhỏ càng dồn lực vào những đoạn khó đó. Hình 1 là bảng điểm đó, tính bằng một mô hình đã train xong trên năm bài của blog.
 
 <Visual id="khop-cau-hoi" />
 
@@ -98,7 +108,7 @@ print(P.shape)
 torch.Size([1043, 384])
 ```
 
-Khoảng một phút trên CPU, và chỉ phải làm một lần. Mỗi vector đã được chuẩn hóa về độ dài 1, nên [tích vô hướng](/vi/writing/vectors-and-dot-products/) cũng là cosine. Tìm kiếm chỉ còn là một phép nhân ma trận.
+Khoảng một phút trên CPU, và chỉ phải làm một lần. Vector của câu là trung bình các vector chữ, $v=\frac{\sum_tm_th_t}{\sum_tm_t}$, với $m_t$ bằng 1 ở chữ thật và 0 ở phần đệm. Mỗi vector đã được chuẩn hóa về độ dài 1, nên [tích vô hướng](/vi/writing/vectors-and-dot-products/) cũng là cosine. Tìm kiếm chỉ còn là một phép nhân ma trận.
 
 ```python
 def tim(hoi, k=2):
@@ -129,7 +139,15 @@ Bản đồ trên dùng t-SNE để ép 384 chiều xuống hai. Mô hình khôn
 
 Hai ví dụ đẹp thì chưa chứng minh được gì. Mình viết [20 câu hỏi](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/semantic-search/cau_hoi.tsv) theo kiểu người chưa biết thuật ngữ, ghi sẵn bài nào trả lời được, rồi đếm xem bao nhiêu câu có bài đúng trong ba đoạn đầu.
 
-Đối thủ là TF-IDF: đếm số từ trùng nhau, từ càng hiếm thì càng nặng điểm.
+Con số này gọi là hit rate ở $k=3$.
+
+Đối thủ là TF-IDF: đếm số từ trùng nhau, từ càng hiếm thì càng nặng điểm. Với từ $w$ xuất hiện $c$ lần trong đoạn, và có mặt trong $n_w$ trên tổng số $n$ đoạn, bản của scikit-learn dùng ở đây cho nó số điểm
+
+$$
+(1+\log c)\left(\log\frac{1+n}{1+n_w}+1\right),
+$$
+
+rồi chia vector của cả đoạn cho độ dài của nó. Phần đầu tăng chậm theo số lần lặp lại. Phần sau nhỏ với những từ đoạn nào cũng có như "là", "của".
 
 ```python
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -172,7 +190,13 @@ Mình cứ tưởng cách tìm theo nghĩa sẽ thắng rõ, nhưng nó thua m�
 
 ## Gộp hai cách
 
-Hai cách sai ở những câu khác nhau, nên gộp lại thì có lợi. Điểm của chúng không cùng thang, vì vậy mình chỉ dùng thứ hạng: đoạn nào đứng cao ở cả hai danh sách thì được ưu tiên. Con số 60 là mức quen dùng, để hạng nhất không át hết các hạng sau.
+Hai cách sai ở những câu khác nhau, nên gộp lại thì có lợi. Điểm của chúng không cùng thang, vì vậy mình chỉ dùng thứ hạng: đoạn nào đứng cao ở cả hai danh sách thì được ưu tiên. Mỗi đoạn được cộng
+
+$$
+\frac{1}{60+r_A}+\frac{1}{60+r_B},
+$$
+
+với $r_A$, $r_B$ là thứ hạng của nó trong hai danh sách, bắt đầu từ 0. Con số 60 là mức quen dùng, để hạng nhất không át hết các hạng sau. Chẳng hạn một đoạn đứng đầu danh sách này nhưng thứ 20 ở danh sách kia được $\frac1{60}+\frac1{80}\approx0{,}0292$, thua một đoạn đứng thứ 5 ở cả hai, $\frac2{65}\approx0{,}0308$.
 
 ```python
 def hang(S):                              # đứng đầu là 0
@@ -248,3 +272,9 @@ tim("Attention là gì?", k=1)
 Blog này không có bài nào về phở, nhưng điểm vẫn được 0,821, không thấp hơn câu hỏi thật bao nhiêu. Điểm của mô hình này dồn hết vào một khoảng hẹp, nên khó đặt ra một ngưỡng để nó biết nói "không có".
 
 Và nó chỉ đưa đúng đoạn văn, còn đọc rồi rút ra câu trả lời vẫn là việc của mình. Đưa các đoạn tìm được cho một mô hình ngôn ngữ đọc rồi trả lời thì gọi là RAG. Chương VII sẽ làm việc đó, sau khi xem một LLM được train thế nào.
+
+## Đọc thêm
+
+- [Sentence-BERT](https://arxiv.org/abs/1908.10084) của Reimers và Gurevych (2019), về chuyện lấy trung bình BERT kém ra sao và cách train lại.
+- [Bài báo E5](https://arxiv.org/abs/2212.03533), họ của mô hình dùng ở đây.
+- [HNSW](https://arxiv.org/abs/1603.09320) của Malkov và Yashunin, cách tìm gần đúng khi có hàng triệu đoạn và không thể so hết từng cái.

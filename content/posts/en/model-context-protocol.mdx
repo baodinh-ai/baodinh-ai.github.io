@@ -5,6 +5,7 @@ slug: model-context-protocol
 lang: en
 type: note
 date: 2026-12-24
+updated: 2026-12-31
 tags: [ai-agent, llm]
 draft: false
 series: ml-den-agent
@@ -24,7 +25,7 @@ visuals:
     caption: 'Figure 1. On the left, everything that had to cross the wire before the first tool call in the old version. On the right, the new one.'
 ---
 
-The agent in this chapter has three tools, and they are three Python functions living in the same program. To use them from another app I'd have to copy the code over. **MCP** (Model Context Protocol) is a shared convention that saves the copying: the tools live in a program of their own, and anything that speaks the convention can call them.
+The agent in this chapter has three tools, and they are three Python functions living in the same program. To use them from another app I'd have to copy the code over. **MCP** (Model Context Protocol) is a shared convention that saves the copying: the tools live in a program of their own, and anything that speaks the convention can call them. Connecting $M$ apps to $N$ sets of tools one pair at a time takes $M\times N$ pieces of glue. With a shared convention each side is written once, $M+N$. For 5 and 20 that's 25 instead of 100.
 
 The tutorials I read all start by installing a library, and from then on nothing on the wire is visible. I wrote a server by hand to look at it.
 
@@ -250,7 +251,7 @@ no tools: 13 tokens
 50 tools: 3791 more tokens
 ```
 
-The first 200 tokens or so explain how to call a tool, and that's paid once. After that every tool adds about 70 tokens, even though my descriptions are one sentence long. Plug in a few servers with 50 tools between them and the model reads almost 3,800 tokens before it gets to the question, more than twice the whole conversation for the [500-house task](/en/writing/agent-loop/).
+The first 200 tokens or so explain how to call a tool, and that's paid once. After that every tool adds about 70 tokens, even though my descriptions are one sentence long. So $n$ tools cost about $200+70n$ tokens, and they sit in the prompt of every step. The [KV cache](/en/writing/kv-cache/) saves computing them again, but they still take up room. Plug in a few servers with 50 tools between them and the model reads almost 3,800 tokens before it gets to the question, more than twice the whole conversation for the [500-house task](/en/writing/agent-loop/).
 
 ## Limits
 
@@ -259,3 +260,7 @@ This server only has tools. MCP also defines documents to read, prompt templates
 The server also trusts whatever it receives, because I wrote the client. The other direction worries me more: whatever a tool returns goes straight into the model's conversation, and that text may have been written by a stranger. The [next post](/en/writing/prompt-injection/) tries exactly that.
 
 The server and the client are in the [notebook for this post](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/en/8-7.ipynb).
+
+## Further reading
+
+- [The MCP specification, version 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28).

@@ -5,6 +5,7 @@ slug: implementing-gradient-descent-from-scratch
 lang: en
 type: guide
 date: 2026-09-25
+updated: 2026-12-30
 tags: [ml, optimization, numpy]
 draft: false
 series: ml-den-agent
@@ -14,6 +15,13 @@ translationOf: tu-cai-dat-gradient-descent
 related:
   - machine-learning-with-linear-regression
   - derivatives-and-gradients
+visuals:
+  - kind: image
+    id: two-descents
+    src: /images/posts/tu-cai-dat-gradient-descent/two-descents.svg
+    srcDark: /images/posts/tu-cai-dat-gradient-descent/two-descents-dark.svg
+    alt: 'On the left, the contours are flat ellipses and the path zigzags between the two walls, still some way from the center after 12 steps. On the right, the contours are circles and the path goes straight to the center.'
+    caption: 'Twelve steps of gradient descent on two quadratic functions. The curvature ratio is 15 on the left and 1 on the right. The raw data in this post has a ratio of 85,000, too flat to draw.'
 ---
 
 In the [linear regression post](/en/writing/machine-learning-with-linear-regression/), NumPy found $w$ and $b$ for 20 houses with `np.linalg.lstsq`, which solves for them directly. A neural network has no such formula. It learns by taking small steps in whatever direction makes the loss go down, and that algorithm is **gradient descent**. In this post I write it by hand for the same house-price problem, so there's a known answer to compare against.
@@ -26,7 +34,16 @@ $$
 w \leftarrow w - \eta \frac{\partial \text{MSE}}{\partial w}, \qquad b \leftarrow b - \eta \frac{\partial \text{MSE}}{\partial b}
 $$
 
-The number $\eta$ ("eta") is the **learning rate**, and it sets how long each step is. That post also showed that a correct gradient says nothing about how far to go. Most of this post is about that number.
+The number $\eta$ ("eta") is the **learning rate**, and it sets how long each step is.
+
+Why does going against the gradient have to lead downhill? Collect $w,b$ in a vector $\theta$ and write the first-order Taylor expansion with the step $\Delta=-\eta\nabla L$:
+
+$$
+L(\theta+\Delta)\approx L(\theta)+\nabla L\cdot\Delta
+=L(\theta)-\eta\,\|\nabla L\|^2 .
+$$
+
+A squared length can't be negative, so the loss keeps falling as long as the gradient isn't zero. But the $\approx$ can only be trusted when $\Delta$ is small. Go too far and the second-order terms we dropped make themselves felt. The formula gives the direction and leaves the distance open, and most of this post is about that open part.
 
 The two partial derivatives come straight from the previous post:
 
@@ -270,7 +287,75 @@ The learning rate of 0.1 that worked well before now pushes the MSE to $10^{20}$
 
 Lowering $\eta$ to 0.0001 stops the divergence, and $w$ gets close to 0.05 within a few steps. But $b$ hardly moves: 0.0016 after 100 steps, and still 0.4675 after 100,000 steps against a target of 0.5707.
 
-This time the contours aren't circles but very flat ellipses. The curvature along the steepest direction is about 85,000 times the curvature along the flattest one. The learning rate has to be small enough not to fly off along the steep direction, here below about 0.000137. With steps that small, there's almost no progress along the flat direction, which is nearly the $b$ axis. Standardizing turns that ellipse into a circle, so one learning rate works for both parameters.
+Both of these oddities, the point where it diverges and how slow it gets, can be computed in advance.
+
+### What one step does to the offset
+
+Put the area column and the column of ones into a matrix $X$. The gradient is $\nabla L(\theta)=-\frac2nX^\top(y-X\theta)$. Let $\theta^*$ be the best point, where $X^\top(y-X\theta^*)=0$, and let $\Delta=\theta-\theta^*$ be the current offset. Substitute $\theta=\theta^*+\Delta$ into the gradient and the $\theta^*$ part cancels:
+
+$$
+\nabla L(\theta)=\frac2nX^\top X\,\Delta=H\Delta,
+\qquad H=\frac2nX^\top X .
+$$
+
+$H$ is the Hessian from the [derivatives post](/en/writing/derivatives-and-gradients/), which records the curvature of the MSE. One step of gradient descent turns the offset into
+
+$$
+\Delta\leftarrow\Delta-\eta H\Delta=(I-\eta H)\,\Delta .
+$$
+
+This is the version of the factor $1-2\eta$ for more dimensions. $H$ is symmetric, so it has perpendicular [eigenvectors](/en/writing/eigenvectors-and-eigenvalues/). Write $\Delta$ along those directions and each one evolves by itself, without affecting the others. Along the direction with eigenvalue $\lambda_j$, every step multiplies the offset by
+
+$$
+1-\eta\lambda_j .
+$$
+
+To converge, every factor has to be smaller than 1 in absolute value. The $\lambda_j$ are all positive, so the condition is $\eta\lambda_j<2$ for every $j$, and the most curved direction decides:
+
+$$
+\eta<\frac{2}{\lambda_{\max}} .
+$$
+
+```python
+X = np.column_stack([dien_tich, np.ones(n)])
+H = 2 / n * X.T @ X
+curv = np.linalg.eigvalsh(H)
+print(f"the two curvatures: {curv[0]:.3f} and {curv[1]:,.1f}")
+print(f"limit 2/λ_max = {2 / curv[1]:.6f}")
+print(f"curvature ratio = {curv[1] / curv[0]:,.0f}")
+
+for eta in [0.000136, 0.000138]:
+    theta = np.array([0.0, 0.0])
+    for _ in range(3000):
+        theta = theta - eta * grad_raw(theta)
+    print(f"eta = {eta}: MSE after 3,000 steps = {mse_raw(theta):.3g}")
+```
+
+```text
+the two curvatures: 0.171 and 14,579.8
+limit 2/λ_max = 0.000137
+curvature ratio = 85,306
+eta = 0.000136: MSE after 3,000 steps = 0.0961
+eta = 0.000138: MSE after 3,000 steps = 2.92e+32
+```
+
+The limit is 0.000137. At 0.000136 it converges and at 0.000138 it explodes. For the standardized data $H$ is $2I$, which puts the limit at 1 and agrees with the table above.
+
+### Why $b$ hardly moves
+
+The steepest direction holds the learning rate down, and the flattest direction has to live with the same number. With $\eta=0.0001$ and $\lambda_{\min}=0.171$, each step shrinks the offset along the flat direction by a factor of only $1-0.0000171$. After 100,000 steps:
+
+$$
+(1-0.0000171)^{100000}\approx e^{-1.71}\approx0.18 .
+$$
+
+There's still 18% of the way to go. The flat direction here nearly coincides with the $b$ axis, so $b$ has covered only 82% of 0.5707, or about 0.467. That's the number the code just printed.
+
+The ratio $\lambda_{\max}/\lambda_{\min}$ is the **condition number**. It tells us how hard the problem is for gradient descent: even with the best possible $\eta$, the number of steps needed grows in proportion to it. Here it's about 85,000. After standardizing, it's 1.
+
+<Visual id="two-descents" />
+
+The contours in the figure are ellipses, long in the flat direction and narrow in the steep one. The gradient is always perpendicular to a contour, so in a narrow valley it points at the opposite wall more than along the floor. With circles it points straight at the center. Standardizing the input is the cheapest way to turn the picture on the left into the one on the right.
 
 ## When to stop
 
@@ -302,3 +387,7 @@ The tolerance depends on the units. A gradient of $10^{-6}$ is small when prices
 This is the easiest case for gradient descent. The MSE of linear regression is convex with a single minimum, so any starting point ends up in the same place. A neural network's loss has many dips and flat regions, and the starting point matters.
 
 Each step here also uses all 20 houses to compute the gradient. That's fine for 20. With millions of examples, computing everything before taking one step is too slow, so each step uses a small batch of the data instead. That's [stochastic and mini-batch gradient descent](/en/writing/stochastic-and-mini-batch-gradient-descent/), which I try in the next post.
+
+## Further reading
+
+- [Why Momentum Really Works](https://distill.pub/2017/momentum/) by Gabriel Goh. It uses the same split into eigenvectors to explain momentum, with figures you can drag.

@@ -7,6 +7,7 @@ slug: structured-output
 lang: vi
 type: note
 date: 2026-12-11
+updated: 2026-12-31
 tags:
   - llm
   - python
@@ -164,7 +165,13 @@ Hai ví dụ làm được điều mà câu dặn không làm được. Dấu ``
 
 ## Chỉ cho chọn token hợp khuôn
 
-Mô hình viết từng token một, và [chọn token nào là việc của mình](/vi/writing/choosing-the-next-token/). Vậy ở mỗi bước chỉ cần bỏ qua những token làm hỏng khuôn.
+Mô hình viết từng token một, và [chọn token nào là việc của mình](/vi/writing/choosing-the-next-token/). Vậy ở mỗi bước chỉ cần bỏ qua những token làm hỏng khuôn. Gọi $u$ là phần đã viết và $\mathcal P$ là tập mọi đoạn đầu của các chuỗi đúng khuôn. Xác suất của token $i$ được sửa thành
+
+$$
+p'(i\mid u)=\frac{p(i\mid u)\,\mathbb 1[\,ui\in\mathcal P\,]}{\sum_jp(j\mid u)\,\mathbb 1[\,uj\in\mathcal P\,]} .
+$$
+
+Token không hợp lệ nhận 0, các token còn lại chia lại cho đủ 1, giống lúc cắt đuôi ở top-p. Vì $u$ luôn nằm trong $\mathcal P$ nên bao giờ cũng còn đường đi tiếp.
 
 Khuôn được viết thành một biểu thức chính quy. Thư viện `regex` có chế độ `partial`, cho biết một đoạn viết dở có còn cơ hội trở thành chuỗi đúng khuôn hay không.
 
@@ -238,6 +245,12 @@ Nhiều tin khác cũng đúng các chữ số nhưng tính theo triệu. Nếu 
 
 ## Giới hạn
 
-Thử từng token như ở đây đủ nhanh cho một khuôn nhỏ. Các thư viện như Outlines hay phần grammar của llama.cpp tính sẵn token nào hợp lệ ở mỗi trạng thái nên gần như không tốn thêm thời gian. Nhiều dịch vụ cũng nhận thẳng một JSON Schema.
+Thử từng token như ở đây đủ nhanh cho một khuôn nhỏ. Các thư viện như Outlines hay phần grammar của llama.cpp tính sẵn token nào hợp lệ ở mỗi trạng thái nên gần như không tốn thêm thời gian. Làm được vậy vì một biểu thức chính quy đổi được thành một máy hữu hạn trạng thái. Muốn biết token nào đi tiếp được thì chỉ cần biết đang đứng ở trạng thái nào, ví dụ "đã viết hai chữ số của giá", chứ không cần cả đoạn đã viết. Số trạng thái thì ít, nên lập bảng một lần là xong. JSON lồng nhau tùy ý thì phải dùng ngữ pháp có ngăn xếp để nhớ còn bao nhiêu ngoặc chưa đóng. Nhiều dịch vụ cũng nhận thẳng một JSON Schema.
 
 Khuôn bảo đảm chương trình đọc được câu trả lời, không bảo đảm câu trả lời đúng. Muốn đúng thì mô hình phải có chỗ để dựa vào. [Bài sau](/vi/writing/retrieval-augmented-generation/) đưa cho nó các bài blog này để đọc.
+
+## Đọc thêm
+
+- [Efficient Guided Generation for Large Language Models](https://arxiv.org/abs/2307.09702) của Willard và Louf (2023), ý tưởng đằng sau Outlines.
+- [Phần grammar của llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/grammars/README.md).
+- [Let Me Speak Freely?](https://arxiv.org/abs/2408.02442), đo xem ép khuôn làm mô hình suy luận kém đi bao nhiêu.

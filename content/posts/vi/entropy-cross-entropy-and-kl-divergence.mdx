@@ -5,6 +5,7 @@ slug: entropy-cross-entropy-and-kl-divergence
 lang: vi
 type: guide
 date: 2026-09-21
+updated: 2026-12-30
 tags: [probability, classification, math, numpy]
 draft: false
 series: ml-den-agent
@@ -24,6 +25,8 @@ Theo quy tắc này, kết quả được gán xác suất 1 mang lượng thôn
 
 Logarit cho mình một cách tiện để gộp các quan sát. Với hai biến cố độc lập có xác suất dương $a$ và $b$, xác suất xảy ra cả hai là $ab$. Lượng thông tin khi thấy cả hai là $-\log(ab)=-\log a-\log b$, tức là cộng hai điểm số lại được. Đây cũng chính là tính chất cho phép mình cộng các [log-likelihood](/vi/writing/maximum-likelihood-estimation/).
 
+Có hàm nào khác làm được vậy không? Nếu đòi điểm số phải liên tục, giảm khi xác suất tăng, và cộng được với các biến cố độc lập, tức $I(ab)=I(a)+I(b)$, thì chỉ có $-\log$ là thỏa mãn, còn cơ số thì chọn sao cũng được. Dấu trừ có mặt vì log của số nhỏ hơn 1 thì âm.
+
 ## Trước khi thấy kết quả
 
 Với một phân phối rời rạc $p$ có các xác suất $p_i$ đánh số theo kết quả $i$, **entropy** $H(p)$ là lượng thông tin kỳ vọng. Nhân lượng thông tin của mỗi kết quả với tần suất kỳ vọng gặp nó, rồi cộng lại.
@@ -41,6 +44,8 @@ Mình cũng tính **Gini impurity**, một thước đo mà cây quyết định
 $$
 G(p)=1-\sum_i p_i^2
 $$
+
+Với hai kết quả, $1-p^2-(1-p)^2$ rút gọn thành $2p(1-p)$: hai trường hợp khác nhau là "ngửa rồi sấp" và "sấp rồi ngửa".
 
 ```python
 import numpy as np
@@ -240,6 +245,26 @@ Hai dòng đầu so phép tính trực tiếp với hiệu của hai entropy. D�
 Từng số hạng trong tổng có thể âm. Chẳng hạn số hạng đầu âm vì $0{,}5/0{,}8$ nhỏ hơn 1. Nhưng nếu tính chính xác thì tổng luôn không âm. Một cách ngắn để thấy điều này là dùng bất đẳng thức $\log t\le t-1$ với $t>0$: đường thẳng bên phải tiếp xúc với logarit tại 1 và nằm trên nó ở mọi chỗ khác.
 
 Khi cả hai xác suất đều dương, áp bất đẳng thức với $t=q_i/p_i$ rồi nhân với $-p_i$. Mỗi số hạng của KL ít nhất bằng $p_i-q_i$. Cộng qua các phần tử dương của $p$ thì được ít nhất 0, vì các $p_i$ đó cộng lại bằng 1 còn các $q_i$ tương ứng cộng lại không quá 1. Khi hai phân phối trùng nhau, mọi log tỉ số đều bằng 0.
+
+Viết gọn cả lập luận thành một dòng, với tổng lấy trên các $p_i>0$:
+
+$$
+D_{\mathrm{KL}}(p\|q)=-\sum_i p_i\log\frac{q_i}{p_i}
+\ \ge\ -\sum_i p_i\left(\frac{q_i}{p_i}-1\right)
+=\sum_i p_i-\sum_i q_i\ \ge\ 0 .
+$$
+
+Dấu bằng chỉ có khi mọi tỉ số $q_i/p_i$ bằng 1, tức $q=p$. Kết quả này kéo theo hai chuyện dùng được ngay.
+
+Chuyện thứ nhất: phân phối nào khó đoán nhất? Lấy $q$ là phân phối đều trên $K$ kết quả, $q_i=1/K$. Khi đó $H(p,q)=\log K$ bất kể $p$ là gì, nên
+
+$$
+H(p)=\log K-D_{\mathrm{KL}}(p\|q)\le\log K .
+$$
+
+Entropy lớn nhất là $\log K$, đạt được khi mọi kết quả có khả năng như nhau. Với đồng xu là $\log2\approx0{,}693$, đúng đỉnh của đồ thị ở trên. Với mười chữ số là $\log10\approx2{,}303$, con số mình sẽ gặp ở bước 0 khi huấn luyện mô hình đọc chữ số.
+
+Chuyện thứ hai: vì $H(p,q)=H(p)+D_{\mathrm{KL}}(p\|q)$ mà $H(p)$ không dính gì tới mô hình, chỉnh mô hình để cross-entropy nhỏ nhất cũng là chỉnh để KL nhỏ nhất. Huấn luyện bằng cross-entropy là kéo $q$ lại gần $p$, và loss không thể xuống dưới $H(p)$ dù mô hình có tốt đến đâu.
 
 Hai kết quả cuối minh họa hai loại số 0 khác nhau. Một kết quả không có mặt trong $p$ thì bỏ qua được. `-0.0` in ra chỉ là số 0 mang dấu của dấu phẩy động. Còn nếu $p$ cho một kết quả trọng số dương mà $q$ loại hẳn nó, cái giá kỳ vọng là vô cùng. Kẹp xác suất về một giá trị dương nhỏ thì kết quả hữu hạn, nhưng điểm số cũng thay đổi theo.
 

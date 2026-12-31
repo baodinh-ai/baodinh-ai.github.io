@@ -5,6 +5,7 @@ slug: dropout-and-weight-decay
 lang: en
 type: guide
 date: 2026-11-08
+updated: 2026-12-31
 tags: [deep-learning, ml, evaluation]
 draft: false
 series: ml-den-agent
@@ -136,11 +137,28 @@ tensor([[0., 2., 0., 0., 0., 2., 0., 2.],
 
 <Visual id="random-off" />
 
-Some units are missing at every step, so no unit can rely entirely on another one. In actual use they are all on. Dividing by $1 - p$ keeps the average the same, so the next layer sees no difference between the two modes. Because there are two modes, you have to remember `m.eval()` here too, as with [BatchNorm](/en/writing/batch-and-layer-normalization/).
+Some units are missing at every step, so no unit can rely entirely on another one. In actual use they are all on. Dividing by $1 - p$ keeps the average the same, so the next layer sees no difference between the two modes. Let $h$ be the value of a unit and $r$ a random number that is 1 with probability $1-p$ and 0 with probability $p$. Then
+
+$$
+\tilde h=\frac{r\,h}{1-p},\qquad
+\mathbb E[\tilde h]=\frac{(1-p)\cdot h+p\cdot0}{1-p}=h .
+$$
+
+The mean stays the same, but there is extra variance: $\mathbb E[\tilde h^2]=\frac{h^2}{1-p}$, so $\operatorname{Var}(\tilde h)=\frac{p}{1-p}h^2$. With $p=0.5$, the standard deviation of the noise equals $|h|$. The louder a unit is, the noisier it gets, and a network that wants stable predictions has to spread the work over many units.
+
+There's another way to see it. Each pattern of switched-off units is a smaller network. A hidden layer of 256 units has $2^{256}$ of them, all sharing the same weights, and every training step updates one picked at random. Turning everything on in actual use is a cheap approximation to averaging them all, in the spirit of [bagging](/en/writing/bagging/). Because there are two modes, you have to remember `m.eval()` here too, as with [BatchNorm](/en/writing/batch-and-layer-normalization/).
 
 ## Weight decay and shifted images
 
-**Weight decay** pulls every weight slightly toward 0 after each step. The idea is the same as [Ridge](/en/writing/regularization-ridge-lasso-elastic-net/): the model may only use a large coefficient when it's worth it. In PyTorch it's a parameter of `AdamW`.
+**Weight decay** pulls every weight slightly toward 0 after each step. The idea is the same as [Ridge](/en/writing/regularization-ridge-lasso-elastic-net/): the model may only use a large coefficient when it's worth it. Add the penalty $\frac\lambda2\lVert w\rVert^2$ to the loss and the gradient gains a term $\lambda w$. One step of SGD becomes
+
+$$
+w\leftarrow w-\eta\,(g+\lambda w)=(1-\eta\lambda)\,w-\eta\,g .
+$$
+
+Before following $g$, every weight shrinks a little, which is where the name comes from.
+
+With [Adam](/en/writing/momentum-and-adam/) the two ways of writing it are no longer the same. If $\lambda w$ is added to the gradient, it also gets divided by $\sqrt{\hat s}$, so weights with large gradients are pulled back less. `AdamW` separates the two: it multiplies $w$ by $1-\eta\lambda$ first and then takes the Adam step. I use $\eta=0.001$ and $\lambda=3$, which shrinks weights by 0.3% per step. Over 800 steps, a weight that no gradient holds in place is left with $0.997^{800}\approx9\%$.
 
 The third method is **data augmentation**, which shows the network slightly different versions of the images it already has. I only shift them by at most one pixel.
 
@@ -206,3 +224,8 @@ Five thousand images with none of the above beat every one of them. If labeling 
 Settings like `p=0.5` and `weight_decay=3` came from a few quick trials, and another network would need its own. There's one more simple method I didn't use: stop training at around epoch 10, when the loss on the validation set starts to rise. It's called early stopping, and it costs almost nothing.
 
 Besides the data, the structure of the network can change too. The one here has to see shifted images to know about shifted images. The [next post](/en/writing/convolution/) builds that knowledge directly into a layer.
+
+## Further reading
+
+- [The Dropout paper](https://jmlr.org/papers/v15/srivastava14a.html) by Srivastava and coauthors (2014).
+- [Decoupled Weight Decay Regularization](https://arxiv.org/abs/1711.05101) by Loshchilov and Hutter (2017), the AdamW paper, with a careful look at how it differs from an L2 penalty.

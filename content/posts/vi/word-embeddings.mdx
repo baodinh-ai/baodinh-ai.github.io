@@ -7,6 +7,7 @@ slug: word-embeddings
 lang: vi
 type: guide
 date: 2026-11-17
+updated: 2026-12-31
 tags:
   - nlp
   - linear-algebra
@@ -113,6 +114,16 @@ $$
 \text{PMI}(a, b) = \log \frac{P(a, b)}{P(a)\,P(b)} .
 $$
 
+Thay xác suất bằng số đếm thì dễ tính hơn. Gọi $N$ là tổng số lượt, $C_{ab}$ là số lượt $a$ và $b$ gặp nhau, $C_a$ và $C_b$ là tổng của từng từ. Khi đó
+
+$$
+\text{PMI}(a,b)=\log\frac{C_{ab}/N}{(C_a/N)(C_b/N)}=\log\frac{C_{ab}\,N}{C_a\,C_b}.
+$$
+
+Lấy ví dụ với số tròn. Trong 10.000 lượt, "chó" có mặt 100 lượt và "nuôi" 50 lượt. Nếu chúng chẳng liên quan thì số lượt gặp nhau vào khoảng $100\times50/10{.}000=0{,}5$. Đếm được 10 lượt, tức là gấp 20 lần, và PMI là $\log20\approx3{,}0$. Độc lập với nhau thì tỉ số bằng 1 và PMI bằng 0.
+
+Công thức này có một tật: nó thổi phồng từ hiếm. Một từ chỉ gặp một lượt, tình cờ cạnh "chó", có tỉ số $1\times10{.}000/(100\times1)=100$. Lũy thừa 0,75 ở cột trong code dưới đây làm mẫu số của từ hiếm lớn lên một cách tương đối, nên bớt được chuyện đó.
+
 ```python
 hang = np.asarray(C.sum(axis=1)).ravel()
 cot = hang ** 0.75                        # bớt ưu ái từ hiếm
@@ -144,7 +155,9 @@ Hàng của "chó" và "mèo" gần như giống nhau. Hàng của "paris" và "
 
 ## Từ 12.000 cột còn 200
 
-Vector 12.000 chiều mà phần lớn bằng 0 thì cồng kềnh. SVD, họ hàng gần của [PCA](/vi/writing/principal-component-analysis/), rút bảng này còn 200 cột mà vẫn giữ những gì chung nhất.
+Vector 12.000 chiều mà phần lớn bằng 0 thì cồng kềnh. SVD, họ hàng gần của [PCA](/vi/writing/principal-component-analysis/), rút bảng này còn 200 cột mà vẫn giữ những gì chung nhất. Nó viết $P\approx U\Sigma V^\top$ với $U$ và $V$ chỉ có 200 cột, và trong mọi ma trận có hạng 200 thì đây là ma trận gần $P$ nhất tính theo tổng bình phương sai số.
+
+Chia đều $\Sigma$ cho hai bên, $E=U\Sigma^{1/2}$ và $F=V\Sigma^{1/2}$, thì $P\approx EF^\top$. Nghĩa là PMI của từ $a$ với từ $b$ xấp xỉ tích vô hướng của hàng $a$ trong $E$ và hàng $b$ trong $F$. Hai từ có hàng PMI giống nhau sẽ phải có hàng trong $E$ giống nhau.
 
 ```python
 from sklearn.utils.extmath import randomized_svd
@@ -211,7 +224,21 @@ Hai dòng cuối thì không đẹp như vậy. Ví dụ vua − nam + nữ rấ
 
 ## Còn word2vec?
 
-Tên hay được nhắc tới nhất là **word2vec** (2013). Nó không đếm trước, mà cho một mạng rất nhỏ tập đoán các từ xung quanh từ một từ cho trước, rồi lấy trọng số của mạng làm vector. Hai cách nghe khác nhau, nhưng năm 2014 Levy và Goldberg chỉ ra rằng word2vec đang ngầm phân tích một bảng PMI rất giống bảng ở trên. Mình chọn cách đếm vì nhìn thấy được từng bước.
+Tên hay được nhắc tới nhất là **word2vec** (2013). Nó không đếm trước, mà cho một mạng rất nhỏ tập đoán các từ xung quanh từ một từ cho trước, rồi lấy trọng số của mạng làm vector. Hai cách nghe khác nhau, nhưng năm 2014 Levy và Goldberg chỉ ra rằng word2vec đang ngầm phân tích một bảng PMI rất giống bảng ở trên.
+
+Chứng minh khá ngắn. Mỗi từ $a$ có vector $u_a$, mỗi từ xung quanh $b$ có vector $v_b$. Với mỗi cặp thật, word2vec bốc thêm $k$ từ ngẫu nhiên làm cặp giả, rồi train một [logistic regression](/vi/writing/logistic-regression/) phân biệt thật với giả, điểm số là $x=u_a\cdot v_b$. Cặp $(a,b)$ xuất hiện $C_{ab}$ lần với nhãn thật, và khoảng $k\,C_aC_b/N$ lần với nhãn giả. Phần loss của nó là
+
+$$
+-C_{ab}\log\sigma(x)-k\,\frac{C_aC_b}{N}\log\sigma(-x).
+$$
+
+Cho đạo hàm bằng 0 thì $\sigma(x)$ phải bằng tỉ lệ cặp thật trên tổng số cặp. Đổi ra logit, $x$ bằng log của số cặp thật chia số cặp giả:
+
+$$
+u_a\cdot v_b=\log\frac{C_{ab}\,N}{k\,C_aC_b}=\text{PMI}(a,b)-\log k .
+$$
+
+Vậy tích vô hướng mà word2vec học chính là PMI trừ đi một hằng số. Mình chọn cách đếm vì nhìn thấy được từng bước.
 
 ## Giới hạn
 
@@ -220,3 +247,9 @@ Vector phản ánh đúng thứ đã đọc, kể cả thói quen và định ki
 Vậy "đá" trong "đá bóng" ở đâu? Một phần nằm trong cụm "bóng đá" mình đã ghép, phần còn lại bị trung bình hóa mất. Mỗi từ chỉ có một vector, dù đứng trong câu nào. Đây là chỗ mà attention sẽ sửa.
 
 Trước khi tới đó, cần một bài toán để mô hình học cách dùng cả câu: [đoán chữ tiếp theo](/vi/writing/neural-language-models/).
+
+## Đọc thêm
+
+- [Speech and Language Processing](https://web.stanford.edu/~jurafsky/slp3/) của Jurafsky và Martin, chương về vector semantics, đọc miễn phí.
+- [Bài báo word2vec](https://arxiv.org/abs/1301.3781) của Mikolov và các đồng tác giả (2013).
+- [Neural Word Embedding as Implicit Matrix Factorization](https://papers.nips.cc/paper_files/paper/2014/hash/b78666971ceae55a8e87efb7cbfd9ad4-Abstract.html) của Levy và Goldberg (2014), chứng minh ở trên với đủ điều kiện.

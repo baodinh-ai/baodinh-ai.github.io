@@ -7,6 +7,7 @@ slug: evaluating-agents
 lang: vi
 type: guide
 date: 2026-12-18
+updated: 2026-12-31
 tags:
   - ai-agent
   - evaluation
@@ -171,6 +172,16 @@ Từ 29 xuống 26, mà không ai động vào gì. Seed cũng y như cũ, chỉ
 
 Bộ đề tiếng Anh thì nhảy chiều ngược lại, từ 29 lên 32. Nếu giữa hai lần chạy mình có sửa một chữ trong prompt, chắc mình đã tin là chữ ấy giúp được ba lượt.
 
+Mức nhảy này ước lượng được. Coi mỗi lượt của việc $t$ là một lần tung đồng xu với xác suất đúng $p_t$. Tổng điểm của ba lượt trên mười hai việc có phương sai
+
+$$
+\operatorname{Var}=\sum_{t=1}^{12}3\,p_t(1-p_t).
+$$
+
+Việc nào lúc nào cũng đúng hoặc lúc nào cũng hỏng thì góp 0, chỉ những việc lưng chừng mới làm điểm nhảy. Gộp hai lần chạy thì mỗi việc có sáu lượt để ước lượng $p_t$, và phương sai ra khoảng 3,7, tức là độ lệch chuẩn 1,9 lượt. Hiệu của hai lần chạy độc lập có phương sai gấp đôi, độ lệch chuẩn khoảng 2,7. Muốn tin ở mức 95% thì phải hơn kém chừng năm lượt.
+
+Đó mới là khi giữ nguyên mười hai việc này. Muốn nói agent làm được bao nhiêu phần trăm việc nói chung thì mẫu chỉ có mười hai, và chạy mỗi việc thêm bao nhiêu lần cũng không làm nó lớn lên.
+
 Vậy từ đây tới cuối chương, một thay đổi hơn kém ba lượt trên 36 thì mình coi như chưa thấy gì.
 
 ## Mô hình to hơn, nhỏ hơn
@@ -209,3 +220,9 @@ Mười hai việc này do mình viết, về code của chính mình, và đề
 [Notebook của bài](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/vi/8-3.ipynb) chạy lại được cả bộ ba mươi sáu lượt trên Colab.
 
 Bộ việc và máy chấm nằm trong [`viec.py`](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/vi/viec.py). [Bài sau](/vi/writing/designing-tools/) dùng chúng để xem sửa công cụ thì được gì.
+
+## Đọc thêm
+
+- [Adding Error Bars to Evals](https://arxiv.org/abs/2411.00640) của Evan Miller, cách tính sai số khi các câu hỏi đi theo nhóm.
+- [τ-bench](https://arxiv.org/abs/2406.12045), bộ đề đo xem agent làm đúng cả $k$ lần liên tiếp được bao nhiêu việc.
+- [SWE-bench](https://arxiv.org/abs/2310.06770), giao cho mô hình sửa lỗi thật trên GitHub và chấm bằng test.

@@ -5,6 +5,7 @@ slug: bagging
 lang: en
 type: guide
 date: 2026-10-13
+updated: 2026-12-30
 tags: [ml, ensemble, statistics]
 draft: false
 series: ml-den-agent
@@ -75,7 +76,15 @@ print(f"formula: {1 - (1 - 1 / 2000) ** 2000:.1%}")
 formula: 63.2%
 ```
 
-The first line is an example with 10 blocks: number 0 shows up three times, while 4, 7, and 9 are missing. The probability that a block is never drawn in $n$ tries is $(1 - 1/n)^n \approx e^{-1}$, so each sample contains only about 63% of the blocks.
+The first line is an example with 10 blocks: number 0 shows up three times, while 4, 7, and 9 are missing. Each draw misses a given block with probability $1-1/n$. The draws are independent, so the probability that it's missing from all $n$ is $(1-1/n)^n$. Take the log and use $\log(1-t)\approx-t$ for small $t$:
+
+$$
+\log\left(1-\tfrac1n\right)^n=n\log\left(1-\tfrac1n\right)\approx-1
+\quad\Longrightarrow\quad
+\left(1-\tfrac1n\right)^n\approx e^{-1}\approx0.368 .
+$$
+
+So each sample contains only about 63% of the blocks, however large the dataset is.
 
 Every sample like this produces a different tree. Averaging their predictions gives bagging, short for *bootstrap aggregating*.
 
@@ -141,11 +150,17 @@ caption: 'Figure 2. The first few dozen trees do almost all of the work. From ab
 
 Call the error of one tree on one block $e$. If the trees made completely independent errors, averaging $k$ of them would divide the error by $k$, and 200 trees would be almost perfect. Clearly they aren't.
 
-The trees are not independent, because they learn from samples of the same 2,000 blocks. Where the data lacks information, all of them are wrong in the same way. I measure this by multiplying the errors of each pair of trees and averaging. Let $v$ be the mean of $e^2$ within one tree and $c$ the mean of $e_a e_b$ between two different trees. Expanding the square of the average, the error of $k$ trees together is
+The trees are not independent, because they learn from samples of the same 2,000 blocks. Where the data lacks information, all of them are wrong in the same way. I measure this by multiplying the errors of each pair of trees and averaging. Let $v$ be the mean of $e^2$ within one tree and $c$ the mean of $e_a e_b$ between two different trees. The square of an average of $k$ errors has $k^2$ products. In $k$ of them a tree is multiplied by itself, and in $k(k-1)$ two different trees meet:
 
 $$
-\text{MSE}_k = c + \frac{v - c}{k} .
+\text{MSE}_k=\overline{\Bigl(\frac1k\sum_{a}e_a\Bigr)^2}
+=\frac{1}{k^2}\bigl[\,k\,v+k(k-1)\,c\,\bigr]
+= c + \frac{v - c}{k} .
 $$
+
+The bar is the average over the test blocks. With $k=1$ this gives $v$, the error of one tree.
+
+The formula also guarantees that averaging never loses to a tree picked at random. From $(e_a-e_b)^2\ge0$ we get $e_ae_b\le\frac12(e_a^2+e_b^2)$, and averaging both sides gives $c\le v$. So $\text{MSE}_k$ can only go down as $k$ grows.
 
 ```python
 residuals = preds - y_test
@@ -231,10 +246,27 @@ linear regression: one 0.533, hundred 0.535
 
 Unlimited trees gain the most, with the error cut by more than half. Trees of depth 3 gain less. Linear regression hardly changes. With 2,000 blocks, every sample gives nearly the same line, so $v$ and $c$ are almost equal and there is nothing to cancel.
 
-In the language of the [overfitting post](/en/writing/overfitting-train-validation-test/), bagging lowers variance and leaves bias alone. That's why it's used with deep trees that overfit badly on purpose: their bias is low, and bagging takes care of the variance.
+In the language of the [overfitting post](/en/writing/overfitting-train-validation-test/), bagging lowers variance and leaves bias alone. The bias part is easy to see. All the trees are grown the same way, so they have the same expected prediction, and an average of things with the same expectation still has that expectation.
+
+For the variance, suppose each tree has variance $\sigma^2$ and any two trees have correlation $\rho$, so their covariance is $\rho\sigma^2$. Counting $k$ products and $k(k-1)$ products as before:
+
+$$
+\operatorname{Var}\Bigl(\frac1k\sum_a\hat f_a\Bigr)
+=\frac{1}{k^2}\bigl[k\sigma^2+k(k-1)\rho\sigma^2\bigr]
+=\rho\sigma^2+\frac{1-\rho}{k}\,\sigma^2 .
+$$
+
+This is the version most books use, and it matches the one above: $v-c$ is $(1-\rho)\sigma^2$. The floor $c$ holds the three things averaging can't touch: the noise in the prices, the squared bias, and the shared part of the variance, $\rho\sigma^2$.
+
+That's why bagging is used with deep trees that overfit badly on purpose: their bias is low, and bagging takes care of the variance.
 
 ## Limits
 
 The first cost is that nobody can read the model anymore. A tree of depth 2 printed as a few lines. 200 trees with over a thousand leaves each don't.
 
 The second cost is in the formula itself. The error can't go below $c$ unless the trees become less alike. They are alike because every one of them finds the income column the most useful and asks about it first. The next post puts a restriction on that: at each branch, a tree may only look at a few columns drawn at random.
+
+## Further reading
+
+- [Bagging Predictors](https://link.springer.com/article/10.1007/BF00058655) by Leo Breiman (1996), the original paper, including why unstable models gain the most.
+- [An Introduction to Statistical Learning](https://www.statlearning.com/), chapter 5 on the bootstrap and chapter 8 on bagging.

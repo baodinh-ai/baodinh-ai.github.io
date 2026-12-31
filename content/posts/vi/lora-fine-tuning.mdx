@@ -7,6 +7,7 @@ slug: lora-fine-tuning
 lang: vi
 type: guide
 date: 2026-12-05
+updated: 2026-12-31
 tags:
   - llm
   - deep-learning
@@ -44,7 +45,7 @@ $B$ và $A$ là hai bảng rất mỏng. Bảng query của Qwen3 có 2048 × 10
 
 <Visual id="hai-bang-mong" />
 
-Con số 8 gọi là **hạng** (rank). Tích của hai bảng này cũng lớn bằng $W$, nhưng nó chỉ thay đổi được $W$ theo 8 hướng. Ý của LoRA là để làm quen một việc mới thì chừng đó hướng thường đã đủ.
+Con số 8 gọi là **hạng** (rank). Tích của hai bảng này cũng lớn bằng $W$, nhưng nó chỉ thay đổi được $W$ theo 8 hướng. Viết $BA=\sum_{i=1}^{8}b_ia_i^\top$, với $b_i$ là cột của $B$ và $a_i^\top$ là hàng của $A$, thì thấy: đầu vào $x$ được đo theo 8 hướng $a_i$, và mỗi số đo được trả ra theo một hướng $b_i$. Với bảng cỡ $m\times n$ và hạng $r$, số tham số là $r(m+n)$ thay vì $mn$. Ở bảng query là $8\times3072=24{.}576$, so với gần 2,1 triệu. Ý của LoRA là để làm quen một việc mới thì chừng đó hướng thường đã đủ.
 
 ```python title="lora.py"
 import torch
@@ -73,6 +74,15 @@ def gan_lora(m, ten=("q_proj", "v_proj"), r=8):
 
 `B` bắt đầu bằng 0 nên lúc mới gắn, phần cộng thêm bằng 0 và mô hình chưa đổi gì.
 
+Vậy sao không cho cả hai bằng 0? Gọi $G=\frac{\partial L}{\partial W'}$ là gradient của bảng đầy đủ. Theo [quy tắc chuỗi](/vi/writing/backpropagation/),
+
+$$
+\frac{\partial L}{\partial B}=s\,GA^\top,\qquad
+\frac{\partial L}{\partial A}=s\,B^\top G .
+$$
+
+$B=0$ thì gradient của $A$ bằng 0, nhưng gradient của $B$ thì không, nên bước đầu tiên $B$ nhúc nhích và từ bước hai cả hai cùng học. Nếu $A$ cũng bằng 0 thì cả hai gradient đều bằng 0 và không bao giờ có gì xảy ra.
+
 ```python
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -100,7 +110,7 @@ giống lúc chưa gắn: True
 học 1,146,880 trên 596,049,920 tham số (0.19%)
 ```
 
-Mình chỉ gắn vào query và value của 28 khối. 1,1 triệu tham số, hơn GPT nhỏ một chút.
+Mình chỉ gắn vào query và value của 28 khối. Mỗi khối có $24{.}576$ số ở query và $8\times(1024+1024)=16{.}384$ số ở value, nhân 28 là 1.146.880. Hơn GPT nhỏ một chút.
 
 ## Trước khi học
 
@@ -263,3 +273,9 @@ Nếu không gộp thì phần học thêm chỉ là một file 4,6 MB. Một m�
 Mình không thử nhiều hạng khác nhau, cũng không so với fine-tune cả mạng. Muốn nó bớt quên thì có thể trộn thêm văn thường vào lúc học, hoặc đơn giản là dừng sớm hơn.
 
 Học Kiều xong nó vẫn là một mô hình viết tiếp. Hỏi nó một câu thì nó cũng chỉ viết tiếp câu đó. [Bài sau](/vi/writing/from-base-model-to-assistant/) dùng lại đúng `lora.py` này để dạy nó trả lời.
+
+## Đọc thêm
+
+- [LoRA](https://arxiv.org/abs/2106.09685) của Hu và các đồng tác giả (2021).
+- [QLoRA](https://arxiv.org/abs/2305.14314) của Dettmers và các đồng tác giả (2023), gắn LoRA lên một mô hình đã nén còn 4 bit.
+- [LoRA Learns Less and Forgets Less](https://arxiv.org/abs/2405.09673), so LoRA với fine-tune cả mạng.

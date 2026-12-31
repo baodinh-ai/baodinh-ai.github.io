@@ -5,6 +5,7 @@ slug: retrieval-augmented-generation
 lang: en
 type: guide
 date: 2026-12-12
+updated: 2026-12-31
 tags: [llm, retrieval, nlp]
 draft: false
 series: ml-den-agent
@@ -151,6 +152,14 @@ for k in (1, 3, 5, 10):
 
 Three passages does best here. With one, the search misses six of the questions. With ten, the answer is among them every single time, and yet the score drops back to 18. For a small model, every extra passage is another place to get lost.
 
+The final number can be split into two parts. Let $R$ mean that the right passage was found:
+
+$$
+P(\text{right})=P(R)\,P(\text{right}\mid R)+P(\bar R)\,P(\text{right}\mid\bar R).
+$$
+
+The second part is close to 0, since the model hardly gets anything right without reading. So with three passages, $P(R)=\frac{22}{24}$ and the share read correctly when the passage is there is about $\frac{20}{22}\approx91\%$. With ten, $P(R)=1$ but the share read correctly is $\frac{18}{24}=75\%$. More passages only pay off when the first factor gains more than the second loses.
+
 The last column is about the questions this blog can't answer. One line in `RULES` tells the model to say so, and it does for 5 of the 6. The one that gets through is the capital of Australia. With three passages it ignores my instruction and answers from memory: Canberra, correct. With five it answers from memory again: Sydney.
 
 ## Where does it break?
@@ -183,3 +192,8 @@ Measuring the two halves separately took a few lines of code. Without it I'd onl
 The model doesn't say which passage an answer came from either. In real use I'd show the passages next to the answer, so readers can check.
 
 RAG has the model read the blog every time it's asked. It could also learn the blog by heart with LoRA. The [next post](/en/writing/fine-tuning-or-retrieval/) tries both on these same 24 questions.
+
+## Further reading
+
+- [Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks](https://arxiv.org/abs/2005.11401) by Lewis and coauthors (2020), where the name RAG comes from.
+- [Lost in the Middle](https://arxiv.org/abs/2307.03172) by Liu and coauthors (2023), on how models miss what sits in the middle of a long input.

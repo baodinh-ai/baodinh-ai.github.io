@@ -5,6 +5,7 @@ slug: cross-validation-and-regression-metrics
 lang: en
 type: guide
 date: 2026-09-30
+updated: 2026-12-30
 tags: [ml, evaluation, python]
 draft: false
 series: ml-den-agent
@@ -66,6 +67,16 @@ $$
 
 **MAE** is the average miss, ignoring its sign. **RMSE** is the square root of MSE, which brings it back to the units of the house value. **R²** compares the sum of squared errors with that of a model that guesses the mean $\bar{y}$ for every district. A perfect model gets 1, and one that only matches guessing the mean gets 0.
 
+Divide the numerator and denominator by $n$ to see that $R^2=1-\text{MSE}/s_y^2$. The variance $s_y^2$ is the MSE of guessing the mean, and the [statistics post](/en/writing/descriptive-statistics/) proved that no fixed guess does better. R² measures how much of that baseline error the model removes.
+
+The first two metrics are also tied together. Let $a_i=|y_i-\hat y_i|$. The variance of the $a_i$ can't be negative, and a variance is the mean of the squares minus the square of the mean, so
+
+$$
+0\le\frac1n\sum_i a_i^2-\Bigl(\frac1n\sum_i a_i\Bigr)^2=\text{RMSE}^2-\text{MAE}^2 .
+$$
+
+RMSE is never below MAE, and the two are equal only when every district misses by the same amount. The gap between them shows how uneven the errors are.
+
 ```python
 def mae(y, pred):
     return np.mean(np.abs(y - pred))
@@ -89,7 +100,7 @@ model         : MAE 0.542, RMSE 1.642, R² -1.026
 guess the mean: MAE 0.912, RMSE 1.154, R² 0.000
 ```
 
-Going by MAE, the model is off by about 54,000 dollars on average, much better than the 91,000 from guessing the mean. Going by RMSE and R², it's worse than guessing the mean. A negative R² isn't a bug. On the data it was fitted to, linear regression always has an R² between 0 and 1. On new data, nothing stops it at 0.
+Going by MAE, the model is off by about 54,000 dollars on average, much better than the 91,000 from guessing the mean. Going by RMSE and R², it's worse than guessing the mean. A negative R² isn't a bug. On the data it was fitted to, linear regression with an intercept always has an R² between 0 and 1. Setting every weight to 0 already matches guessing the mean, so the best solution can't be worse than that. New data comes with no such guarantee, and R² can fall below 0.
 
 ## A district worth minus 17 million dollars
 
@@ -150,7 +161,13 @@ The districts and the model stay the same, and the MAE runs from 0.354 to 0.745.
 
 ## Every district gets a turn
 
-**k-fold cross-validation** cuts the data into $k$ equal parts called folds. Each round holds out one fold for scoring and trains on the rest. After $k$ rounds, I average the $k$ scores.
+**k-fold cross-validation** cuts the data into $k$ equal parts called folds. Each round holds out one fold for scoring and trains on the rest. After $k$ rounds, I average the $k$ scores. With $F_j$ for fold $j$ and $\hat f^{(-j)}$ for the model trained without seeing it:
+
+$$
+\text{CV}=\frac1k\sum_{j=1}^{k}\frac{1}{|F_j|}\sum_{i\in F_j}\bigl|y_i-\hat f^{(-j)}(x_i)\bigr| .
+$$
+
+I score with MAE here. Squared error or R² would work just as well.
 
 <Visual id="five-folds" />
 
@@ -225,6 +242,8 @@ single split: typically off by 0.065
 ```
 
 These are median gaps. 5-fold lands closer to the true error, though not dramatically so. It reduces the luck in how I split the data. It can't change which 200 districts I happened to get. 10-fold does barely better and needs twice as many fits, so I stay with 5 folds from here on.
+
+Push $k$ up to the number of samples and each fold holds a single district, which is called **leave-one-out**. Every model then trains on 199 districts, nearly all the data, so the estimate is less pessimistic. With a small $k$, each model learns from less data than the final one will, and the score tends to come out a little worse than it should: 160 districts instead of 200 at $k=5$. The price of a larger $k$ is the number of fits, which is why people usually stop at 5 or 10.
 
 ## The order of the file
 

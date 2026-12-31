@@ -5,6 +5,7 @@ slug: end-to-end-tabular-project
 lang: en
 type: guide
 date: 2026-10-28
+updated: 2026-12-31
 tags: [ml, classification, evaluation, python]
 draft: false
 series: ml-den-agent
@@ -173,6 +174,34 @@ knowing only the month's rate: 0.783
 
 It gets 0.783, while the full models get 0.80. With a random split, every month appears in both the training and test sets, so a model only has to recognize the month from the `month` column and the economic indicators. In real use that doesn't help at all, because everyone on this month's list is in the same month.
 
+The definition of AUC in the [metrics post](/en/writing/classification-metrics/) makes this clearer. AUC is the share of pairs (one person who said yes, one who said no) that the model orders correctly. Split the pairs into two kinds, same month and different months, and let $w$ be the share of same-month pairs:
+
+$$
+\text{AUC}=w\,\text{AUC}_{\text{same}}+(1-w)\,\text{AUC}_{\text{diff}} .
+$$
+
+In real use only the first kind exists.
+
+```python
+p = boosting.fit(before_call.iloc[a], y[a])
+p = p.predict_proba(before_call.iloc[b])[:, 1]
+yes, no = y[b] == 1, y[b] == 0
+lead = p[yes][:, None] - p[no]
+right = (lead > 0) + 0.5 * (lead == 0)
+same = month[b][yes][:, None] == month[b][no]
+print(f"same month      : {same.mean():.1%} of pairs, "
+      f"ordered correctly {right[same].mean():.3f}")
+print(f"different months: {(~same).mean():.1%} of pairs, "
+      f"ordered correctly {right[~same].mean():.3f}")
+```
+
+```text
+same month      : 6.6% of pairs, ordered correctly 0.609
+different months: 93.4% of pairs, ordered correctly 0.816
+```
+
+More than 93% of the pairs come from different months, and that's where the model earns its score. Within a month it orders only 61% of the pairs correctly, not much better than a coin toss.
+
 ## Scoring it the way it will be used
 
 I change the way I score. Standing at the start of each month in 2009, I train on every earlier month and then rank this month's list. The AUC is computed within each month and averaged. A second number is closer to the job: in the top 20% of each list, how many people say yes. The year 2010 is put away, untouched.
@@ -335,6 +364,17 @@ caption: 'Figure 2. The model learned from months when few people said yes, so i
 
 With a fixed threshold, there would be months with almost no calls. But the order of the list doesn't need the probabilities to be right, and the number of calls is already limited by the staff. So the call center can start at the top and keep going until it runs out of time.
 
+[Bayes' rule](/en/writing/probability-and-bayes-rule/) shows when the two come apart. Write it as odds and take the log:
+
+$$
+\underbrace{\log\frac{P(\text{yes}\mid x)}{P(\text{no}\mid x)}}_{\text{logit}}
+=\log\frac{P(x\mid\text{yes})}{P(x\mid\text{no})}+\log\frac{P(\text{yes})}{P(\text{no})} .
+$$
+
+The last term is the overall rate of yes answers, the same for everyone in the month. If nothing else changed, the logits of the whole list would shift by the same amount: every probability would be wrong and the order would stay the same. Here the first term has probably changed somewhat too, but the overall rate jumped from a few percent to almost half.
+
+Below, let $q$ be the share of the list that gets called. Among $n$ people, the number of yes answers reached is $qn$ times the rate in the called group, and the total number of people who would say yes is $n$ times the overall rate. In the ratio, $n$ cancels, so the share reached is $q$ times the ratio of those two rates.
+
 ```python
 for share in [0.1, 0.2, 0.3, 0.5, 1]:
     top = score_monthly(p, months_2009, share)[1]
@@ -351,7 +391,7 @@ call the top  50%: yes 23.4%, reaches 60% of all yeses
 call the top 100%: yes 19.5%, reaches 100% of all yeses
 ```
 
-With a fifth of the calls, it reaches 30% of the people who will say yes, instead of the 20% it would get by calling at random.
+With a fifth of the calls, it reaches 30% of the people who will say yes, instead of the 20% it would get by calling at random. The ratio $29.6/19.5\approx1.5$ is often called the **lift**.
 
 ## Why this person first?
 
@@ -423,6 +463,18 @@ If I had to make a recommendation, it would be to start using the one-line rule 
 
 ## Limits
 
-The dataset only contains people who were called, and the bank didn't choose them at random. There is a harder problem too. The model looks for people who will say yes, while the bank needs people who say yes *because of* the call. An existing customer might have walked in and renewed anyway. To find out, you would have to leave a random group uncalled and compare, and no model trained on this data can replace that experiment.
+The dataset only contains people who were called, and the bank didn't choose them at random. There is a harder problem too. The model looks for people who will say yes, while the bank needs people who say yes *because of* the call. An existing customer might have walked in and renewed anyway. The model estimates the first number in the difference below, while the bank needs the whole difference:
+
+$$
+P(\text{yes}\mid x,\ \text{call})-P(\text{yes}\mid x,\ \text{no call}).
+$$
+
+The second number isn't in the data, because everyone in it was called. To find out, you would have to leave a random group uncalled and compare, and no model trained on this data can replace that experiment.
 
 This is the end of chapter IV and of classical machine learning. In every post so far, a person decided which columns go into the model. For images or text, nobody can sit down and think those columns up. Chapter V returns to the [softmax](/en/writing/softmax-regression/) model, adds a layer in the middle, and lets the model learn its own columns.
+
+## Further reading
+
+- [The dataset page](https://archive.ics.uci.edu/dataset/222/bank+marketing) at UCI, with a description of each column and a warning about `duration`.
+- [Common pitfalls](https://scikit-learn.org/stable/common_pitfalls.html) in the scikit-learn documentation, on data leakage and how pipelines prevent it.
+- [The probability calibration documentation](https://scikit-learn.org/stable/modules/calibration.html), for when you need the probabilities themselves and not only the order.

@@ -5,6 +5,7 @@ slug: k-nearest-neighbors
 lang: en
 type: note
 date: 2026-10-09
+updated: 2026-12-30
 tags: [ml, algorithms, python]
 draft: false
 series: ml-den-agent
@@ -24,6 +25,20 @@ visuals:
 ---
 
 The most natural way to price a house is to ask what the ones nearby cost. **k-nearest neighbors** (kNN) does exactly that: find the $k$ closest points in the old data and average them. There are no weights, no loss function, and no gradient.
+
+Writing it as a formula takes two things. One is a way to measure distance, usually the Euclidean distance between two feature vectors with $d$ entries:
+
+$$
+\operatorname{dist}(x,x')=\sqrt{\sum_{j=1}^{d}(x_j-x'_j)^2} .
+$$
+
+The other is the set $N_k(x)$ of the $k$ points in the data closest to $x$. The predicted price is the average over that set:
+
+$$
+\hat y(x)=\frac1k\sum_{i\in N_k(x)}y_i .
+$$
+
+Why the average? It's the number with the smallest sum of squared errors to the prices in the group, as the [statistics post](/en/writing/descriptive-statistics/) proved. So kNN is a least squares problem with the simplest model there is, a constant, solved separately at every spot on the map.
 
 ## Latitude and longitude are enough
 
@@ -62,7 +77,7 @@ print("kNN, location only          : "
 kNN, location only          : R² = 0.806
 ```
 
-The whole model is the three lines inside the loop. "Training" just means keeping the data. For comparison, here is linear regression with all eight columns, including income and house age:
+The code compares $d^2$ instead of the distance, because a square root doesn't change the order. The whole model is the three lines inside the loop. "Training" just means keeping the data. For comparison, here is linear regression with all eight columns, including income and house age:
 
 ```python
 from sklearn.linear_model import LinearRegression
@@ -104,7 +119,50 @@ With $k = 1$ the model copies the value of a single block, noise included. It do
 
 <Visual id="map" />
 
-This is bias and variance from the [overfitting post](/en/writing/overfitting-train-validation-test/) again, with the dial turned the other way: a smaller $k$ means a more complex model. Choosing $k$ is a job for a validation set or cross-validation, as usual.
+This is bias and variance from the [overfitting post](/en/writing/overfitting-train-validation-test/) again, with the dial turned the other way: a smaller $k$ means a more complex model. For kNN the two parts can be written out quite compactly. Suppose prices are $y_i=f(x_i)+\varepsilon_i$ with independent noise of variance $\sigma^2$, and treat the locations as fixed. Then
+
+$$
+\hat y(x)=\frac1k\sum_{i\in N_k(x)}f(x_i)+\frac1k\sum_{i\in N_k(x)}\varepsilon_i ,
+$$
+
+and the expected squared error on a new block is
+
+$$
+\sigma^2+\Bigl(f(x)-\frac1k\sum_{i\in N_k(x)}f(x_i)\Bigr)^2+\frac{\sigma^2}{k}.
+$$
+
+The last term is the variance, the average of $k$ independent noises, and it falls steadily as $k$ grows. The middle term is the squared bias: the farther away the neighbors are, the more $f(x_i)$ differs from $f(x)$, so it usually grows with $k$. A good $k$ is where the two balance. Choosing $k$ is a job for a validation set or cross-validation, as usual.
+
+### Letting closer neighbors speak louder
+
+A plain average treats the nearest block and the $k$th nearest alike. We can give each neighbor a weight that falls with distance, most often its inverse:
+
+$$
+\hat y(x)=\frac{\sum_{i\in N_k(x)}\alpha_i\,y_i}{\sum_{i\in N_k(x)}\alpha_i},
+\qquad \alpha_i=\frac{1}{\operatorname{dist}(x,x_i)} .
+$$
+
+Dividing by the sum of the weights keeps the result an average. If some block sits at exactly the same spot, with distance 0, scikit-learn uses only the blocks at that spot.
+
+```python
+for k in [10, 30, 100, 1000]:
+    r = []
+    for weights in ["uniform", "distance"]:
+        m = KNeighborsRegressor(n_neighbors=k, weights=weights)
+        m.fit(location[train], price[train])
+        r.append(m.score(location[test], price[test]))
+    print(f"k = {k:4d}: equal weights {r[0]:.3f}, "
+          f"by distance {r[1]:.3f}")
+```
+
+```text
+k =   10: equal weights 0.804, by distance 0.792
+k =   30: equal weights 0.765, by distance 0.779
+k =  100: equal weights 0.690, by distance 0.755
+k = 1000: equal weights 0.425, by distance 0.687
+```
+
+At $k=10$ the weights don't help and even hurt a little. They pay off when $k$ is too large: at $k=1{,}000$, R² is 0.687 instead of 0.425, because the faraway blocks have been turned down.
 
 ## Units decide who counts as a neighbor
 
@@ -130,7 +188,9 @@ print(X.std().round(1).to_dict())
 {'MedInc': 1.9, 'HouseAge': 12.6, 'AveRooms': 2.5, 'AveBedrms': 0.5, 'Population': 1132.5, 'AveOccup': 10.4, 'Latitude': 2.1, 'Longitude': 2.0}
 ```
 
-R² drops from 0.806 to 0.175. The culprit is `Population`, with a standard deviation of 1,132 against 2.1 for latitude. On the raw columns, "close" practically means "has a similar population". After scaling, R² is 0.720.
+R² drops from 0.806 to 0.175. The culprit is `Population`, with a standard deviation of 1,132 against 2.1 for latitude. In the sum $\sum_j(x_j-x'_j)^2$, two blocks that differ by 1,000 people contribute a million, while a difference of 2 degrees of latitude, more than 200 km, contributes only 4. On the raw columns, "close" practically means "has a similar population".
+
+Standardize each column with the mean and standard deviation of the training set, $z_j=(x_j-\mu_j)/s_j$, and the sum becomes $\sum_j(x_j-x'_j)^2/s_j^2$. Every difference is now counted in standard deviations. After that, R² is 0.720.
 
 That still loses to the version with location only. Once scaled, every column has an equal say in the distance, including the ones that have little to do with price. Linear regression can give a column a weight close to 0. kNN has nothing to adjust.
 
@@ -180,12 +240,55 @@ for d in [2, 10, 100, 1000]:
 1000 columns: nearest / farthest = 0.89
 ```
 
-In 2 dimensions, the nearest neighbor is about a hundred times closer than the farthest point. In 1,000 dimensions the ratio is 0.89. Everything is almost equally far away, and "nearest" gradually stops meaning much. This is known as the curse of dimensionality. Real data does better than random numbers, because its columns are usually related and the effective number of dimensions is smaller than the number of columns.
+In 2 dimensions, the nearest neighbor is about a hundred times closer than the farthest point. In 1,000 dimensions the ratio is 0.89. Everything is almost equally far away, and "nearest" gradually stops meaning much. This is known as the **curse of dimensionality**.
+
+The addition inside the distance explains it. With independent columns, the squared distance is a sum of $d$ random terms. The mean of that sum grows like $d$, but its standard deviation grows only like $\sqrt d$. Relative to the mean, the spread shrinks like $1/\sqrt d$, and all distances crowd around the same number.
+
+Seen another way, the "neighbors" stop being neighbors. For a small cube to hold a fraction $q$ of the points spread evenly in a $d$-dimensional unit cube, its side has to be $q^{1/d}$. Taking the 10 nearest of 16,640 blocks means $q\approx0.0006$. In 2 dimensions the side is only 0.025. In 10 dimensions it's already 0.48, and in 100 dimensions 0.93. Gathering 10 neighbors means going nearly the full length of every column. Real data does better than random numbers, because its columns are usually related and the effective number of dimensions is smaller than the number of columns.
+
+## For classification, take a vote
+
+So far I've only predicted prices. For classification, replace the average with a vote: the class with the most neighbors wins.
+
+$$
+\hat y(x)=\arg\max_{c}\sum_{i\in N_k(x)}\mathbb 1[y_i=c] .
+$$
+
+The symbol $\mathbb 1[\cdot]$ is 1 when the statement inside is true and 0 when it isn't. Dividing the votes by $k$ gives a rough estimate of each class's probability. I tried it on the handwritten digits from the [softmax post](/en/writing/softmax-regression/), split the same way:
+
+```python
+from sklearn.datasets import load_digits
+
+digits = load_digits()
+mix = np.random.default_rng(seed=0).permutation(len(digits.target))
+A, label = digits.data[mix] / 16, digits.target[mix]
+
+def read_digit(x, k):
+    d2 = np.sum((A[:1400] - x) ** 2, axis=1)
+    votes = label[:1400][np.argsort(d2, kind="stable")[:k]]
+    return np.bincount(votes, minlength=10).argmax()
+
+for k in [1, 3, 10]:
+    pred = np.array([read_digit(x, k) for x in A[1400:]])
+    print(f"k = {k:2d}: correct {np.mean(pred == label[1400:]):.1%}")
+```
+
+```text
+k =  1: correct 99.0%
+k =  3: correct 98.7%
+k = 10: correct 97.5%
+```
+
+With no training at all, it's on par with softmax regression (98.0%), even with 64 columns. The pixels aren't independent of each other, and images of the same digit lie fairly close together, so the curse from the previous section is much milder here. When two classes tie, `argmax` takes the smaller digit. With two classes, an odd $k$ avoids ties.
 
 ## Limits
 
-kNN is free to train and expensive to query, because every prediction has to be compared with the whole dataset. scikit-learn uses tree structures to skip many of those comparisons, which only helps in low dimensions. It can't extrapolate either: a prediction always lies between values it has already seen.
+kNN is free to train and expensive to query, because every prediction has to be compared with the whole dataset: $n$ points with $d$ subtractions each, so on the order of $nd$ operations for one question. scikit-learn uses tree structures to skip many of those comparisons, which only helps in low dimensions. It can't extrapolate either: a prediction always lies between values it has already seen.
 
 The idea is still in heavy use, though. To find documents for a language model, people turn each passage into a vector and look up the few vectors closest to the question, which is kNN on a different kind of coordinates. Chapter VII comes back to this.
 
 The second side note hardly trains either. It only counts words, and it filters spam quite well.
+
+## Further reading
+
+- [An Introduction to Statistical Learning](https://www.statlearning.com/), chapter 2, which uses kNN to introduce the bias-variance trade-off.

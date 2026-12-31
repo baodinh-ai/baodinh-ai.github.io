@@ -7,6 +7,7 @@ slug: tool-calling
 lang: vi
 type: guide
 date: 2026-12-15
+updated: 2026-12-31
 tags:
   - ai-agent
   - llm
@@ -292,6 +293,14 @@ khó  chê số đúng 18/20, chê số sai 19/20
 
 Nhìn cột bên phải thì có vẻ nó biết: số sai bị chê 19 trên 20. Nhưng cột bên trái mới nói hết chuyện. Ở những phép khó, số *đúng* cũng bị chê 18 trên 20. Nó không kiểm tra gì cả, chỉ là hễ bị hỏi kiểu nghi ngờ thì nó nói "Sai".
 
+[Công thức Bayes](/vi/writing/probability-and-bayes-rule/) cho biết lời chê ấy đáng giá bao nhiêu. Giả sử cứ mười kết quả của công cụ thì có một kết quả sai. Với phép khó, xác suất một kết quả bị chê là sai thật bằng
+
+$$
+\frac{0{,}1\times\frac{19}{20}}{0{,}1\times\frac{19}{20}+0{,}9\times\frac{18}{20}}\approx10{,}5\% .
+$$
+
+Trước khi hỏi là 10%, hỏi xong được 10,5%.
+
 Nếu mình chỉ thử với số sai thì đã kết luận ngược hẳn. Nhờ mô hình tự kiểm tra là một cách hay được khuyên, và trước khi dựa vào nó thì nên đưa cho nó vài kết quả đúng xem sao.
 
 ## Khi không có gì để đối chiếu
@@ -373,3 +382,8 @@ Giá gấp một nghìn lần còn kỳ hơn. Công cụ trả về `"gia_ty": 8
 Nhưng việc kiểm tra thì không cần tới mô hình. Giá nhà phải là số dương, và một dòng `if` trong hàm tra cứu bắt được lỗi đó mọi lần. Những gì kiểm được bằng code thì nên kiểm ngay trong công cụ, trước khi con số tới tay mô hình.
 
 Ở đây mỗi câu hỏi chỉ cần một lần gọi. [Bài sau](/vi/writing/agent-loop/) để mô hình gọi nhiều công cụ nối tiếp nhau, tự quyết định bước kế tiếp.
+
+## Đọc thêm
+
+- [Toolformer](https://arxiv.org/abs/2302.04761) của Schick và các đồng tác giả (2023), dạy mô hình tự biết lúc nào nên gọi công cụ.
+- [Tài liệu về gọi hàm của llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/docs/function-calling.md), kèm khuôn của nhiều họ mô hình.

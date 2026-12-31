@@ -5,6 +5,7 @@ slug: principal-component-analysis
 lang: en
 type: guide
 date: 2026-10-25
+updated: 2026-12-31
 tags: [ml, unsupervised, linear-algebra]
 draft: false
 series: ml-den-agent
@@ -42,6 +43,16 @@ The digit images in the [softmax post](/en/writing/softmax-regression/) have 64 
 
 The [eigenvectors post](/en/writing/eigenvectors-and-eigenvalues/) did this for 48 points on a plane: subtract the mean, find the direction in which the points spread the most, and keep only the coordinate along it. PCA does exactly that, except that each point is now an image in 64 dimensions.
 
+Here is the part we need again. Let $Z$ be the data with the mean subtracted, one image per row, and $C=\frac{Z^\top Z}{n-1}$ the covariance matrix. Projecting onto a unit direction $u$ gives the coordinates $Zu$, whose variance is $u^\top Cu$. The earlier post proved that this variance is largest when $u$ is the eigenvector with the largest eigenvalue $\lambda_1$, and that it equals $\lambda_1$ there.
+
+What about a second direction? With no extra condition, the answer would be the first one again, so we require it to be perpendicular to $v_1$. Write $u=\sum_ja_jv_j$ with $\sum_ja_j^2=1$. Being perpendicular to $v_1$ means $a_1=0$, and
+
+$$
+u^\top Cu=\sum_{j\ge2}a_j^2\lambda_j\;\le\;\lambda_2 .
+$$
+
+Equality holds at $u=v_2$. Repeating the argument, direction $k$ is the $k$th eigenvector. The coordinates along two different directions are also uncorrelated, because their covariance is $v_i^\top Cv_j=\lambda_jv_i^\top v_j=0$. The redundancy between pixels is gone.
+
 ```python title="pca.py"
 import numpy as np
 from sklearn.datasets import load_digits
@@ -59,7 +70,7 @@ print(Z.shape, "total variance",
 (1797, 64) total variance 1202.1
 ```
 
-The SVD gives the directions already sorted from widest to narrowest. The squared singular values divided by $n - 1$ are the variances along each one.
+The SVD gives the directions already sorted from widest to narrowest. If $Z=U\Sigma V^\top$, then $C=V\frac{\Sigma^2}{n-1}V^\top$, so the rows of `Vt` are the directions and the squared singular values divided by $n - 1$ are the variances along each one. Direction $j$ holds a share $\lambda_j/\sum_i\lambda_i$ of the variance.
 
 ```python
 U, s, Vt = np.linalg.svd(Z, full_matrices=False)
@@ -170,7 +181,17 @@ k = 21: rebuild error 116.4, dropped variance 116.4
 k = 40: rebuild error  14.2, dropped variance  14.2
 ```
 
-The rebuild error equals the total variance of the dropped directions, as it did in two dimensions in the eigenvectors post. Finding the widest directions and finding the compression that loses the least are the same task.
+The rebuild error equals the total variance of the dropped directions, as it did in two dimensions in the eigenvectors post.
+
+In many dimensions the reason is still the Pythagorean theorem. Write an image with the mean subtracted in terms of the 64 directions, $z=\sum_{j=1}^{64}t_jv_j$ with $t_j=z^\top v_j$. The rebuilt version keeps only the first $k$ terms, so the missing part is $\sum_{j>k}t_jv_j$. The $v_j$ are perpendicular and have length 1, so the squared length of the missing part is $\sum_{j>k}t_j^2$. Add up over all images and divide by $n-1$, and each $t_j^2$ becomes the variance along direction $j$:
+
+$$
+\frac{1}{n-1}\sum_{i}\lVert z_i-\hat z_i\rVert^2=\sum_{j>k}\lambda_j .
+$$
+
+The argument works for any set of $k$ perpendicular directions, with $\lambda_j$ replaced by the variance along each one. The total variance is fixed, so whatever is kept is no longer lost. Finding the widest directions and finding the compression that loses the least are the same task.
+
+As for storage, the original has $1797\times64=115{,}008$ numbers. Keeping 10 directions takes $1797\times10$ coordinates, 640 numbers for the directions and 64 for the mean image, 18,674 in total, or about 16%.
 
 <Visual id="rebuilt" />
 
@@ -225,6 +246,8 @@ standardized: [0.25 0.24 0.16 0.13]
 
 Left as is, PCA claims that one direction holds 99.98% of the variance. That sounds impressive until you notice that the direction is just the population, the only column counted in thousands. After standardizing, the variance is spread fairly evenly, and these eight columns turn out not to compress much at all.
 
+Dividing each column by its standard deviation turns the covariance matrix into the correlation matrix, where every column has variance 1. Columns that share a unit, like pixels, are usually left alone. Columns with different units should be standardized.
+
 ## Limits
 
 PCA only knows about spread. It doesn't know what the data will be used for. I built a nasty example, with one wide column that means nothing and one narrow column that holds the entire answer.
@@ -257,3 +280,8 @@ Direction 1 holds 98.8% of the variance and predicts no better than a coin toss.
 The directions are also always straight lines. If the data lies on a curved surface, PCA can't flatten it out.
 
 The next post goes back to grouping. K-means forces every point into a single group, even one that sits right between two centers. There is a probabilistic model that can answer "80% this group, 20% that one."
+
+## Further reading
+
+- [A Tutorial on Principal Component Analysis](https://arxiv.org/abs/1404.1100) by Jonathon Shlens, from the intuition to the SVD.
+- [An interactive PCA figure](https://setosa.io/ev/principal-component-analysis/) by Victor Powell, where you can drag each point and watch the directions turn.

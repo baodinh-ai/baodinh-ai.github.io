@@ -7,6 +7,7 @@ slug: tokenization-and-bpe
 lang: vi
 type: guide
 date: 2026-11-15
+updated: 2026-12-31
 tags:
   - nlp
   - llm
@@ -104,7 +105,9 @@ nh + à (5 lần): nhà, nh anh, t h anh
 nh + anh (4 lần): nhà, nhanh, t h anh
 ```
 
-Cặp n + h có mặt 16 lần nên được ghép trước. Bốn lần ghép là "nhà" và "nhanh" đã thành một mảnh, còn "thanh" vẫn là ba mảnh vì hiếm hơn.
+Cặp n + h có mặt 16 lần nên được ghép trước: 5 lần trong "nhà", 3 lần trong "thanh", và 8 lần trong "nhanh" vì mỗi "nhanh" có hai cặp. Bốn lần ghép là "nhà" và "nhanh" đã thành một mảnh, còn "thanh" vẫn là ba mảnh vì hiếm hơn.
+
+Vì sao lại chọn cặp hay gặp nhất? Mỗi lần ghép một cặp, hai mảnh thành một, nên văn bản ngắn đi đúng bằng số lần cặp đó xuất hiện. Ban đầu có $5\times3+4\times5+3\times5=50$ chữ cái. Sau bốn lần ghép còn $50-16-7-5-4=18$ mảnh. Mỗi luật là một chỗ trong bảng token, và BPE lần nào cũng tiêu chỗ đó vào cặp làm văn bản ngắn đi nhiều nhất lúc ấy. Nó tham lam, không nhìn trước, nên kết quả không chắc là tốt nhất có thể.
 
 ## Cho nó đọc Wikipedia
 
@@ -136,7 +139,7 @@ Dấu `_` cho biết mảnh đó đứng đầu một tiếng, để lúc ghép 
 
 Mười sáu luật đầu tiên gần như toàn phụ âm đầu: t, c, đ, v, th, l, h, b, tr, ch. Quanh luật thứ 100 thì tới các vần như "ước", "ường", "ời", "ết", cùng vài tiếng rất hay gặp. Không ai dạy nó tiếng Việt có âm đầu và vần. Nó chỉ đếm, và cấu trúc đó hiện ra vì đúng là những mảnh được dùng đi dùng lại nhiều nhất.
 
-Để cắt một tiếng mới, mình tách nó thành chữ cái rồi áp dụng các luật theo đúng thứ tự đã học.
+Để cắt một tiếng mới, mình tách nó thành chữ cái rồi áp dụng các luật theo đúng thứ tự đã học. Phải đúng thứ tự, vì luật sau được học trên những mảnh do luật trước tạo ra: luật a + nh chỉ có nghĩa khi n + h đã được ghép.
 
 ```python
 hang = {cap: i for i, cap in enumerate(luat)}
@@ -230,7 +233,7 @@ multilingual-e5-small  250,002 token, vi: 20, en: 15
 
 <Visual id="hai-ngon-ngu" />
 
-Tokenizer của GPT-2 được học gần như hoàn toàn trên tiếng Anh. Mỗi từ tiếng Anh là một token. Gặp tiếng Việt, nó không có luật nào cho "ấ" hay "ườ", nên phải lùi về từng byte, và một chữ "ấ" đã mất ba byte. Câu dài gấp sáu lần, tức là trả tiền gấp sáu lần và chiếm chỗ gấp sáu lần trong ngữ cảnh. Tokenizer của multilingual-e5 học trên nhiều thứ tiếng thì chỉ cần 20 token.
+Tokenizer của GPT-2 được học gần như hoàn toàn trên tiếng Anh. Mỗi từ tiếng Anh là một token. Gặp tiếng Việt, nó không có luật nào cho "ấ" hay "ườ", nên phải lùi về từng byte, và một chữ "ấ" đã mất ba byte. GPT-2 bắt đầu từ 256 giá trị byte thay vì từ chữ cái, nhờ vậy văn bản nào cũng viết được, chỉ có dài hay ngắn. Câu dài gấp sáu lần, tức là trả tiền gấp sáu lần và chiếm chỗ gấp sáu lần trong ngữ cảnh. Tokenizer của multilingual-e5 học trên nhiều thứ tiếng thì chỉ cần 20 token.
 
 ## Hai chữ "Việt" trông giống hệt nhau
 
@@ -256,6 +259,12 @@ In ra thì y như nhau, so sánh thì khác. Unicode cho phép viết "ế" thà
 
 BPE cắt theo tần suất nên không biết gì về nghĩa. Nó cũng khiến mô hình mù với những thứ nằm trong một token: hỏi một mô hình ngôn ngữ xem có mấy chữ r trong "strawberry" thì dễ sai, vì nó nhận được vài con số chứ không nhận được mười chữ cái.
 
-Tokenizer thật còn làm trên byte thay vì chữ cái, xử lý dấu câu, số và chữ hoa. Phần lõi thì vẫn là vòng lặp ở trên.
+Tokenizer thật còn làm trên byte thay vì chữ cái, xử lý dấu câu, số và chữ hoa. Phần lõi thì vẫn là vòng lặp ở trên. Có hai họ hàng hay gặp. WordPiece, dùng trong [BERT](/vi/writing/bert-and-contextual-embeddings/), chọn cặp có $\frac{\text{count}(ab)}{\text{count}(a)\,\text{count}(b)}$ lớn nhất, tức là cặp đi với nhau nhiều hơn mức tình cờ. Unigram, dùng trong multilingual-e5, đi ngược lại: bắt đầu với thật nhiều mảnh rồi bỏ dần những mảnh mà thiếu nó thì xác suất của văn bản giảm ít nhất.
 
 Bây giờ mỗi token đã có một con số, nhưng số thứ tự 512 và 513 đứng cạnh nhau chẳng có nghĩa gì. [Bài sau](/vi/writing/word-embeddings/) thay mỗi con số bằng một vector, sao cho những từ gần nghĩa nằm gần nhau.
+
+## Đọc thêm
+
+- [Neural Machine Translation of Rare Words with Subword Units](https://arxiv.org/abs/1508.07909) của Sennrich, Haddow và Birch (2015), bài báo đưa BPE vào xử lý ngôn ngữ.
+- [minbpe](https://github.com/karpathy/minbpe) của Andrej Karpathy, bản BPE trên byte viết gọn để đọc.
+- [Bài về BPE](https://huggingface.co/learn/llm-course/chapter6/5) trong khóa học của Hugging Face, các bài kế bên nói về WordPiece và Unigram.

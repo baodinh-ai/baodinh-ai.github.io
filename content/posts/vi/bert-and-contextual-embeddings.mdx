@@ -7,6 +7,7 @@ slug: bert-and-contextual-embeddings
 lang: vi
 type: guide
 date: 2026-11-26
+updated: 2026-12-31
 tags:
   - nlp
   - deep-learning
@@ -38,7 +39,13 @@ GPT đoán chữ tiếp theo nên chỉ được nhìn về bên trái. Khi vi�
 
 ## Bài tập điền chữ
 
-Bỏ mặt nạ thì không thể train bằng cách đoán chữ tiếp theo nữa, vì đáp án nằm ngay trong câu. BERT đổi bài tập: che đi khoảng 15% số token rồi bắt mạng đoán lại những chỗ bị che.
+Bỏ mặt nạ thì không thể train bằng cách đoán chữ tiếp theo nữa, vì đáp án nằm ngay trong câu. BERT đổi bài tập: che đi khoảng 15% số token rồi bắt mạng đoán lại những chỗ bị che. Gọi $M$ là tập các vị trí được chọn và $\tilde x$ là câu sau khi che, loss là cross-entropy chỉ tính ở những vị trí đó:
+
+$$
+L=-\frac{1}{|M|}\sum_{i\in M}\log p(x_i\mid\tilde x).
+$$
+
+Có một chi tiết nhỏ. Nếu chỗ nào phải đoán cũng là `[MASK]` thì mạng chỉ cần làm tốt ở `[MASK]`, mà lúc dùng thật thì câu không có ký hiệu đó. Vì vậy trong số các token được chọn, 80% bị thay bằng `[MASK]`, 10% bị thay bằng một token bất kỳ, 10% để nguyên. Mạng không biết chữ nào đáng ngờ nên phải hiểu cả câu.
 
 <Visual id="hai-phia" />
 
@@ -140,7 +147,14 @@ nước đá: 21 câu, ví dụ: Khi nhiệt độ tiếp tục hạ thấp thì
 
 ## Đo từng lớp
 
-Hai chiều trên hình không nói hết được 768 chiều, nên mình đo trực tiếp. Lấy một câu ra, tính vector trung bình của mỗi nhóm từ các câu còn lại, rồi xem câu đó gần nhóm nào nhất. Làm lần lượt với cả 221 câu.
+Hai chiều trên hình không nói hết được 768 chiều, nên mình đo trực tiếp. Lấy một câu ra, tính vector trung bình của mỗi nhóm từ các câu còn lại, rồi xem câu đó gần nhóm nào nhất. Làm lần lượt với cả 221 câu. Viết ra, với $v$ là vector của câu đang xét và $S_k$ là các câu còn lại của nghĩa $k$:
+
+$$
+\mu_k=\frac{1}{|S_k|}\sum_{j\in S_k}v_j,\qquad
+\hat k=\arg\max_k\ \cos(v,\mu_k).
+$$
+
+Không có tham số nào được train, nên nếu cách này đoán đúng thì thông tin phải có sẵn trong vector.
 
 ```python
 def cos(a, b):
@@ -219,3 +233,8 @@ Cách dùng giống hệt [ResNet ở bài học lại](/vi/writing/transfer-lea
 BERT không viết được văn, vì nó chưa từng học viết từ trái sang phải. Bản đa ngữ phải chia sức cho hơn trăm thứ tiếng, nên với tiếng Việt thì các bản train riêng như PhoBERT thường tốt hơn.
 
 Nó cho vector của từng chữ, còn nhiều khi mình cần một vector cho cả câu, để hỏi hai câu có cùng ý hay không. Lấy trung bình các chữ của BERT cho việc này khá tệ. [Bài sau](/vi/writing/semantic-search/) dùng một mô hình được train riêng cho chuyện đó, và làm ô tìm kiếm cho chính blog này.
+
+## Đọc thêm
+
+- [Bài báo BERT](https://arxiv.org/abs/1810.04805) của Devlin và các đồng tác giả (2018).
+- [The Illustrated BERT](https://jalammar.github.io/illustrated-bert/) của Jay Alammar, kể cả những mô hình ngay trước nó.

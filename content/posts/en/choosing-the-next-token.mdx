@@ -5,6 +5,7 @@ slug: choosing-the-next-token
 lang: en
 type: guide
 date: 2026-11-30
+updated: 2026-12-31
 tags: [llm, nlp, probability]
 draft: false
 series: ml-den-agent
@@ -66,6 +67,23 @@ After Hamlet's line, a single token takes 97% of the probability. After "Yesterd
 - **Top-p** keeps just enough tokens for their probabilities to add up to $p$. Where the model is sure that's a handful, and where it isn't that's hundreds.
 - **Min-p** drops tokens whose probability is below some fraction of the top token's.
 
+Here they are on five tokens with probabilities 0.50, 0.25, 0.15, 0.07, and 0.03.
+
+| Method | What stays | After rescaling |
+| --- | --- | --- |
+| $T=0.5$ | all five | 0.73, 0.18, 0.07, 0.01, 0.00 |
+| top-k with $k=2$ | two | 0.67, 0.33 |
+| top-p with $p=0.8$ | three, since $0.50+0.25$ isn't enough | 0.56, 0.28, 0.17 |
+| min-p 0.1 | four, dropping below $0.1\times0.50$ | 0.52, 0.26, 0.15, 0.07 |
+
+The first row can be computed from the probabilities themselves. Dividing the scores by $T$ before the softmax is the same as raising each probability to the power $1/T$ and dividing by the new total,
+
+$$
+p_i^{(T)}=\frac{e^{z_i/T}}{\sum_je^{z_j/T}}=\frac{p_i^{1/T}}{\sum_jp_j^{1/T}} .
+$$
+
+With $T=0.5$ every number is squared. The other methods keep a set $S$ and divide by the total probability of $S$.
+
 ```python
 def pick(z, T=1.0, top_k=0, top_p=1.0, min_p=0.0):
     if T == 0:  # always the top one
@@ -123,7 +141,7 @@ I expected a story and got three math problems. Somewhere in what this model has
 
 ## Counting
 
-Three samples make a strong impression and prove little. So I had each method write 20 passages from four openings (only four for greedy, which gives the same text every time) and measured two things: how many four-token chunks had already appeared in the same passage, and the average probability of the tokens it picked.
+Three samples make a strong impression and prove little. So I had each method write 20 passages from four openings (only four for greedy, which gives the same text every time) and measured two things: how many four-token chunks had already appeared in the same passage, and the average probability of the tokens it picked. The average is a geometric mean, $\exp\bigl(\frac1n\sum_t\log p_t\bigr)$, which is one over the perplexity.
 
 ```python
 def repeats(ids, n=4):  # share of n-token chunks seen before
@@ -162,6 +180,8 @@ Greedy barely repeats itself here, no more than $T = 0.7$ does. With the same co
 
 The second column shows the other danger. At $T = 1$ the average token only had a 10% chance. One rare token does no harm. But with over 150 thousand of them the tail adds up, and it takes a single stray token for the rest of the passage to have to continue from it. Cutting the tail raises that average to 18% or more, and only min-p pays for it with a few more repeats.
 
+One thing about greedy is easy to get wrong: it doesn't find the most probable sentence. Say the first token has two choices, 0.6 and 0.4. After the first choice the best next token only gets 0.5, and after the second it gets 0.9. Greedy takes the path worth $0.6\times0.5=0.30$, while the other is worth $0.4\times0.9=0.36$. Beam search keeps several paths alive to avoid this. It works well for translation. In free writing, the most probable text is often the one that repeats itself.
+
 This table doesn't say which method is best. For answering questions or writing code I'd keep the temperature low, for fiction I'd raise it, and I'd leave top-p around 0.9 to avoid the worst slips.
 
 ## Does temperature 0 always give the same text?
@@ -186,10 +206,16 @@ largest gap: 0.0000
 they part at token: never
 ```
 
-This time the two runs wrote the same 100 tokens. With the Vietnamese opening they parted at token 84. One sentence and a batch of eight take different routes through the matrix multiplications, the sums are added in a different order, and the last digits differ. That usually doesn't matter. When the top two tokens are nearly tied, it's enough to swap them.
+This time the two runs wrote the same 100 tokens. With the Vietnamese opening they parted at token 84. One sentence and a batch of eight take different routes through the matrix multiplications, the sums are added in a different order, and the last digits differ. Addition on a computer isn't associative: type `(0.1 + 0.2) + 0.3 == 0.1 + (0.2 + 0.3)` into Python and it answers `False`. That usually doesn't matter. When the top two tokens are nearly tied, it's enough to swap them.
 
 A hosted service that runs my question in the same batch as other people's is in the same position. Temperature 0 takes away most of the randomness, but it doesn't promise the same answer every time.
 
 ## Limits
 
 Neither number in the table can tell whether a passage is any good. For that I'd have to read it, or give the model a job where answers are right or wrong, as in the [post on prompting](/en/writing/prompting/).
+
+## Further reading
+
+- [The Curious Case of Neural Text Degeneration](https://arxiv.org/abs/1904.09751) by Holtzman and coauthors (2019), the origin of top-p, with an analysis of why high-probability text is dull.
+- [How to generate text](https://huggingface.co/blog/how-to-generate) on the Hugging Face blog, which also covers beam search.
+- [The min-p paper](https://arxiv.org/abs/2407.01082).

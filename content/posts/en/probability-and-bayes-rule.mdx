@@ -5,6 +5,7 @@ slug: probability-and-bayes-rule
 lang: en
 type: guide
 date: 2026-09-16
+updated: 2026-12-30
 tags: [probability, numpy, statistics]
 draft: false
 series: ml-den-agent
@@ -62,6 +63,14 @@ $$
 
 For someone chosen from the positive results, the denominator is now 59,000. Of those, 9,500 came from the disease branch. The calculation $9{,}500/59{,}000$ gives about 0.161. We used the very same top left cell as when we computed sensitivity. We just divided by the column total this time.
 
+The formula above splits the sample space in two. More pieces work as well, as long as $D_1,\dots,D_K$ don't overlap and together cover every possibility:
+
+$$
+P(T)=\sum_{k=1}^{K}P(T\mid D_k)\,P(D_k).
+$$
+
+In chapter II, the $D_k$ will be classes and $T$ will be the text of a message.
+
 ## Bayes’ rule
 
 Equating the two ways of writing the joint probability gives $P(D\mid T)P(T)=P(T\mid D)P(D)$. Divide by the probability of a positive test to get **Bayes’ rule**.
@@ -92,6 +101,28 @@ print(f"{posterior:.4%}")
 ```
 
 A positive result changes the probability considerably from its starting value of 1%. It's still quite possible for most positives to come from the group without the disease. Sensitivity alone leaves out both the size of that group and the rate at which it produces positives.
+
+## A version you can do in your head
+
+The denominator $P(T)$ is the bulkiest part of the formula. There's a way of writing it that makes the denominator disappear. Write Bayes' rule for both $D$ and $D^c$, then divide one by the other. Both contain $P(T)$, so it cancels:
+
+$$
+\underbrace{\frac{P(D\mid T)}{P(D^c\mid T)}}_{\text{posterior odds}}
+=\underbrace{\frac{P(D)}{P(D^c)}}_{\text{prior odds}}
+\times\underbrace{\frac{P(T\mid D)}{P(T\mid D^c)}}_{\text{likelihood ratio}} .
+$$
+
+The probability that something happens divided by the probability that it doesn't is called its **odds**. The first factor on the right is the odds before the test, 1 to 99. The second is the **likelihood ratio**. It tells us how many times more often a positive result shows up among people with the disease than among people without it: $0.95/0.05=19$. Multiply and we get odds of 19 to 99. As a probability that's $19/(19+99)=19/118\approx16.1\%$.
+
+This form also gives a quick answer to the next question. What if a second test comes back positive too? If the two results don't affect each other once we know the disease status, we multiply by 19 again:
+
+$$
+\frac{1}{99}\times19\times19=\frac{361}{99}
+\quad\Longrightarrow\quad
+\frac{361}{361+99}\approx78.5\%.
+$$
+
+Two positive results take 1% to 78.5%. The word "if" carries a lot of weight there. Suppose the test gives a false alarm because of some fixed trait of that person. The second test will then make the same mistake as the first, and we'll have counted one piece of evidence twice. The Naive Bayes spam filter in chapter II does this same multiplication for every word in a message, and it runs into this same problem.
 
 ## Simulating the rows
 
@@ -186,8 +217,16 @@ Call the probability of a positive test $p$. Then $E[X]=1\cdot p+0\cdot(1-p)=p$.
 The variance $\operatorname{Var}(X)$ is the expected squared distance from the expectation. A positive result is $1-p$ above the mean and a negative result is $p$ below it.
 
 $$
-\operatorname{Var}(X) = p(1-p)^2 + (1-p)p^2 = p(1-p)
+\operatorname{Var}(X) = p(1-p)^2 + (1-p)p^2 = p(1-p)\bigl[(1-p)+p\bigr]=p(1-p)
 $$
+
+Another formula is often easier by hand. Let $\mu=E[X]$ and expand the square, remembering that the expectation of a sum is the sum of the expectations and that constants can be pulled out:
+
+$$
+E[(X-\mu)^2]=E[X^2]-2\mu E[X]+\mu^2=E[X^2]-\mu^2 .
+$$
+
+An indicator has $X^2=X$, so its variance is $p-p^2$, the same result as before.
 
 ```python
 indicator = positive.astype(float)

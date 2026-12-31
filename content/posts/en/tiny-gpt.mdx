@@ -5,6 +5,7 @@ slug: tiny-gpt
 lang: en
 type: guide
 date: 2026-11-24
+updated: 2026-12-31
 tags: [llm, nlp, deep-learning]
 draft: false
 series: ml-den-agent
@@ -60,6 +61,8 @@ print(f"{len(train):,} characters,",
 94,851 characters, 842,367 parameters
 ```
 
+The formula from the previous post with $d=128$ gives $4(d^2+d)+(8d^2+5d)+4d=198{,}272$ parameters per block and 793,088 for all four. The rest is the character table, the position table, the last LayerNorm and the output layer.
+
 Four blocks, four heads, 128-dimensional vectors. It can look back 128 characters, about four lines. GPT-3 has 175 billion parameters, over 200 thousand times as many, with the same kind of structure.
 
 ```python
@@ -78,7 +81,13 @@ def perplexity(ids):
     return F.cross_entropy(z, ids[1:k + 1]).exp().item()
 ```
 
-Each batch is 32 random passages. The answer `y` is `x` shifted by one character, so a passage of 128 characters gives 128 "what comes next?" questions at once.
+Each batch is 32 random passages. The answer `y` is `x` shifted by one character, so a passage of 128 characters gives 128 "what comes next?" questions at once. For $B$ passages of length $N$, the loss is the average over all of those questions:
+
+$$
+L=-\frac{1}{BN}\sum_{b=1}^{B}\sum_{t=1}^{N}\log p\bigl(x_{t+1}^{(b)}\mid x_1^{(b)},\dots,x_t^{(b)}\bigr).
+$$
+
+The mask is what lets a single forward pass answer them all. Character $t$ only sees $x_1$ to $x_t$, so none of the answers is given away. Without a mask, the network would have to run 128 times for the same number of questions.
 
 ## Training
 
@@ -109,7 +118,7 @@ step 2000: train 4.08, test 4.81
 step 3000: train 3.46, test 4.89
 ```
 
-It takes about 12 minutes on a CPU. Between steps 2,000 and 3,000 the training perplexity keeps falling while the test one creeps up. The model is starting to memorize, as in the [overfitting post](/en/writing/overfitting-train-validation-test/). The poem has only 95 thousand characters, which is very little for 842 thousand parameters.
+It takes about 12 minutes on a CPU. Between steps 2,000 and 3,000 the training perplexity keeps falling while the test one creeps up. The model is starting to memorize, as in the [overfitting post](/en/writing/overfitting-train-validation-test/). The poem has only 95 thousand characters, which is very little for 842 thousand parameters. Over 3,000 steps the model answers $3000\times32\times128\approx12.3$ million questions, so each character is asked about roughly 130 times.
 
 Here are all the models this chapter has tried on the same 300 lines:
 
@@ -192,6 +201,8 @@ off by one: 38%
 ```
 
 62% of the lines have exactly 6 or 8 syllables. Nearly all the others are off by one. It knows about how long a line should be and just doesn't count precisely.
+
+There's a reason writing is harder than guessing. In training, the text so far is always the real poem. When writing, the text so far is whatever the model drew itself. After one bad draw, the next characters have to continue from a place that never occurred in training, and the errors pile up.
 
 Rhyme is harder. I strip the tone mark and the opening consonant from both syllables, then check whether what's left is the same.
 
@@ -314,3 +325,8 @@ After that step, a model only knows how to continue a text. Give it a question a
 With this little data, a bigger model would only memorize faster. For verse that means something, it would have to read a lot of Vietnamese first and only then study the poem, as in the [transfer learning post](/en/writing/transfer-learning/).
 
 A GPT only sees what comes before the character it's guessing. The [next post](/en/writing/bert-and-contextual-embeddings/) looks at a model that sees both sides, and settles the question left open earlier in the chapter: is "bank" in "river bank" still the same vector as in "bank loan"?
+
+## Further reading
+
+- [nanoGPT](https://github.com/karpathy/nanoGPT) by Andrej Karpathy, the same structure in code that can train up to the size of GPT-2.
+- [The Annotated Transformer](https://nlp.seas.harvard.edu/annotated-transformer/), for comparing each part with the original paper.

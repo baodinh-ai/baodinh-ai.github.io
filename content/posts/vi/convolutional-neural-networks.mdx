@@ -7,6 +7,7 @@ slug: convolutional-neural-networks
 lang: vi
 type: guide
 date: 2026-11-11
+updated: 2026-12-31
 tags:
   - deep-learning
   - computer-vision
@@ -80,13 +81,31 @@ Linear    (1, 10)              650
 
 Cột giữa là kích thước sau mỗi lớp. Lớp `Conv2d` đầu có 16 bộ lọc nên cho ra 16 tấm ảnh. `MaxPool2d(2)` chia mỗi tấm thành các ô 2 × 2 và chỉ giữ số lớn nhất trong ô, nên chiều cao và chiều rộng còn một nửa. Việc này gọi là **gộp** (pooling).
 
-Lớp tích chập thứ hai có 32 bộ lọc, mỗi bộ là một khối 16 × 3 × 3, vì nó nhìn cả 16 tấm của lớp trước cùng lúc. Có 32 × (16 × 9 + 1) = 4.640 tham số.
+Lớp tích chập thứ hai có 32 bộ lọc, mỗi bộ là một khối 16 × 3 × 3, vì nó nhìn cả 16 tấm của lớp trước cùng lúc. Có 32 × (16 × 9 + 1) = 4.640 tham số. Viết thành công thức, với $C$ kênh vào, kênh ra thứ $c$ là
+
+$$
+Y^{(c)}_{ij}=b_c+\sum_{m=1}^{C}\sum_{a,b}X^{(m)}_{i+a,\,j+b}\,K^{(c)}_{m,a,b} .
+$$
+
+Mỗi kênh vào có một mặt lọc riêng, và kết quả của các mặt được cộng lại.
 
 <Visual id="ben-trong" />
 
 Các tấm ở lớp đầu vẫn là hình chiếc bốt, có tấm chỉ giữ viền trên, có tấm chỉ giữ phần đế. Tới lớp thứ hai thì mỗi tấm chỉ còn 49 ô và khó đọc hơn nhiều.
 
 Gộp có một tác dụng không thấy ngay. Một ô ở lớp cuối nhìn được vùng 10 × 10 trên ảnh gốc, dù mọi bộ lọc đều chỉ 3 × 3. Càng xếp nhiều lớp thì mỗi ô càng nhìn rộng, từ nét cạnh tới góc, rồi tới cả một phần của chiếc giày.
+
+Con số 10 tính được bằng cách theo dõi hai đại lượng: $r$ là bề rộng của vùng nhìn thấy, $j$ là khoảng cách trên ảnh gốc giữa hai ô cạnh nhau. Một lớp có bộ lọc dài $k$ nhìn thêm $k-1$ ô, mỗi ô cách nhau $j$, nên $r\leftarrow r+(k-1)\,j$. Sau đó stride $s$ kéo các ô ra xa nhau, $j\leftarrow j\,s$.
+
+| Lớp | $k$ | $s$ | $r$ | $j$ |
+| --- | --- | --- | --- | --- |
+| ảnh gốc | | | 1 | 1 |
+| tích chập 1 | 3 | 1 | 3 | 1 |
+| gộp 1 | 2 | 2 | 4 | 2 |
+| tích chập 2 | 3 | 1 | 8 | 2 |
+| gộp 2 | 2 | 2 | 10 | 4 |
+
+Không có lớp gộp thì hai lớp tích chập chỉ nhìn được 5 × 5. Lúc đi ngược, lớp gộp chỉ chuyền gradient về cho ô thắng trong mỗi nhóm 2 × 2. Ba ô kia có nhích một chút cũng không đổi được kết quả, nên đạo hàm của chúng bằng 0.
 
 ## So với mạng thường
 
@@ -136,6 +155,8 @@ vòng 5: 86.8%
 ```
 
 Mạng thường có 101.770 tham số, CNN có 105.866, xem như bằng nhau. CNN hơn 2,5 điểm, và gần như toàn bộ tham số của nó nằm ở lớp `Linear` phía sau. Cả hai lớp tích chập cộng lại chỉ có 4.800.
+
+Đếm phép nhân thì ngược lại. Mỗi trọng số của lớp `Linear` dùng một lần cho mỗi ảnh, còn mỗi trọng số tích chập dùng lại ở mọi vị trí. Lớp tích chập thứ hai tốn $14\times14\times32\times(16\times9)=903{.}168$ phép nhân, lớp đầu tốn 112.896, còn lớp `Linear` lớn chỉ tốn 100.352. Ít tham số không có nghĩa là chạy nhanh.
 
 Nó tốt hơn ở đâu?
 
@@ -206,3 +227,8 @@ Mạng chữ số ở bài trước không bị vậy, vì nó lấy giá trị 
 Thêm vài lớp, thêm BatchNorm và train lâu hơn thì bộ dữ liệu này lên được trên 90%. Mình dừng ở đây vì mỗi vòng đã mất chừng mười giây trên CPU.
 
 Càng thêm lớp thì mỗi ô càng nhìn được rộng, nên ai cũng muốn mạng sâu hơn. Tới vài chục lớp thì lại có một trở ngại mới, và cách vượt qua nó chỉ là [một dấu cộng](/vi/writing/residual-connections/).
+
+## Đọc thêm
+
+- [CNN Explainer](https://poloclub.github.io/cnn-explainer/), một mạng nhỏ chạy ngay trong trình duyệt, bấm vào từng ô để xem nó được tính ra sao.
+- [Ghi chú CS231n về mạng tích chập](https://cs231n.github.io/convolutional-networks/), có phần bàn về cách sắp các lớp và lượng bộ nhớ cần dùng.

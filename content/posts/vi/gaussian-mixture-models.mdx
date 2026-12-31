@@ -7,6 +7,7 @@ slug: gaussian-mixture-models
 lang: vi
 type: note
 date: 2026-10-27
+updated: 2026-12-31
 tags:
   - ml
   - unsupervised
@@ -64,11 +65,33 @@ $$
 p(x) = \sum_j \pi_j \, \mathcal N(x \mid \mu_j, \Sigma_j) .
 $$
 
+Phân phối chuẩn nhiều chiều có mật độ
+
+$$
+\mathcal N(x\mid\mu,\Sigma)=\frac{1}{\sqrt{\det(2\pi\Sigma)}}\exp\Bigl(-\tfrac12(x-\mu)^\top\Sigma^{-1}(x-\mu)\Bigr).
+$$
+
+Với một chiều, $\Sigma=\sigma^2$ và công thức này trở về cái ở [bài phân phối xác suất](/vi/writing/probability-distributions/). Biểu thức trong hàm mũ là bình phương khoảng cách tới tâm, nhưng đo bằng độ lệch chuẩn theo từng hướng: đi xa theo hướng mà nhóm vốn trải rộng thì không bị tính là xa.
+
 Nếu biết mỗi điểm thuộc nhóm nào thì ước lượng rất dễ, chỉ cần tính trung bình và hiệp phương sai của từng nhóm. Nếu biết các phân phối thì [công thức Bayes](/vi/writing/probability-and-bayes-rule/) cho biết mỗi điểm thuộc nhóm nào. Khổ nỗi mình không biết cả hai.
 
 ## Đoán, sửa, rồi đoán lại
 
-Thuật toán **EM** cứ giả vờ là biết. Bước E dùng các phân phối hiện tại để tính xác suất mỗi điểm thuộc từng nhóm. Bước M dùng các xác suất đó làm trọng số để tính lại từng phân phối.
+Thuật toán **EM** cứ giả vờ là biết. Bước E dùng các phân phối hiện tại để tính xác suất mỗi điểm thuộc từng nhóm. Đây là công thức Bayes, với $\pi_j$ là prior:
+
+$$
+r_{ij}=\frac{\pi_j\,\mathcal N(x_i\mid\mu_j,\Sigma_j)}{\sum_l\pi_l\,\mathcal N(x_i\mid\mu_l,\Sigma_l)} .
+$$
+
+Bước M dùng các xác suất đó làm trọng số để tính lại từng phân phối. Gọi $n_j=\sum_ir_{ij}$, có thể hiểu là số điểm của nhóm $j$, tính cả những điểm chỉ thuộc về nó một phần:
+
+$$
+\pi_j=\frac{n_j}{n},\qquad
+\mu_j=\frac{1}{n_j}\sum_ir_{ij}x_i,\qquad
+\Sigma_j=\frac{1}{n_j}\sum_ir_{ij}(x_i-\mu_j)(x_i-\mu_j)^\top .
+$$
+
+Nếu mọi $r_{ij}$ là 0 hoặc 1 thì đây đúng là tỉ lệ, trung bình và hiệp phương sai của từng nhóm.
 
 ```python
 def log_mat_do(X, mu, S):  # log mật độ chuẩn hai chiều
@@ -126,7 +149,7 @@ tỉ trọng [0.36 0.64]
 
 <Visual id="tung-vong" />
 
-Sau mỗi vòng, log-likelihood không bao giờ giảm. Đây vẫn là [hợp lý cực đại](/vi/writing/maximum-likelihood-estimation/), chỉ là leo từng bước vì không có công thức giải thẳng. Hai nhóm cuối cùng: 36% số lần phun ngắn khoảng 2 phút rồi chờ 54 phút, 64% phun dài 4,3 phút rồi chờ 80 phút. scikit-learn ra cùng kết quả.
+Sau mỗi vòng, log-likelihood không bao giờ giảm. Đây vẫn là [hợp lý cực đại](/vi/writing/maximum-likelihood-estimation/), chỉ là leo từng bước vì không có công thức giải thẳng. Phần sau sẽ chứng minh. Hai nhóm cuối cùng: 36% số lần phun ngắn khoảng 2 phút rồi chờ 54 phút, 64% phun dài 4,3 phút rồi chờ 80 phút. scikit-learn ra cùng kết quả.
 
 ```python
 from sklearn.mixture import GaussianMixture
@@ -141,6 +164,39 @@ print(f"log-likelihood {gm.score(X) * len(X):.1f}")
  [ 4.29 79.97]]
 log-likelihood -1130.3
 ```
+
+## Vì sao leo như vậy lại đúng?
+
+Log-likelihood cần làm lớn nhất là
+
+$$
+\ell=\sum_i\log\sum_j\pi_j\,\mathcal N(x_i\mid\mu_j,\Sigma_j).
+$$
+
+Chỗ kẹt là dấu tổng nằm trong log. Với một phân phối chuẩn duy nhất, log gỡ được hàm mũ và đạo hàm ra ngay công thức. Ở đây log không chui qua dấu tổng được.
+
+Mẹo là thay $\ell$ bằng một hàm dễ hơn, luôn nằm dưới nó. Viết tắt $q_{ij}=\pi_j\,\mathcal N(x_i\mid\mu_j,\Sigma_j)$, và lấy các số $r_{ij}\ge0$ bất kỳ có $\sum_jr_{ij}=1$. Nhân và chia cho $r_{ij}$:
+
+$$
+\log\sum_jq_{ij}=\log\sum_jr_{ij}\,\frac{q_{ij}}{r_{ij}}
+\;\ge\;\sum_jr_{ij}\log\frac{q_{ij}}{r_{ij}} .
+$$
+
+Bất đẳng thức này là của Jensen. Đồ thị của log cong xuống, nên log của một trung bình không nhỏ hơn trung bình của các log. Hai vế bằng nhau khi mọi tỉ số $q_{ij}/r_{ij}$ như nhau, tức là khi $r_{ij}$ tỉ lệ với $q_{ij}$. Đó chính là $r_{ij}$ của bước E.
+
+Gọi vế phải, cộng qua mọi điểm, là $B$. Một vòng EM đi như sau:
+
+1. Bước E chọn $r$ để $B$ chạm vào $\ell$ tại các tham số hiện tại.
+2. Bước M giữ $r$, đổi tham số để $B$ lớn nhất. $B$ chỉ có thể tăng.
+3. $\ell$ luôn nằm trên $B$, nên $\ell$ mới $\ge B$ mới $\ge B$ cũ $=\ell$ cũ.
+
+Còn lại là kiểm tra ba công thức của bước M. Trong $B$, log đã nằm sát từng phân phối chuẩn, nên phần dính tới nhóm $j$ là
+
+$$
+\sum_ir_{ij}\Bigl[\log\pi_j-\tfrac12\log\det(2\pi\Sigma_j)-\tfrac12(x_i-\mu_j)^\top\Sigma_j^{-1}(x_i-\mu_j)\Bigr].
+$$
+
+Đạo hàm theo $\mu_j$ là $\Sigma_j^{-1}\sum_ir_{ij}(x_i-\mu_j)$. Cho bằng 0 thì $\mu_j$ là trung bình có trọng số. Với $\Sigma_j$, phép tính giống hệt lúc tìm phương sai bằng hợp lý cực đại, chỉ thêm trọng số $r_{ij}$. Còn $\pi_j$ thì phải làm lớn nhất $\sum_jn_j\log\pi_j$ với điều kiện $\sum_j\pi_j=1$. Dùng nhân tử Lagrange, $n_j/\pi_j$ phải bằng nhau ở mọi nhóm, nên $\pi_j$ tỉ lệ với $n_j$, tức là $n_j/n$.
 
 ## Một lần phun lưng chừng
 
@@ -161,7 +217,13 @@ phun 4.4 phút, chờ 80 phút: nhóm ngắn 0.0%, nhóm dài 100.0%
 
 Phun 1,9 phút thì chắc chắn là nhóm ngắn. Phun 2,9 phút rồi chờ 63 phút thì mô hình nói 80–20. Câu trả lời như vậy có ích hơn một cái nhãn: nếu việc tiếp theo tốn kém, có thể để riêng những điểm không chắc ra xem lại.
 
-K-means là trường hợp hẹp của GMM. Cho mọi nhóm cùng tỉ trọng, cùng một hình tròn, rồi thu hình tròn đó nhỏ dần, các xác suất sẽ dồn về 0 và 1, và EM thành đúng hai bước của [bài K-means](/vi/writing/k-means-clustering/).
+K-means là trường hợp hẹp của GMM. Cho mọi nhóm cùng tỉ trọng và cùng $\Sigma=\sigma^2I$, một hình tròn. Các hằng số triệt tiêu, còn lại
+
+$$
+r_{ij}=\frac{e^{-\lVert x_i-\mu_j\rVert^2/2\sigma^2}}{\sum_le^{-\lVert x_i-\mu_l\rVert^2/2\sigma^2}} .
+$$
+
+Lấy một điểm ở 1,5 và hai tâm ở 0 và 4. Bình phương khoảng cách là 2,25 và 6,25, lệch nhau 4. Với $\sigma=1$, tỉ số hai xác suất là $e^{2}\approx7{,}4$, tức 88% và 12%. Với $\sigma=0{,}5$, tỉ số là $e^{8}\approx2981$, tức 99,97%. Thu $\sigma$ về 0 thì tâm gần nhất nhận trọn 100%, trung bình có trọng số thành trung bình thường, và EM thành đúng hai bước của [bài K-means](/vi/writing/k-means-clustering/).
 
 ## Cụm không cần tròn
 
@@ -198,7 +260,13 @@ GMM    : 98%
 
 ## Bao nhiêu nhóm?
 
-GMM có likelihood nên có thêm một cách chọn. Thêm nhóm thì likelihood luôn tăng, nên **BIC** trừ điểm theo số tham số. BIC càng thấp càng tốt.
+GMM có likelihood nên có thêm một cách chọn. Thêm nhóm thì likelihood tốt nhất có thể đạt được không bao giờ giảm, nên **BIC** phạt theo số tham số $p$:
+
+$$
+\text{BIC}=-2\,\ell+p\ln n .
+$$
+
+BIC càng thấp càng tốt. Trong hai chiều, mỗi nhóm có 2 số cho tâm và 3 số cho hiệp phương sai (ma trận đối xứng nên hai số ngoài đường chéo là một). Các tỉ trọng cộng lại bằng 1 nên chỉ thêm $k-1$ số, vậy $p=5k+k-1=6k-1$. Với hai nhóm, $p=11$ và BIC là $2\times1130{,}3+11\ln272\approx2322$. Thêm nhóm thứ ba tốn $6\ln272\approx34$ điểm phạt, trong khi $2\ell$ chỉ tăng khoảng 20.
 
 ```python
 for k in range(1, 6):
@@ -224,3 +292,9 @@ Giống K-means, EM chỉ leo tới đỉnh gần nhất, nên vẫn cần chạ
 Số tham số cũng tăng nhanh. Với 64 điểm ảnh, riêng ma trận hiệp phương sai của một nhóm đã có 2.080 con số phải ước lượng. Khi đó nên nén bằng [PCA](/vi/writing/principal-component-analysis/) trước.
 
 Vậy là đủ đồ nghề. Bài cuối chương dùng gần hết những gì đã học từ đầu series cho một bộ dữ liệu có thật, và phần lớn những gì mình thử sẽ không giúp được gì.
+
+## Đọc thêm
+
+- [Ghi chú CS229 về EM](https://cs229.stanford.edu/notes2020spring/cs229-notes8.pdf), viết lại chứng minh ở trên cho mọi mô hình có biến ẩn.
+- [Mathematics for Machine Learning](https://mml-book.github.io/), chương 11, dẫn từng công thức của bước M, kể cả đạo hàm theo ma trận hiệp phương sai.
+- [Tài liệu về GMM](https://scikit-learn.org/stable/modules/mixture.html) của scikit-learn, có các kiểu hiệp phương sai ít tham số hơn.

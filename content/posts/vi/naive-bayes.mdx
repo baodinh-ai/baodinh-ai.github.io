@@ -7,6 +7,7 @@ slug: naive-bayes
 lang: vi
 type: note
 date: 2026-10-10
+updated: 2026-12-30
 tags:
   - ml
   - nlp
@@ -95,17 +96,71 @@ love: trong 1.000 từ, spam có  0.5, tin thường có  2.8
 
 Phần huấn luyện chỉ có thế. Trong tin rác, ký hiệu bảng Anh xuất hiện 14,6 lần trên 1.000 từ, còn trong tin thường thì hầu như không có.
 
+Con số "10,3 trên 1.000 từ" cũng là một ước lượng hợp lý cực đại. Giả sử mỗi từ trong tin rác được bốc độc lập từ một túi, trong đó từ $w$ có xác suất $\theta_w$. Gọi $N_w$ là số lần từ $w$ xuất hiện trong mọi tin rác, $N=\sum_wN_w$. Log-likelihood là $\sum_wN_w\log\theta_w$. Chia cho $-N$ thì được
+
+$$
+-\sum_w\frac{N_w}{N}\log\theta_w ,
+$$
+
+tức [cross-entropy](/vi/writing/entropy-cross-entropy-and-kl-divergence/) giữa tỉ lệ đếm được và $\theta$. Bài đó đã chứng minh cross-entropy nhỏ nhất khi hai phân phối trùng nhau. Vậy ước lượng tốt nhất đúng là tỉ lệ đếm: $\hat\theta_w=N_w/N$.
+
 ## Nhân lại theo Bayes
 
-Với một tin gồm các từ $w_1, \dots, w_m$, mình cần so hai lớp theo
+Với một tin gồm các từ $w_1, \dots, w_m$, mình cần xác suất của từng lớp $c$ khi đã thấy các từ đó. Định lý Bayes cho
 
 $$
-P(\text{spam}) \prod_i P(w_i \mid \text{spam}) .
+P(c\mid w_1,\dots,w_m)=\frac{P(c)\,P(w_1,\dots,w_m\mid c)}{P(w_1,\dots,w_m)} .
 $$
 
-Viết được thành tích là nhờ một giả định: khi đã biết tin là spam hay không, các từ độc lập với nhau. Ai cũng thấy là sai, vì đã có "claim" thì "prize" dễ theo sau hơn nhiều. Chữ "naive" trong tên là vì thế. Đổi lại, mình chỉ cần đếm từng từ, không cần đếm mọi tổ hợp từ.
+Mẫu số giống nhau ở cả hai lớp. Chỉ cần biết lớp nào lớn hơn thì bỏ nó đi được.
 
-Có thêm hai chi tiết khi cài đặt. Tích của nhiều số nhỏ sẽ về 0, nên cộng log như ở [bài cross-entropy](/vi/writing/cross-entropy-loss/). Và mỗi từ được cộng thêm 1 vào số đếm, lý do ở phần sau.
+Khó nhất là $P(w_1,\dots,w_m\mid c)$, xác suất một tin rác có đúng chuỗi từ này. Hầu như tin nào cũng là duy nhất, nên đếm trực tiếp thì ra 0 hết. Lối thoát là một giả định mạnh: khi đã biết lớp, các từ độc lập với nhau. Khi đó xác suất của cả chuỗi tách thành tích, và quyết định cuối cùng là
+
+$$
+\hat c=\arg\max_c\ P(c)\prod_{i=1}^{m}P(w_i\mid c).
+$$
+
+Ai cũng thấy giả định là sai, vì đã có "claim" thì "prize" dễ theo sau hơn nhiều. Chữ "naive" trong tên là vì thế. Đổi lại, mình chỉ cần đếm từng từ, không cần đếm mọi tổ hợp từ.
+
+Có thêm hai chi tiết khi cài đặt. Tích của nhiều số nhỏ sẽ về 0, nên cộng log như ở [bài cross-entropy](/vi/writing/cross-entropy-loss/). Log đồng biến nên lớp thắng vẫn là lớp cũ:
+
+$$
+\hat c=\arg\max_c\ \Bigl[\log P(c)+\sum_{i=1}^{m}\log P(w_i\mid c)\Bigr].
+$$
+
+Và mỗi từ được cộng thêm $\alpha=1$ vào số đếm. Vì đã cộng cho mọi từ trong từ vựng $V$, mẫu số phải tăng thêm $\alpha|V|$ để tổng các xác suất vẫn bằng 1:
+
+$$
+P(w\mid c)=\frac{N_{c,w}+\alpha}{N_c+\alpha|V|} .
+$$
+
+$N_{c,w}$ là số lần từ $w$ xuất hiện trong lớp $c$, $N_c$ là tổng số từ của lớp đó.
+
+### Tính tay với bốn tin
+
+Lấy một hộp thư tí hon, hai tin mỗi loại:
+
+| Tin | Lớp |
+| --- | --- |
+| free prize | spam |
+| free call | spam |
+| call me | ham |
+| me home | ham |
+
+Từ vựng có 5 từ: free, prize, call, me, home. Mỗi lớp có 4 từ, nên với $\alpha=1$ mẫu số là $4+5=9$. Hai lớp có xác suất tiên nghiệm bằng nhau, $1/2$.
+
+Giờ có tin mới "free prize me". Đếm rồi cộng 1:
+
+| | free | prize | me | Tích |
+| --- | --- | --- | --- | --- |
+| spam | 3/9 | 2/9 | 1/9 | 6/729 |
+| ham | 1/9 | 1/9 | 3/9 | 3/729 |
+
+Nhân cả hai với $1/2$ thì tỉ số vẫn là 6 trên 3. Chia cho tổng, xác suất spam là $6/9\approx67\%$. Từ "me" kéo mạnh về phía tin thường, nhưng không thắng nổi "free" và "prize" cộng lại.
+
+Thử bỏ phần cộng 1 đi. Spam chưa từng có "me", ham chưa từng có "free", nên cả hai tích đều bằng 0 và không so được nữa.
+
+Áp đúng các công thức này vào hơn 4.000 tin:
 
 ```python
 tien_nghiem = {lop: np.mean(nhan[train] == lop) for lop in dem}
@@ -133,6 +188,16 @@ spam -48.9, ham -37.6 → ham
 ```
 
 Từ "call" có trong cả hai tin và tự nó nghiêng về spam. Ở tin thứ hai, những từ còn lại kéo kết quả về phía kia.
+
+Lấy hiệu hai điểm thì được log của tỉ lệ cược giữa spam và ham. Gọi $x_w$ là số lần từ $w$ có trong tin:
+
+$$
+\log\frac{P(\text{spam}\mid x)}{P(\text{ham}\mid x)}
+=\log\frac{P(\text{spam})}{P(\text{ham})}
++\sum_wx_w\log\frac{P(w\mid\text{spam})}{P(w\mid\text{ham})} .
+$$
+
+Một hằng số cộng tổng của số đếm nhân trọng số. Đây đúng là dạng $w^\top x+b$ của [logistic regression](/vi/writing/logistic-regression/). Hai mô hình cùng vẽ một đường biên phẳng, chỉ khác cách tìm trọng số: bên kia đi theo gradient để tách hai lớp, bên này chỉ đếm rồi lấy log. Hình dưới vẽ các số hạng của tổng đó.
 
 <Visual id="tung-tu" />
 
@@ -192,7 +257,7 @@ print(np.sum(np.isinf(s) & np.isinf(h)),
 93 tin có xác suất 0 ở cả hai lớp
 ```
 
-Có 93 tin rơi vào cảnh cả hai lớp đều bằng 0, không còn gì để so. Cộng 1 vào mọi số đếm, gọi là Laplace smoothing, nghĩa là "chưa thấy thì coi như hiếm, đừng coi như không thể".
+Có 93 tin rơi vào cảnh cả hai lớp đều bằng 0, không còn gì để so. Cộng 1 vào mọi số đếm, gọi là **Laplace smoothing**, nghĩa là "chưa thấy thì coi như hiếm, đừng coi như không thể". Nó cũng là chuyện tung sẵn vài lần trong đầu ở [bài likelihood](/vi/writing/maximum-likelihood-estimation/): trước khi đọc tin nào, mình giả vờ đã thấy mỗi từ $\alpha$ lần ở cả hai lớp. $\alpha$ là siêu tham số, chọn bằng cross-validation được.
 
 ## Những từ nó dựa vào
 
@@ -214,6 +279,21 @@ nghiêng về ham : lt, gt, he, lor, i'll, oh, too, she
 ```
 
 Phía spam dễ hiểu: tiền, giải thưởng, địa chỉ web. Phía tin thường thì có "lor", một từ đệm trong tiếng Anh ở Singapore, vì phần lớn tin thường trong bộ này do sinh viên ở đó đóng góp. Còn `lt` và `gt` là mảnh vụn của `&lt;` và `&gt;` còn sót khi dữ liệu được xử lý. Mô hình đang học cả cách bộ dữ liệu được thu thập.
+
+## Khi đặc trưng không phải là từ
+
+Thay cách tính $P(x_j\mid c)$ thì được những bản Naive Bayes khác, phần còn lại giữ nguyên.
+
+- **Multinomial** là bản mình vừa viết. Nó dùng số lần xuất hiện, hợp với văn bản.
+- **Bernoulli** chỉ hỏi từ có mặt hay không. Từ vắng mặt cũng được tính, mỗi từ góp một thừa số $1-P(w\mid c)$.
+- **Gaussian** dành cho số đo liên tục như chiều cao, cân nặng. Trong mỗi lớp, cột $j$ được mô tả bằng một phân phối chuẩn có trung bình $\mu_{cj}$ và phương sai $\sigma_{cj}^2$ tính từ các mẫu của lớp đó:
+
+$$
+P(x_j\mid c)=\frac{1}{\sqrt{2\pi\sigma_{cj}^2}}
+\exp\left(-\frac{(x_j-\mu_{cj})^2}{2\sigma_{cj}^2}\right).
+$$
+
+Cả ba có sẵn trong scikit-learn với tên `MultinomialNB`, `BernoulliNB` và `GaussianNB`.
 
 ## Giới hạn
 
@@ -239,3 +319,8 @@ Mô hình gần như lúc nào cũng tin chắc, và 6 lần trong số đó nó
 Nó cũng không biết thứ tự từ. "Không vui, buồn" và "không buồn, vui" với nó là một.
 
 Hết chương II. Các mô hình tới giờ đều cộng, nhân hoặc lấy trung bình. Chương III bắt đầu bằng một mô hình chỉ biết hỏi: tuổi có trên 30 không, học trên 12 năm không, rồi cứ thế rẽ nhánh.
+
+## Đọc thêm
+
+- [Tài liệu Naive Bayes](https://scikit-learn.org/stable/modules/naive_bayes.html) của scikit-learn, có công thức của từng bản.
+- [Speech and Language Processing](https://web.stanford.edu/~jurafsky/slp3/) của Jurafsky và Martin, sách đọc miễn phí, phần phân loại văn bản.

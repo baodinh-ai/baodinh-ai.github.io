@@ -7,6 +7,7 @@ slug: tu-cai-dat-gradient-descent
 lang: vi
 type: guide
 date: 2026-09-25
+updated: 2026-12-30
 tags:
   - ml
   - optimization
@@ -18,6 +19,13 @@ order: 12
 related:
   - ml-la-gi-hoi-quy-tuyen-tinh
   - derivatives-and-gradients
+visuals:
+  - kind: image
+    id: duong-di
+    src: /images/posts/tu-cai-dat-gradient-descent/duong-di.svg
+    srcDark: /images/posts/tu-cai-dat-gradient-descent/duong-di-dark.svg
+    alt: 'Bên trái, các đường đồng mức là elip dẹt và đường đi zíc zắc giữa hai vách, sau 12 bước vẫn còn cách tâm khá xa. Bên phải, các đường đồng mức là hình tròn và đường đi thẳng vào tâm.'
+    caption: 'Mười hai bước gradient descent trên hai hàm bậc hai. Bên trái có tỉ số độ cong là 15, bên phải là 1. Dữ liệu chưa chuẩn hóa trong bài có tỉ số 85.000, dẹt đến mức không vẽ nổi.'
 ---
 
 Ở [bài hồi quy tuyến tính](/vi/writing/ml-la-gi-hoi-quy-tuyen-tinh/), NumPy tìm $w$ và $b$ cho 20 căn nhà bằng `np.linalg.lstsq`. Hàm đó giải thẳng ra nghiệm. Mạng nơ-ron thì không có công thức nghiệm như vậy, nên cách nó học là đi từng bước nhỏ theo hướng làm hàm mất mát giảm. Thuật toán đó là **gradient descent** (hạ gradient). Bài này mình tự viết nó cho đúng bài toán giá nhà, để so với kết quả đã có.
@@ -30,7 +38,16 @@ $$
 w \leftarrow w - \eta \frac{\partial \text{MSE}}{\partial w}, \qquad b \leftarrow b - \eta \frac{\partial \text{MSE}}{\partial b}
 $$
 
-Số $\eta$ (đọc là "eta") là **learning rate**, quyết định mỗi bước dài bao nhiêu. Bài đạo hàm cũng đã cho thấy gradient đúng đến mấy cũng không nói nên đi bao xa. Phần lớn bài này là về con số đó.
+Số $\eta$ (đọc là "eta") là **learning rate**, quyết định mỗi bước dài bao nhiêu.
+
+Vì sao đi ngược gradient thì chắc chắn xuống dốc? Gom $w,b$ vào vector $\theta$ và viết khai triển Taylor bậc nhất, với bước đi $\Delta=-\eta\nabla L$:
+
+$$
+L(\theta+\Delta)\approx L(\theta)+\nabla L\cdot\Delta
+=L(\theta)-\eta\,\|\nabla L\|^2 .
+$$
+
+Độ dài bình phương không âm, nên chừng nào gradient còn khác 0 thì hàm mất mát còn giảm. Có điều dấu $\approx$ chỉ đáng tin khi $\Delta$ nhỏ. Đi xa quá, các số hạng bậc hai bị bỏ đi sẽ lên tiếng. Công thức nói hướng nào là đúng, còn đi bao xa thì để ngỏ, và phần lớn bài này là về chỗ để ngỏ đó.
 
 Hai đạo hàm riêng mình lấy lại từ bài trước:
 
@@ -274,7 +291,75 @@ Learning rate 0,1 vốn chạy tốt ở phần trước giờ làm MSE lên $10
 
 Hạ $\eta$ xuống 0,0001 thì hết phân kỳ, và $w$ tới gần 0,05 chỉ sau vài bước. Nhưng $b$ thì gần như không nhúc nhích: sau 100 bước mới được 0,0016, sau 100.000 bước vẫn là 0,4675 so với đích 0,5707.
 
-Lần này các đường đồng mức không còn tròn mà là những hình elip rất dẹt. Theo hướng dốc nhất, độ cong lớn hơn hướng thoải nhất khoảng 85.000 lần. Learning rate phải đủ nhỏ để không văng ra theo hướng dốc, ở đây phải dưới khoảng 0,000137. Với bước nhỏ cỡ đó, đi theo hướng thoải (gần như chính là hướng của $b$) gần như không tiến được chút nào. Chuẩn hóa biến elip đó thành hình tròn, nên một learning rate dùng được cho cả hai tham số.
+Hai con số lạ lùng đó, cả ngưỡng phân kỳ lẫn độ chậm, đều tính trước được.
+
+### Một bước đi làm gì với độ lệch
+
+Ghép cột diện tích với cột số 1 thành ma trận $X$. Gradient là $\nabla L(\theta)=-\frac2nX^\top(y-X\theta)$. Gọi $\theta^*$ là điểm tốt nhất, nơi $X^\top(y-X\theta^*)=0$, và $\Delta=\theta-\theta^*$ là độ lệch hiện tại. Thay $\theta=\theta^*+\Delta$ vào gradient, phần của $\theta^*$ triệt tiêu:
+
+$$
+\nabla L(\theta)=\frac2nX^\top X\,\Delta=H\Delta,
+\qquad H=\frac2nX^\top X .
+$$
+
+$H$ là ma trận Hessian ở [bài đạo hàm](/vi/writing/derivatives-and-gradients/), nó ghi độ cong của MSE. Một bước gradient descent biến độ lệch thành
+
+$$
+\Delta\leftarrow\Delta-\eta H\Delta=(I-\eta H)\,\Delta .
+$$
+
+Đây là bản nhiều chiều của thừa số $1-2\eta$ lúc nãy. $H$ đối xứng nên có các [vector riêng](/vi/writing/eigenvectors-and-eigenvalues/) vuông góc với nhau. Viết $\Delta$ theo các hướng đó thì mỗi hướng đi một mình, không ảnh hưởng hướng khác. Trên hướng có giá trị riêng $\lambda_j$, mỗi bước độ lệch được nhân với
+
+$$
+1-\eta\lambda_j .
+$$
+
+Muốn hội tụ thì mọi thừa số phải có trị tuyệt đối nhỏ hơn 1. Vì các $\lambda_j$ đều dương, điều kiện là $\eta\lambda_j<2$ với mọi $j$, và hướng cong nhất là hướng quyết định:
+
+$$
+\eta<\frac{2}{\lambda_{\max}} .
+$$
+
+```python
+X = np.column_stack([dien_tich, np.ones(n)])
+H = 2 / n * X.T @ X
+rieng = np.linalg.eigvalsh(H)
+print(f"hai độ cong: {rieng[0]:.3f} và {rieng[1]:,.1f}")
+print(f"ngưỡng 2/λ_max = {2 / rieng[1]:.6f}")
+print(f"tỉ số độ cong = {rieng[1] / rieng[0]:,.0f}")
+
+for eta in [0.000136, 0.000138]:
+    theta = np.array([0.0, 0.0])
+    for _ in range(3000):
+        theta = theta - eta * grad_goc(theta)
+    print(f"eta = {eta}: MSE sau 3.000 bước = {mse_goc(theta):.3g}")
+```
+
+```text
+hai độ cong: 0.171 và 14,579.8
+ngưỡng 2/λ_max = 0.000137
+tỉ số độ cong = 85,306
+eta = 0.000136: MSE sau 3.000 bước = 0.0961
+eta = 0.000138: MSE sau 3.000 bước = 2.92e+32
+```
+
+Ngưỡng là 0,000137. Lấy 0,000136 thì hội tụ, lấy 0,000138 thì nổ tung. Với dữ liệu đã chuẩn hóa, $H$ là $2I$ nên ngưỡng là 1, khớp với bảng ở phần trước.
+
+### Vì sao $b$ gần như đứng yên
+
+Learning rate bị hướng cong nhất chặn lại, nhưng hướng thoải nhất cũng phải dùng chung con số đó. Với $\eta=0{,}0001$ và $\lambda_{\min}=0{,}171$, mỗi bước độ lệch theo hướng thoải chỉ co lại còn $1-0{,}0000171$ lần. Sau 100.000 bước:
+
+$$
+(1-0{,}0000171)^{100000}\approx e^{-1{,}71}\approx0{,}18 .
+$$
+
+Vẫn còn 18% quãng đường. Hướng thoải ở đây gần như trùng với hướng của $b$, nên $b$ mới đi được 82% của 0,5707, tức khoảng 0,467. Đúng bằng con số code vừa in ra.
+
+Tỉ số $\lambda_{\max}/\lambda_{\min}$ gọi là **số điều kiện**. Nó cho biết bài toán khó với gradient descent đến mức nào: chọn $\eta$ khéo nhất thì số bước cần thiết vẫn tăng tỉ lệ với nó. Ở đây nó khoảng 85.000. Sau khi chuẩn hóa thì nó bằng 1.
+
+<Visual id="duong-di" />
+
+Trên hình, đường đồng mức là những elip, dài theo hướng thoải và hẹp theo hướng dốc. Gradient luôn vuông góc với đường đồng mức, nên ở một cái thung lũng hẹp nó chỉ sang vách đối diện nhiều hơn là chỉ dọc theo đáy. Với đường tròn thì hướng đó trỏ thẳng vào tâm. Chuẩn hóa đầu vào là cách rẻ nhất để đổi hình bên trái thành hình bên phải.
 
 ## Khi nào thì dừng?
 
@@ -306,3 +391,8 @@ Ngưỡng này phụ thuộc vào đơn vị của bài toán. Gradient $10^{-6}
 Bài toán ở đây là trường hợp dễ nhất cho gradient descent: MSE của hồi quy tuyến tính là hàm lồi, chỉ có một điểm thấp nhất, nên xuất phát ở đâu cũng tới cùng một chỗ. Với mạng nơ-ron, hàm mất mát có nhiều chỗ lõm và vùng phẳng, và điểm xuất phát có ảnh hưởng.
 
 Mỗi bước ở đây cũng dùng cả 20 căn để tính gradient. Với 20 căn thì không sao. Với hàng triệu mẫu, tính hết rồi mới đi một bước là quá chậm, nên người ta lấy từng nhóm nhỏ dữ liệu cho mỗi bước. Đó là [stochastic và mini-batch gradient descent](/vi/writing/stochastic-and-mini-batch-gradient-descent/), phần mình thử ở bài sau.
+
+## Đọc thêm
+
+- [Why Momentum Really Works](https://distill.pub/2017/momentum/) của Gabriel Goh, dùng đúng cách tách theo vector riêng ở trên để giải thích momentum, có hình kéo thả được.
+- [Bài gradient descent](https://machinelearningcoban.com/2017/01/12/gradientdescent/) trên Machine Learning cơ bản.

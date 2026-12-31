@@ -5,6 +5,7 @@ slug: probability-and-bayes-rule
 lang: vi
 type: guide
 date: 2026-09-16
+updated: 2026-12-30
 tags: [probability, numpy, statistics]
 draft: false
 series: ml-den-agent
@@ -61,6 +62,14 @@ $$
 
 Với một người được chọn từ những ca dương tính, mẫu số giờ là 59.000. Trong đó, 9.500 người đến từ nhánh có bệnh. Phép tính $9.500/59.000$ ra khoảng 0,161. Mình dùng đúng ô góc trên bên trái như lúc tính độ nhạy, chỉ là lần này chia cho tổng của cột.
 
+Công thức trên chia không gian làm hai phần. Chia nhiều hơn cũng được, miễn là các phần $D_1,\dots,D_K$ không chồng lên nhau và phủ hết mọi khả năng:
+
+$$
+P(T)=\sum_{k=1}^{K}P(T\mid D_k)\,P(D_k).
+$$
+
+Ở chương II, $D_k$ sẽ là các lớp, còn $T$ là nội dung một tin nhắn.
+
 ## Định lý Bayes
 
 Cho hai cách viết xác suất đồng thời bằng nhau, mình được $P(D\mid T)P(T)=P(T\mid D)P(D)$. Chia cho xác suất dương tính thì ra **định lý Bayes**.
@@ -91,6 +100,28 @@ print(f"{posterior:.4%}")
 ```
 
 Kết quả dương tính làm xác suất thay đổi đáng kể so với mức ban đầu 1%. Nhưng phần lớn ca dương tính vẫn hoàn toàn có thể đến từ nhóm không mắc bệnh. Chỉ nhìn độ nhạy thì bỏ qua cả quy mô của nhóm đó lẫn tỉ lệ dương tính mà nhóm đó tạo ra.
+
+## Tính nhẩm bằng tỉ lệ cược
+
+Mẫu số $P(T)$ là phần cồng kềnh nhất của công thức. Có một cách viết làm nó biến mất. Viết định lý Bayes cho cả $D$ lẫn $D^c$ rồi chia hai vế cho nhau, $P(T)$ có ở cả hai nên triệt tiêu:
+
+$$
+\underbrace{\frac{P(D\mid T)}{P(D^c\mid T)}}_{\text{posterior odds}}
+=\underbrace{\frac{P(D)}{P(D^c)}}_{\text{prior odds}}
+\times\underbrace{\frac{P(T\mid D)}{P(T\mid D^c)}}_{\text{likelihood ratio}} .
+$$
+
+Tỉ số giữa xác suất xảy ra và không xảy ra gọi là **tỉ lệ cược** (odds). Bên phải, thừa số đầu là tỉ lệ cược trước khi xét nghiệm, 1 ăn 99. Thừa số sau là **tỉ số likelihood**, cho biết kết quả dương tính dễ gặp ở người bệnh hơn người khỏe bao nhiêu lần: $0{,}95/0{,}05=19$. Nhân lại được 19 ăn 99, đổi về xác suất là $19/(19+99)=19/118\approx16{,}1\%$.
+
+Cách viết này còn trả lời nhanh được câu tiếp theo: xét nghiệm thêm lần nữa, lại dương tính, thì sao? Nếu khi đã biết tình trạng bệnh, hai lần xét nghiệm không ảnh hưởng nhau, mình chỉ việc nhân thêm một lần 19:
+
+$$
+\frac{1}{99}\times19\times19=\frac{361}{99}
+\quad\Longrightarrow\quad
+\frac{361}{361+99}\approx78{,}5\%.
+$$
+
+Hai lần dương tính đưa 1% lên 78,5%. Chữ "nếu" ở trên nặng ký đấy. Nếu xét nghiệm báo nhầm vì một đặc điểm cố định của người đó thì lần hai sẽ nhầm y như lần một, và mình đã đếm một bằng chứng thành hai. Bộ lọc thư rác Naive Bayes ở chương II làm đúng phép nhân này với từng từ trong tin nhắn, và cũng vướng đúng chỗ này.
 
 ## Giả lập từng hàng
 
@@ -185,8 +216,16 @@ Gọi xác suất dương tính là $p$. Khi đó $E[X]=1\cdot p+0\cdot(1-p)=p$.
 Phương sai $\operatorname{Var}(X)$ là kỳ vọng của bình phương khoảng cách tới kỳ vọng. Kết quả dương tính nằm trên trung bình một khoảng $1-p$, kết quả âm tính nằm dưới một khoảng $p$.
 
 $$
-\operatorname{Var}(X) = p(1-p)^2 + (1-p)p^2 = p(1-p)
+\operatorname{Var}(X) = p(1-p)^2 + (1-p)p^2 = p(1-p)\bigl[(1-p)+p\bigr]=p(1-p)
 $$
+
+Có một công thức khác thường tiện hơn khi tính tay. Đặt $\mu=E[X]$ rồi khai triển bình phương, nhớ rằng kỳ vọng của tổng bằng tổng các kỳ vọng và hằng số thì đưa được ra ngoài:
+
+$$
+E[(X-\mu)^2]=E[X^2]-2\mu E[X]+\mu^2=E[X^2]-\mu^2 .
+$$
+
+Biến chỉ báo có $X^2=X$, nên phương sai là $p-p^2$, vẫn kết quả cũ.
 
 ```python
 indicator = positive.astype(float)

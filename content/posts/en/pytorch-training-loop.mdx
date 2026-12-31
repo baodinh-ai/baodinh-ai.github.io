@@ -5,6 +5,7 @@ slug: pytorch-training-loop
 lang: en
 type: guide
 date: 2026-11-02
+updated: 2026-12-31
 tags: [deep-learning, python, classification]
 draft: false
 series: ml-den-agent
@@ -97,7 +98,7 @@ print(net(X[:3]).shape)
 torch.Size([3, 10])
 ```
 
-`nn.Linear(784, 128)` is exactly $XW + b$, with random weights already in place. The network takes three images and returns three rows of ten scores.
+`nn.Linear(784, 128)` is exactly $XW + b$, with random weights already in place. The network takes three images and returns three rows of ten scores. The parameters can be counted by hand: $784\times128+128=100{,}480$ in the first layer and $128\times10+10=1{,}290$ in the second.
 
 ## The loop
 
@@ -139,7 +140,13 @@ epoch  5: loss 0.390, accuracy 84.7%
 epoch 10: loss 0.331, accuracy 86.2%
 ```
 
-The core is only four lines, and nearly every neural network is trained with these same four.
+The core is only four lines, and nearly every neural network is trained with these same four. With $\theta$ for all the weights and $B$ for a batch of 128 images, they compute
+
+$$
+L=\frac{1}{|B|}\sum_{i\in B}\ell_i(\theta),\qquad g=\nabla_\theta L,\qquad \theta\leftarrow\theta-\eta\,g .
+$$
+
+Computing the loss is the first formula, `backward()` the second and `step()` the third, while `zero_grad()` clears the space where the new $g$ goes. One epoch covers 60,000 images, which is $60{,}000/128\approx469$ steps. A network that spreads its guess evenly over ten categories has a loss of $\log10\approx2.303$, so 0.731 after the first epoch means it has already learned quite a lot.
 
 ```mermaid caption="Figure 2. One round of training, repeated for each batch of 128 images."
 flowchart LR
@@ -149,7 +156,15 @@ flowchart LR
     D --> A
 ```
 
-`DataLoader` shuffles the data and cuts it into batches, as in the [mini-batch post](/en/writing/stochastic-and-mini-batch-gradient-descent/). `nn.CrossEntropyLoss` takes the raw scores, because it does the softmax and the log internally. Adding another softmax at the end of the network is a fairly common mistake. Nothing complains, the network just learns more slowly. When scoring, `torch.no_grad()` tells PyTorch not to record the operations, since there won't be a backward pass.
+`DataLoader` shuffles the data and cuts it into batches, as in the [mini-batch post](/en/writing/stochastic-and-mini-batch-gradient-descent/). `nn.CrossEntropyLoss` takes the raw scores, because it does the softmax and the log internally. For an image with scores $z$ and label $y$, it computes
+
+$$
+\ell=-\log\frac{e^{z_y}}{\sum_ce^{z_c}}=-z_y+\log\sum_ce^{z_c} .
+$$
+
+Doing both at once avoids an $e^{z}$ that overflows, or a probability that is rounded to 0 before the log is taken.
+
+Adding another softmax at the end of the network is a fairly common mistake. Nothing complains, the network just learns more slowly. What goes into the formula is then a set of probabilities, all between 0 and 1. Even for a perfect prediction, a single 1 and nine 0s, the loss is $-1+\log(e+9)\approx1.46$ and can't go any lower. When scoring, `torch.no_grad()` tells PyTorch not to record the operations, since there won't be a backward pass.
 
 Softmax regression also fits in one line. Just leave out the hidden layer.
 
@@ -200,7 +215,7 @@ epoch  1: loss 2.376, accuracy 25.0%
 epoch  2: loss 3.663, accuracy 16.0%
 ```
 
-No error shows up. The loss rises instead of falling, and the network is close to guessing. Each step follows the sum of every gradient since the beginning, most of which are out of date. When a loss suddenly shoots up, this is one of the first places to look, along with the learning rate.
+No error shows up. The loss rises instead of falling, and the network is close to guessing. Each step follows the sum $g_1+g_2+\dots+g_t$ of every gradient since the beginning, most of which are out of date, and the sum keeps growing. When a loss suddenly shoots up, this is one of the first places to look, along with the learning rate.
 
 ## Where the network goes wrong
 
@@ -250,3 +265,8 @@ Only the weights are saved. To use them again, you build a network with the same
 This network flattens an image into 784 numbers, so it doesn't know which pixels are next to each other. Shuffle all the pixels in the same way, train again from scratch, and it would learn just as well. Later in the chapter, convolutional networks fix that.
 
 The learning rate of 0.1 was also picked in advance. Ten times smaller and the network learns very slowly, ten times larger and it breaks. The [next post](/en/writing/momentum-and-adam/) looks at how much easier momentum and Adam make that choice.
+
+## Further reading
+
+- [Learn the Basics](https://docs.pytorch.org/tutorials/beginner/basics/intro.html), the official introductory series for PyTorch.
+- [The Fashion-MNIST paper](https://arxiv.org/abs/1708.07747), on why its authors made something harder than handwritten digits.

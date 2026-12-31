@@ -5,6 +5,7 @@ slug: recurrent-neural-networks
 lang: en
 type: guide
 date: 2026-11-20
+updated: 2026-12-31
 tags: [nlp, deep-learning]
 draft: false
 series: ml-den-agent
@@ -140,13 +141,37 @@ print(" ".join(f"{v:.0e}" for v in g[[0, 20, 40, 59]]))
 
 These four numbers are the influence of symbols 1, 21, 41, and 60 on the answer, in a sequence of 60. For the first symbol, about $10^{-17}$ is left. It's the [vanishing gradient](/en/writing/vanishing-gradients-and-initialization/) again: going back 59 steps means multiplying by the same matrix 59 times. To an RNN, a sequence of 60 is a network 60 layers deep.
 
+Written out, it's easy to see. From $h_t=\tanh(x_tW_x+h_{t-1}W_h+b)$, a small change in $h_{t-1}$ is multiplied by $W_h$ and then by the derivative of tanh, $1-h_t^2$. The gradient goes back the same way:
+
+$$
+\frac{\partial L}{\partial h_{t-1}}=\Bigl(\frac{\partial L}{\partial h_t}\odot(1-h_t^2)\Bigr)W_h^\top .
+$$
+
+No element of $1-h_t^2$ is larger than 1, and multiplying by $W_h^\top$ makes a vector at most $s$ times longer, where $s$ is the largest singular value of $W_h$. Over $k$ steps,
+
+$$
+\Bigl\lVert\frac{\partial L}{\partial h_{t-k}}\Bigr\rVert\le s^{k}\,\Bigl\lVert\frac{\partial L}{\partial h_t}\Bigr\rVert .
+$$
+
+Whenever $s<1$, the gradient is certain to fade exponentially. The measurements above fall from $10^{-2}$ to $5\cdot10^{-17}$ over 59 steps, a factor of about 0.57 per step. When $s$ is larger than 1, the gradient can blow up instead. The `clip_grad_norm_` line in `train` deals with that. If the gradient $g$ is longer than 1, it's replaced by $g/\lVert g\rVert$, which keeps the direction and cuts the length. Clipping can tame a gradient that is too large, but nothing brings back one that has gone to 0.
+
 ## LSTM: a separate line for memory
 
 An **LSTM** (long short-term memory, 1997) moves the long-term memory into its own vector $c$, and doesn't multiply it by any matrix.
 
 <Visual id="three-gates" />
 
-The three **gates** are vectors of numbers from 0 to 1, computed from the current input and the hidden state. The forget gate multiplies $c$: close to 1 keeps, close to 0 erases. The input gate decides what gets written. The output gate decides which part of $c$ is used at this step. When the forget gate is close to 1, $c$ passes through any number of steps almost untouched. The idea is very close to the [shortcuts](/en/writing/residual-connections/) in ResNet, and nearly twenty years older.
+The three **gates** are vectors of numbers from 0 to 1, computed from the current input and the hidden state. The forget gate multiplies $c$: close to 1 keeps, close to 0 erases. The input gate decides what gets written. The output gate decides which part of $c$ is used at this step. With $[x_t,h_{t-1}]$ for the two vectors joined together, one step of an LSTM is
+
+$$
+\begin{aligned}
+f_t&=\sigma([x_t,h_{t-1}]W_f+b_f), & i_t&=\sigma([x_t,h_{t-1}]W_i+b_i),\\
+o_t&=\sigma([x_t,h_{t-1}]W_o+b_o), & g_t&=\tanh([x_t,h_{t-1}]W_g+b_g),\\
+c_t&=f_t\odot c_{t-1}+i_t\odot g_t, & h_t&=\tanh(c_t)\odot o_t .
+\end{aligned}
+$$
+
+Look at the formula for $c_t$. Going straight back from $c_t$ to $c_{t-1}$, the gradient is only multiplied by $f_t$, with no matrix and no tanh. Over $k$ steps that's a product of $k$ forget gates. When the forget gate is close to 1, $c$ passes through any number of steps almost untouched. The idea is very close to the [shortcuts](/en/writing/residual-connections/) in ResNet, and nearly twenty years older.
 
 ```python
 def lstm_step(x, h, c, W, b):
@@ -197,7 +222,7 @@ length 80: LSTM 25%, LSTM, open gate 24%
 3e-03 1e-03 1e-03 3e-03
 ```
 
-PyTorch's standard LSTM does worse than the plain RNN and is already guessing at length 20. Right after initialization, the forget gate sits around $\sigma(0) = 0.5$, so every step erases half the memory. After 20 steps about a millionth is left, and the network gets no signal telling it to remember.
+PyTorch's standard LSTM does worse than the plain RNN and is already guessing at length 20. Right after initialization, the forget gate sits around $\sigma(0) = 0.5$, so every step erases half the memory. After 20 steps $0.5^{20}$ is left, about a millionth, and the network gets no signal telling it to remember.
 
 The fix is one line: start the forget gate's bias at 3, so that $\sigma(3) \approx 0.95$. When it knows nothing yet, the default is to remember. Length 40 goes straight to 100%.
 
@@ -275,3 +300,9 @@ A perplexity of 5.37 against 5.63. It's better, but by less than I hoped for som
 An LSTM still has to squeeze everything it has read into one vector of fixed size. By the tenth line, the last syllable of the first line has been overwritten many times. It also has to read in order. Step 60 waits for step 59, so a GPU with thousands of cores doesn't help much.
 
 Both problems come from forcing the memory through every step. The [next post](/en/writing/attention/) drops the chain altogether and lets each word look straight at the word it needs.
+
+## Further reading
+
+- [Understanding LSTM Networks](https://colah.github.io/posts/2015-08-Understanding-LSTMs/) by Christopher Olah, with a drawing of each gate and a section on the GRU, a smaller version with two gates.
+- [The Unreasonable Effectiveness of Recurrent Neural Networks](http://karpathy.github.io/2015/05/21/rnn-effectiveness/) by Andrej Karpathy, where RNNs write Shakespeare and C code.
+- [On the difficulty of training Recurrent Neural Networks](https://arxiv.org/abs/1211.5063) by Pascanu, Mikolov and Bengio, the gradient analysis and the source of the clipping trick.

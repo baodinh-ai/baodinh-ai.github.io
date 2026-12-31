@@ -7,6 +7,7 @@ slug: overfitting-train-validation-test
 lang: vi
 type: guide
 date: 2026-09-28
+updated: 2026-12-30
 tags:
   - ml
   - evaluation
@@ -181,7 +182,53 @@ bậc 9: bias² = 0.000, variance = 1.306
 
 Bậc 0 có variance gần bằng 0: đổi nhiễu kiểu gì nó cũng đoán gần như cũ, và lần nào cũng sai như nhau. Bậc 9 có bias gần bằng 0, tức là tính trung bình thì đúng, nhưng từng lần fit thì nhảy lung tung theo nhiễu. Khi bộ dữ liệu chỉ có một, mình nhận đúng một trong những lần nhảy đó.
 
-Lỗi trung bình trên nhà mới bằng tổng của ba phần: bias bình phương, variance và phương sai của nhiễu. Tăng bậc thì bias giảm còn variance tăng. Ở đây giá đúng vốn là đường thẳng nên bậc 1 đã hết bias, và mọi bậc cao hơn chỉ thêm variance.
+### Ba phần cộng lại thành lỗi
+
+Hai con số trên còn thiếu một phần nữa là đủ để dựng lại lỗi trên nhà mới. Xét một diện tích $x$ cố định. Gọi $f(x)$ là giá đúng theo công thức, giá thật của căn mới là $y=f(x)+\varepsilon$ với nhiễu có trung bình 0 và phương sai $\sigma^2$. Mô hình fit trên một bộ dữ liệu ngẫu nhiên đoán $\hat f(x)$, và trung bình của nó qua mọi bộ dữ liệu là $\bar f(x)$. Thêm bớt $f$ và $\bar f$ vào sai số:
+
+$$
+y-\hat f=\underbrace{\varepsilon}_{\text{noise}}
++\underbrace{(f-\bar f)}_{\text{bias}}
++\underbrace{(\bar f-\hat f)}_{\text{variance}} .
+$$
+
+Bình phương lên thì có ba bình phương và ba tích chéo. Lấy kỳ vọng, cả ba tích chéo đều mất:
+
+- $E[\varepsilon(f-\bar f)]=0$ và $E[\varepsilon(\bar f-\hat f)]=0$, vì nhiễu của căn mới có trung bình 0 và độc lập với dữ liệu huấn luyện.
+- $E[(f-\bar f)(\bar f-\hat f)]=(f-\bar f)\,E[\bar f-\hat f]=0$, vì $f-\bar f$ là một số cố định, còn $\bar f$ chính là trung bình của $\hat f$.
+
+Còn lại
+
+$$
+E\bigl[(y-\hat f)^2\bigr]=\sigma^2+(f-\bar f)^2+E\bigl[(\hat f-\bar f)^2\bigr].
+$$
+
+Đọc từ trái sang phải: phần không ai đoán được, phần mô hình sai một cách có hệ thống, phần mô hình chao đảo theo dữ liệu. Thử với bậc 9, chỉ đo ở khoảng 40 đến 110 m² cho đỡ dính hai đầu mút:
+
+```python
+rng_kt = np.random.default_rng(seed=6)
+luoi = np.linspace(40, 110, 141)
+dung = 0.05 * luoi + 0.4
+du_doan, loi = [], []
+for _ in range(5000):
+    y = 0.05 * dien_tich + 0.4 + rng_kt.normal(0, 0.35, size=n)
+    doan = cot_luy_thua(luoi, 9) @ fit(dien_tich, y, 9)
+    y_moi = dung + rng_kt.normal(0, 0.35, size=len(luoi))
+    du_doan.append(doan)
+    loi.append(np.mean((y_moi - doan) ** 2))
+du_doan = np.array(du_doan)
+bias2 = np.mean((du_doan.mean(axis=0) - dung) ** 2)
+variance = np.mean(du_doan.var(axis=0))
+print(f"cộng ba phần: {0.35**2 + bias2 + variance:.3f}")
+print(f"đo trực tiếp: {np.mean(loi):.3f}")
+```
+
+```text
+cộng ba phần: 0.197
+đo trực tiếp: 0.198
+```
+
+Hai cách tính khớp nhau. Tăng bậc thì bias giảm còn variance tăng. Ở đây giá đúng vốn là đường thẳng nên bậc 1 đã hết bias, và mọi bậc cao hơn chỉ thêm variance.
 
 ## Khi không có 1.000 căn mới
 
@@ -244,6 +291,14 @@ cùng mô hình đó trên 1.000 căn mới: 0.169
 ```
 
 Tính trung bình, điểm validation của mô hình thắng là 0,124 còn lỗi thật là 0,169. Mình đã thử 16 mô hình và giữ lại mô hình có điểm thấp nhất. Trong số lý do khiến nó thấp nhất có cả may mắn: 20 căn validation đó tình cờ hợp với nó. Càng thử nhiều mô hình trên cùng một tập validation thì phần may mắn càng lớn.
+
+Chuyện này xảy ra ngay cả khi mỗi điểm validation đều không chệch. Gọi $V_1,\dots,V_m$ là điểm của $m$ mô hình. Số nhỏ nhất trong chúng luôn nhỏ hơn hoặc bằng từng số, nên
+
+$$
+E\bigl[\min_j V_j\bigr]\le\min_j E[V_j].
+$$
+
+Vế trái là điểm trung bình của mô hình thắng cuộc. Vế phải là lỗi thật của mô hình tốt nhất. Cứ chọn số nhỏ nhất là đã tự làm cho con số đẹp hơn sự thật.
 
 Tập test chưa tham gia vào lựa chọn nào nên không bị lệch kiểu này. Nhưng nếu mình xem điểm test rồi quay lại chỉnh mô hình, nó cũng trở thành một tập validation.
 

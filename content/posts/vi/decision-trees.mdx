@@ -7,6 +7,7 @@ slug: decision-trees
 lang: vi
 type: guide
 date: 2026-10-12
+updated: 2026-12-30
 tags:
   - ml
   - classification
@@ -61,6 +62,14 @@ $$
 $$
 
 Gini là xác suất hai người bốc ngẫu nhiên (có hoàn lại) khác nhóm nhau. Entropy là số bit trung bình cần để báo kết quả, như trong [bài entropy](/vi/writing/entropy-cross-entropy-and-kl-divergence/). Cả hai bằng 0 khi mọi người giống nhau và lớn nhất khi chia đôi.
+
+Có $K$ lớp với các tỉ lệ $p_1,\dots,p_K$ thì công thức tổng quát là
+
+$$
+\text{Gini}=1-\sum_k p_k^2,\qquad \text{entropy}=-\sum_k p_k\log_2p_k .
+$$
+
+Thay $K=2$, $p_1=p$, $p_2=1-p$ thì ra lại hai công thức trên, vì $1-p^2-(1-p)^2=2p(1-p)$.
 
 ```chart
 type: line
@@ -126,6 +135,47 @@ entropy: 0.7938 → 0.7250, giảm 0.0688
 ```
 
 Nhóm học nhiều có 47,9% trên 50K, nhóm kia 16,0%. Câu này làm Gini giảm 0,0379.
+
+### Con số đó đo cái gì?
+
+Với Gini thì rút gọn được hẳn. Gọi $\alpha$ là tỉ lệ người rẽ trái, $p_L$ và $p_R$ là tỉ lệ trên 50K ở hai bên, nên $p=\alpha p_L+(1-\alpha)p_R$. Mức giảm là
+
+$$
+2p(1-p)-2\alpha\,p_L(1-p_L)-2(1-\alpha)\,p_R(1-p_R).
+$$
+
+Các số hạng bậc nhất triệt tiêu, vì $p$ đúng bằng trung bình có trọng số của $p_L$ và $p_R$. Còn lại các bình phương:
+
+$$
+2\bigl[\alpha p_L^2+(1-\alpha)p_R^2-p^2\bigr]=2\alpha(1-\alpha)(p_L-p_R)^2 .
+$$
+
+Dấu bằng cuối có được khi thay $p$ vào rồi gom lại. Công thức nói gọn hai điều một câu hỏi tốt cần có: hai bên phải khác nhau nhiều, và không bên nào quá ít người.
+
+```python
+a = len(trai) / len(y_train)
+chenh = trai.mean() - phai.mean()
+print(f"{2 * a * (1 - a) * chenh**2:.4f}")
+```
+
+```text
+0.0379
+```
+
+Nó cũng cho thấy mức giảm không bao giờ âm. Hỏi thêm thì trên dữ liệu huấn luyện chỉ có thuần hơn hoặc như cũ. Với entropy cũng vậy: đồ thị của nó cong lên như cái vòm, nên trung bình của hai điểm trên vòm luôn nằm dưới vòm.
+
+### Sao không đếm số người đoán sai?
+
+Nghe tự nhiên hơn hẳn: mỗi nhóm đoán theo số đông, rồi đếm số người bị đoán sai. Lấy 800 người, mỗi lớp 400, và hai câu hỏi:
+
+| Câu hỏi | Trái | Phải | Tỉ lệ sai | Gini sau khi hỏi |
+| --- | --- | --- | --- | --- |
+| A | 300 và 100 | 100 và 300 | 25% | 0,375 |
+| B | 200 và 400 | 200 và 0 | 25% | 0,333 |
+
+Đếm số sai thì hai câu ngang nhau. Nhưng câu B đã tách ra được một nhóm 200 người thuần hoàn toàn, khỏi phải hỏi gì thêm, còn câu A để lại hai nhóm đều lẫn lộn. Gini và entropy thấy được khác biệt đó.
+
+Entropy còn có một cách đọc nữa. Ở một lá có $n$ người, $k$ người trên 50K, xác suất hợp lý nhất là $\hat p=k/n$ như [bài likelihood](/vi/writing/maximum-likelihood-estimation/) đã tính. Log likelihood âm ở đó là $-k\log\hat p-(n-k)\log(1-\hat p)$, bằng đúng $n$ lần entropy của lá. Chọn câu hỏi giảm entropy nhiều nhất vậy là chọn câu hỏi tăng likelihood nhiều nhất.
 
 ## Thử mọi câu hỏi
 
@@ -316,7 +366,21 @@ data: |
 caption: 'Hình 4. Hình dáng quen thuộc từ bài overfitting. Lỗi trên test thấp nhất quanh độ sâu 9, 10 rồi đi lên.'
 ```
 
-Có hai cách hay dùng để kìm lại. Một là đặt luật dừng, ví dụ mỗi lá phải có ít nhất 50 người. Hai là để cây mọc hết cỡ rồi **tỉa**: nhánh nào giảm độ lẫn lộn ít hơn một mức `ccp_alpha` thì bỏ.
+Có hai cách hay dùng để kìm lại. Một là đặt luật dừng, ví dụ mỗi lá phải có ít nhất 50 người. Hai là để cây mọc hết cỡ rồi **tỉa**: nhánh nào giảm độ lẫn lộn không đáng với số lá nó dùng thì bỏ.
+
+Cách tỉa này gắn cho mỗi lá một cái giá $\alpha$ và tìm cây con $T$ của cây lớn sao cho
+
+$$
+R_\alpha(T)=\sum_{t\,\in\,\text{leaves}}\frac{n_t}{n}\,\text{Gini}(t)+\alpha\,|T|
+$$
+
+nhỏ nhất, với $|T|$ là số lá. Nhìn vào một nhánh bắt đầu từ nút $t$, đang có $|T_t|$ lá và tổng độ lẫn lộn $R(T_t)$. Gộp cả nhánh thành một lá thì độ lẫn lộn tăng từ $R(T_t)$ lên $R(t)$, bù lại bớt được $|T_t|-1$ lá. Nên gộp khi
+
+$$
+\frac{R(t)-R(T_t)}{|T_t|-1}<\alpha .
+$$
+
+Vế trái là mức giảm mà mỗi lá thêm vào đem lại. scikit-learn cứ tìm nhánh có con số này thấp nhất mà cắt, tới khi nhánh yếu nhất còn lại cũng đáng giá. Số $\alpha$ là thông số `ccp_alpha`.
 
 ```python
 for thong_so in [{"min_samples_leaf": 50}, {"ccp_alpha": 1e-4}]:
@@ -335,7 +399,7 @@ Cây tỉa còn 93 lá và nhỉnh hơn mọi độ sâu ở trên. `ccp_alpha` 
 
 ## Cây cho giá nhà
 
-Để đoán một con số, thay tỉ lệ ở lá bằng trung bình, và thay Gini bằng phương sai. Mọi thứ khác giữ nguyên. Đây là 20 căn nhà quen thuộc với cây độ sâu 2:
+Để đoán một con số, thay tỉ lệ ở lá bằng trung bình, và thay Gini bằng phương sai. Trung bình là số có tổng bình phương sai số nhỏ nhất trong lá, còn phương sai chính là MSE khi đoán bằng số đó, như [bài thống kê](/vi/writing/descriptive-statistics/) đã chứng minh. Mức giảm của một nhát cắt cũng có dạng y hệt lúc nãy, $\alpha(1-\alpha)(\bar y_L-\bar y_R)^2$. Với nhãn 0 và 1, phương sai là $p(1-p)$, đúng một nửa Gini, nên hai bài toán thật ra là một. Mọi thứ khác giữ nguyên. Đây là 20 căn nhà quen thuộc với cây độ sâu 2:
 
 ```python
 from sklearn.tree import DecisionTreeRegressor
@@ -385,7 +449,7 @@ Căn 300 m² được đoán 6,1 tỷ, y như căn 110 m². Cây chỉ nhắc l�
 
 ## Giới hạn
 
-Cách chọn từng câu một là tham lam: cây lấy câu tốt nhất ngay lúc này và không quay lại sửa. Có những cặp câu hỏi chỉ hữu ích khi đi cùng nhau mà nó sẽ bỏ qua.
+Cách chọn từng câu một là tham lam: cây lấy câu tốt nhất ngay lúc này và không quay lại sửa. Có những cặp câu hỏi chỉ hữu ích khi đi cùng nhau mà nó sẽ bỏ qua. Ví dụ quen thuộc là nhãn bằng 1 khi đúng một trong hai điều kiện xảy ra: hỏi riêng điều kiện nào thì hai bên cũng có $p_L=p_R$, mức giảm bằng 0, dù hỏi cả hai thì tách được hoàn hảo.
 
 Điều đáng ngại hơn là cây rất dễ thay đổi theo dữ liệu. Mình rút năm nhóm, mỗi nhóm 1.000 người, dựng năm cây độ sâu 5 rồi hỏi về cùng một người.
 
@@ -409,3 +473,9 @@ câu hỏi đầu: capital-gain ≤ 7073.5, đoán cho người này: 80%
 ```
 
 Câu hỏi đầu tiên gần như giống nhau, vậy mà xác suất cho người này chạy từ 26% đến 80%. Đó là variance cao, ở dạng dễ thấy nhất. Nếu mỗi cây sai một kiểu, thử lấy trung bình của cả năm thì sao? Bài sau làm đúng việc đó, với 200 cây.
+
+## Đọc thêm
+
+- [Tài liệu về cây quyết định](https://scikit-learn.org/stable/modules/tree.html) của scikit-learn, có công thức của phần tỉa và độ phức tạp tính toán.
+- [Bài về thuật toán ID3](https://machinelearningcoban.com/2018/01/14/id3/) trên Machine Learning cơ bản, dựng cây bằng entropy cho các đặc trưng dạng chữ.
+- [An Introduction to Statistical Learning](https://www.statlearning.com/), chương 8, về cây và các cách ghép cây ở mấy bài sau.

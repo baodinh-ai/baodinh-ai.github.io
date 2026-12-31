@@ -5,6 +5,7 @@ slug: adaboost
 lang: en
 type: guide
 date: 2026-10-16
+updated: 2026-12-31
 tags: [ml, ensemble, classification]
 draft: false
 series: ml-den-agent
@@ -86,6 +87,8 @@ the 50 wrong points hold 50.0% of the weight
 ```
 
 The 50 wrong points, one sixth of the data, now hold exactly half of the total weight. That's no coincidence, $\alpha$ is chosen to make it happen every time. Under the new weights, the stump I just fitted is only 50% correct, no better than a coin flip. The next round is forced to find a different question.
+
+A quick check by hand. $\varepsilon=\frac16$, so $e^{\alpha}=\sqrt{\frac{1-\varepsilon}{\varepsilon}}=\sqrt5$. Before rescaling, the wrong group weighs $\frac16\sqrt5\approx0.373$ and the right group weighs $\frac56\cdot\frac{1}{\sqrt5}\approx0.373$. The two are equal. And a wrong point weighs $\sqrt5\times\sqrt5=5$ times as much as a right one, as the code printed.
 
 ## Putting the rounds together
 
@@ -196,7 +199,37 @@ $$
 L = \frac{1}{n}\sum_i e^{-y_i F(x_i)} .
 $$
 
-The product $y_i F(x_i)$ is positive for a correct prediction, negative for a wrong one, and larger when the model is more certain. Keep the old stumps fixed, look for the new stump and the $\alpha$ that make $L$ as small as possible, and the three steps above come out. The weight of each point is its share of the loss.
+The product $y_i F(x_i)$ is positive for a correct prediction, negative for a wrong one, and larger when the model is more certain. Keep the old stumps fixed, look for the new stump and the $\alpha$ that make $L$ as small as possible, and the three steps above come out. Here they are one at a time.
+
+**The weights.** Let $F$ be the sum of the old stumps. Adding $\alpha h$ gives
+
+$$
+\frac1n\sum_i e^{-y_i(F(x_i)+\alpha h(x_i))}
+=\frac1n\sum_i\underbrace{e^{-y_iF(x_i)}}_{\text{fixed}}\;e^{-\alpha\,y_ih(x_i)} .
+$$
+
+The first part has nothing to do with the new stump. It's just a number attached to each point. Divide it by the total so that everything adds up to 1, and that's $w_i$. The weight of a point is its share of the current loss.
+
+**The stump.** The product $y_ih(x_i)$ takes only two values, $+1$ when the stump is right and $-1$ when it's wrong. Group the points accordingly, and the new loss is the old one multiplied by
+
+$$
+Z(\alpha)=(1-\varepsilon)\,e^{-\alpha}+\varepsilon\,e^{\alpha}
+=e^{-\alpha}+\varepsilon\,(e^{\alpha}-e^{-\alpha}).
+$$
+
+For $\alpha>0$ this increases with $\varepsilon$. So the best stump is the one with the smallest total weight of mistakes. (`fit_stump` above chooses by weighted Gini, which usually gives the same cut but doesn't have to.)
+
+**The vote $\alpha$.** The derivative of $Z$ is zero when
+
+$$
+-(1-\varepsilon)e^{-\alpha}+\varepsilon e^{\alpha}=0
+\quad\Longrightarrow\quad
+e^{2\alpha}=\frac{1-\varepsilon}{\varepsilon}
+\quad\Longrightarrow\quad
+\alpha=\frac12\log\frac{1-\varepsilon}{\varepsilon}.
+$$
+
+This also explains the "exactly half" from before: $\varepsilon e^{\alpha}$ is the new weight of the wrong points, $(1-\varepsilon)e^{-\alpha}$ is that of the right ones, and the best $\alpha$ is where the two are equal.
 
 ```python
 for m in [1, 5, 50, 200]:
@@ -220,9 +253,36 @@ weights match the exponential loss: True
 
 For the last line I didn't update any weights. I computed $e^{-yF}$, divided by the sum, and got exactly the weights from round 50.
 
+### Why training accuracy goes to 100%
+
+Substituting the best $\alpha$ into $Z$ gives $2\sqrt{\varepsilon(1-\varepsilon)}$. Every round multiplies the loss by a number like that, so after $M$ rounds
+
+$$
+L=\prod_{m=1}^{M}2\sqrt{\varepsilon_m(1-\varepsilon_m)} .
+$$
+
+The first round has $\varepsilon=\frac16$ and a factor of $2\sqrt{\frac16\cdot\frac56}\approx0.745$, the first number the code just printed. The factor can be recovered from $\alpha$, where it equals $1/\cosh\alpha$:
+
+```python
+factors = 1 / np.cosh(alphas)
+for m in [1, 5, 50, 200]:
+    print(f"{m:3d} rounds: product of factors {np.prod(factors[:m]):.3f}")
+```
+
+```text
+  1 rounds: product of factors 0.745
+  5 rounds: product of factors 0.413
+ 50 rounds: product of factors 0.082
+200 rounds: product of factors 0.011
+```
+
+The factor is always below 1 unless $\varepsilon=\frac12$. And a wrongly predicted point has $y_iF(x_i)\le0$, so it adds at least 1 to the sum $\sum_ie^{-y_iF(x_i)}$. The error rate on the training set therefore can't exceed $L$. As long as every round finds a stump that beats guessing by some fixed margin, $L$ falls exponentially and the training error has to reach 0. No such promise exists for the test set.
+
 ## The weak spot: wrong labels
 
 The exponential grows very fast. Compared with the log loss from the [cross-entropy post](/en/writing/cross-entropy-loss/), it punishes badly wrong points much harder.
+
+The two losses actually aim at the same thing. Take the points that share one $x$, with a fraction $p$ of them labeled $+1$. The average exponential loss there is $pe^{-F}+(1-p)e^{F}$, which is smallest at $F=\frac12\log\frac{p}{1-p}$. So AdaBoost's $F$ is half the log odds, the quantity [logistic regression](/en/writing/logistic-regression/) is after as well. They differ in how they treat a wrong point. Let $m=yF$. The exponential loss pulls on a point with force $e^{-m}$, which grows without limit as $m$ becomes more negative. For log loss the pull is $\frac{1}{1+e^{m}}$, never more than 1.
 
 ```chart
 type: line
@@ -277,3 +337,8 @@ The 32 mislabeled points, just under 11% of the data, take up 38% of the attenti
 AdaBoost needs fairly clean labels. On noisy data a random forest is usually easier to live with, because it never concentrates its effort on any single point. AdaBoost is also sequential. Each tree waits for the previous one, so the work can't be spread over CPU cores the way growing a forest can.
 
 Both of these lead to a natural question. If boosting really means lowering a loss function one tree at a time, why not replace the exponential loss with one that is gentler on wrong labels, or one that works for regression? The next post does that, and it turns out to be gradient descent.
+
+## Further reading
+
+- [Additive Logistic Regression](https://projecteuclid.org/journals/annals-of-statistics/volume-28/issue-2/Additive-logistic-regression--a-statistical-view-of-boosting-With/10.1214/aos/1016218223.full) by Friedman, Hastie and Tibshirani (2000), the paper that connects AdaBoost to the exponential loss.
+- The [ensembles documentation](https://scikit-learn.org/stable/modules/ensemble.html) in scikit-learn, with AdaBoost for several classes and for regression.

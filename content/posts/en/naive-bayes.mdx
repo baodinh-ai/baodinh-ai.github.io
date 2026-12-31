@@ -5,6 +5,7 @@ slug: naive-bayes
 lang: en
 type: note
 date: 2026-10-10
+updated: 2026-12-30
 tags: [ml, nlp, probability]
 draft: false
 series: ml-den-agent
@@ -92,17 +93,71 @@ love: per 1,000 words,  0.5 in spam,  2.8 in ham
 
 That's all the training there is. In spam, the pound sign shows up 14.6 times per 1,000 words. In normal messages it almost never does.
 
+The figure "10.3 per 1,000 words" is also a maximum likelihood estimate. Suppose every word in a spam message is drawn independently from a bag in which word $w$ has probability $\theta_w$. Let $N_w$ be the number of times $w$ appears across all spam and $N=\sum_wN_w$. The log-likelihood is $\sum_wN_w\log\theta_w$. Divide it by $-N$ to get
+
+$$
+-\sum_w\frac{N_w}{N}\log\theta_w ,
+$$
+
+the [cross-entropy](/en/writing/entropy-cross-entropy-and-kl-divergence/) between the counted shares and $\theta$. That post proved that cross-entropy is smallest when the two distributions match. The best estimate is therefore exactly the counted share, $\hat\theta_w=N_w/N$.
+
 ## Multiplying with Bayes
 
-For a message made of the words $w_1, \dots, w_m$, I compare the two classes by
+For a message made of the words $w_1, \dots, w_m$, I need the probability of each class $c$ given those words. Bayes' rule says
 
 $$
-P(\text{spam}) \prod_i P(w_i \mid \text{spam}) .
+P(c\mid w_1,\dots,w_m)=\frac{P(c)\,P(w_1,\dots,w_m\mid c)}{P(w_1,\dots,w_m)} .
 $$
 
-Writing it as a product takes an assumption: once we know whether the message is spam, the words are independent of each other. That's obviously false, since "claim" makes "prize" much more likely to follow. It's where the "naive" in the name comes from. In return, I only have to count single words and never combinations of them.
+The denominator is the same for both classes. If all we need is which class is larger, it can go.
 
-The implementation needs two more details. A product of many small numbers goes to 0, so I add logs as in the [cross-entropy post](/en/writing/cross-entropy-loss/). And every word count gets an extra 1, for a reason I'll get to below.
+The hard part is $P(w_1,\dots,w_m\mid c)$, the probability that a spam message has exactly this sequence of words. Nearly every message is unique, so direct counting gives 0 everywhere. The way out is a strong assumption: once we know the class, the words are independent of each other. The probability of the sequence then splits into a product, and the final decision is
+
+$$
+\hat c=\arg\max_c\ P(c)\prod_{i=1}^{m}P(w_i\mid c).
+$$
+
+The assumption is obviously false, since "claim" makes "prize" much more likely to follow. It's where the "naive" in the name comes from. In return, I only have to count single words and never combinations of them.
+
+The implementation needs two more details. A product of many small numbers goes to 0, so I add logs as in the [cross-entropy post](/en/writing/cross-entropy-loss/). The log is increasing, so the winning class stays the same:
+
+$$
+\hat c=\arg\max_c\ \Bigl[\log P(c)+\sum_{i=1}^{m}\log P(w_i\mid c)\Bigr].
+$$
+
+And every word count gets an extra $\alpha=1$. Since that's added for every word in the vocabulary $V$, the denominator has to grow by $\alpha|V|$ to keep the probabilities adding up to 1:
+
+$$
+P(w\mid c)=\frac{N_{c,w}+\alpha}{N_c+\alpha|V|} .
+$$
+
+$N_{c,w}$ is the number of times $w$ appears in class $c$, and $N_c$ is the total number of words in that class.
+
+### Four messages by hand
+
+Take a tiny inbox with two messages of each kind:
+
+| Message | Class |
+| --- | --- |
+| free prize | spam |
+| free call | spam |
+| call me | ham |
+| me home | ham |
+
+The vocabulary has 5 words: free, prize, call, me, home. Each class has 4 words, so with $\alpha=1$ the denominator is $4+5=9$. The two classes have equal prior probability, $1/2$.
+
+Now "free prize me" arrives. Count and add 1:
+
+| | free | prize | me | Product |
+| --- | --- | --- | --- | --- |
+| spam | 3/9 | 2/9 | 1/9 | 6/729 |
+| ham | 1/9 | 1/9 | 3/9 | 3/729 |
+
+Multiplying both by $1/2$ leaves the ratio at 6 to 3. Dividing by the total, the probability of spam is $6/9\approx67\%$. The word "me" pulls hard toward ham, but it can't beat "free" and "prize" together.
+
+Now try it without adding 1. Spam has never contained "me" and ham has never contained "free", so both products are 0 and there's nothing to compare.
+
+Here are the same formulas on more than 4,000 messages:
 
 ```python
 prior = {c: np.mean(labels[train] == c) for c in counts}
@@ -130,6 +185,16 @@ spam -48.9, ham -37.6 → ham
 ```
 
 The word "call" is in both messages and leans spam on its own. In the second message, the other words pull the result to the opposite side.
+
+The difference between the two scores is the log of the odds of spam against ham. Let $x_w$ be the number of times word $w$ appears in the message:
+
+$$
+\log\frac{P(\text{spam}\mid x)}{P(\text{ham}\mid x)}
+=\log\frac{P(\text{spam})}{P(\text{ham})}
++\sum_wx_w\log\frac{P(w\mid\text{spam})}{P(w\mid\text{ham})} .
+$$
+
+A constant plus a sum of counts times weights. That's the $w^\top x+b$ of [logistic regression](/en/writing/logistic-regression/). Both models draw a flat boundary and differ only in how they find the weights: logistic regression follows the gradient to separate the classes, while this one just counts and takes logs. The figure below plots the terms of that sum.
 
 <Visual id="word-by-word" />
 
@@ -192,7 +257,7 @@ print(np.sum(np.isinf(s) & np.isinf(h)),
 93 messages have probability 0 in both classes
 ```
 
-93 messages end up with 0 in both classes, and there is nothing left to compare. Adding 1 to every count is called Laplace smoothing. It treats a word it hasn't seen as rare instead of impossible.
+93 messages end up with 0 in both classes, and there is nothing left to compare. Adding 1 to every count is called **Laplace smoothing**. It treats a word it hasn't seen as rare instead of impossible. It's also the trick of tossing a few coins in our heads from the [likelihood post](/en/writing/maximum-likelihood-estimation/): before reading any message, I pretend to have seen every word $\alpha$ times in both classes. $\alpha$ is a hyperparameter, and cross-validation can choose it.
 
 ## The words it relies on
 
@@ -214,6 +279,21 @@ leans ham : lt, gt, he, lor, i'll, oh, too, she
 ```
 
 The spam side makes sense: money, prizes, web addresses. The ham side includes "lor", a particle from Singapore English, because students there contributed most of the normal messages in this dataset. `lt` and `gt` are leftovers of `&lt;` and `&gt;` from an earlier processing step. The model is also learning how the dataset was collected.
+
+## When the features aren't words
+
+Changing how $P(x_j\mid c)$ is computed gives other versions of Naive Bayes. The rest stays the same.
+
+- **Multinomial** is the one I just wrote. It uses the number of occurrences and suits text.
+- **Bernoulli** only asks whether a word is present. Absent words count too, each contributing a factor $1-P(w\mid c)$.
+- **Gaussian** is for continuous measurements such as height and weight. Within each class, column $j$ is described by a normal distribution with mean $\mu_{cj}$ and variance $\sigma_{cj}^2$ computed from the samples of that class:
+
+$$
+P(x_j\mid c)=\frac{1}{\sqrt{2\pi\sigma_{cj}^2}}
+\exp\left(-\frac{(x_j-\mu_{cj})^2}{2\sigma_{cj}^2}\right).
+$$
+
+scikit-learn has all three, as `MultinomialNB`, `BernoulliNB` and `GaussianNB`.
 
 ## Limits
 
@@ -239,3 +319,8 @@ The model is almost always sure of itself, and 6 of those times it's wrong. Some
 It also ignores word order. "Not happy, sad" and "not sad, happy" are the same message to it.
 
 That's the end of chapter II. Every model so far adds, multiplies, or averages. Chapter III starts with one that only asks questions: older than 30, more than 12 years of school, and then it branches.
+
+## Further reading
+
+- The [Naive Bayes documentation](https://scikit-learn.org/stable/modules/naive_bayes.html) in scikit-learn, with the formula for each variant.
+- [Speech and Language Processing](https://web.stanford.edu/~jurafsky/slp3/) by Jurafsky and Martin, free online, for the part on text classification.

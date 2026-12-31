@@ -5,6 +5,7 @@ slug: backpropagation
 lang: en
 type: guide
 date: 2026-10-31
+updated: 2026-12-31
 tags: [deep-learning, calculus, numpy]
 draft: false
 series: ml-den-agent
@@ -133,7 +134,31 @@ $$
 \nabla_W L = H^\top D, \qquad D_{\text{prev}} = (D\, W^\top) \odot [H > 0] .
 $$
 
-The first is the gradient used to update the weights. The second passes the error to the layer before, multiplied by the derivative of ReLU, which is 1 for units that are on and 0 for units that are off. A unit that was off gets no blame for that prediction.
+Where do they come from? Take one image and one layer with input $h$ (a row of $m$ numbers) and output $z$ (a row of $k$ numbers). Element by element,
+
+$$
+z_c=\sum_{j}h_jW_{jc}+b_c .
+$$
+
+Let $d_c=\partial L/\partial z_c$, which is already known because it was passed back from behind. The weight $W_{jc}$ appears in exactly one output, $z_c$, with the factor $h_j$, so
+
+$$
+\frac{\partial L}{\partial W_{jc}}=d_c\,h_j,\qquad \frac{\partial L}{\partial b_c}=d_c .
+$$
+
+But $h_j$ appears in **every** output, with the factor $W_{jc}$. Nudging $h_j$ nudges all the $z_c$, so its effects through all the paths add up:
+
+$$
+\frac{\partial L}{\partial h_j}=\sum_c d_c\,W_{jc} .
+$$
+
+That's element $j$ of $d\,W^\top$. Finally, $h_j=\max(z^{\text{prev}}_j,0)$ multiplies it by 1 or 0. For a whole batch, stack the images as the rows of $H$ and $D$ and add up their gradients: $\sum_id_{ic}h_{ij}$ is element $(j,c)$ of $H^\top D$. The shapes fit by themselves, which is a quick way to remember what needs a transpose:
+
+| | $H$ | $W$ | $D$ | $H^\top D$ | $DW^\top$ |
+| --- | --- | --- | --- | --- | --- |
+| Shape | $n\times m$ | $m\times k$ | $n\times k$ | $m\times k$ | $n\times m$ |
+
+The first formula is the gradient used to update the weights. The second passes the error to the layer before, multiplied by the derivative of ReLU, which is 1 for units that are on and 0 for units that are off. A unit that was off gets no blame for that prediction.
 
 The formulas look reasonable, but it's still worth checking them against the nudging method.
 
@@ -183,7 +208,7 @@ forward only: 0.35 ms, both ways: 1.08 ms
 numerically, 2,410 parameters: 1.7 s
 ```
 
-Going forward and back costs about three forward passes, no matter how many weights there are. Here it is roughly 1,600 times faster than the numerical way, and the gap grows with the size of the network.
+Going forward and back costs about three forward passes, no matter how many weights there are. The three can be counted from the formulas. In each layer, $HW$, $H^\top D$ and $DW^\top$ are all matrix products that take $n\,m\,k$ multiplications, one on the way forward and two on the way back. Here it is roughly 1,600 times faster than the numerical way, and the gap grows with the size of the network.
 
 ## Real training
 
@@ -251,7 +276,9 @@ class Num:
                 c.grad += n.grad * slope
 ```
 
-Adding, multiplying, or taking `tanh` creates a new `Num` that records its parents. The `back` method puts the numbers in order and walks from the last to the first, adding derivatives into each parent. They have to be added, because one number may be used in several places.
+Adding, multiplying, or taking `tanh` creates a new `Num` that records its parents. The `back` method puts the numbers in order and walks from the last to the first, adding derivatives into each parent. They have to be added, because one number may be used in several places, just as $h_j$ goes into every $z_c$ above. The order matters as well. A number can pass its derivative to its parents only after it has received everything from the places that use it. The inner function `visit` takes care of that by always listing parents before children, which is called a topological sort.
+
+Why go from the end to the start and not the other way? Going forward works too: pick one weight and pass along how much every later number changes with it. But a pass like that gives the derivatives of everything with respect to **one** weight. A backward pass gives the derivative of **one** number with respect to every weight. A neural network has millions of weights and exactly one loss, so backward wins easily.
 
 ```python
 x, minus_y = Num(1.5), Num(-1.0)
@@ -276,3 +303,8 @@ The speed is paid for in memory. Every value in between has to be kept until the
 Something else is worth noticing. Going backward means multiplying many numbers in a row. Through two layers that's fine. Through twenty, the product can become so small that the first layers learn nothing. The series comes back to this a few posts from now.
 
 The `Num` class above handles one number at a time, so it's very slow. PyTorch applies the same idea to whole matrices, and the [next post](/en/writing/pytorch-training-loop/) switches to it.
+
+## Further reading
+
+- [Calculus on Computational Graphs](https://colah.github.io/posts/2015-08-Backprop/) by Christopher Olah, which compares forward and backward with pictures.
+- [micrograd](https://github.com/karpathy/micrograd) by Andrej Karpathy, a fuller version of the `Num` class that is still only a little over a hundred lines.

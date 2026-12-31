@@ -5,6 +5,7 @@ slug: designing-tools
 lang: en
 type: guide
 date: 2026-12-20
+updated: 2026-12-31
 tags: [ai-agent, llm, evaluation]
 draft: false
 series: ml-den-agent
@@ -131,6 +132,14 @@ search says the end    14/18  [0, 3, 3, 3, 2, 3]   1270 tokens
 
 One row stands out. With everything folded into a single tool, the agent drops from 14 right to 3. I can't tell the others apart. A gap of one or two runs means very little at this size: in the row for errors with a fix, the new messages showed up in only two of the eighteen runs.
 
+Fisher's test puts a number on "stands out". Suppose the two sets of tools are equally good. There are 17 right runs among the 36, and if they were dealt at random into two groups of 18, the chance that the first group gets exactly $a$ of them is
+
+$$
+P(a)=\frac{\binom{18}{a}\binom{18}{17-a}}{\binom{36}{17}} .
+$$
+
+Adding up every split at least as lopsided as 14 against 3 gives $p\approx0.0006$. For 14 against 12 it's 0.71, which is nothing unusual. Trying five changes at once also gives luck five chances, so the threshold should be tighter, $0.05/5=0.01$. The single tool still clears it.
+
 ## Why is one tool so much worse?
 
 There are two ways it goes wrong. The first is forgetting `print`. This is from a run of the 500-house task:
@@ -193,6 +202,8 @@ read_code("overfitting-train-…: Overfitting: <title>")
 
 The right name is there in the error message. But the last sentence says to use `find_posts`, so the agent did, got back a line with the name and the title together, and copied the line again. I wrote that sentence to help, and the agent took my advice.
 
+By itself, seven against three out of ten only gets $p\approx0.18$ from Fisher's test, which settles nothing. Six runs going round the same loop, for a cause I can read in the logs, say more than that number does.
+
 The cure was to say less. The version in the last row reports no error at all: `read_code` drops the title and returns the code. In Vietnamese no run got stuck after that.
 
 ```python title="new_tools.py"
@@ -249,3 +260,7 @@ The places where the agent trips are this model's own, too. What should carry ov
 To try tools of your own, edit `new_tools.py` in the [notebook for this post](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/en/8-4.ipynb) and run the six tasks again.
 
 [The next post](/en/writing/agent-planning/) keeps the tools as they are and changes how the agent works: with a plan, without one, and with something checking its answer.
+
+## Further reading
+
+- [Writing Effective Tools for AI Agents](https://www.anthropic.com/engineering/writing-tools-for-agents) on Anthropic's blog, which also starts from reading logs.

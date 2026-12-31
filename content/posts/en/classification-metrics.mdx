@@ -5,6 +5,7 @@ slug: classification-metrics
 lang: en
 type: guide
 date: 2026-10-07
+updated: 2026-12-30
 tags: [ml, evaluation, classification]
 draft: false
 series: ml-den-agent
@@ -145,11 +146,26 @@ threshold 0.90: precision 0.95, recall 0.17, F1 0.29, accuracy 79.9%
 
 Lowering the threshold to 0.2 finds 88% of the people over 50K, but almost half of the flags are wrong. Raising it to 0.9 makes nearly every flag correct, at the price of missing 83%.
 
-**F1** combines the two with a harmonic mean, so it is high only when both are high. By F1, 0.35 is the best of these five thresholds. By accuracy, it's 0.5. Each metric quietly puts its weight on something different, just like MAE and R² in the [regression post](/en/writing/cross-validation-and-regression-metrics/).
+**F1** combines the two with a harmonic mean:
+
+$$
+F_1=\frac{2}{\frac{1}{\text{precision}}+\frac{1}{\text{recall}}}
+=\frac{2TP}{2TP+FP+FN}.
+$$
+
+The right side comes from substituting $1/\text{precision}=(TP+FP)/TP$ and $1/\text{recall}=(TP+FN)/TP$. An ordinary average would be too generous. Flagging everybody gives a recall of 1 and a precision of 0.239, and their average of 0.62 sounds like a passable model. The harmonic mean is only 0.39, because it's always pulled toward the smaller number. TN doesn't appear in the formula, so F1 doesn't care how many people were correctly left alone.
+
+If missing someone is worse than a false alarm, there's a weighted version, $F_\beta=\frac{(1+\beta^2)\,\text{precision}\cdot\text{recall}}{\beta^2\,\text{precision}+\text{recall}}$, where $\beta>1$ puts more weight on recall. By F1, 0.35 is the best of these five thresholds. By accuracy, it's 0.5. Each metric quietly puts its weight on something different, just like MAE and R² in the [regression post](/en/writing/cross-validation-and-regression-metrics/).
 
 ## AUC: is the ranking any good?
 
-To score the model before choosing a threshold, try all of them. For each threshold, plot recall against the share of false alarms within the ≤50K group. The result is the **ROC curve**.
+To score the model before choosing a threshold, try all of them. For each threshold, compute two rates:
+
+$$
+\text{TPR}=\frac{TP}{TP+FN},\qquad \text{FPR}=\frac{FP}{FP+TN}.
+$$
+
+TPR is recall. FPR is the share of false alarms within the ≤50K group. Plot every threshold as a point with FPR on the horizontal axis and TPR on the vertical one, and you get the **ROC curve**. The highest threshold flags nobody and sits in the corner $(0,0)$. The lowest flags everybody and sits at $(1,1)$.
 
 ```chart
 type: line
@@ -200,7 +216,14 @@ person over 50K scores higher: 0.906
 roc_auc_score                : 0.906
 ```
 
-The two numbers agree, so AUC only looks at the order. 0.5 is a random ranking, and 1 puts everyone over 50K ahead of everyone else.
+The two numbers agree, and there's a reason. Lower the threshold gradually and pass the people one by one in order of score. Each person over 50K moves the ROC curve up one notch. Each person at ≤50K moves it to the right by $1/N_-$, where $N_-$ is the number of people in that group, and sweeps out a thin rectangle as tall as the TPR at that moment. That TPR is the share of people over 50K who scored higher than the person just passed. Add up all the rectangles:
+
+$$
+\text{AUC}=\frac{1}{N_-}\sum_{j\,\in\,\text{neg}}\frac{\#\{i\in\text{pos}:\ p_i>p_j\}}{N_+}
+=P(p_i>p_j).
+$$
+
+In other words, go over every pair with one person from each group and count how many are ranked correctly (a tie counts as half). So AUC only looks at the order. Square every probability and the AUC stays the same. 0.5 is a random ranking, and 1 puts everyone over 50K ahead of everyone else.
 
 ## When the class you want becomes rare
 
@@ -225,7 +248,15 @@ everyone: 23.9% positive, AUC 0.906, precision 0.73, AP 0.767
 only 150 kept: 1.9% positive, AUC 0.916, precision 0.15, AP 0.312
 ```
 
-AUC doesn't drop. It even rises a little, because the 150 people drawn happen to be easier ones. Precision falls from 0.73 to 0.15, meaning 85 of every 100 flags are wrong. AUC misses this because the false alarm rate is computed inside the ≤50K group, and nothing in that group has changed.
+AUC doesn't drop. It even rises a little, because the 150 people drawn happen to be easier ones. Precision falls from 0.73 to 0.15, meaning 85 of every 100 flags are wrong. AUC misses this because TPR and FPR are each computed inside one group, and neither group has changed its character, only its size.
+
+Bayes' rule connects the two views. Let $\pi$ be the share of people over 50K:
+
+$$
+\text{precision}=\frac{\text{TPR}\cdot\pi}{\text{TPR}\cdot\pi+\text{FPR}\cdot(1-\pi)} .
+$$
+
+At a threshold of 0.5 the model has a TPR of 0.606 and an FPR of $528/7607\approx0.069$. With $\pi=0.239$ the formula gives 0.73. Keep both rates and set $\pi=150/7757\approx0.019$, and it gives only 0.147, close to what we just measured. This is the medical test from chapter I again: the rarer the disease, the less a positive result can be trusted.
 
 ```chart
 type: line
@@ -252,7 +283,7 @@ data: |
 caption: 'Figure 3. The same model with two different class ratios. The rarer the class, the more false alarms each level of recall costs.'
 ```
 
-Average precision (AP) sums up this curve in one number, and it falls from 0.767 to 0.312. When the class I care about is rare, I look at the precision–recall curve before the ROC curve.
+Average precision (AP) sums up this curve in one number. Go through the thresholds and multiply the precision at each one by the recall it adds, $\text{AP}=\sum_t(R_t-R_{t-1})P_t$, which approximates the area under the curve. It falls from 0.767 to 0.312. When the class I care about is rare, I look at the precision–recall curve before the ROC curve.
 
 ## Letting money pick the threshold
 
@@ -315,7 +346,13 @@ data: |
 caption: 'Figure 4. With a cost of 5 for a miss and 1 for a false alarm, the cheapest threshold is a long way from 0.5.'
 ```
 
-This threshold can also be worked out by hand. Flagging a person with probability $p$ has an expected cost of $1 \times (1 - p)$, and not flagging them costs $5 \times p$. Flag when the first is smaller, which means when $p > 1/6 \approx 0.17$. That's close to the 0.15 found from the data.
+This threshold can also be worked out by hand. Flagging a person with probability $p$ has an expected cost of $1 \times (1 - p)$, and not flagging them costs $5 \times p$. Flag when the first is smaller, which means when $p > 1/6 \approx 0.17$. That's close to the 0.15 found from the data. For arbitrary prices, solving $c_{FP}(1-p)<c_{FN}\,p$ gives the threshold
+
+$$
+p>\frac{c_{FP}}{c_{FP}+c_{FN}} .
+$$
+
+The familiar 0.5 is the case where both mistakes cost the same.
 
 The formula only holds if $p$ is an honest probability. To check, I group people with similar scores and see what share of them is really over 50K:
 

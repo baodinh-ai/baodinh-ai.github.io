@@ -5,6 +5,7 @@ slug: agent-planning
 lang: en
 type: guide
 date: 2026-12-21
+updated: 2026-12-31
 tags: [ai-agent, llm, evaluation]
 draft: false
 series: ml-den-agent
@@ -207,8 +208,21 @@ I expected the last way to win, since all these tasks follow the same find, read
 
 With the right post it got 17 of 22. With the wrong one it got none, because after that step my code has no way back to the search. In the loop, opening the wrong post costs one extra step.
 
+Multiplication shows why. With no way back, a task only succeeds if every step does:
+
+$$
+P(\text{right})=\frac{22}{33}\times\frac{17}{22}\approx0.67\times0.77\approx0.52 .
+$$
+
+Suppose the model could pick a second time after a wrong pick, with the same chance of being right. The picking step would rise to $1-(1-0.67)^2\approx0.89$ and the whole task to 0.69, about 23 runs of 33 instead of 17. The more steps there are, the wider the gap. Ten steps that each work 95% of the time leave $0.95^{10}\approx60\%$.
+
 ## Limits
 
 These tasks are short, mostly four to six steps. On something dozens of steps long, a plan written down so nothing gets forgotten may well earn its keep, and I haven't tried that. I also wrote the fixed steps once and left them alone. Letting it pick again after a failed run would surely help, but add a few of those ways back and what you have is a loop.
 
 All five ways can be rerun in the [notebook for this post](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/en/8-5.ipynb).
+
+## Further reading
+
+- [Building Effective AI Agents](https://www.anthropic.com/engineering/building-effective-agents) on Anthropic's blog, which separates fixed workflows from agents.
+- [Plan-and-Solve Prompting](https://arxiv.org/abs/2305.04091), where planning first did help, on word problems without tools.

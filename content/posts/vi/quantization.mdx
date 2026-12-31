@@ -7,6 +7,7 @@ slug: quantization
 lang: vi
 type: guide
 date: 2026-12-03
+updated: 2026-12-31
 tags:
   - llm
   - optimization
@@ -41,6 +42,14 @@ q = \operatorname{round}(w / s), \qquad w \approx s \cdot q
 $$
 
 Với 4 bit, $q$ chạy từ -7 tới 7. Bước $s$ phải đủ lớn để số to nhất còn nằm trong lưới, nên $s = \max|w| / 7$.
+
+Làm tròn về số gần nhất thì sai nhiều nhất nửa bước, $|w-sq|\le\frac s2$. Nếu coi sai số rải đều trong khoảng $[-\frac s2,\frac s2]$ thì bình phương trung bình của nó là
+
+$$
+\frac1s\int_{-s/2}^{s/2}e^2\,de=\frac{s^2}{12}.
+$$
+
+Bớt đi một bit thì số mức còn chừng một nửa, $s$ gấp đôi và sai số bình phương gấp bốn. Còn với cùng số bit thì mọi chuyện nằm ở $\max|w|$.
 
 ```python
 import torch
@@ -99,6 +108,8 @@ nhóm   32: 14% số thành 0
 Bảng này có hơn ba triệu số, phần lớn nằm quanh 0 trong khoảng vài phần trăm. Nhưng có một số bằng 1,08, gấp 38 lần độ lệch chuẩn. Dùng chung một bước thì 99% của bảng thành số 0.
 
 Cách chữa là đừng dùng chung. Cắt bảng thành từng nhóm 32 số liền nhau, mỗi nhóm một bước. Số quá lớn khi đó chỉ làm hỏng nhóm của nó.
+
+Ước lượng bằng tay cũng ra gần đúng bảng trên. Một số bị làm tròn thành 0 khi $|w|<\frac s2=\frac{\max|w|}{14}$. Dùng chung cả bảng thì ngưỡng này là $1{,}08/14\approx0{,}077$, gần 2,8 lần độ lệch chuẩn, và [phân phối chuẩn](/vi/writing/probability-distributions/) có hơn 99% nằm dưới mức đó. Với 32 số bốc từ phân phối chuẩn, số lớn nhất trung bình chỉ khoảng $2{,}35\sigma$, ngưỡng còn $0{,}17\sigma$, và chừng 13% rơi xuống 0. Đo thật được 14%.
 
 <Visual id="hai-luoi" />
 
@@ -218,10 +229,16 @@ Mỗi nhóm phải lưu thêm bước của nó, 16 bit chia cho 32 số là n�
 | Q8_0 | 639 MB | 68 |
 | Q4_K_M | 397 MB | 96 |
 
-Mình đo bằng `llama-bench` trên CPU của laptop. Bản 4 bit nhỏ bằng một phần ba và nhanh gấp hai lần rưỡi. Muốn viết một token, máy phải đọc hết trọng số từ RAM một lượt, và file nhỏ hơn thì đọc xong sớm hơn.
+Mình đo bằng `llama-bench` trên CPU của laptop. Bản 4 bit nhỏ bằng một phần ba và nhanh gấp hai lần rưỡi. Muốn viết một token, máy phải đọc hết trọng số từ RAM một lượt, và file nhỏ hơn thì đọc xong sớm hơn. Nhân hai cột cuối với nhau thì thấy: 47, 43 rồi 38 GB mỗi giây, gần như cùng một tốc độ đọc.
 
 ## Giới hạn
 
 Ở đây mình chỉ làm tròn về số gần nhất. Các cách tốt hơn như GPTQ hay AWQ cho mô hình đọc thử một ít văn bản, xem trọng số nào đáng giữ kỹ hơn rồi mới làm tròn. Mình cũng chỉ đo bằng perplexity trên một ngàn token, đủ thấy chỗ nào hỏng chứ không đủ để nói 4 bit và 6 bit khác nhau bao nhiêu trong việc thật.
 
 Ngoài chuyện vừa máy, mô hình nhỏ lại còn mở đường cho việc khác: dạy thêm cho nó ngay trên máy mình. [Bài sau](/vi/writing/lora-fine-tuning/) làm việc đó mà chỉ sửa chưa tới 1% tham số.
+
+## Đọc thêm
+
+- [GPTQ](https://arxiv.org/abs/2210.17323) của Frantar và các đồng tác giả (2022).
+- [AWQ](https://arxiv.org/abs/2306.00978) của Lin và các đồng tác giả (2023).
+- [LLM.int8()](https://arxiv.org/abs/2208.07339) của Dettmers và các đồng tác giả (2022), về những số quá lớn trong mô hình ngôn ngữ.

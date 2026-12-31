@@ -5,6 +5,7 @@ slug: kv-cache
 lang: en
 type: note
 date: 2026-12-02
+updated: 2026-12-31
 tags: [llm, deep-learning, algorithms]
 draft: false
 series: ml-den-agent
@@ -32,7 +33,15 @@ To write one more token, the model reads everything so far. For the token after 
 
 <Visual id="attention-table" />
 
-The sixth row needs the query of the sixth token and the keys and values of all six. So it's enough to keep the old keys and values around.
+The sixth row needs the query of the sixth token and the keys and values of all six. So it's enough to keep the old keys and values around. For the new token at position $n$,
+
+$$
+h_n=\sum_{j=1}^{n}\text{softmax}_j\!\left(\frac{q_n\cdot k_j}{\sqrt d}\right)v_j ,
+$$
+
+where $k_1,\dots,k_{n-1}$ and $v_1,\dots,v_{n-1}$ come from the cache and only $q_n,k_n,v_n$ have to be computed.
+
+This holds in every block, not only the first. In the first block, the input for token $j$ is just its embedding. Attention is masked, so the output for token $j$ depends only on tokens 1 to $j$, and the MLP handles each token separately. So the input for token $j$ in the second block also depends only on tokens 1 to $j$, and the same goes for each block above. BERT has no mask and can't use a cache like this, because one more token changes every vector.
 
 ## Adding a cache to the Transformer
 
@@ -119,6 +128,8 @@ with cache      3.3   2.9   3.3   4.2   4.4 ms
 
 These are the times per new token. Without a cache, token 900 takes eleven times as long as token 100. With one, it goes from about 3 milliseconds to a little over 4.
 
+Over a whole passage the gap is wider still. Writing $T$ tokens without a cache sends $1+2+\dots+T=\frac{T(T+1)}2$ tokens through the network, over 500 thousand for $T=1000$. With a cache it's exactly 1,000. The part that still grows with length is multiplying $q_n$ by the $n$ keys in the cache, on the order of $nd$ per block.
+
 ```chart
 type: line
 title: Time per new token
@@ -173,7 +184,13 @@ for n in (100, 400, 1600):
 
 Here are the two phases from the start of the post. Reading 1,600 tokens takes about five seconds, because all of them have to go through the network once. After that, each token takes about a tenth of a second.
 
-The price is memory. Qwen3-0.6B has 28 blocks. Each one keeps a key and a value per token, 1,024 numbers each, at 2 bytes per number. That comes to 115 KB for one token. 1,600 tokens take 184 MB, and filling all 40 thousand tokens the model allows would take over 4.5 GB, almost four times the size of the model. And this model already economizes: its 16 query heads share 8 pairs of keys and values, or the figure would be twice as large.
+The price is memory. Qwen3-0.6B has 28 blocks. Each one keeps a key and a value per token, 1,024 numbers each, at 2 bytes per number. That comes to 115 KB for one token:
+
+$$
+\underbrace{2}_{K,V}\times\underbrace{28}_{\text{blocks}}\times\underbrace{8\times128}_{1024}\times\underbrace{2}_{\text{bytes}}=114{,}688\ \text{bytes}.
+$$
+
+1,600 tokens take 184 MB, and filling all 40 thousand tokens the model allows would take over 4.5 GB, almost four times the size of the model. And this model already economizes: its 16 query heads share 8 pairs of keys and values, or the figure would be twice as large.
 
 ## Reusing it for another question
 
@@ -209,3 +226,8 @@ From almost five seconds down to two tenths of one. Hosted services call this *p
 These times are from my machine. Yours will give other numbers with the same shape. The cache doesn't fix everything, either. A new token still has to look at every old one, so with tens of thousands of tokens the lower line would start climbing as well, and memory usually runs out first.
 
 One way to save memory is to store each number in fewer bits. The [next post](/en/writing/quantization/) does that to the weights.
+
+## Further reading
+
+- [GQA](https://arxiv.org/abs/2305.13245) by Ainslie and coauthors (2023), on letting several query heads share one pair of keys and values.
+- [The vLLM paper](https://arxiv.org/abs/2309.06180), which splits the cache into memory pages to serve many people at once.

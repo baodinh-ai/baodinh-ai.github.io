@@ -5,6 +5,7 @@ slug: linear-regression-with-many-features
 lang: en
 type: guide
 date: 2026-09-24
+updated: 2026-12-30
 tags: [ml, linear-algebra, numpy]
 draft: false
 series: ml-den-agent
@@ -63,7 +64,15 @@ $$
 
 ## Setting the gradient to zero
 
-In the [derivatives post](/en/writing/derivatives-and-gradients/), the derivative of the MSE with respect to the slope was $-2$ times the average of residual times area. For the intercept it was the same thing with area replaced by 1. Adding rooms and age adds two more derivatives of the same form. Each one is a dot product between the residuals and a column of $X$, so together they are
+In the [derivatives post](/en/writing/derivatives-and-gradients/), the derivative of the MSE with respect to the slope was $-2$ times the average of residual times area. For the intercept it was the same thing with area replaced by 1. Adding rooms and age adds two more derivatives of the same form. For any coefficient $w_j$, the residual $r_i=y_i-\sum_k X_{ik}w_k$ has derivative $-X_{ij}$, so by the chain rule
+
+$$
+\frac{\partial\,\text{MSE}}{\partial w_j}
+=\frac1n\sum_i 2r_i\cdot(-X_{ij})
+=-\frac2n\sum_i X_{ij}\,r_i .
+$$
+
+The last sum is the dot product of the residuals with column $j$ of $X$. Stacking the four of them into a vector gives
 
 $$
 \nabla \text{MSE}(w) = -\frac{2}{n} X^\top (y - Xw).
@@ -76,6 +85,18 @@ X^\top X\, w = X^\top y.
 $$
 
 This is the **normal equation**. The left side has a $4 \times 4$ matrix and the right side is a vector of 4 numbers, so it's four linear equations in four unknowns. The system stays that size no matter how many houses there are.
+
+The system has exactly one solution when $X^\top X$ is invertible. The [matrices post](/en/writing/matrices-and-matrix-multiplication/) proved that this happens if and only if no column of $X$ can be built from the others. That holds here. Later in the post I break it on purpose.
+
+As a check, go back to a single feature. With only the area column and the column of ones in $X$, the normal equation reads
+
+$$
+\begin{bmatrix}\sum x_i^2&\sum x_i\\ \sum x_i&n\end{bmatrix}
+\begin{bmatrix}w\\b\end{bmatrix}
+=\begin{bmatrix}\sum x_iy_i\\ \sum y_i\end{bmatrix}.
+$$
+
+Dividing the bottom row by $n$ gives $w\bar x+b=\bar y$. Solve that for $b$, substitute into the top row, and out comes $w=s_{xy}/s_x^2$ from the previous post.
 
 ```python
 w = np.linalg.solve(X.T @ X, X.T @ gia)
@@ -158,6 +179,35 @@ print(np.std(all_w, axis=0).round(3))
 
 On average, all four land in the right place. In any single fit, though, being off by 0.16 on rooms is ordinary. With 20 houses, I wouldn't read 0.361 as "one more room adds 361 million dong".
 
+### The spread without the simulation
+
+The last column of the table has a formula. With real data nobody can regenerate the noise 5,000 times, so it's a useful one to know.
+
+Let $w^*$ be the true coefficients, so that $y=Xw^*+\varepsilon$, with independent $\varepsilon_i$ of mean 0 and variance $\sigma^2$. Substitute into the solution of the normal equation:
+
+$$
+\hat w=(X^\top X)^{-1}X^\top(Xw^*+\varepsilon)
+=w^*+(X^\top X)^{-1}X^\top\varepsilon .
+$$
+
+The expectation of $\varepsilon$ is 0, so the expectation of $\hat w$ is $w^*$. That's why the average of 5,000 fits lands in the right place. The rest is noise multiplied by the matrix $A=(X^\top X)^{-1}X^\top$. Each coefficient is off by a sum $\sum_iA_{ji}\varepsilon_i$, whose variance is $\sigma^2\sum_iA_{ji}^2$. These sums of squares sit on the diagonal of $AA^\top$, and
+
+$$
+AA^\top=(X^\top X)^{-1}X^\top X(X^\top X)^{-1}=(X^\top X)^{-1}.
+$$
+
+So the standard deviation of coefficient $j$ is $\sigma\sqrt{\bigl[(X^\top X)^{-1}\bigr]_{jj}}$.
+
+```python
+print((0.35 * np.sqrt(np.diag(np.linalg.inv(X.T @ X)))).round(3))
+```
+
+```text
+[0.008 0.17  0.008 0.319]
+```
+
+This nearly matches the simulation. The formula doesn't look at the prices at all, only at which 20 houses we have. When two columns move together, $X^\top X$ is close to singular, the numbers in its inverse blow up, and the spread blows up with them.
+
 The size of a coefficient also depends on its unit. Measure area in hundreds of square meters and 0.041 becomes 4.1, with the same predictions. So comparing 0.041 with 0.361 doesn't say whether area or rooms matters more either.
 
 ## Two columns that are almost the same
@@ -188,6 +238,8 @@ price of the 75 m² house: from 4.25 to 4.33
 ```
 
 According to this model, one more square meter adds over 3 billion dong, and one more square foot takes off 279 million. Since 1 m² is 10.7639 square feet, the two nearly cancel: $3.064 - 0.279 \times 10.7639 \approx 0.06$. What's left is about the price of one square meter.
+
+Thinking in directions makes this clearer. Moving the coefficients along $v$ changes the predictions by $Xv$. The square feet column is about 10.7639 times the square meter column, so with $v=(10.7639,\,-1,\,0)$ all that remains of $Xv$ is the rounding, close to 0. Sliding along this direction changes the coefficients a lot while the predicted prices barely move, and neither does the MSE. The bottom of the MSE bowl has been stretched into an almost flat trough.
 
 The columns differ only by the rounding, which is at most half a square foot. The model uses that difference to fit a little more of the noise, and for such a small difference to have any effect, the coefficients have to be huge. When I leave out one house at a time and refit, the m² coefficient runs from 1.14 to 6.00. The predicted price of the 75 m² house only moves between 4.25 and 4.33 billion.
 
@@ -277,6 +329,14 @@ The condition number jumps from about 38 thousand to 1.4 billion. An error of $1
 1. Drop the square feet column.
 2. Keep both columns and set `rcond=1e-4`. `lstsq` then ignores directions in which the data barely varies, here the direction "square meters go up but square feet don't".
 
+The second one needs some explanation. `lstsq` factors $X=U\Sigma V^\top$ with the SVD from the [eigenvectors post](/en/writing/eigenvectors-and-eigenvalues/). Substituting into the normal equation gives $V\Sigma^2V^\top w=V\Sigma U^\top y$, so
+
+$$
+w=V\Sigma^{-1}U^\top y=\sum_j\frac{u_j^\top y}{s_j}\,v_j .
+$$
+
+Each direction $v_j$ contributes one term, divided by its singular value $s_j$. Where the data barely varies, $s_j$ is tiny and any bit of noise in $u_j^\top y$ gets magnified. `rcond=1e-4` tells NumPy to drop every term whose $s_j$ is less than $10^{-4}$ times the largest one.
+
 Then I gave each model a house with a recording error: 75 m², but 800 square feet instead of 807.
 
 ```python
@@ -315,3 +375,8 @@ More importantly, setting the gradient to zero gives a linear system only becaus
 ## Limitations
 
 I measured the MSE on the same 20 houses used for fitting. With least squares, adding any column can never raise that number, since the model can always give the new column a coefficient of 0. The rounded square feet add no real information and still bring the MSE down from 0.158 to 0.152. To find out whether a column is worth adding, we need to test on houses the model hasn't seen.
+
+## Further reading
+
+- [An Introduction to Statistical Learning](https://www.statlearning.com/), chapter 3, on reading coefficients and their standard errors.
+- [Mathematics for Machine Learning](https://mml-book.github.io/) by Deisenroth, Faisal and Ong, chapter 9, on seeing regression as a projection.

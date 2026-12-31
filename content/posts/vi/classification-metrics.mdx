@@ -7,6 +7,7 @@ slug: classification-metrics
 lang: vi
 type: guide
 date: 2026-10-07
+updated: 2026-12-30
 tags:
   - ml
   - evaluation
@@ -149,11 +150,26 @@ ngưỡng 0.90: precision 0.95, recall 0.17, F1 0.29, accuracy 79.9%
 
 Hạ ngưỡng xuống 0,2 thì tìm được 88% số người trên 50K, nhưng gần một nửa số lần báo là nhầm. Nâng lên 0,9 thì báo câu nào gần như chắc câu đó, đổi lại bỏ sót 83%.
 
-**F1** gộp hai số này bằng trung bình điều hòa, nên chỉ cao khi cả hai cùng cao. Theo F1 thì ngưỡng 0,35 tốt nhất trong năm ngưỡng, theo accuracy thì là 0,5. Mỗi thước đo ngầm coi trọng một thứ khác nhau, giống hệt chuyện MAE và R² ở [bài hồi quy](/vi/writing/cross-validation-and-regression-metrics/).
+**F1** gộp hai số này bằng trung bình điều hòa:
+
+$$
+F_1=\frac{2}{\frac{1}{\text{precision}}+\frac{1}{\text{recall}}}
+=\frac{2TP}{2TP+FP+FN}.
+$$
+
+Vế phải có được bằng cách thay $1/\text{precision}=(TP+FP)/TP$ và $1/\text{recall}=(TP+FN)/TP$ vào. Không dùng trung bình cộng vì nó quá dễ dãi. Báo "có" cho tất cả thì recall bằng 1 và precision bằng 0,239, trung bình cộng được 0,62, nghe như một mô hình tạm được. Trung bình điều hòa chỉ cho 0,39, vì nó luôn bị kéo về phía số nhỏ hơn. TN không có mặt trong công thức, nên F1 không quan tâm mình bỏ qua đúng bao nhiêu người.
+
+Nếu bỏ sót đáng ngại hơn báo nhầm thì dùng bản có trọng số $F_\beta=\frac{(1+\beta^2)\,\text{precision}\cdot\text{recall}}{\beta^2\,\text{precision}+\text{recall}}$, với $\beta>1$ là coi trọng recall hơn. Theo F1 thì ngưỡng 0,35 tốt nhất trong năm ngưỡng, theo accuracy thì là 0,5. Mỗi thước đo ngầm coi trọng một thứ khác nhau, giống hệt chuyện MAE và R² ở [bài hồi quy](/vi/writing/cross-validation-and-regression-metrics/).
 
 ## AUC: xếp hạng có tốt không?
 
-Muốn chấm mô hình mà chưa phải chọn ngưỡng thì thử mọi ngưỡng. Với mỗi ngưỡng, lấy recall và tỉ lệ báo nhầm trong nhóm ≤50K rồi chấm một điểm, ta được **đường ROC**.
+Muốn chấm mô hình mà chưa phải chọn ngưỡng thì thử mọi ngưỡng. Với mỗi ngưỡng, tính hai tỉ lệ:
+
+$$
+\text{TPR}=\frac{TP}{TP+FN},\qquad \text{FPR}=\frac{FP}{FP+TN}.
+$$
+
+TPR là recall. FPR là tỉ lệ báo nhầm trong nhóm ≤50K. Chấm mỗi ngưỡng thành một điểm có hoành độ FPR, tung độ TPR, ta được **đường ROC**. Ngưỡng cao nhất không báo ai, nằm ở góc $(0,0)$. Ngưỡng thấp nhất báo tất cả, nằm ở góc $(1,1)$.
 
 ```chart
 type: line
@@ -204,7 +220,14 @@ người trên 50K có điểm cao hơn: 0.906
 roc_auc_score                 : 0.906
 ```
 
-Hai con số trùng nhau. Vậy AUC chỉ nhìn thứ tự. 0,5 là xếp hạng bừa, 1 là xếp mọi người trên 50K lên trước tất cả những người còn lại.
+Hai con số trùng nhau, và có lý do. Hạ dần ngưỡng từ cao xuống thấp, đi qua từng người theo thứ tự điểm. Gặp một người trên 50K thì đường ROC đi lên một nấc. Gặp một người ≤50K thì nó sang phải một nấc rộng $1/N_-$, với $N_-$ là số người ≤50K, và quét thêm một cột chữ nhật cao bằng TPR lúc đó. Mà TPR lúc đó là tỉ lệ những người trên 50K có điểm cao hơn người vừa gặp. Cộng mọi cột lại:
+
+$$
+\text{AUC}=\frac{1}{N_-}\sum_{j\,\in\,\text{neg}}\frac{\#\{i\in\text{pos}:\ p_i>p_j\}}{N_+}
+=P(p_i>p_j).
+$$
+
+Tức là đếm trên mọi cặp một người mỗi nhóm, xem bao nhiêu cặp được xếp đúng (cặp bằng điểm tính một nửa). Vậy AUC chỉ nhìn thứ tự. Bình phương mọi xác suất thì AUC vẫn y nguyên. 0,5 là xếp hạng bừa, 1 là xếp mọi người trên 50K lên trước tất cả những người còn lại.
 
 ## Khi lớp cần tìm trở nên hiếm
 
@@ -229,7 +252,15 @@ for ten, i in [
 chỉ 150 người: 1.9% dương, AUC 0.916, precision 0.15, AP 0.312
 ```
 
-AUC không những không giảm mà còn nhích lên một chút, do 150 người bốc trúng tình cờ dễ hơn. Còn precision thì rơi từ 0,73 xuống 0,15: cứ 100 lần báo thì 85 lần nhầm. AUC không thấy điều này, vì tỉ lệ báo nhầm được tính riêng trong nhóm ≤50K, mà nhóm đó có đổi gì đâu.
+AUC không những không giảm mà còn nhích lên một chút, do 150 người bốc trúng tình cờ dễ hơn. Còn precision thì rơi từ 0,73 xuống 0,15: cứ 100 lần báo thì 85 lần nhầm. AUC không thấy điều này, vì TPR và FPR được tính riêng trong từng nhóm, mà mỗi nhóm có đổi tính chất gì đâu, chỉ có số người đổi.
+
+Định lý Bayes nối hai bên lại. Gọi $\pi$ là tỉ lệ người trên 50K:
+
+$$
+\text{precision}=\frac{\text{TPR}\cdot\pi}{\text{TPR}\cdot\pi+\text{FPR}\cdot(1-\pi)} .
+$$
+
+Ở ngưỡng 0,5, mô hình có TPR 0,606 và FPR $528/7607\approx0{,}069$. Thay $\pi=0{,}239$ thì ra 0,73. Giữ nguyên hai tỉ lệ đó, thay $\pi=150/7757\approx0{,}019$ thì chỉ còn 0,147, sát với con số vừa đo. Đây đúng là bài toán xét nghiệm ở chương I: bệnh càng hiếm thì một kết quả dương tính càng ít đáng tin.
 
 ```chart
 type: line
@@ -256,7 +287,7 @@ data: |
 caption: 'Hình 3. Cùng một mô hình, hai tỉ lệ lớp khác nhau. Lớp cần tìm càng hiếm thì mỗi mức recall càng phải trả bằng nhiều lần báo nhầm hơn.'
 ```
 
-Average precision (AP) tóm tắt đường này thành một con số, và nó tụt từ 0,767 xuống 0,312. Khi lớp cần tìm hiếm, mình xem đường precision–recall trước rồi mới tới ROC.
+Average precision (AP) tóm tắt đường này thành một con số: đi qua từng ngưỡng, lấy precision ở đó nhân với phần recall vừa tăng thêm, $\text{AP}=\sum_t(R_t-R_{t-1})P_t$, xấp xỉ diện tích dưới đường. Nó tụt từ 0,767 xuống 0,312. Khi lớp cần tìm hiếm, mình xem đường precision–recall trước rồi mới tới ROC.
 
 ## Chọn ngưỡng bằng tiền
 
@@ -319,7 +350,13 @@ data: |
 caption: 'Hình 4. Với 5 đồng cho một lần bỏ sót và 1 đồng cho một lần báo nhầm, ngưỡng rẻ nhất nằm rất xa 0,5.'
 ```
 
-Ngưỡng này cũng tính tay được. Báo một người có xác suất $p$ thì chi phí kỳ vọng là $1 \times (1 - p)$, không báo thì là $5 \times p$. Báo khi vế đầu nhỏ hơn, tức là khi $p > 1/6 \approx 0{,}17$, sát với 0,15 tìm được từ dữ liệu.
+Ngưỡng này cũng tính tay được. Báo một người có xác suất $p$ thì chi phí kỳ vọng là $1 \times (1 - p)$, không báo thì là $5 \times p$. Báo khi vế đầu nhỏ hơn, tức là khi $p > 1/6 \approx 0{,}17$, sát với 0,15 tìm được từ dữ liệu. Với giá bất kỳ, giải $c_{FP}(1-p)<c_{FN}\,p$ thì được ngưỡng
+
+$$
+p>\frac{c_{FP}}{c_{FP}+c_{FN}} .
+$$
+
+Con số 0,5 quen thuộc là trường hợp hai kiểu sai đắt như nhau.
 
 Công thức đó chỉ đúng khi $p$ là xác suất thật sự. Kiểm tra bằng cách gom những người có điểm gần nhau rồi xem thực tế bao nhiêu phần trên 50K:
 

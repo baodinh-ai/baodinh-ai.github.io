@@ -7,6 +7,7 @@ slug: tiny-gpt
 lang: vi
 type: guide
 date: 2026-11-24
+updated: 2026-12-31
 tags:
   - llm
   - nlp
@@ -64,6 +65,8 @@ print(f"{len(hoc):,} ký tự,",
 94,851 ký tự, 842,367 tham số
 ```
 
+Đếm lại theo công thức ở bài trước với $d=128$: mỗi khối có $4(d^2+d)+(8d^2+5d)+4d=198{.}272$ tham số, bốn khối là 793.088. Phần còn lại là bảng ký tự, bảng vị trí, LayerNorm cuối và lớp ra.
+
 Bốn khối, bốn đầu, vector 128 chiều. Nó nhìn lại được 128 ký tự, khoảng bốn câu thơ. GPT-3 có 175 tỉ tham số, gấp hơn 200 nghìn lần, nhưng cấu trúc thì cùng một kiểu.
 
 ```python
@@ -81,7 +84,13 @@ def perplexity(van):
     return F.cross_entropy(z, van[1:k + 1]).exp().item()
 ```
 
-Mỗi lượt lấy 32 đoạn ngẫu nhiên. Đáp án `y` là chính đoạn `x` dịch đi một chữ, nên một đoạn 128 ký tự cho luôn 128 câu hỏi "chữ tiếp theo là gì".
+Mỗi lượt lấy 32 đoạn ngẫu nhiên. Đáp án `y` là chính đoạn `x` dịch đi một chữ, nên một đoạn 128 ký tự cho luôn 128 câu hỏi "chữ tiếp theo là gì". Với $B$ đoạn dài $N$, loss là trung bình của tất cả các câu hỏi đó:
+
+$$
+L=-\frac{1}{BN}\sum_{b=1}^{B}\sum_{t=1}^{N}\log p\bigl(x_{t+1}^{(b)}\mid x_1^{(b)},\dots,x_t^{(b)}\bigr).
+$$
+
+Nhờ có mặt nạ mà một lần đi tới trả lời được hết: chữ thứ $t$ chỉ thấy từ $x_1$ tới $x_t$, nên không câu hỏi nào bị lộ đáp án. Không có mặt nạ thì phải chạy mạng 128 lần cho cùng chừng đó câu hỏi.
 
 ## Train
 
@@ -112,7 +121,7 @@ bước 2000: train 4.08, test 4.81
 bước 3000: train 3.46, test 4.89
 ```
 
-Khoảng 12 phút trên CPU. Từ bước 2.000 tới 3.000, train vẫn giảm mà test nhích lên: nó bắt đầu học thuộc, y như [bài overfitting](/vi/writing/overfitting-train-validation-test/). Truyện Kiều chỉ có 95 nghìn ký tự, quá ít cho 842 nghìn tham số.
+Khoảng 12 phút trên CPU. Từ bước 2.000 tới 3.000, train vẫn giảm mà test nhích lên: nó bắt đầu học thuộc, y như [bài overfitting](/vi/writing/overfitting-train-validation-test/). Truyện Kiều chỉ có 95 nghìn ký tự, quá ít cho 842 nghìn tham số. Trong 3.000 bước, nó trả lời $3000\times32\times128\approx12{,}3$ triệu câu hỏi, tức là mỗi ký tự được hỏi đi hỏi lại chừng 130 lần.
 
 Gom lại các mô hình đã thử trên cùng 300 câu này từ đầu chương:
 
@@ -194,6 +203,8 @@ lệch một tiếng: 38%
 ```
 
 62% số câu có đúng 6 hoặc 8 tiếng. Phần còn lại gần như đều chỉ lệch một tiếng. Nó biết câu dài chừng nào, chỉ đếm chưa chuẩn.
+
+Có một lý do khiến viết khó hơn đoán. Lúc train, phần đứng trước luôn là thơ thật. Lúc viết, phần đứng trước là chữ nó tự bốc ra. Bốc nhầm một chữ thì các chữ sau phải viết tiếp từ một chỗ chưa từng gặp trong tập train, và lỗi cứ thế chồng lên.
 
 Vần khó hơn. Tiếng thứ sáu của câu tám phải vần với tiếng thứ sáu của câu sáu ngay trên. Mình bỏ dấu thanh và phụ âm đầu, rồi xem phần còn lại có giống nhau không.
 
@@ -312,3 +323,8 @@ Train xong bước đó, mô hình chỉ biết viết tiếp. Đưa cho nó m�
 Với chừng này dữ liệu thì làm mô hình to hơn chỉ khiến nó học thuộc nhanh hơn. Muốn thơ có nghĩa thì nó phải đọc nhiều tiếng Việt trước, rồi mới học Kiều, giống [bài học lại từ mạng đã train](/vi/writing/transfer-learning/).
 
 GPT chỉ được nhìn về phía trước chữ đang đoán. [Bài sau](/vi/writing/bert-and-contextual-embeddings/) xem một mô hình được nhìn cả hai phía, và trả lời câu hỏi còn treo từ đầu chương: "đá" trong "đá bóng" và "đá" trong "nước đá" có còn là một vector không.
+
+## Đọc thêm
+
+- [nanoGPT](https://github.com/karpathy/nanoGPT) của Andrej Karpathy, cùng cấu trúc này nhưng train được tới cỡ GPT-2.
+- [The Annotated Transformer](https://nlp.seas.harvard.edu/annotated-transformer/), nếu bạn muốn đối chiếu từng bộ phận với bài báo gốc.

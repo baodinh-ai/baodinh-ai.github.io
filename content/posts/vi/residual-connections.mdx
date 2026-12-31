@@ -7,6 +7,7 @@ slug: residual-connections
 lang: vi
 type: note
 date: 2026-11-12
+updated: 2026-12-31
 tags:
   - deep-learning
   - optimization
@@ -146,9 +147,25 @@ for tat in [False, True]:
 
 <Visual id="gradient-tung-khoi" />
 
-Đi ngược qua một khối có đường tắt, đạo hàm theo $x$ là $1 + F'(x)$. Số 1 đó là một lối đi thẳng từ loss về tới lớp đầu, không phải nhân qua các ma trận trọng số. Không có nó thì gradient lần này phình ra gần nghìn lần sau 20 khối. [Lần trước](/vi/writing/vanishing-gradients-and-initialization/) với sigmoid thì nó teo lại. Hai chuyện ngược nhau, cùng một nguyên nhân là phép nhân lặp đi lặp lại.
+Đi ngược qua một khối có đường tắt, đạo hàm theo $x$ là $1 + F'(x)$. Số 1 đó là một lối đi thẳng từ loss về tới lớp đầu, không phải nhân qua các ma trận trọng số.
+
+Với vector, $F'(x)$ là một ma trận $J$ chứa đạo hàm của từng đầu ra theo từng đầu vào, và số 1 thành ma trận đơn vị $I$. Tạm bỏ qua ReLU sau dấu cộng. Qua ba khối, gradient được nhân với
+
+$$
+(I+J_3)(I+J_2)(I+J_1)=I+(J_1+J_2+J_3)+(J_3J_2+J_3J_1+J_2J_1)+J_3J_2J_1 .
+$$
+
+Mạng thường chỉ có số hạng cuối cùng. Có đường tắt thì gradient đi về theo mọi con đường: nhảy qua hết, chui qua một khối, qua hai khối, hay qua cả ba. Lấy số cho dễ thấy: nếu mỗi khối nhân gradient với 0,1 thì 20 khối nối tiếp còn $10^{-20}$, còn với đường tắt là $1{,}1^{20}\approx6{,}7$.
+
+ReLU sau dấu cộng cũng chen vào lối đi thẳng này, nơ-ron nào tắt thì lối của nó bị chặn. Bản cải tiến sau này của ResNet dời ReLU và BatchNorm vào trong $F$ để lối đi hoàn toàn trống. Không có nó thì gradient lần này phình ra gần nghìn lần sau 20 khối. [Lần trước](/vi/writing/vanishing-gradients-and-initialization/) với sigmoid thì nó teo lại. Hai chuyện ngược nhau, cùng một nguyên nhân là phép nhân lặp đi lặp lại.
 
 ## Bỏ hẳn một khối
+
+Vẫn bỏ qua ReLU sau dấu cộng, $x_{l+1}=x_l+F_l(x_l)$ mở ra thành một tổng:
+
+$$
+x_L=x_0+F_0(x_0)+F_1(x_1)+\dots+F_{L-1}(x_{L-1}).
+$$
 
 Nếu mỗi khối chỉ thêm một phần nhỏ thì bỏ bớt một khối chắc cũng không sao. Mình train mạng 10 khối, rồi tháo từng khối ra mà không train lại.
 
@@ -170,10 +187,16 @@ bỏ khối  7: 80.7%
 bỏ khối 10: 81.2%
 ```
 
-Kết quả gần như không đổi, có lúc còn nhích lên. Với một mạng thường, tháo một lớp ở giữa thì các lớp sau nhận được thứ hoàn toàn lạ.
+Kết quả gần như không đổi, có lúc còn nhích lên. Mất một khối là mất một số hạng của tổng, và các khối sau nhận được đầu vào chỉ hơi khác. Với một mạng thường, tháo một lớp ở giữa thì các lớp sau nhận được thứ hoàn toàn lạ.
 
 ## Giới hạn
 
 Đường tắt giúp mạng sâu train được, còn sâu hơn có tốt hơn không lại là chuyện khác. Ở đây mạng 6 lớp vẫn là tốt nhất. Ảnh quần áo nhỏ và 20.000 ảnh thì không cần tới 42 lớp, và ba vòng train cũng là quá ít cho mạng sâu. ResNet, mạng làm cho ý tưởng này nổi tiếng, được train trên hơn một triệu ảnh.
 
 Dấu cộng này có mặt ở hầu hết mạng lớn ngày nay, gồm cả Transformer ở chương sau. [Bài sau](/vi/writing/transfer-learning/) dùng một ResNet đã train sẵn để nhận ra rừng, sông và khu dân cư từ ảnh vệ tinh.
+
+## Đọc thêm
+
+- [Deep Residual Learning for Image Recognition](https://arxiv.org/abs/1512.03385) của Kaiming He và các đồng tác giả (2015), bài báo ResNet. Hình 1 của họ chính là chuyện mạng sâu kém ngay trên tập train.
+- [Identity Mappings in Deep Residual Networks](https://arxiv.org/abs/1603.05027), bài tiếp theo của cùng nhóm, về lối đi hoàn toàn trống.
+- [Residual Networks Behave Like Ensembles of Relatively Shallow Networks](https://arxiv.org/abs/1605.06431) của Veit và các đồng tác giả, nguồn của thí nghiệm bỏ khối.

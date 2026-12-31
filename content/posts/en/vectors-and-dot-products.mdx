@@ -5,12 +5,20 @@ slug: vectors-and-dot-products
 lang: en
 type: guide
 date: 2026-09-09
+updated: 2026-12-30
 tags: [linear-algebra, numpy, math]
 draft: false
 series: ml-den-agent
 chapter: 1
 order: 1
 translationOf: vectors-and-dot-products
+visuals:
+  - kind: image
+    id: projection
+    src: /images/posts/vectors-and-dot-products/projection.svg
+    srcDark: /images/posts/vectors-and-dot-products/projection-dark.svg
+    alt: 'Vectors u = (3, 4) and v = (2, 1) start at the origin. The perpendicular dropped from the tip of u meets the line through v at (4, 2).'
+    caption: 'The projection of u onto v is 2v = (4, 2). The leftover, drawn dashed, is perpendicular to v.'
 ---
 
 A house with 75 m² of floor space and 3 rooms fits in a NumPy array with two entries. I'll put the area first. That decision matters as soon as we try to calculate a price.
@@ -61,6 +69,18 @@ For a vector $a$ with $d$ features and a weight vector $w$ of the same length, u
 $$
 \hat y = a \cdot w + b = \sum_{j=1}^{d} a_j w_j + b
 $$
+
+Three properties follow from this definition, and I'll use them throughout the series without mentioning them again. You can check each one by writing out the sum and regrouping the terms:
+
+$$
+\begin{aligned}
+u\cdot v &= v\cdot u,\\
+u\cdot(v+z) &= u\cdot v + u\cdot z,\\
+(tu)\cdot v &= t\,(u\cdot v).
+\end{aligned}
+$$
+
+The second one explains the last line of the code. Call the addition to the house $\delta$. Then $(a+\delta)\cdot w - a\cdot w = \delta\cdot w$. To find how much the price goes up, we only need the dot product of the change with the weights.
 
 With the weights in the wrong order the prediction would be 8.05. There's no shape error to warn us. NumPy can multiply an area by a price per room just fine. If I change the order of the input columns, I have to put the weights in the same order.
 
@@ -173,14 +193,74 @@ caption: "Compare bars of the same color across the two candidates. The shorter 
 
 With area in square meters, the 77 m² house is closer. Once we count area in tens of square meters, the 81 m² house is closer. The second calculation treats a difference of one room as equivalent to ten square meters. Either choice needs a reason if we're going to use it to estimate a price from neighboring houses.
 
+This distance also gives us a formula we'll need in a moment. Expand the squared distance between $u$ and $v$ with the three properties above:
+
+$$
+\begin{aligned}
+\|u-v\|_2^2 &= (u-v)\cdot(u-v)\\
+&= u\cdot u - 2\,u\cdot v + v\cdot v\\
+&= \|u\|_2^2 + \|v\|_2^2 - 2\,u\cdot v .
+\end{aligned}
+$$
+
+It looks like $(a-b)^2$ from school algebra. Distance and dot product always travel together: once we know the two lengths, either one gives us the other.
+
 ## Comparing directions
 
-Divide each nonzero vector by its L2 norm and it has length one. The dot product of these unit vectors is the cosine of the angle between the originals, also called **cosine similarity**. For nonzero vectors $u$ and $v$ it's
+So far the dot product has been nothing more than multiplying and adding. Yet it also knows the angle between two vectors, which isn't obvious at all. I'll start from a triangle.
+
+Draw $u$ and $v$ from the origin with an angle $\theta$ between them. Connect their tips and the third side has length $\|u-v\|_2$. The law of cosines says
 
 $$
-\operatorname{cosine}(u,v) =
+\|u-v\|_2^2 = \|u\|_2^2 + \|v\|_2^2 - 2\|u\|_2\|v\|_2\cos\theta .
+$$
+
+Compare that with the expansion in the previous section. The left sides match and so do the first two terms. The last terms have to match too:
+
+$$
+u\cdot v = \|u\|_2\,\|v\|_2\cos\theta .
+$$
+
+Dividing both sides by the product of the lengths gives **cosine similarity**. For nonzero vectors $u$ and $v$ it's
+
+$$
+\operatorname{cosine}(u,v) = \cos\theta =
 \frac{u \cdot v}{\|u\|_2 \|v\|_2}.
 $$
+
+Try it by hand with $u=(3,4)$ and $v=(2,1)$. The dot product is $3\times2+4\times1=10$. The lengths are $5$ and $\sqrt5$. The cosine is $10/(5\sqrt5)\approx 0.894$, an angle of about 26.6 degrees.
+
+<Visual id="projection" />
+
+The figure offers another reading. From the tip of $u$, drop a perpendicular onto the line through $v$. It lands at $tv$ for some number $t$. The segment we dropped is $u-tv$, and it's perpendicular to $v$ when their dot product is zero:
+
+$$
+(u-tv)\cdot v = 0
+\quad\Longleftrightarrow\quad
+t = \frac{u\cdot v}{v\cdot v}.
+$$
+
+Here $t=10/5=2$, so the **projection** of $u$ onto $v$ is $(4,2)$ and the leftover is $(-1,2)$. To check, $-1\times2+2\times1=0$, so they are perpendicular. Keep this projection in mind. Linear regression in chapter II turns out to be a projection too, in a space with more dimensions.
+
+### When we can't draw the triangle
+
+Nobody can draw an angle between vectors with a few hundred features. If we still want to call that ratio a cosine, we need to know it never leaves the range from $-1$ to 1. That holds in any number of dimensions, and the projection gives us the proof. The perpendicular part can't have negative length, so
+
+$$
+0 \le \|u-tv\|_2^2 = \|u\|_2^2 - 2t\,(u\cdot v) + t^2\|v\|_2^2 .
+$$
+
+Substitute $t=(u\cdot v)/\|v\|_2^2$ and the last two terms combine:
+
+$$
+0 \le \|u\|_2^2 - \frac{(u\cdot v)^2}{\|v\|_2^2}
+\quad\Longrightarrow\quad
+|u\cdot v| \le \|u\|_2\,\|v\|_2 .
+$$
+
+This is the **Cauchy–Schwarz inequality**. Equality requires the perpendicular part to be zero, meaning both vectors lie on the same line. From now on, whenever a dot product is divided by the two lengths, we know the result is in $[-1,1]$.
+
+Back to the houses.
 
 ```python
 def cosine(u, v):
@@ -205,6 +285,14 @@ Each row shows the other vector followed by its cosine similarity to `a` and its
 
 Look at the doubled house. It's farther away than `c` by Euclidean distance, yet its cosine similarity is exactly 1. Both coordinates grew in the same proportion. Dividing by length removes that factor.
 
+If every vector is scaled to length one first, the two ways of comparing agree again. Put $\|u\|_2=\|v\|_2=1$ into the expansion:
+
+$$
+\|u-v\|_2^2 = 2 - 2\,u\cdot v = 2-2\cos\theta .
+$$
+
+A larger cosine means a smaller distance, so ranking by either one gives the same order. That's a good reason for text search systems to normalize their vectors in advance. After that, a single `@` does the job.
+
 Changing the scale of just one feature is different. Here's the calculation again in tens of square meters.
 
 ```python
@@ -223,3 +311,7 @@ Even the angle changes. For the price calculation, we can compensate by dividing
 ## Limits
 
 I chose the room weight by hand. The simulated prices give us no way to check it. The next post uses matrices to keep track of several features at once. Chapter IV uses Euclidean distance to assign points to K-means centers, and chapter VI uses cosine similarity to compare word embeddings.
+
+## Further reading
+
+- [Mathematics for Machine Learning](https://mml-book.github.io/) by Deisenroth, Faisal and Ong, chapter 3 on lengths, angles and projections, with proofs of the general case.

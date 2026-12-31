@@ -5,6 +5,7 @@ slug: tool-calling
 lang: en
 type: guide
 date: 2026-12-15
+updated: 2026-12-31
 tags: [ai-agent, llm]
 draft: false
 series: ml-den-agent
@@ -295,6 +296,14 @@ hard: rejects the true result 5/20, the false one 10/20
 
 On easy products it does catch the wrong numbers, 19 out of 20, though it also rejects five results that were right. On hard ones it catches only ten.
 
+[Bayes' rule](/en/writing/probability-and-bayes-rule/) says how much such a rejection is worth. Suppose one in ten of the tool's results is wrong. On hard products, the chance that a rejected result really is wrong is
+
+$$
+\frac{0.1\times\frac{10}{20}}{0.1\times\frac{10}{20}+0.9\times\frac{5}{20}}\approx18\% .
+$$
+
+Four out of five rejections would hit a result that was right.
+
 In the Vietnamese version of this experiment, the same model rejected the wrong hard products 19 times out of 20. That looked impressive until I gave it the right ones, and it rejected 18 of those as well. It wasn't checking anything, it had a habit of answering "false". Asking a model to check a result is common advice, and before relying on it, it's worth feeding it a few correct results to see what it says.
 
 ## With nothing to check against
@@ -377,3 +386,8 @@ This is one model, one phrasing of the question, and numbers I made up. A larger
 The check doesn't need a model, though. A house price has to be positive, and one `if` in the lookup function catches that every time. Whatever code can check is best checked inside the tool, before the number reaches the model.
 
 Each question here took a single call. In the [next post](/en/writing/agent-loop/) the model calls several tools in a row and decides for itself what to do next.
+
+## Further reading
+
+- [Toolformer](https://arxiv.org/abs/2302.04761) by Schick and coauthors (2023), which teaches a model to decide when to call a tool.
+- [The llama.cpp guide to function calling](https://github.com/ggml-org/llama.cpp/blob/master/docs/function-calling.md), with the formats of many model families.

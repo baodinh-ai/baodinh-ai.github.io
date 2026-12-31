@@ -5,6 +5,7 @@ slug: first-neural-network
 lang: en
 type: guide
 date: 2026-10-30
+updated: 2026-12-31
 tags: [deep-learning, classification, numpy]
 draft: false
 series: ml-den-agent
@@ -41,6 +42,14 @@ Softmax regression reads digits fairly well, but each class still gets a single 
 ## Four points and two new columns
 
 The XOR problem: the answer is 1 when the two numbers differ. Drawn on paper, the points that share an answer sit on opposite corners, so any straight line gets at least one of them wrong.
+
+The proof is short too. Suppose there were a linear score $f(x)=w_1x_1+w_2x_2+b$ that is positive at the two points with answer 1 and negative at the two with answer 0. Plugging in the four points gives
+
+$$
+f(0,0)+f(1,1)=w_1+w_2+2b=f(0,1)+f(1,0).
+$$
+
+The left side is a sum of two negative numbers and the right side a sum of two positive ones, so they can't be equal.
 
 I add two columns computed from the original ones. The `relu` function keeps positive numbers and turns negative ones into 0.
 
@@ -99,7 +108,17 @@ $$
 h = \tanh(x W_1 + b_1), \qquad z = h \cdot w_2 + b_2 .
 $$
 
-Here I use $\tanh$ instead of ReLU. It's also a curved function, it squeezes every number into the range from −1 to 1, and it makes smoother pictures.
+Each point $x$ is a row of 2 numbers, $W_1$ is $2\times k$ and $b_1$ has $k$ numbers, so $h$ is a row of $k$ numbers. Then $w_2$ has $k$ numbers and $b_2$ is a single one, which makes $z$ one score. That adds up to $2k+k+k+1=4k+1$ parameters.
+
+Here I use $\tanh$ instead of ReLU. It's also a curved function, it squeezes every number into the range from −1 to 1, and it makes smoother pictures. These are the three most common choices:
+
+| Function | Formula | Derivative |
+| --- | --- | --- |
+| sigmoid | $\sigma(z)=\frac{1}{1+e^{-z}}$ | $\sigma(z)\,(1-\sigma(z))$, at most 0.25 |
+| tanh | $\frac{e^z-e^{-z}}{e^z+e^{-z}}$ | $1-\tanh^2z$, at most 1 |
+| ReLU | $\max(z,0)$ | 1 if $z>0$, 0 if $z<0$ |
+
+The derivatives aren't needed in this post, but a few posts from now they decide whether a deep network can learn at all.
 
 ```python
 def network(t, X, k=8):
@@ -171,7 +190,7 @@ print(np.allclose(two_layers, one_layer))
 True
 ```
 
-Multiplying by $W_1$ and then by $W_2$ is the same as multiplying by the single matrix $W_1 W_2$, as in the [matrix post](/en/writing/matrices-and-matrix-multiplication/). A stack of a hundred linear layers is still one linear layer. The curved function in between, called the **activation function**, is what makes a hidden layer worth having.
+Multiplying by $W_1$ and then by $W_2$ is the same as multiplying by the single matrix $W_1 W_2$, as in the [matrix post](/en/writing/matrices-and-matrix-multiplication/). Adding the $b$ terms doesn't change that: $(xW_1+b_1)W_2+b_2=x(W_1W_2)+(b_1W_2+b_2)$. A stack of a hundred linear layers is still one linear layer. The curved function in between, called the **activation function**, is what makes a hidden layer worth having.
 
 ## How many units are enough?
 
@@ -197,7 +216,11 @@ for k in [1, 2, 4, 8]:
  8 hidden units,  33 parameters: accuracy 96.8%
 ```
 
-One or two units can't bend enough. Four are enough, and eight don't do any better. There is a theorem saying that a wide enough hidden layer can approximate any continuous function on a bounded region. It doesn't say how wide "wide enough" is, and it doesn't promise that gradient descent will find those weights.
+One or two units can't bend enough. Four are enough, and eight don't do any better. There is a theorem saying that a wide enough hidden layer can approximate any continuous function on a bounded region.
+
+With one input it's easy to believe. Take two very steep sigmoid units, one switching on at $x=a$ and the other at $x=b$. Their difference is close to 1 between $a$ and $b$ and close to 0 elsewhere, like a pillar. Give the pillar any height, line up many of them, and you can draw a staircase that follows any curve. For a closer fit, use narrower pillars, which means more units.
+
+The theorem doesn't say how wide "wide enough" is, and it doesn't promise that gradient descent will find those weights.
 
 ## Limits
 
@@ -226,3 +249,8 @@ print(f"{count} parameters: "
 ```
 
 Two thousand steps would take more than half an hour, on a problem softmax regression finishes in a few seconds. The [next post](/en/writing/backpropagation/) computes all 2,410 derivatives at once, in about the time it takes to compute the loss three times.
+
+## Further reading
+
+- [TensorFlow Playground](https://playground.tensorflow.org/), where you can change the number of units and watch the boundary bend in the browser.
+- [Chapter 4](http://neuralnetworksanddeeplearning.com/chap4.html) of Michael Nielsen's book, a visual proof of the approximation theorem above.

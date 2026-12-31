@@ -7,6 +7,7 @@ slug: recurrent-neural-networks
 lang: vi
 type: guide
 date: 2026-11-20
+updated: 2026-12-31
 tags:
   - nlp
   - deep-learning
@@ -142,13 +143,37 @@ print(" ".join(f"{v:.0e}" for v in g[[0, 20, 40, 59]]))
 
 Bốn số này là ảnh hưởng của ký hiệu thứ 1, 21, 41 và 60 lên đáp án, trong chuỗi dài 60. Ký hiệu đầu tiên chỉ còn khoảng $10^{-17}$. Đây lại là [gradient tiêu biến](/vi/writing/vanishing-gradients-and-initialization/): đi ngược 59 bước là nhân 59 lần với cùng một ma trận. Một câu dài 60 chữ, với RNN, cũng là một mạng sâu 60 lớp.
 
+Viết ra thì thấy rõ. Từ $h_t=\tanh(x_tW_x+h_{t-1}W_h+b)$, một thay đổi nhỏ ở $h_{t-1}$ được nhân với $W_h$ rồi với đạo hàm của tanh là $1-h_t^2$. Gradient đi ngược cũng vậy:
+
+$$
+\frac{\partial L}{\partial h_{t-1}}=\Bigl(\frac{\partial L}{\partial h_t}\odot(1-h_t^2)\Bigr)W_h^\top .
+$$
+
+Mỗi phần tử của $1-h_t^2$ không quá 1, còn nhân với $W_h^\top$ làm độ dài tăng nhiều nhất $s$ lần, với $s$ là giá trị suy biến lớn nhất của $W_h$. Qua $k$ bước,
+
+$$
+\Bigl\lVert\frac{\partial L}{\partial h_{t-k}}\Bigr\rVert\le s^{k}\,\Bigl\lVert\frac{\partial L}{\partial h_t}\Bigr\rVert .
+$$
+
+Hễ $s<1$ thì gradient chắc chắn tắt theo cấp số nhân. Số đo ở trên giảm từ $10^{-2}$ xuống $5\cdot10^{-17}$ qua 59 bước, trung bình mỗi bước còn chừng 0,57. Còn khi $s$ lớn hơn 1, gradient có thể phình ra. Dòng `clip_grad_norm_` trong hàm `hoc` lo chuyện đó: nếu gradient $g$ dài hơn 1 thì thay bằng $g/\lVert g\rVert$, giữ hướng và cắt độ dài. Cắt được cái quá lớn, nhưng không cách nào dựng lại cái đã về 0.
+
 ## LSTM: thêm một đường riêng cho trí nhớ
 
 **LSTM** (long short-term memory, 1997) tách trí nhớ dài thành một vector $c$ riêng, và không nhân nó với ma trận nào cả.
 
 <Visual id="ba-cong" />
 
-Ba **cổng** là ba vector số từ 0 đến 1, tính từ chữ vừa đọc và trạng thái ẩn. Cổng quên nhân vào $c$: gần 1 là giữ, gần 0 là xóa. Cổng vào quyết định ghi thêm gì. Cổng ra quyết định phần nào của $c$ được dùng ở bước này. Khi cổng quên gần 1, $c$ đi qua bao nhiêu bước cũng gần như nguyên vẹn. Ý tưởng này rất gần với [đường tắt](/vi/writing/residual-connections/) của ResNet, mà ra đời trước gần hai mươi năm.
+Ba **cổng** là ba vector số từ 0 đến 1, tính từ chữ vừa đọc và trạng thái ẩn. Cổng quên nhân vào $c$: gần 1 là giữ, gần 0 là xóa. Cổng vào quyết định ghi thêm gì. Cổng ra quyết định phần nào của $c$ được dùng ở bước này. Viết $[x_t,h_{t-1}]$ là hai vector nối lại, thì một bước của LSTM là
+
+$$
+\begin{aligned}
+f_t&=\sigma([x_t,h_{t-1}]W_f+b_f), & i_t&=\sigma([x_t,h_{t-1}]W_i+b_i),\\
+o_t&=\sigma([x_t,h_{t-1}]W_o+b_o), & g_t&=\tanh([x_t,h_{t-1}]W_g+b_g),\\
+c_t&=f_t\odot c_{t-1}+i_t\odot g_t, & h_t&=\tanh(c_t)\odot o_t .
+\end{aligned}
+$$
+
+Để ý công thức của $c_t$. Đi thẳng từ $c_t$ về $c_{t-1}$, gradient chỉ nhân với $f_t$, không có ma trận nào và không có tanh nào. Qua $k$ bước là tích của $k$ cổng quên. Khi cổng quên gần 1, $c$ đi qua bao nhiêu bước cũng gần như nguyên vẹn. Ý tưởng này rất gần với [đường tắt](/vi/writing/residual-connections/) của ResNet, mà ra đời trước gần hai mươi năm.
 
 ```python
 def buoc_lstm(x, h, c, W, b):
@@ -198,7 +223,7 @@ dài 80: LSTM 25%, LSTM mở cổng quên 24%
 3e-03 1e-03 1e-03 3e-03
 ```
 
-LSTM có sẵn của PyTorch lại tệ hơn cả RNN: chuỗi 20 đã đoán bừa. Lý do là lúc mới khởi tạo, cổng quên ở quanh $\sigma(0) = 0{,}5$, tức là mỗi bước xóa đi một nửa trí nhớ. Sau 20 bước còn lại chừng một phần triệu, và mạng không nhận được tín hiệu nào để biết rằng nó nên nhớ.
+LSTM có sẵn của PyTorch lại tệ hơn cả RNN: chuỗi 20 đã đoán bừa. Lý do là lúc mới khởi tạo, cổng quên ở quanh $\sigma(0) = 0{,}5$, tức là mỗi bước xóa đi một nửa trí nhớ. Sau 20 bước còn lại $0{,}5^{20}$, chừng một phần triệu, và mạng không nhận được tín hiệu nào để biết rằng nó nên nhớ.
 
 Cách sửa chỉ có một dòng: cho độ lệch của cổng quên bắt đầu ở 3, để $\sigma(3) \approx 0{,}95$. Khi chưa biết gì thì mặc định là nhớ. Chuỗi 40 lên thẳng 100%.
 
@@ -275,3 +300,9 @@ Perplexity 5,37 so với 5,63. Tốt hơn, nhưng không nhiều như mình mong
 LSTM vẫn phải nhét mọi thứ đã đọc vào một vector có kích thước cố định. Đọc tới câu thứ mười thì tiếng cuối của câu thứ nhất đã bị ghi đè nhiều lần. Nó cũng phải đọc tuần tự: bước 60 phải chờ xong bước 59, nên GPU có hàng nghìn nhân cũng không giúp được bao nhiêu.
 
 Cả hai chuyện đều đến từ việc bắt trí nhớ đi qua từng bước một. [Bài sau](/vi/writing/attention/) bỏ luôn chuỗi đó, và cho mỗi chữ nhìn thẳng tới chữ nó cần.
+
+## Đọc thêm
+
+- [Understanding LSTM Networks](https://colah.github.io/posts/2015-08-Understanding-LSTMs/) của Christopher Olah, hình vẽ từng cổng, nói thêm về GRU là bản gọn hơn chỉ có hai cổng.
+- [The Unreasonable Effectiveness of Recurrent Neural Networks](http://karpathy.github.io/2015/05/21/rnn-effectiveness/) của Andrej Karpathy, cho RNN viết Shakespeare và mã nguồn C.
+- [On the difficulty of training Recurrent Neural Networks](https://arxiv.org/abs/1211.5063) của Pascanu, Mikolov và Bengio, phân tích gradient và nguồn của mẹo cắt độ dài.

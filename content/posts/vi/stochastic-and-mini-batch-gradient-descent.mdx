@@ -7,6 +7,7 @@ slug: stochastic-and-mini-batch-gradient-descent
 lang: vi
 type: guide
 date: 2026-09-27
+updated: 2026-12-30
 tags:
   - ml
   - optimization
@@ -25,7 +26,20 @@ Bài này mình thử cách mà gần như mọi mô hình lớn đều dùng: m
 
 ## Ba cách chia dữ liệu
 
-Gradient của MSE là trung bình của gradient từng căn. Trung bình trên một nhóm căn chọn ngẫu nhiên vẫn là một ước lượng của trung bình trên toàn bộ, chỉ là có sai số. Tùy mỗi bước lấy bao nhiêu căn, người ta gọi ba tên khác nhau.
+Gradient của MSE là trung bình của gradient từng căn. Gọi $g_i(\theta)$ là gradient tính riêng trên căn thứ $i$, thì
+
+$$
+\nabla L(\theta)=\frac1n\sum_{i=1}^n g_i(\theta),
+\qquad g_i(\theta)=-2\,r_i\,x_i ,
+$$
+
+với $x_i$ là hàng thứ $i$ của ma trận đặc trưng. Bốc ngẫu nhiên một căn, căn nào cũng có xác suất $1/n$. Kỳ vọng của gradient bốc được là
+
+$$
+E[g_i(\theta)]=\sum_{i=1}^n\frac1n\,g_i(\theta)=\nabla L(\theta).
+$$
+
+Tức là từng lần thì lệch, nhưng tính trung bình thì đúng hướng. Người ta gọi đó là **ước lượng không chệch**. Lấy trung bình của một nhóm $B$ căn cũng vậy, vì kỳ vọng của trung bình bằng trung bình các kỳ vọng. Cái được khi tăng $B$ là sai số nhỏ đi, lát nữa mình sẽ đo. Tùy mỗi bước lấy bao nhiêu căn, người ta gọi ba tên khác nhau.
 
 | Tên | Số căn mỗi bước | Số bước trong một epoch (10.000 căn) |
 | --- | --- | --- |
@@ -137,11 +151,36 @@ batch  1024: độ lệch chuẩn của gradient = [0.021 0.021]
 
 Tại điểm tốt nhất, gradient trên toàn bộ dữ liệu bằng 0. Gradient của một nhóm thì không. Với một căn, nó dao động quanh 0 với độ lệch chuẩn khoảng 0,7. Mỗi bước SGD vẫn đẩy tham số đi một đoạn, nên tham số không bao giờ đứng yên ở đích mà cứ lảng vảng quanh đó.
 
-Cột số giảm theo một quy luật quen thuộc. Batch size tăng 4 lần (từ 8 lên 32, từ 32 lên 128) thì độ lệch chuẩn giảm khoảng một nửa. Đó là quy luật $\sigma / \sqrt{B}$ của sai số khi lấy trung bình $B$ mẫu độc lập, giống thí nghiệm lấy trung bình các lần rút đều ở [bài phân phối xác suất](/vi/writing/probability-distributions/). Muốn gradient bớt nhiễu một nửa thì phải tốn gấp 4 lần dữ liệu cho mỗi bước.
+Cột số giảm theo một quy luật quen thuộc. Batch size tăng 4 lần (từ 8 lên 32, từ 32 lên 128) thì độ lệch chuẩn giảm khoảng một nửa. Đó là quy luật $\sigma / \sqrt{B}$ của sai số khi lấy trung bình $B$ mẫu độc lập, giống thí nghiệm lấy trung bình các lần rút đều ở [bài phân phối xác suất](/vi/writing/probability-distributions/):
+
+$$
+\operatorname{Var}\left(\frac1B\sum_{i\in\text{batch}}g_i\right)
+=\frac{1}{B^2}\cdot B\,\sigma_g^2=\frac{\sigma_g^2}{B} .
+$$
+
+Con số 0,7 của dòng đầu cũng đoán trước được. Tại điểm tốt nhất, phần dư gần như chỉ còn là nhiễu 0,35, và gradient theo $b$ của một căn là $-2r_i$, nên độ lệch chuẩn khoảng $2\times0{,}35=0{,}7$.
+
+Muốn gradient bớt nhiễu một nửa thì phải tốn gấp 4 lần dữ liệu cho mỗi bước. Trong khi đó, đi 4 bước nhỏ thường đem lại nhiều hơn là một bước bớt nhiễu một nửa.
 
 ## Giảm dần learning rate
 
-Nhiễu làm tham số lảng vảng quanh đích, và biên độ lảng vảng tỉ lệ với độ dài bước. Một cách phổ biến là bắt đầu với learning rate lớn để đi nhanh, rồi thu nhỏ dần để về cuối tham số bớt dao động. Mình thử lịch giảm đơn giản
+Nhiễu làm tham số lảng vảng quanh đích. Lảng vảng rộng đến đâu? Xét riêng $b$, với độ lệch $\delta$ so với điểm tốt nhất. Dữ liệu đã chuẩn hóa nên mỗi bước kéo độ lệch về $1-2\eta$ lần, rồi nhiễu $\xi$ của gradient lại đẩy đi một chút:
+
+$$
+\delta\leftarrow(1-2\eta)\,\delta-\eta\,\xi .
+$$
+
+Chạy đủ lâu, hai lực cân bằng và phương sai $v$ của $\delta$ thôi thay đổi. Nhiễu của bước mới độc lập với độ lệch cũ nên hai phương sai cộng lại:
+
+$$
+v=(1-2\eta)^2v+\eta^2\sigma_g^2
+\quad\Longrightarrow\quad
+v=\frac{\eta\,\sigma_g^2}{4(1-\eta)}\approx\frac{\eta\,\sigma_g^2}{4}.
+$$
+
+Phương sai tỉ lệ với $\eta$. Với $\eta=0{,}01$ và $\sigma_g\approx0{,}7$, $v$ vào khoảng 0,0012. Hệ số $w$ dao động cũng cỡ đó, và phần MSE dư bằng tổng hai phương sai, khoảng 0,0025. Nhớ con số này để lát nữa so.
+
+Learning rate cố định thì mức nhiễu nền này không bao giờ mất, chạy thêm bao nhiêu epoch cũng thế. Một cách phổ biến là bắt đầu với learning rate lớn để đi nhanh, rồi thu nhỏ dần để về cuối tham số bớt dao động. Mình thử lịch giảm đơn giản
 
 $$
 \eta_t = \frac{\eta_0}{1 + t / k},
@@ -173,7 +212,7 @@ k = None: MSE dư trung bình sau 3 epoch = 2.3e-03
 k = 2000: MSE dư trung bình sau 3 epoch = 7.0e-05
 ```
 
-"MSE dư" là phần MSE còn cao hơn mức tốt nhất 0,1230. Mỗi cấu hình mình chạy 10 lần với thứ tự xáo trộn khác nhau rồi lấy trung bình, vì kết quả của SGD thay đổi theo từng lần chạy. Với learning rate giảm dần, phần dư nhỏ hơn khoảng 30 lần. Sau 3 epoch, tức 30.000 bước, learning rate đã giảm từ 0,01 xuống khoảng 0,0006.
+"MSE dư" là phần MSE còn cao hơn mức tốt nhất 0,1230. Mỗi cấu hình mình chạy 10 lần với thứ tự xáo trộn khác nhau rồi lấy trung bình, vì kết quả của SGD thay đổi theo từng lần chạy. Dòng đầu ra 0,0023, sát với 0,0025 vừa ước lượng bằng giấy bút. Với learning rate giảm dần, phần dư nhỏ hơn khoảng 30 lần. Sau 3 epoch, tức 30.000 bước, learning rate đã giảm từ 0,01 xuống khoảng 0,0006.
 
 ```chart
 type: line
@@ -206,7 +245,13 @@ data: |
 caption: 'Cùng xuất phát từ η = 0,01. Với η cố định, MSE cứ nhảy lên xuống quanh 0,123. Khi η giảm dần, đường gần như nằm sát mức tốt nhất.'
 ```
 
-Giảm quá nhanh thì cũng có giá: nếu learning rate về gần 0 khi tham số còn xa đích, mô hình sẽ dừng lại giữa đường. Chọn $k$ vì thế cũng là một siêu tham số cần thử, giống như chọn $\eta_0$.
+Giảm quá nhanh thì cũng có giá: nếu learning rate về gần 0 khi tham số còn xa đích, mô hình sẽ dừng lại giữa đường. Điều kiện kinh điển của Robbins và Monro (1951) gói cả hai chuyện vào hai tổng:
+
+$$
+\sum_{t}\eta_t=\infty,\qquad \sum_{t}\eta_t^2<\infty .
+$$
+
+Tổng thứ nhất vô hạn nghĩa là dù xuất phát xa đến đâu, tổng quãng đường vẫn đủ để tới nơi. Tổng thứ hai hữu hạn nghĩa là lượng nhiễu tích lại không phình mãi. Lịch $\eta_0/(1+t/k)$ thỏa cả hai, vì tổng $1/t$ phân kỳ còn tổng $1/t^2$ thì hội tụ. Learning rate cố định chỉ thỏa điều kiện đầu. Chọn $k$ vì thế cũng là một siêu tham số cần thử, giống như chọn $\eta_0$.
 
 ## Chọn batch size
 

@@ -7,6 +7,7 @@ slug: convolution
 lang: vi
 type: guide
 date: 2026-11-09
+updated: 2026-12-31
 tags:
   - deep-learning
   - computer-vision
@@ -44,7 +45,13 @@ visuals:
 
 ## Chín con số
 
-Lấy một ma trận 3 × 3, gọi là **bộ lọc**. Đặt nó lên góc trên bên trái của ảnh, nhân từng ô với điểm ảnh bên dưới rồi cộng lại, được một số. Trượt sang phải một ô, làm lại. Hết hàng thì xuống hàng dưới.
+Lấy một ma trận 3 × 3, gọi là **bộ lọc**. Đặt nó lên góc trên bên trái của ảnh, nhân từng ô với điểm ảnh bên dưới rồi cộng lại, được một số. Trượt sang phải một ô, làm lại. Hết hàng thì xuống hàng dưới. Với ảnh $X$ và bộ lọc $K$ cỡ $k\times k$, ô $(i,j)$ của kết quả là
+
+$$
+Y_{ij}=\sum_{a=0}^{k-1}\sum_{b=0}^{k-1}X_{i+a,\,j+b}\,K_{ab}.
+$$
+
+Trong toán, tích chập còn lật ngược bộ lọc trước khi trượt, và phép ở trên có tên riêng là tương quan chéo (cross-correlation). Với mạng nơ-ron thì khác biệt đó vô hại: bộ lọc là thứ được học, lật hay không thì mạng cũng tự học ra bản cần dùng.
 
 ```python title="tich_chap.py"
 import numpy as np
@@ -114,6 +121,14 @@ True
 
 Kết quả nhỏ hơn ảnh gốc hai hàng và hai cột, vì bộ lọc không được thò ra ngoài mép. Muốn giữ nguyên kích thước thì thêm một viền số 0 quanh ảnh, gọi là **padding**. Còn nếu mỗi lần trượt hai ô thay vì một thì kết quả nhỏ đi một nửa, bước nhảy đó gọi là **stride**.
 
+Gộp cả hai lại thành một công thức. Một chiều dài $n$, thêm viền $p$ ở mỗi đầu, thành $n+2p$. Bộ lọc dài $k$ có thể bắt đầu ở các vị trí $0,s,2s,\dots$ miễn là chưa quá $n+2p-k$, nên số vị trí là
+
+$$
+\left\lfloor\frac{n+2p-k}{s}\right\rfloor+1 .
+$$
+
+Ảnh ở trên có $n=427$, $k=3$, $p=0$, $s=1$, ra 425. Bộ lọc 3 × 3 với $p=1$ thì giữ nguyên kích thước.
+
 ## Ít tham số hơn rất nhiều
 
 Một lớp `Linear` cũng có thể nhận ảnh 28 × 28 và trả về 26 × 26 số. So sánh số tham số:
@@ -148,9 +163,33 @@ True
 
 Mình bỏ mười cột đầu khi so sánh, vì `np.roll` đẩy phần tràn ở mép phải vòng về bên trái.
 
+Từ công thức thì thấy ngay. Gọi $X'_{ij}=X_{i,j-t}$ là ảnh dịch sang phải $t$ ô. Lọc ảnh đó thì ô $(i,j)$ là $\sum_{a,b}X_{i+a,\,j-t+b}K_{ab}=Y_{i,\,j-t}$, đúng là kết quả cũ dịch đi $t$ ô. Tính chất này gọi là **đẳng biến** (equivariance) với phép dịch.
+
 ## Để mạng tự chọn bộ lọc
 
 Bộ lọc tìm cạnh ở trên là do người nghĩ ra. Trong mạng nơ-ron, chín con số đó là tham số, bắt đầu ngẫu nhiên rồi được gradient descent chỉnh dần. Một lớp có nhiều bộ lọc, mỗi bộ cho ra một tấm ảnh riêng, và lớp sau lọc tiếp trên tất cả các tấm đó.
+
+Gradient của một bộ lọc tính thế nào khi nó được dùng ở mọi vị trí? Vẫn là [quy tắc dây chuyền](/vi/writing/backpropagation/). Gọi $D_{ij}=\partial L/\partial Y_{ij}$. Số $K_{ab}$ góp vào mọi ô $Y_{ij}$, với hệ số $X_{i+a,j+b}$, nên cộng hết lại:
+
+$$
+\frac{\partial L}{\partial K_{ab}}=\sum_{i,j}D_{ij}\,X_{i+a,\,j+b}.
+$$
+
+Nhìn kỹ thì đây lại là một phép trượt, lần này $D$ đóng vai bộ lọc. Thử với loss $\frac12\sum Y_{ij}^2$, khi đó $D=Y$:
+
+```python
+A = torch.tensor(anh[100:106, 100:106])
+K = torch.tensor(doc, dtype=torch.float64,
+                 requires_grad=True)
+Y = F.conv2d(A[None, None], K[None, None])[0, 0]
+(0.5 * Y**2).sum().backward()
+D = Y.detach().numpy()
+print(np.allclose(K.grad.numpy(), tich_chap(A.numpy(), D)))
+```
+
+```text
+True
+```
 
 Mình train một mạng nhỏ trên đúng những chữ số 8 × 8 của bài softmax.
 
@@ -210,3 +249,9 @@ Bỏ hết thông tin vị trí thì cũng có lúc hại. Số 6 và số 9 có
 Ngoài ra tích chập chỉ lo được chuyện dịch. Ảnh bị xoay hay phóng to vẫn là ảnh lạ với nó.
 
 [Bài sau](/vi/writing/convolutional-neural-networks/) xếp các lớp này thành một mạng hoàn chỉnh và quay lại với ảnh quần áo.
+
+## Đọc thêm
+
+- [Image Kernels](https://setosa.io/ev/image-kernels/) của Victor Powell, rê chuột trên ảnh để xem từng phép nhân của bộ lọc.
+- [A guide to convolution arithmetic for deep learning](https://arxiv.org/abs/1603.07285) của Dumoulin và Visin, mọi trường hợp của padding và stride, có hình.
+- [Ghi chú CS231n về mạng tích chập](https://cs231n.github.io/convolutional-networks/).

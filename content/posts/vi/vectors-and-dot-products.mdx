@@ -5,11 +5,19 @@ slug: vectors-and-dot-products
 lang: vi
 type: guide
 date: 2026-09-09
+updated: 2026-12-30
 tags: [linear-algebra, numpy, math]
 draft: false
 series: ml-den-agent
 chapter: 1
 order: 1
+visuals:
+  - kind: image
+    id: hinh-chieu
+    src: /images/posts/vectors-and-dot-products/hinh-chieu.svg
+    srcDark: /images/posts/vectors-and-dot-products/hinh-chieu-dark.svg
+    alt: 'Vector u = (3, 4) và v = (2, 1) cùng xuất phát từ gốc. Đường vuông góc hạ từ đầu mút của u chạm đường thẳng chứa v tại điểm (4, 2).'
+    caption: 'Hình chiếu của u lên v là 2v = (4, 2). Phần còn lại, vẽ nét đứt, vuông góc với v.'
 ---
 
 Một căn nhà rộng 75 m² có 3 phòng thì gói gọn trong một mảng NumPy hai phần tử. Mình để diện tích đứng trước. Thứ tự này nghe thì vặt, nhưng đến lúc tính giá là thấy nó quan trọng ngay.
@@ -60,6 +68,18 @@ Với vector $a$ có $d$ đặc trưng và vector trọng số $w$ cùng độ d
 $$
 \hat y = a \cdot w + b = \sum_{j=1}^{d} a_j w_j + b
 $$
+
+Từ định nghĩa này có ba tính chất mình sẽ dùng suốt series mà không nhắc lại. Cả ba đều kiểm tra được bằng cách viết tổng ra rồi gom số hạng:
+
+$$
+\begin{aligned}
+u\cdot v &= v\cdot u,\\
+u\cdot(v+z) &= u\cdot v + u\cdot z,\\
+(tu)\cdot v &= t\,(u\cdot v).
+\end{aligned}
+$$
+
+Tính chất thứ hai chính là thứ giải thích dòng cuối của đoạn code. Gọi phần cơi nới là $\delta$ thì $(a+\delta)\cdot w - a\cdot w = \delta\cdot w$. Muốn biết giá tăng bao nhiêu, chỉ cần tích vô hướng của phần thay đổi với trọng số.
 
 Nếu để trọng số sai thứ tự, giá dự đoán sẽ là 8,05. Không có lỗi shape nào báo cho mình biết, vì NumPy vẫn nhân diện tích với giá mỗi phòng bình thường. Đổi thứ tự các cột đầu vào thì phải đổi thứ tự trọng số theo.
 
@@ -172,14 +192,74 @@ caption: "So hai cột cùng màu của hai ứng viên. Đổi đơn vị diệ
 
 Tính diện tích theo mét vuông thì căn 77 m² gần hơn. Tính theo chục mét vuông thì căn 81 m² gần hơn. Cách thứ hai coi chênh một phòng tương đương chênh mười mét vuông. Nếu định ước giá một căn từ các căn lân cận, cách nào thì cũng cần có lý do.
 
+Từ khoảng cách này sẽ ra một công thức mà lát nữa mình cần. Khai triển bình phương khoảng cách giữa $u$ và $v$ bằng đúng ba tính chất ở trên:
+
+$$
+\begin{aligned}
+\|u-v\|_2^2 &= (u-v)\cdot(u-v)\\
+&= u\cdot u - 2\,u\cdot v + v\cdot v\\
+&= \|u\|_2^2 + \|v\|_2^2 - 2\,u\cdot v .
+\end{aligned}
+$$
+
+Nhìn nó giống hằng đẳng thức $(a-b)^2$ hồi cấp hai. Khoảng cách và tích vô hướng vì thế luôn đi cùng nhau: biết hai độ dài rồi thì cái này suy ra cái kia.
+
 ## So sánh hướng
 
-Chia mỗi vector khác không cho chuẩn L2 của nó thì được vector độ dài một. Tích vô hướng của hai vector đơn vị này là cosin của góc giữa hai vector ban đầu, còn gọi là **cosine similarity**. Với hai vector khác không $u$ và $v$:
+Tích vô hướng tới giờ chỉ là nhân rồi cộng. Vậy mà nó biết cả góc giữa hai vector, và chỗ này không hiển nhiên chút nào. Mình đi từ một tam giác.
+
+Vẽ $u$ và $v$ cùng xuất phát từ gốc tọa độ, góc giữa chúng là $\theta$. Nối hai đầu mút thì cạnh thứ ba dài đúng $\|u-v\|_2$. Định lý cosin học ở lớp 10 cho biết
 
 $$
-\operatorname{cosine}(u,v) =
+\|u-v\|_2^2 = \|u\|_2^2 + \|v\|_2^2 - 2\|u\|_2\|v\|_2\cos\theta .
+$$
+
+Đặt cạnh công thức khai triển ở phần trước, vế trái giống nhau, hai số hạng đầu giống nhau. Vậy số hạng cuối cũng phải bằng nhau:
+
+$$
+u\cdot v = \|u\|_2\,\|v\|_2\cos\theta .
+$$
+
+Chia hai vế cho tích hai độ dài thì được **cosine similarity**. Với hai vector khác không $u$ và $v$:
+
+$$
+\operatorname{cosine}(u,v) = \cos\theta =
 \frac{u \cdot v}{\|u\|_2 \|v\|_2}.
 $$
+
+Thử tay với $u=(3,4)$ và $v=(2,1)$. Tích vô hướng là $3\times2+4\times1=10$. Hai độ dài là $5$ và $\sqrt5$. Cosin bằng $10/(5\sqrt5)\approx 0{,}894$, ứng với góc khoảng 26,6 độ.
+
+<Visual id="hinh-chieu" />
+
+Hình trên cho thêm một cách đọc nữa. Từ đầu mút của $u$, hạ vuông góc xuống đường thẳng chứa $v$. Chân đường vuông góc là $tv$ với một số $t$ nào đó. Đoạn vừa hạ là $u-tv$, và nó vuông góc với $v$ khi tích vô hướng của hai bên bằng 0:
+
+$$
+(u-tv)\cdot v = 0
+\quad\Longleftrightarrow\quad
+t = \frac{u\cdot v}{v\cdot v}.
+$$
+
+Ở ví dụ này $t=10/5=2$, nên **hình chiếu** của $u$ lên $v$ là $(4,2)$, phần còn lại là $(-1,2)$. Nhân thử: $-1\times2+2\times1=0$, đúng là vuông góc. Nhớ phép chiếu này nhé, vì hồi quy tuyến tính ở chương II thật ra là một phép chiếu trong không gian nhiều chiều hơn.
+
+### Khi không vẽ được tam giác
+
+Với vài trăm đặc trưng thì chẳng ai vẽ được góc. Muốn vẫn gọi tỉ số trên là cosin, mình phải chắc nó không bao giờ vượt ra ngoài đoạn từ $-1$ đến 1. Điều đó đúng với mọi số chiều, và phép chiếu cho luôn cách chứng minh. Độ dài của phần vuông góc không thể âm, nên
+
+$$
+0 \le \|u-tv\|_2^2 = \|u\|_2^2 - 2t\,(u\cdot v) + t^2\|v\|_2^2 .
+$$
+
+Thay $t=(u\cdot v)/\|v\|_2^2$ vào, hai số hạng sau gộp lại:
+
+$$
+0 \le \|u\|_2^2 - \frac{(u\cdot v)^2}{\|v\|_2^2}
+\quad\Longrightarrow\quad
+|u\cdot v| \le \|u\|_2\,\|v\|_2 .
+$$
+
+Đây là **bất đẳng thức Cauchy–Schwarz**. Dấu bằng chỉ xảy ra khi phần vuông góc bằng 0, tức là hai vector nằm trên cùng một đường thẳng. Từ nay cứ thấy tích vô hướng chia cho hai độ dài, mình biết ngay kết quả nằm trong $[-1,1]$.
+
+Giờ quay lại mấy căn nhà.
 
 ```python
 def cosine(u, v):
@@ -204,6 +284,14 @@ Mỗi dòng in vector kia, cosine similarity của nó với `a`, rồi khoảng
 
 Nhìn căn nhân đôi. Theo khoảng cách Euclid nó xa hơn `c`, vậy mà cosine similarity đúng bằng 1. Cả hai tọa độ tăng cùng một tỉ lệ, và phép chia cho độ dài đã loại tỉ lệ đó đi.
 
+Nếu mọi vector đều được đưa về độ dài 1 trước thì hai cách so sánh lại nhất trí với nhau. Thay $\|u\|_2=\|v\|_2=1$ vào công thức khai triển:
+
+$$
+\|u-v\|_2^2 = 2 - 2\,u\cdot v = 2-2\cos\theta .
+$$
+
+Cosin càng lớn thì khoảng cách càng nhỏ, nên xếp hạng theo cái nào cũng ra cùng thứ tự. Các hệ thống tìm kiếm văn bản hay chuẩn hóa vector trước cũng vì vậy: sau đó chỉ cần một phép `@`.
+
 Đổi thang đo của chỉ một đặc trưng thì khác. Đây là phép tính lại, với diện tích theo chục mét vuông.
 
 ```python
@@ -222,3 +310,7 @@ Lần này đến góc cũng đổi. Với phép tính giá, mình bù lại đ�
 ## Giới hạn
 
 Trọng số cho số phòng là mình tự chọn, và dữ liệu giả lập không cho cách nào kiểm tra nó. Bài sau dùng ma trận để theo dõi nhiều đặc trưng cùng lúc. Chương IV dùng khoảng cách Euclid để gán điểm vào tâm K-means, còn chương VI dùng cosine similarity để so sánh word embedding.
+
+## Đọc thêm
+
+- [Mathematics for Machine Learning](https://mml-book.github.io/) của Deisenroth, Faisal và Ong, chương 3 nói về độ dài, góc và phép chiếu, có phần chứng minh cho trường hợp tổng quát.

@@ -5,6 +5,7 @@ slug: derivatives-and-gradients
 lang: vi
 type: guide
 date: 2026-09-13
+updated: 2026-12-30
 tags: [calculus, numpy, optimization, math]
 draft: false
 series: ml-den-agent
@@ -42,13 +43,38 @@ exp 7.389056
 log 0.5
 ```
 
-Đây là những đạo hàm mình cần cho sai số bình phương, và sau này cho likelihood. Ở đây $e$ là cơ số của logarit tự nhiên, còn $\log$ là logarit tự nhiên.
+Đây là những đạo hàm mình cần cho sai số bình phương, và sau này cho likelihood. Trong cả series, $\log$ luôn là logarit tự nhiên, cơ số $e$.
 
 | Hàm | Đạo hàm | Tại $x=2$ |
 | --- | --- | --- |
 | $x^2$ | $2x$ | 4 |
 | $e^x$ | $e^x$ | 7,389056 |
 | $\log x$ với $x>0$ | $1/x$ | 0,5 |
+
+### Hai dòng sau của bảng đến từ đâu
+
+Dòng đầu mình vừa tính xong. Với $e^x$, viết định nghĩa đạo hàm ra rồi rút thừa số chung:
+
+$$
+\frac{e^{x+h}-e^x}{h} = e^x\cdot\frac{e^h-1}{h}.
+$$
+
+Phân số bên phải không còn $x$, nó chỉ hỏi độ dốc của đồ thị tại điểm 0. Thử với vài cơ số khác nhau:
+
+```python
+for co_so in [2, np.e, 3]:
+    print(round(co_so, 4), round((co_so**1e-6 - 1) / 1e-6, 4))
+```
+
+```text
+2 0.6931
+2.7183 1.0
+3 1.0986
+```
+
+Cơ số 2 cho độ dốc 0,6931, cơ số 3 cho 1,0986. Số $e$ được chọn đúng để độ dốc này bằng 1. Vì thế đạo hàm của $e^x$ là chính nó, và người làm toán thích cơ số này hơn cơ số 10.
+
+Với logarit, đặt $u=\log x$ thì $e^u=x$. Lấy đạo hàm hai vế theo $x$. Vế phải là 1, vế trái là $e^u\cdot u'$, tức $x\cdot u'$. Vậy $u'=1/x$. Bước tính vế trái đã dùng quy tắc dây chuyền, mình sẽ nói kỹ ngay ở phần dưới.
 
 Đạo hàm của logarit rất lớn khi gần 0. Khi lấy log của một xác suất, chỉ cần một xác suất vốn đã rất nhỏ thay đổi chút xíu là kết quả có thể thay đổi nhiều. Sai phân hữu hạn cũng cần cả hai đầu vào đều dương.
 
@@ -65,6 +91,79 @@ for h in [0.5, 1e-5, 1e-16]:
 
 Với bước 0,5, mình đang đo độ dốc trên một đoạn cong đủ dài để thấy lệch. Ở đầu bên kia, Python làm tròn cả hai đầu vào về cùng một số dấu phẩy động, nên tử số bằng 0. Bước càng nhỏ không phải lúc nào cũng kiểm tra càng tốt.
 
+### Vì sao lấy cả hai phía
+
+Định nghĩa trong sách thường chỉ dịch về một phía, $\bigl(f(x+h)-f(x)\bigr)/h$. Hai cách có cùng giới hạn. Khi $h$ chưa bằng 0 thì chúng sai khác nhau nhiều, và **khai triển Taylor** cho biết chính xác khác bao nhiêu.
+
+Ý của Taylor là gần một điểm, hàm trơn nào cũng gần giống một đa thức. Đa thức đó phải khớp với hàm về giá trị, độ dốc, độ cong, và cứ thế tiếp:
+
+$$
+f(x+h)=f(x)+h f'(x)+\frac{h^2}{2}f''(x)+\frac{h^3}{6}f'''(x)+\cdots
+$$
+
+Mấy số 2 và 6 ở mẫu là để khi lấy đạo hàm $k$ lần theo $h$ rồi cho $h=0$ thì ra đúng đạo hàm bậc $k$ của $f$. Đổi $h$ thành $-h$, các số hạng bậc lẻ đổi dấu:
+
+$$
+f(x-h)=f(x)-h f'(x)+\frac{h^2}{2}f''(x)-\frac{h^3}{6}f'''(x)+\cdots
+$$
+
+Thay vào hai công thức:
+
+$$
+\begin{aligned}
+\frac{f(x+h)-f(x)}{h} &= f'(x)+\frac{h}{2}f''(x)+\cdots\\
+\frac{f(x+h)-f(x-h)}{2h} &= f'(x)+\frac{h^2}{6}f'''(x)+\cdots
+\end{aligned}
+$$
+
+Khi trừ hai phía cho nhau, số hạng $f''$ triệt tiêu. Sai số một phía tỉ lệ với $h$, sai số hai phía tỉ lệ với $h^2$. Giảm $h$ mười lần thì bên này bớt sai 10 lần, bên kia bớt 100 lần. Thử với $\log x$ tại $x=2$, đáp án đúng là 0,5:
+
+```python
+for h in [0.1, 0.01, 0.001]:
+    mot_phia = (np.log(2 + h) - np.log(2)) / h
+    print(f"h = {h:<5}: một phía sai {mot_phia - 0.5:+.1e}, "
+          f"hai phía sai {slope(np.log, 2.0, h) - 0.5:+.1e}")
+```
+
+```text
+h = 0.1  : một phía sai -1.2e-02, hai phía sai +4.2e-04
+h = 0.01 : một phía sai -1.2e-03, hai phía sai +4.2e-06
+h = 0.001: một phía sai -1.2e-04, hai phía sai +4.2e-08
+```
+
+Đúng như dự đoán. Taylor còn xuất hiện lại nhiều lần: nó giải thích vì sao gradient descent đi xuống, và vì sao đi quá dài thì hỏng.
+
+## Vài quy tắc để khỏi quay về định nghĩa
+
+Hàm mất mát nào trong series cũng ghép từ những mảnh đơn giản, nên chỉ cần biết cách ghép đạo hàm.
+
+**Tổng và nhân với hằng số.** Thay thẳng vào định nghĩa là thấy: $(f+g)'=f'+g'$ và $(cf)'=cf'$. Nhờ vậy, đạo hàm của trung bình trên $n$ căn nhà bằng trung bình của $n$ đạo hàm.
+
+**Tích.** Thêm rồi bớt cùng một số hạng $f(x)g(x+h)$ ở tử số:
+
+$$
+\frac{f(x+h)g(x+h)-f(x)g(x)}{h}
+=\frac{f(x+h)-f(x)}{h}\,g(x+h)+f(x)\,\frac{g(x+h)-g(x)}{h}.
+$$
+
+Cho $h\to0$ thì được $(fg)'=f'g+fg'$.
+
+**Hàm lồng trong hàm.** Giả sử $y=f(u)$ và $u=g(x)$. Nhích $x$ một chút $\Delta x$ thì $u$ nhích khoảng $g'(x)\Delta x$. Đến lượt nó, $u$ nhích bao nhiêu thì $y$ nhích khoảng $f'(u)$ lần chừng đó. Hai tỉ lệ nhân với nhau:
+
+$$
+\frac{dy}{dx}=\frac{dy}{du}\cdot\frac{du}{dx}=f'(u)\,g'(x).
+$$
+
+Đây là **quy tắc dây chuyền** (chain rule). Thử với $y=(3x+1)^2$: đặt $u=3x+1$ thì $dy/du=2u$ và $du/dx=3$, nên đạo hàm là $6(3x+1)$. Khai triển $9x^2+6x+1$ rồi lấy đạo hàm từng số hạng cũng ra $18x+6$.
+
+**Thương.** Quy tắc này suy ra được từ hai quy tắc trước, vì $f/g=f\cdot g^{-1}$ và đạo hàm của $g^{-1}$ là $-g^{-2}g'$:
+
+$$
+\left(\frac fg\right)'=\frac{f'g-fg'}{g^2}.
+$$
+
+Bốn quy tắc này đủ dùng tới hết chương về mạng nơ-ron.
+
 ## Hai cách thay đổi một giá dự đoán
 
 Giờ $x_i$ là diện tích căn $i$ tính bằng mét vuông, $y_i$ là giá của nó tính bằng tỷ đồng. Giá dự đoán là $\hat y_i=wx_i+b$, với hệ số góc $w$ và hệ số chặn $b$. Mình viết phần dư là $r_i=y_i-\hat y_i$. Trên $n$ căn, sai số bình phương trung bình (MSE) là một hàm của hai tham số.
@@ -75,7 +174,7 @@ $$
 
 Lấy **đạo hàm riêng** (partial derivative) theo $w$ nghĩa là thay đổi $w$ và giữ nguyên $b$. Diện tích và giá cũng giữ nguyên. Tăng $w$ một đơn vị thì giá dự đoán tăng $x_i$, nên tốc độ thay đổi của phần dư là $-x_i$. Theo $b$ thì căn nào cũng là $-1$.
 
-Mình dùng ký hiệu $\partial$ cho đạo hàm riêng. **Quy tắc dây chuyền** (chain rule) cho biết cách đưa thay đổi đó đi qua phép bình phương. Nếu $r$ phụ thuộc vào $w$, đạo hàm của $r^2$ theo $w$ bằng đạo hàm của phép bình phương theo $r$, nhân với đạo hàm của $r$ theo $w$.
+Mình dùng ký hiệu $\partial$ cho đạo hàm riêng. Quy tắc dây chuyền đưa thay đổi đó đi qua phép bình phương: đạo hàm của $r^2$ theo $w$ bằng đạo hàm của phép bình phương theo $r$, nhân với đạo hàm của $r$ theo $w$.
 
 $$
 \frac{\partial (r_i^2)}{\partial w}
@@ -137,6 +236,27 @@ print(grad(theta).round(6))
 
 Cả hai phần tử đều âm. Tại điểm này, tăng nhẹ một tham số và giữ nguyên tham số kia thì hàm mất mát sẽ giảm. Ước lượng nhanh cho việc tăng $w$ thêm 0,001 là thay đổi khoảng $-150{,}016 \times 0{,}001$, tức $-0{,}150$. Thay đổi thật là khoảng $-0{,}143$. Đạo hàm mô tả độ dốc tại điểm xuất phát, còn bản thân độ dốc thì thay đổi khi mình di chuyển.
 
+Phần chênh 0,007 đó cũng tính được, nhờ số hạng bậc hai của Taylor. Đạo hàm của $-\frac2n\sum_i r_ix_i$ theo $w$ thêm một lần nữa là $\frac2n\sum_i x_i^2$. MSE là hàm bậc hai theo $w$ nên khai triển dừng ở đây, không còn số hạng nào phía sau:
+
+$$
+\Delta L = \frac{\partial L}{\partial w}\,\Delta w+\frac12\cdot\frac{2}{n}\sum_i x_i^2\,(\Delta w)^2 .
+$$
+
+```python
+dw = 0.001
+bac_1 = grad(theta)[0] * dw
+bac_2 = np.mean(x**2) * dw**2
+print(round(bac_1, 6), round(bac_2, 6), round(bac_1 + bac_2, 6))
+print(round(mse(theta + [dw, 0]) - mse(theta), 6))
+```
+
+```text
+-0.150016 0.007289 -0.142727
+-0.142727
+```
+
+Số hạng thứ nhất kéo MSE xuống, số hạng thứ hai đẩy lên. Bước càng dài thì số hạng thứ hai càng thắng thế, vì nó tăng theo bình phương.
+
 Hàm tiếp theo chỉ cần một cách tính hàm mất mát. Nó làm việc với mảng tham số một chiều. Với mỗi vị trí, nó tạo một vector toàn số 0 với đúng một phần tử khác 0, nên các tham số khác đứng yên.
 
 ```python
@@ -167,7 +287,14 @@ Khi kiểm tra không khớp, mình so từng phần tử riêng. Nếu hệ s�
 
 ## Hướng tăng nhanh nhất
 
-Gọi $u$ là một [vector đơn vị](/vi/writing/vectors-and-dot-products/) trong mặt phẳng tham số. Đi một khoảng nhỏ $t$ theo $u$ thì hàm mất mát thay đổi xấp xỉ $t\,\nabla L\cdot u$. Tích vô hướng bằng độ dài gradient nhân cosin của góc giữa hai vector. Với gradient khác không, giá trị này lớn nhất khi hai vector cùng hướng.
+Gọi $u$ là một [vector đơn vị](/vi/writing/vectors-and-dot-products/) trong mặt phẳng tham số. Đi một khoảng nhỏ $t$ theo $u$ thì $w$ đổi $tu_1$ và $b$ đổi $tu_2$. Cộng ảnh hưởng của hai thay đổi:
+
+$$
+\Delta L\approx \frac{\partial L}{\partial w}\,tu_1+\frac{\partial L}{\partial b}\,tu_2
+= t\,\nabla L\cdot u = t\,\|\nabla L\|\cos\theta .
+$$
+
+Dấu bằng cuối là công thức tích vô hướng ở bài đầu tiên, với $\theta$ là góc giữa hai vector và $\|u\|=1$. Cosin lớn nhất bằng 1, khi $u$ cùng hướng với gradient.
 
 Vậy gradient chỉ về hướng tăng nhanh nhất tại chỗ, tính theo mỗi đơn vị khoảng cách Euclid trong hệ tọa độ hiện tại. Hướng ngược lại là hướng giảm nhanh nhất. Ở đây mình chia cho độ dài gradient để chọn quãng đường đi riêng.
 
@@ -186,6 +313,67 @@ for length in [-0.001, 0, 0.001, -0.03]:
 ```
 
 Bước âm ngắn làm MSE giảm từ 0,846285 xuống 0,703549. Bước âm dài hơn lại đẩy nó lên 2,906437. Đạo hàm đúng đến mấy cũng không cho biết mình đi được bao xa trước khi hàm mất mát bắt đầu tăng trở lại.
+
+## Gradient viết bằng ma trận
+
+Tính đạo hàm riêng cho từng tham số thì với hai tham số còn được. Từ chương II mình sẽ có hàng chục, nên cần một cách lấy đạo hàm cho cả vector cùng lúc.
+
+Mẹo là nhìn lại Taylor. Khi dời $w$ đi một vector nhỏ $\Delta$, phần thay đổi bậc nhất của hàm luôn có dạng $\nabla f\cdot\Delta$. Vậy cứ thay $w+\Delta$ vào, khai triển, rồi xem cái gì đang nhân vô hướng với $\Delta$. Cái đó là gradient.
+
+Với $f(w)=a^\top w$: $a^\top(w+\Delta)=a^\top w+a^\top\Delta$, nên $\nabla f=a$.
+
+Với $f(w)=w^\top Aw$:
+
+$$
+(w+\Delta)^\top A(w+\Delta)=w^\top Aw+\Delta^\top Aw+w^\top A\Delta+\Delta^\top A\Delta .
+$$
+
+Số $w^\top A\Delta$ bằng chuyển vị của chính nó, $\Delta^\top A^\top w$. Gộp hai số hạng giữa thành $\Delta^\top(A+A^\top)w$, vậy $\nabla f=(A+A^\top)w$, và bằng $2Aw$ khi $A$ đối xứng. Nó giống đạo hàm $2ax$ của $ax^2$.
+
+Giờ tới MSE. Ghép cột diện tích với cột số 1 thành $X$, gom $w,b$ vào vector $\theta$, phần dư là $r=y-X\theta$. Dời $\theta$ đi $\Delta$ thì phần dư thành $r-X\Delta$:
+
+$$
+\frac1n\|r-X\Delta\|^2=\frac1n\|r\|^2-\frac2n\,\Delta^\top X^\top r+\frac1n\|X\Delta\|^2 .
+$$
+
+Số hạng ở giữa cho ngay gradient:
+
+$$
+\nabla L(\theta)=-\frac2n X^\top(y-X\theta).
+$$
+
+```python
+X = np.column_stack([x, np.ones(n)])
+
+def grad_ma_tran(theta):
+    return -2 / n * X.T @ (y - X @ np.asarray(theta))
+
+print(grad_ma_tran(theta).round(6))
+```
+
+```text
+[-150.015995   -1.709539]
+```
+
+Cùng hai con số với hàm `grad`, và dòng code này không đổi dù $X$ có hai cột hay hai trăm cột.
+
+## Khi nào thì điểm dừng là điểm thấp nhất
+
+Gradient bằng 0 chỉ nói rằng tại đó mặt phẳng nằm ngang. Đáy thung lũng nằm ngang, mà đỉnh đồi cũng vậy. Phân biệt được là nhờ độ cong, và với MSE thì khai triển ở trên đã có sẵn câu trả lời. Đứng tại điểm có $X^\top r=0$, số hạng giữa mất, còn
+
+$$
+L(\theta+\Delta)=L(\theta)+\frac1n\|X\Delta\|^2\ \ge\ L(\theta).
+$$
+
+Đi hướng nào MSE cũng không giảm được. Vậy với MSE của mô hình tuyến tính, điểm nào có gradient bằng 0 cũng là điểm thấp nhất.
+
+Nói tổng quát, các đạo hàm bậc hai xếp thành một ma trận gọi là **Hessian**, phần tử $H_{jk}=\partial^2L/\partial\theta_j\partial\theta_k$. Ở đây $H=\frac2nX^\top X$. Độ cong khi đi theo hướng $v$ là $v^\top Hv$, và
+
+$$
+v^\top Hv=\frac2n\|Xv\|^2\ge0 .
+$$
+
+Hàm có độ cong không âm theo mọi hướng, ở mọi điểm, gọi là **hàm lồi** (convex). Vẽ ra thì nó như cái bát: nối hai điểm bất kỳ trên đồ thị, đoạn nối không bao giờ nằm dưới đồ thị. Hàm lồi không có thung lũng phụ, nên cứ tìm được chỗ gradient bằng 0 là xong. Log loss của logistic regression cũng lồi. Hàm mất mát của mạng nơ-ron thì không.
 
 ## Một đường đồng mức của hàm mất mát
 
@@ -220,7 +408,14 @@ L(w_0+\Delta w,b_0+\Delta b)-L(w_0,b_0)
 = \operatorname{mean}(z^2)(\Delta w)^2+(\Delta b)^2.
 $$
 
-Muốn biết các số hạng khác đi đâu, khai triển bình phương của phần dư mới, $r_i-\Delta w\,z_i-\Delta b$, với $r_i$ tính tại điểm cực tiểu. Các số hạng bậc nhất theo thay đổi biến mất vì cả hai đạo hàm ở đó đều bằng 0. Số hạng chéo chứa trung bình của $z$ nên cũng biến mất. Mình dùng mức tăng 0,25 để vẽ hình elip dưới đây.
+Đây là trường hợp riêng của khai triển ở phần trước. Tại điểm cực tiểu, phần tăng thêm bằng trung bình của $(\Delta w\,z_i+\Delta b)^2$:
+
+$$
+\frac1n\sum_i(\Delta w\,z_i+\Delta b)^2
+=(\Delta w)^2\,\frac1n\sum_i z_i^2+2\Delta w\,\Delta b\,\frac1n\sum_i z_i+(\Delta b)^2 .
+$$
+
+Số hạng chéo chứa trung bình của $z$, mà trung bình đó bằng 0 nhờ căn giữa. Mình dùng mức tăng 0,25 để vẽ hình elip dưới đây.
 
 ```chart
 type: line
@@ -390,3 +585,8 @@ Hệ số chặn giảm từ 4,5206 xuống khoảng 0,57068, vậy mà cả 20 
 ## Giới hạn
 
 Sai phân hữu hạn tốn hai lần tính hàm mất mát cho mỗi tham số. Với mô hình nhỏ như thế này thì dùng để kiểm tra được. [Bài gradient descent](/vi/writing/tu-cai-dat-gradient-descent/) dùng lại `numerical_grad` để kiểm tra gradient trước khi chạy và so sánh các cỡ bước. Chương V dùng quy tắc dây chuyền nhiều lần trong lan truyền ngược để tính đạo hàm qua nhiều lớp.
+
+## Đọc thêm
+
+- [Mathematics for Machine Learning](https://mml-book.github.io/) của Deisenroth, Faisal và Ong, chương 5 có đầy đủ quy tắc đạo hàm cho vector và ma trận.
+- [Convex Optimization](https://web.stanford.edu/~boyd/cvxbook/) của Boyd và Vandenberghe, chương 3 về hàm lồi. Sách đọc miễn phí trên mạng.

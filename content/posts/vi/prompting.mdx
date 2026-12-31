@@ -7,6 +7,7 @@ slug: prompting
 lang: vi
 type: guide
 date: 2026-12-09
+updated: 2026-12-31
 tags:
   - llm
   - nlp
@@ -144,7 +145,13 @@ có hai ví dụ         41%, đổi 60 câu
 
 ## Chênh bao nhiêu thì mới tính?
 
-150 câu là một mẫu nhỏ. Nếu bốc 150 câu khác thì con số sẽ khác, ngay cả khi không đổi gì trong prompt. Mỗi câu là một lần rút đúng hoặc sai, tức là [phân phối Bernoulli](/vi/writing/probability-distributions/), nên tính được độ dao động đó.
+150 câu là một mẫu nhỏ. Nếu bốc 150 câu khác thì con số sẽ khác, ngay cả khi không đổi gì trong prompt. Mỗi câu là một lần rút đúng hoặc sai, tức là [phân phối Bernoulli](/vi/writing/probability-distributions/), nên tính được độ dao động đó. Một lần rút có phương sai $p(1-p)$. Trung bình của $n$ lần rút độc lập có phương sai $\frac{p(1-p)}n$, và theo phân phối chuẩn thì 95% số lần nó rơi trong khoảng
+
+$$
+p\pm1{,}96\sqrt{\frac{p(1-p)}{n}} .
+$$
+
+Với $p=0{,}36$ và $n=150$, phần sau là $1{,}96\sqrt{0{,}2304/150}\approx0{,}077$.
 
 ```python
 def khoang(p, n):            # khoảng tin cậy 95%
@@ -159,6 +166,16 @@ print(khoang(dung(goc, DAP), len(cau)))
 ```
 
 Khoảng của cách hỏi thẳng rộng tới 16 điểm. 41% nằm gọn trong đó, nên mình chưa dám nói hai ví dụ có ích. Cú rơi của câu dặn tiếng Anh thì nằm ngoài. Nếu chỉ thử 20 câu rồi thấy 35% lên 45%, mình đã có thể viết hẳn một bài khuyên người khác thêm ví dụ.
+
+Vì $n$ nằm trong căn nên muốn khoảng hẹp đi một nửa thì phải hỏi gấp bốn. Muốn biết chính xác tới 3 điểm thì cần cỡ $1{,}96^2\times0{,}2304/0{,}03^2$, gần 1.000 câu.
+
+Khi hai prompt cùng chạy trên một bộ câu hỏi thì có một phép thử nhạy hơn: chỉ nhìn những câu mà hai bên khác nhau. Gọi $b$ là số câu từ sai thành đúng, $c$ là số câu từ đúng thành sai. Nếu hai prompt ngang nhau thì mỗi câu như vậy là một lần tung đồng xu, $b-c$ có độ lệch chuẩn $\sqrt{b+c}$, nên tính
+
+$$
+z=\frac{b-c}{\sqrt{b+c}}
+$$
+
+rồi so với 1,96. Chẳng hạn sửa được 20 câu mà làm hỏng 11 câu thì $z\approx1{,}6$, vẫn chưa đủ. Đây là phép thử McNemar.
 
 ## Đổi chỗ các lựa chọn
 
@@ -181,7 +198,9 @@ bốn thứ tự: ['36%', '34%', '37%', '40%']
 gộp cả bốn: 49%
 ```
 
-Từng lượt một thì chỉ được 34% tới 40%. Gộp bốn lượt lại được 49%, và lần này con số nằm hẳn ngoài khoảng dao động. Phần thiên vị vị trí bị triệt tiêu, còn lại là những gì nó thật sự hiểu từ đoạn văn. Đổi lại, mỗi câu phải hỏi bốn lần.
+Từng lượt một thì chỉ được 34% tới 40%. Gộp bốn lượt lại được 49%, và lần này con số nằm hẳn ngoài khoảng dao động. Phần thiên vị vị trí bị triệt tiêu, còn lại là những gì nó thật sự hiểu từ đoạn văn.
+
+Có thể hình dung điểm của một đáp án là $u+b_v$, với $u$ là phần do nội dung và $b_v$ là phần do đứng ở vị trí $v$. Qua bốn lượt, đáp án nào cũng đứng đủ bốn chỗ, nên tổng của nó là $4u+b_A+b_B+b_C+b_D$. Phần $b$ giống nhau cho mọi đáp án và không còn ảnh hưởng tới việc ai đứng đầu. Ở đây mình cộng xác suất chứ không cộng điểm, nên nó chỉ triệt tiêu gần đúng. Đổi lại, mỗi câu phải hỏi bốn lần.
 
 <Visual id="khoang-tin-cay" />
 
@@ -264,3 +283,10 @@ Lý do là mỗi token chỉ được tính qua một lượt mạng. Bài ba ph
 Đây là một mô hình rất nhỏ. Mô hình lớn đọc câu dặn tốt hơn nhiều, nên con số nào ở đây cũng có thể khác đi. Cái mang theo được là cách thử: cùng một bộ câu hỏi, mỗi lần đổi một thứ, và nhìn khoảng tin cậy trước khi tin.
 
 Ở đây câu trả lời chỉ là một chữ cái hay một con số nên dễ chấm. Khi cần cả một mẩu dữ liệu để chương trình đọc tiếp thì khó hơn. [Bài sau](/vi/writing/structured-output/) làm việc đó.
+
+## Đọc thêm
+
+- [Chain-of-Thought Prompting](https://arxiv.org/abs/2201.11903) của Wei và các đồng tác giả (2022), về việc cho mô hình viết ra từng bước.
+- [Calibrate Before Use](https://arxiv.org/abs/2102.09690) của Zhao và các đồng tác giả (2021), về việc kết quả đổi theo thứ tự ví dụ và cách sửa.
+- [Large Language Models Are Not Robust Multiple Choice Selectors](https://arxiv.org/abs/2309.03882), về việc chọn A vì nó là A.
+- [Bài báo Belebele](https://arxiv.org/abs/2308.16884).

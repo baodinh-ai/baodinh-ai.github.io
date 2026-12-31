@@ -5,6 +5,7 @@ slug: momentum-and-adam
 lang: en
 type: guide
 date: 2026-11-03
+updated: 2026-12-31
 tags: [deep-learning, optimization, numpy]
 draft: false
 series: ml-den-agent
@@ -61,7 +62,16 @@ lr 0.045: after 50 steps w = [-0.9  0. ]
 lr 0.051: after 50 steps w = [-0.657 10.66 ]
 ```
 
-The steep direction sets the largest usable learning rate. Along $w_2$, each step multiplies the weight by $1 - 40\,\text{lr}$, so anything above 0.05 flies off. But with a rate that small, the gentle direction $w_1$ barely moves, and after 50 steps it's still far from the target.
+This one can be solved by hand. Along a direction with curvature $\lambda$, the loss is $\frac12\lambda w^2$ and the gradient is $\lambda w$, so each step is
+
+$$
+w\leftarrow w-\text{lr}\cdot\lambda w=(1-\text{lr}\,\lambda)\,w,
+\qquad w_t=(1-\text{lr}\,\lambda)^t\,w_0 .
+$$
+
+This goes to 0 when $|1-\text{lr}\,\lambda|<1$, which means $0<\text{lr}<2/\lambda$. The steep direction sets the largest usable learning rate: along $w_2$, $\lambda=40$, so anything above $2/40=0.05$ flies off. But with a rate that small, the gentle direction $w_1$ barely moves. At 0.02 it still has $0.98^{50}\approx0.364$ of the way left after 50 steps, and $-9\times0.364\approx-3.28$ is what the code printed.
+
+A narrower ravine is worse. Even with the best possible rate, the one that shrinks both directions equally fast, each step only shrinks them by a factor of $\frac{\kappa-1}{\kappa+1}$, where $\kappa=\lambda_{\max}/\lambda_{\min}$. Here $\kappa=40$ and the factor is $39/41\approx0.95$.
 
 The loss of a real neural network has many ravines like this one, because its weights affect the output to very different degrees.
 
@@ -89,11 +99,27 @@ print(momentum(start, 0.02, 50)[-1].round(3))
 [-0.665 -0.072]
 ```
 
-Along $w_1$ the gradient always points the same way, so the velocity builds up, to at most about $1/(1-\beta) = 10$ times. Along $w_2$ the gradient keeps changing sign, so the steps partly cancel out. With the same rate of 0.02, SGD is still 3.3 away after 50 steps and momentum is 0.7 away.
+Unrolled, the velocity is a sum of every gradient so far, with older ones counting less:
+
+$$
+v_t=g_t+\beta g_{t-1}+\beta^2g_{t-2}+\dots
+$$
+
+Along $w_1$ the gradient always points the same way. If they were all equal, the sum would be $g(1+\beta+\beta^2+\dots)$, so the velocity builds up, to at most about $1/(1-\beta) = 10$ times. Along $w_2$ the gradient keeps changing sign, so the steps partly cancel out. With the same rate of 0.02, SGD is still 3.3 away after 50 steps and momentum is 0.7 away.
 
 ## Adam: a step size for each weight
 
-**Adam** keeps one more thing, the average of the squared gradient. It says whether the gradient of this weight is usually large or small. Dividing the step by the square root of that number gives every weight a step of about the same size.
+**Adam** keeps one more thing, the average of the squared gradient. It says whether the gradient of this weight is usually large or small. Dividing the step by the square root of that number gives every weight a step of about the same size. For each weight:
+
+$$
+\begin{aligned}
+m_t&=\beta_1m_{t-1}+(1-\beta_1)\,g_t, & s_t&=\beta_2s_{t-1}+(1-\beta_2)\,g_t^2,\\
+\hat m_t&=\frac{m_t}{1-\beta_1^t}, & \hat s_t&=\frac{s_t}{1-\beta_2^t},\\
+w&\leftarrow w-\text{lr}\,\frac{\hat m_t}{\sqrt{\hat s_t}+\epsilon}. &&
+\end{aligned}
+$$
+
+The tiny $\epsilon$ is only there to avoid dividing by 0.
 
 ```python
 def adam(w, lr, steps, b1=0.9, b2=0.999, eps=1e-8):
@@ -119,7 +145,15 @@ print(d[-1].round(3))
 
 The first step is 0.5 in both directions, exactly the learning rate, even though the gradients there are −9 and 60. With Adam, the learning rate is more or less the length of each step.
 
-The two lines that divide by $1 - b^t$ correct the beginning. Since `m` and `s` start at 0, they are far too low for the first few steps. The division makes up exactly what's missing, and the divisor approaches 1 as training goes on.
+The two divisions by $1-\beta^t$ correct the beginning. Since $m$ and $s$ start at 0, they are far too low for the first few steps. How low can be worked out by unrolling the recursion:
+
+$$
+m_t=(1-\beta_1)\sum_{i=1}^{t}\beta_1^{t-i}g_i .
+$$
+
+If the gradient were always $g$, the geometric sum gives $m_t=(1-\beta_1^t)\,g$. Dividing by $1-\beta_1^t$ gives back exactly $g$, and the divisor approaches 1 as training goes on.
+
+In the very first step, $\hat m_1=g$ and $\hat s_1=g^2$, so the step is $\text{lr}\cdot g/|g|$. Its length is exactly the learning rate, like the two 0.5s above. Without the correction, $m_1=0.1g$ and $\sqrt{s_1}=\sqrt{0.001}\,|g|\approx0.032|g|$, and the first step would be 3.2 times too long.
 
 <Visual id="three-paths" />
 
@@ -232,3 +266,8 @@ SGD gains the most, more than 4 points. For momentum and Adam the difference is 
 I measured after a few epochs, which means I measured who is fast at the start. There are problems, especially with images, where SGD with momentum trained for long enough ends up better on the test set than Adam. If there's time, try both, and always try a few learning rates before comparing.
 
 No optimizer can rescue a gradient that is zero. The [next post](/en/writing/vanishing-gradients-and-initialization/) stacks ten layers on top of each other and runs into exactly that.
+
+## Further reading
+
+- [Why Momentum Really Works](https://distill.pub/2017/momentum/) by Gabriel Goh, with interactive figures and a full analysis on a quadratic like the one at the start of this post.
+- [The Adam paper](https://arxiv.org/abs/1412.6980) by Kingma and Ba (2014).

@@ -7,6 +7,7 @@ slug: agent-planning
 lang: vi
 type: guide
 date: 2026-12-21
+updated: 2026-12-31
 tags:
   - ai-agent
   - llm
@@ -214,8 +215,21 @@ Mình tưởng cách cuối sẽ thắng, vì mười hai việc này đều đi
 
 Chọn đúng bài thì nó làm đúng 15 trên 19 lượt. Chọn sai thì không cứu được lượt nào, vì sau bước đó code của mình không cho nó quay lại tìm tiếp. Trong vòng lặp, đọc nhầm bài chỉ mất thêm một bước.
 
+Phép nhân cho thấy vì sao. Khi không có đường quay lại, một việc chỉ xong nếu bước nào cũng đúng:
+
+$$
+P(\text{right})=\frac{19}{33}\times\frac{15}{19}\approx0{,}58\times0{,}79\approx0{,}45 .
+$$
+
+Giả sử được chọn bài thêm một lần nữa khi chọn sai, và lần hai cũng đúng với xác suất như lần đầu, thì bước chọn lên $1-(1-0{,}58)^2\approx0{,}82$ và cả việc lên 0,65, chừng 21 lượt trên 33 thay vì 15. Việc càng nhiều bước thì chênh lệch càng lớn. Mười bước, mỗi bước đúng 95%, chỉ còn $0{,}95^{10}\approx60\%$.
+
 ## Giới hạn
 
 Mười hai việc ở đây ngắn, thường ba tới sáu bước là xong. Với việc dài hàng chục bước, một bản kế hoạch ghi ra để khỏi quên có thể đáng giá hơn, và mình chưa thử. Chuỗi bước cố định cũng do mình viết một lần rồi để nguyên. Cho nó chọn lại bài khi chạy hỏng thì chắc sẽ khá hơn, nhưng thêm vài chỗ quay lại như vậy là nó thành vòng lặp.
 
 Cả năm cách làm đều chạy lại được trong [notebook của bài](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/vi/8-5.ipynb).
+
+## Đọc thêm
+
+- [Building Effective AI Agents](https://www.anthropic.com/engineering/building-effective-agents) trên blog của Anthropic, phân biệt chuỗi bước cố định với agent.
+- [Plan-and-Solve Prompting](https://arxiv.org/abs/2305.04091), nơi lập kế hoạch trước có giúp, với bài toán đố và không có công cụ.

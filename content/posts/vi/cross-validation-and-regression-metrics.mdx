@@ -7,6 +7,7 @@ slug: cross-validation-and-regression-metrics
 lang: vi
 type: guide
 date: 2026-09-30
+updated: 2026-12-30
 tags:
   - ml
   - evaluation
@@ -70,6 +71,16 @@ $$
 
 **MAE** là độ lệch trung bình, bỏ dấu. **RMSE** là căn bậc hai của MSE, lấy căn để quay về đơn vị của giá nhà. **R²** so tổng bình phương sai số với một mô hình chỉ biết đoán giá trung bình $\bar{y}$ cho mọi khu. Đoán đúng hết thì R² bằng 1, chỉ ngang mức đoán trung bình thì bằng 0.
 
+Chia cả tử lẫn mẫu cho $n$ thì thấy $R^2=1-\text{MSE}/s_y^2$. Phương sai $s_y^2$ là MSE của cách đoán trung bình, và [bài thống kê](/vi/writing/descriptive-statistics/) đã chứng minh không có số cố định nào làm tốt hơn thế. Vậy R² đo xem mô hình gỡ được bao nhiêu phần của mức lỗi nền đó.
+
+Giữa hai thước đo đầu cũng có một quan hệ cố định. Đặt $a_i=|y_i-\hat y_i|$. Phương sai của các $a_i$ không âm, mà phương sai bằng trung bình của bình phương trừ bình phương của trung bình, nên
+
+$$
+0\le\frac1n\sum_i a_i^2-\Bigl(\frac1n\sum_i a_i\Bigr)^2=\text{RMSE}^2-\text{MAE}^2 .
+$$
+
+RMSE không bao giờ nhỏ hơn MAE, và hai số chỉ bằng nhau khi mọi căn lệch đều như nhau. Khoảng cách giữa chúng chính là dấu hiệu các sai số có đều hay không.
+
 ```python
 def mae(y, doan):
     return np.mean(np.abs(y - doan))
@@ -93,7 +104,7 @@ mô hình        : MAE 0.542, RMSE 1.642, R² -1.026
 đoán trung bình: MAE 0.912, RMSE 1.154, R² 0.000
 ```
 
-Theo MAE, mô hình thường lệch khoảng 54.000 đô, khá hơn nhiều so với 91.000 đô nếu đoán giá trung bình. Theo RMSE và R² thì nó còn kém hơn cả đoán trung bình. R² âm không phải do code sai. Trên dữ liệu đã học, hồi quy tuyến tính luôn có R² từ 0 đến 1, còn trên dữ liệu mới thì không có gì chặn nó lại ở 0.
+Theo MAE, mô hình thường lệch khoảng 54.000 đô, khá hơn nhiều so với 91.000 đô nếu đoán giá trung bình. Theo RMSE và R² thì nó còn kém hơn cả đoán trung bình. R² âm không phải do code sai. Trên dữ liệu đã học, hồi quy tuyến tính có hệ số chặn luôn có R² từ 0 đến 1: đặt mọi trọng số bằng 0 là nó đã ngang mức đoán trung bình, nên nghiệm tốt nhất không thể kém hơn. Trên dữ liệu mới thì không có gì bảo đảm điều đó, và R² tụt xuống dưới 0 được.
 
 ## Một khu nhà giá âm 17 triệu đô
 
@@ -154,7 +165,13 @@ Vẫn 200 khu đó, vẫn mô hình đó, mà MAE chạy từ 0,354 đến 0,745
 
 ## Mỗi khu lần lượt được chấm
 
-**k-fold cross-validation** chia dữ liệu thành $k$ phần bằng nhau, gọi là các fold. Mỗi lượt giữ lại một fold để chấm và học trên các fold còn lại. Sau $k$ lượt thì lấy trung bình $k$ điểm.
+**k-fold cross-validation** chia dữ liệu thành $k$ phần bằng nhau, gọi là các fold. Mỗi lượt giữ lại một fold để chấm và học trên các fold còn lại. Sau $k$ lượt thì lấy trung bình $k$ điểm. Gọi $F_j$ là fold thứ $j$ và $\hat f^{(-j)}$ là mô hình học mà không thấy fold đó:
+
+$$
+\text{CV}=\frac1k\sum_{j=1}^{k}\frac{1}{|F_j|}\sum_{i\in F_j}\bigl|y_i-\hat f^{(-j)}(x_i)\bigr| .
+$$
+
+Ở đây mình chấm bằng MAE, thay bằng bình phương hay R² cũng được.
 
 <Visual id="nam-fold" />
 
@@ -229,6 +246,8 @@ một lần chia: thường lệch 0.065
 ```
 
 Các con số là trung vị của độ lệch. 5-fold gần lỗi thật hơn, nhưng không phải một trời một vực. Nó giảm được phần may rủi do cách chia, còn chuyện 200 khu nào lọt vào tay mình thì nó không đổi được. 10-fold không khá hơn mấy mà phải fit gấp đôi, nên từ đây mình dùng 5 fold.
+
+Đẩy $k$ lên tới số mẫu thì mỗi fold chỉ còn một khu, gọi là **leave-one-out**. Lúc đó mỗi mô hình học trên 199 khu, gần như đủ dữ liệu, nên ước lượng ít bị bi quan hơn. Ngược lại, $k$ nhỏ thì mỗi mô hình học trên ít dữ liệu hơn mô hình cuối cùng, và điểm thường xấu hơn thực tế một chút: với $k=5$ là 160 khu thay vì 200. Phải trả giá bằng số lần fit, nên 5 hoặc 10 là hai con số người ta hay dừng lại.
 
 ## Thứ tự trong file
 

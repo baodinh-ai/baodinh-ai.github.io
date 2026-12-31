@@ -7,6 +7,7 @@ slug: cross-entropy-loss
 lang: vi
 type: guide
 date: 2026-10-04
+updated: 2026-12-30
 tags:
   - ml
   - classification
@@ -133,13 +134,19 @@ caption: 'Hình 2. Một căn đoán sai (0,3) góp hơn nửa tổng loss của
 
 ## Đạo hàm: xác suất trừ nhãn
 
-Bài trước có dùng kết quả "đạo hàm theo điểm $z$ là $p - y$". Giờ đi qua từng bước. Với $p = \sigma(z)$, đạo hàm của sigmoid là $p(1-p)$. Nếu $y = 1$, loss là $-\log p$:
+Bài trước rút gọn loss rồi mới lấy đạo hàm theo điểm $z$, ra $p - y$. Giờ đi lại bằng quy tắc dây chuyền, từng mắt xích một, để thấy thứ gì đã triệt tiêu. Với $p = \sigma(z)$, đạo hàm của sigmoid là $p(1-p)$. Nếu $y = 1$, loss là $-\log p$:
 
 $$
 \frac{d}{dz}(-\log p) = -\frac{1}{p} \cdot p(1-p) = p - 1 .
 $$
 
-Nếu $y = 0$, loss là $-\log(1-p)$ và làm tương tự ra $p$. Gộp lại là $p - y$. Phép chia cho $p$ của log triệt tiêu đúng thừa số $p$ làm sigmoid bão hòa. Đây là lý do log loss vẫn dốc khi mô hình sai nặng, còn MSE thì không.
+Nếu $y = 0$, loss là $-\log(1-p)$:
+
+$$
+\frac{d}{dz}\bigl(-\log(1-p)\bigr) = \frac{1}{1-p} \cdot p(1-p) = p .
+$$
+
+Gộp lại là $p - y$. Phép chia cho $p$ của log triệt tiêu đúng thừa số $p$ làm sigmoid bão hòa. Đây là lý do log loss vẫn dốc khi mô hình sai nặng, còn MSE thì không.
 
 ```python
 def sigmoid(z):
@@ -198,7 +205,7 @@ xác suất thật      : 0.1420
 
 Người biết xác suất thật cũng chịu loss 0,142. Đây chính là entropy của nhãn khi đã biết diện tích và tuổi: phần may rủi không cách nào bỏ được. Bài entropy có công thức $H(p, q) = H(p) + D_{KL}(p \| q)$, và logistic regression chỉ thua mức sàn 0,0005, đó là phần KL.
 
-Mốc trên thì dễ có hơn. Luôn đoán tỉ lệ chung 43,2% cho loss 0,684. Khi huấn luyện, mình so với mốc này trước. Loss mà không thấp hơn nó thì các cột đầu vào chưa giúp được gì.
+Mốc trên thì dễ có hơn. Luôn đoán tỉ lệ chung 43,2% cho loss 0,684. Trong các cách đoán bằng một hằng số $c$, đây là cách tốt nhất. Gọi $\bar y$ là tỉ lệ nhãn 1, loss là $-\bar y\log c-(1-\bar y)\log(1-c)$, đạo hàm bằng 0 khi $c=\bar y$, và giá trị ở đó đúng bằng entropy của một đồng xu lệch $\bar y$. Khi huấn luyện, mình so với mốc này trước. Loss mà không thấp hơn nó thì các cột đầu vào chưa giúp được gì.
 
 ## Khi máy trả về nan
 
@@ -234,7 +241,13 @@ float32: p tròn thành 1 từ z = 17
 float64: p tròn thành 1 từ z = 37
 ```
 
-Một cách chữa hay gặp là cắt $p$ vào khoảng $[10^{-7}, 1 - 10^{-7}]$. Hết `nan`, nhưng loss bị chặn ở khoảng 16 và từ đó trở đi đạo hàm bằng 0. Cách tốt hơn là đừng tính $p$. Thay $p = \sigma(z)$ vào công thức rồi rút gọn:
+Một cách chữa hay gặp là cắt $p$ vào khoảng $[10^{-7}, 1 - 10^{-7}]$. Hết `nan`, nhưng loss bị chặn ở khoảng 16 và từ đó trở đi đạo hàm bằng 0. Cách tốt hơn là đừng tính $p$. Bài trước đã rút gọn loss của một căn thành $-yz+\log(1+e^z)$, trong đó không còn $p$. Chỉ còn $e^z$ là có thể tràn khi $z$ lớn. Với $z>0$, đưa $e^z$ ra ngoài:
+
+$$
+\log(1+e^z)=\log\bigl(e^z(e^{-z}+1)\bigr)=z+\log(1+e^{-z}).
+$$
+
+Với $z\le0$ thì để nguyên. Hai trường hợp gộp được vào một công thức:
 
 $$
 L = \max(z, 0) - y z + \log\bigl(1 + e^{-|z|}\bigr) .

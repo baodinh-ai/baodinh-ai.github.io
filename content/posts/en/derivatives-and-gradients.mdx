@@ -5,6 +5,7 @@ slug: derivatives-and-gradients
 lang: en
 type: guide
 date: 2026-09-13
+updated: 2026-12-30
 tags: [calculus, numpy, optimization, math]
 draft: false
 series: ml-den-agent
@@ -43,13 +44,38 @@ exp 7.389056
 log 0.5
 ```
 
-These are the derivatives we'll need for squared error and later for likelihoods. Here $e$ is the base of the natural logarithm, and $\log$ means the natural logarithm.
+These are the derivatives we'll need for squared error and later for likelihoods. Throughout the series, $\log$ means the natural logarithm, with base $e$.
 
 | Function | Derivative | At $x=2$ |
 | --- | --- | --- |
 | $x^2$ | $2x$ | 4 |
 | $e^x$ | $e^x$ | 7.389056 |
 | $\log x$ for $x>0$ | $1/x$ | 0.5 |
+
+### Where the last two rows come from
+
+We just worked out the first row. For $e^x$, write the definition of the derivative and pull out the common factor:
+
+$$
+\frac{e^{x+h}-e^x}{h} = e^x\cdot\frac{e^h-1}{h}.
+$$
+
+The fraction on the right no longer involves $x$. It only asks for the slope of the graph at zero. Try a few different bases:
+
+```python
+for base in [2, np.e, 3]:
+    print(round(base, 4), round((base**1e-6 - 1) / 1e-6, 4))
+```
+
+```text
+2 0.6931
+2.7183 1.0
+3 1.0986
+```
+
+Base 2 gives a slope of 0.6931 and base 3 gives 1.0986. The number $e$ is chosen so that this slope is exactly 1. That makes $e^x$ its own derivative, which is why mathematicians prefer this base to 10.
+
+For the logarithm, let $u=\log x$, so $e^u=x$. Differentiate both sides with respect to $x$. The right side gives 1. The left side gives $e^u\cdot u'$, or $x\cdot u'$. So $u'=1/x$. Differentiating the left side already used the chain rule, which gets a proper explanation below.
 
 The derivative of the logarithm gets large near zero. When we take the log of a probability, a small change in an already tiny probability can have a large effect. The finite difference also needs both inputs to be positive.
 
@@ -66,6 +92,79 @@ for h in [0.5, 1e-5, 1e-16]:
 
 With a step of 0.5 we're measuring the slope across enough of the curve to see a discrepancy. At the other extreme, Python rounds both inputs to the same floating-point number. The numerator becomes zero. Making the step smaller doesn't always improve the check.
 
+### Why use both sides
+
+Textbook definitions usually step in one direction only, $\bigl(f(x+h)-f(x)\bigr)/h$. The two versions have the same limit. While $h$ is still nonzero they can differ quite a bit, and a **Taylor expansion** tells us by how much.
+
+Taylor's idea is that near a point, any smooth function looks like a polynomial. The polynomial has to match the function's value, slope, curvature and so on:
+
+$$
+f(x+h)=f(x)+h f'(x)+\frac{h^2}{2}f''(x)+\frac{h^3}{6}f'''(x)+\cdots
+$$
+
+The 2 and the 6 in the denominators are there so that differentiating $k$ times with respect to $h$ and setting $h=0$ gives exactly the $k$th derivative of $f$. Replace $h$ with $-h$ and the odd terms change sign:
+
+$$
+f(x-h)=f(x)-h f'(x)+\frac{h^2}{2}f''(x)-\frac{h^3}{6}f'''(x)+\cdots
+$$
+
+Put these into the two formulas:
+
+$$
+\begin{aligned}
+\frac{f(x+h)-f(x)}{h} &= f'(x)+\frac{h}{2}f''(x)+\cdots\\
+\frac{f(x+h)-f(x-h)}{2h} &= f'(x)+\frac{h^2}{6}f'''(x)+\cdots
+\end{aligned}
+$$
+
+Subtracting the two sides cancels the $f''$ term. The one-sided error is proportional to $h$ and the two-sided error to $h^2$. Make $h$ ten times smaller and the first improves 10 times, the second 100 times. Here's a test with $\log x$ at $x=2$, where the right answer is 0.5:
+
+```python
+for h in [0.1, 0.01, 0.001]:
+    one_sided = (np.log(2 + h) - np.log(2)) / h
+    print(f"h = {h:<5}: one-sided error {one_sided - 0.5:+.1e}, "
+          f"two-sided error {slope(np.log, 2.0, h) - 0.5:+.1e}")
+```
+
+```text
+h = 0.1  : one-sided error -1.2e-02, two-sided error +4.2e-04
+h = 0.01 : one-sided error -1.2e-03, two-sided error +4.2e-06
+h = 0.001: one-sided error -1.2e-04, two-sided error +4.2e-08
+```
+
+That matches the prediction. Taylor will come back several times. It explains why gradient descent goes downhill, and why it fails when the steps are too long.
+
+## A few rules, so we can stop using the definition
+
+Every loss function in this series is assembled from simple pieces, so all we need is how to combine derivatives.
+
+**Sums and constant multiples.** Substituting into the definition gives $(f+g)'=f'+g'$ and $(cf)'=cf'$ directly. As a result, the derivative of an average over $n$ houses is the average of $n$ derivatives.
+
+**Products.** Add and subtract the same term $f(x)g(x+h)$ in the numerator:
+
+$$
+\frac{f(x+h)g(x+h)-f(x)g(x)}{h}
+=\frac{f(x+h)-f(x)}{h}\,g(x+h)+f(x)\,\frac{g(x+h)-g(x)}{h}.
+$$
+
+Letting $h\to0$ gives $(fg)'=f'g+fg'$.
+
+**A function inside a function.** Suppose $y=f(u)$ and $u=g(x)$. Nudge $x$ by a small $\Delta x$ and $u$ moves by about $g'(x)\Delta x$. In turn, $y$ moves by about $f'(u)$ times whatever $u$ moved. The two rates multiply:
+
+$$
+\frac{dy}{dx}=\frac{dy}{du}\cdot\frac{du}{dx}=f'(u)\,g'(x).
+$$
+
+This is the **chain rule**. Try it on $y=(3x+1)^2$. With $u=3x+1$ we have $dy/du=2u$ and $du/dx=3$, so the derivative is $6(3x+1)$. Expanding to $9x^2+6x+1$ and differentiating term by term gives $18x+6$, the same thing.
+
+**Quotients.** This one follows from the previous two, since $f/g=f\cdot g^{-1}$ and the derivative of $g^{-1}$ is $-g^{-2}g'$:
+
+$$
+\left(\frac fg\right)'=\frac{f'g-fg'}{g^2}.
+$$
+
+These four rules will last us through the neural network chapter.
+
 ## Two ways to change a prediction
 
 Now $x_i$ is the area of house $i$ in square meters and $y_i$ is its price in billions of dong. The predicted price is $\hat y_i=wx_i+b$, with slope $w$ and intercept $b$. I'll write the residual as $r_i=y_i-\hat y_i$. Over $n$ houses the mean squared error (MSE) is a function of two parameters.
@@ -76,7 +175,7 @@ $$
 
 To take a **partial derivative** with respect to $w$, vary $w$ and hold $b$ fixed. The areas and prices stay fixed too. Increasing $w$ by one unit would add $x_i$ units to the prediction, so the rate of change of the residual is $-x_i$. With respect to $b$ it's $-1$ for every house.
 
-I'll use $\partial$ for a partial derivative. The **chain rule** tells us how to carry that change through the square. If a quantity $r$ depends on $w$, the derivative of $r^2$ with respect to $w$ is the derivative of the square with respect to $r$, multiplied by the derivative of $r$ with respect to $w$.
+I'll use $\partial$ for a partial derivative. The chain rule carries that change through the square. The derivative of $r^2$ with respect to $w$ is the derivative of the square with respect to $r$, multiplied by the derivative of $r$ with respect to $w$.
 
 $$
 \frac{\partial (r_i^2)}{\partial w}
@@ -138,6 +237,27 @@ print(grad(theta).round(6))
 
 Both entries are negative. At this point, increasing either parameter a little while keeping the other fixed should reduce the loss. A quick estimate for increasing $w$ by 0.001 is a change of about $-150.016 \times 0.001$, or $-0.150$. The actual change is about $-0.143$. The derivative describes the slope at the starting point, and the slope itself changes as we move.
 
+We can account for that gap of 0.007 too, using the second-order term of the Taylor expansion. Differentiating $-\frac2n\sum_i r_ix_i$ with respect to $w$ once more gives $\frac2n\sum_i x_i^2$. The MSE is quadratic in $w$, so the expansion stops there with nothing left over:
+
+$$
+\Delta L = \frac{\partial L}{\partial w}\,\Delta w+\frac12\cdot\frac{2}{n}\sum_i x_i^2\,(\Delta w)^2 .
+$$
+
+```python
+dw = 0.001
+first = grad(theta)[0] * dw
+second = np.mean(x**2) * dw**2
+print(round(first, 6), round(second, 6), round(first + second, 6))
+print(round(mse(theta + [dw, 0]) - mse(theta), 6))
+```
+
+```text
+-0.150016 0.007289 -0.142727
+-0.142727
+```
+
+The first term pulls the MSE down and the second pushes it up. The longer the step, the more the second term matters, because it grows with the square.
+
 The next function only needs a way to evaluate the loss. It works on a one-dimensional parameter array. For each position it creates a vector of zeros with a single nonzero entry, so the other parameters stay put.
 
 ```python
@@ -168,7 +288,14 @@ When a check fails, I can compare the entries separately. If the intercept agree
 
 ## The direction of steepest increase
 
-Let $u$ be a [unit vector](/en/writing/vectors-and-dot-products/) in the parameter plane. For a small distance $t$ along $u$, the approximate change in loss is $t\,\nabla L\cdot u$. The dot product equals the length of the gradient times the cosine of the angle between the two vectors. For a nonzero gradient this is largest when the vectors point the same way.
+Let $u$ be a [unit vector](/en/writing/vectors-and-dot-products/) in the parameter plane. Moving a small distance $t$ along $u$ changes $w$ by $tu_1$ and $b$ by $tu_2$. Add the effects of the two changes:
+
+$$
+\Delta L\approx \frac{\partial L}{\partial w}\,tu_1+\frac{\partial L}{\partial b}\,tu_2
+= t\,\nabla L\cdot u = t\,\|\nabla L\|\cos\theta .
+$$
+
+The last step is the dot product formula from the first post, where $\theta$ is the angle between the two vectors and $\|u\|=1$. The cosine reaches its maximum of 1 when $u$ points the same way as the gradient.
 
 So the gradient points toward the fastest local increase, measured per unit of Euclidean distance in the current coordinates. The opposite direction gives the fastest local decrease. I'll divide by the gradient length here so I can choose the distance separately.
 
@@ -187,6 +314,67 @@ for length in [-0.001, 0, 0.001, -0.03]:
 ```
 
 The short negative step reduces MSE from 0.846285 to 0.703549. The longer negative step takes it up to 2.906437. A correct derivative can't tell us how far we can travel before the loss starts going up again.
+
+## The gradient in matrix form
+
+Taking one partial derivative per parameter is fine for two parameters. From chapter II on there will be dozens, so we need a way to differentiate with respect to a whole vector at once.
+
+The trick is to look at Taylor again. When $w$ moves by a small vector $\Delta$, the first-order change in a function always has the form $\nabla f\cdot\Delta$. So we substitute $w+\Delta$, expand, and see what ends up in a dot product with $\Delta$. That's the gradient.
+
+For $f(w)=a^\top w$: $a^\top(w+\Delta)=a^\top w+a^\top\Delta$, so $\nabla f=a$.
+
+For $f(w)=w^\top Aw$:
+
+$$
+(w+\Delta)^\top A(w+\Delta)=w^\top Aw+\Delta^\top Aw+w^\top A\Delta+\Delta^\top A\Delta .
+$$
+
+The number $w^\top A\Delta$ equals its own transpose, $\Delta^\top A^\top w$. The two middle terms combine into $\Delta^\top(A+A^\top)w$, so $\nabla f=(A+A^\top)w$, which is $2Aw$ when $A$ is symmetric. Compare that with $2ax$, the derivative of $ax^2$.
+
+Now the MSE. Put the area column and a column of ones into $X$, collect $w,b$ in a vector $\theta$, and the residuals are $r=y-X\theta$. Moving $\theta$ by $\Delta$ turns the residuals into $r-X\Delta$:
+
+$$
+\frac1n\|r-X\Delta\|^2=\frac1n\|r\|^2-\frac2n\,\Delta^\top X^\top r+\frac1n\|X\Delta\|^2 .
+$$
+
+The middle term hands us the gradient:
+
+$$
+\nabla L(\theta)=-\frac2n X^\top(y-X\theta).
+$$
+
+```python
+X = np.column_stack([x, np.ones(n)])
+
+def grad_matrix(theta):
+    return -2 / n * X.T @ (y - X @ np.asarray(theta))
+
+print(grad_matrix(theta).round(6))
+```
+
+```text
+[-150.015995   -1.709539]
+```
+
+These are the same two numbers `grad` gave, and this line of code stays the same whether $X$ has two columns or two hundred.
+
+## When a stationary point is the lowest point
+
+A zero gradient only says the surface is level there. The bottom of a valley is level, and so is the top of a hill. Curvature tells them apart, and for the MSE the expansion above already contains the answer. At a point where $X^\top r=0$, the middle term is gone and
+
+$$
+L(\theta+\Delta)=L(\theta)+\frac1n\|X\Delta\|^2\ \ge\ L(\theta).
+$$
+
+No direction makes the MSE smaller. So for the MSE of a linear model, any point with zero gradient is a lowest point.
+
+In general, the second derivatives form a matrix called the **Hessian**, with entries $H_{jk}=\partial^2L/\partial\theta_j\partial\theta_k$. Here $H=\frac2nX^\top X$. The curvature along a direction $v$ is $v^\top Hv$, and
+
+$$
+v^\top Hv=\frac2n\|Xv\|^2\ge0 .
+$$
+
+A function whose curvature is nonnegative in every direction at every point is **convex**. It's shaped like a bowl: connect any two points on the graph, and the segment never dips below the graph. A convex function has no secondary valleys, so once we find a spot with zero gradient we're done. The log loss in logistic regression is convex too. The loss of a neural network isn't.
 
 ## One contour of the loss
 
@@ -221,7 +409,14 @@ L(w_0+\Delta w,b_0+\Delta b)-L(w_0,b_0)
 = \operatorname{mean}(z^2)(\Delta w)^2+(\Delta b)^2.
 $$
 
-To see where the other terms went, expand the square of the new residual, $r_i-\Delta w\,z_i-\Delta b$, with $r_i$ measured at the minimum. The terms linear in the changes vanish because both derivatives there are zero. The mixed term contains the mean of $z$, so it vanishes too. I used an increase of 0.25 to draw the ellipse below.
+This is a special case of the expansion in the previous section. At the minimum, the increase equals the average of $(\Delta w\,z_i+\Delta b)^2$:
+
+$$
+\frac1n\sum_i(\Delta w\,z_i+\Delta b)^2
+=(\Delta w)^2\,\frac1n\sum_i z_i^2+2\Delta w\,\Delta b\,\frac1n\sum_i z_i+(\Delta b)^2 .
+$$
+
+The mixed term contains the mean of $z$, which centering made zero. I used an increase of 0.25 to draw the ellipse below.
 
 ```chart
 type: line
@@ -391,3 +586,8 @@ The intercept falls from 4.5206 to about 0.57068, yet all 20 predictions agree. 
 ## Limits
 
 The finite difference costs two loss evaluations per parameter. It's practical for checking this small model. The [gradient descent post](/en/writing/implementing-gradient-descent-from-scratch/) reuses `numerical_grad` to check the gradient before running and compares step sizes. Chapter V uses the chain rule repeatedly in backpropagation to compute derivatives through several layers.
+
+## Further reading
+
+- [Mathematics for Machine Learning](https://mml-book.github.io/) by Deisenroth, Faisal and Ong, chapter 5, with the full set of rules for vector and matrix derivatives.
+- [Convex Optimization](https://web.stanford.edu/~boyd/cvxbook/) by Boyd and Vandenberghe, chapter 3 on convex functions. The book is free online.

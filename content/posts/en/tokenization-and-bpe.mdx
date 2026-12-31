@@ -5,6 +5,7 @@ slug: tokenization-and-bpe
 lang: en
 type: guide
 date: 2026-11-15
+updated: 2026-12-31
 tags: [nlp, llm, algorithms]
 draft: false
 series: ml-den-agent
@@ -100,7 +101,9 @@ the + n (4 times): the, then, o the r
 o + the (3 times): the, then, othe r
 ```
 
-The pair t + h occurs 12 times and is merged first. After four merges, "the" and "then" are single pieces, while the rarer "other" still has two.
+The pair t + h occurs in all three words, $5+4+3=12$ times, and is merged first. After four merges, "the" and "then" are single pieces, while the rarer "other" still has two.
+
+Why pick the most common pair? Each merge turns two pieces into one, so the text gets shorter by exactly the number of times the pair occurs. It starts out with $5\times3+4\times4+3\times5=46$ letters. The four merges remove 12, 12, 4 and 3, which leaves 15 pieces. Every rule takes up a slot in the token table, and BPE always spends the slot on the pair that shortens the text the most at that moment. It's greedy and never looks ahead, so the result isn't guaranteed to be the best possible.
 
 ## Letting it read Wikipedia
 
@@ -133,7 +136,7 @@ The `_` marks a piece that starts a word, so that the spaces can be put back lat
 
 The first rules pick up common first letters, and already "th", "in", "er", and the whole word "the". Around rule 100 come short words and word parts such as "ter" and "el". By rule 2,000 there are whole words like "outside" and "white". Nobody told it about words or suffixes. It only counts, and these pieces surface because they really are the ones reused most.
 
-To cut a new word, I split it into letters and apply the rules in the order they were learned.
+To cut a new word, I split it into letters and apply the rules in the order they were learned. The order matters, because later rules were learned on pieces made by earlier ones: th + e only makes sense once t + h has been merged.
 
 ```python
 rank = {pairs: i for i, pairs in enumerate(rules)}
@@ -230,7 +233,7 @@ multilingual-e5-small  250,002 tokens, vi: 20, en: 15
 
 <Visual id="two-languages" />
 
-GPT-2's tokenizer learned almost entirely from English, so each English word is one token. For Vietnamese it has no rule for letters like "ấ" or "ườ" and has to fall back to single bytes, and one "ấ" alone takes three. The sentence is six times longer, which means paying six times as much and using six times as much of the context window. The multilingual-e5 tokenizer, which learned from many languages, needs only 20 tokens.
+GPT-2's tokenizer learned almost entirely from English, so each English word is one token. For Vietnamese it has no rule for letters like "ấ" or "ườ" and has to fall back to single bytes, and one "ấ" alone takes three. GPT-2 starts from the 256 byte values instead of from letters, so it can write any text at all, only some of it takes longer. The sentence is six times longer, which means paying six times as much and using six times as much of the context window. The multilingual-e5 tokenizer, which learned from many languages, needs only 20 tokens.
 
 ## Two strings that look the same
 
@@ -256,6 +259,12 @@ They print the same but don't compare equal. Unicode allows "ế" to be written 
 
 BPE cuts by frequency and knows nothing about meaning. It also blinds the model to whatever is inside a token. Ask a language model how many r's are in "strawberry" and it can easily get it wrong, because it receives a few numbers and not ten letters.
 
-Real tokenizers also work on bytes instead of letters and have to handle punctuation, digits, and capital letters. The core is still the loop above.
+Real tokenizers also work on bytes instead of letters and have to handle punctuation, digits, and capital letters. The core is still the loop above. Two relatives come up often. WordPiece, used in [BERT](/en/writing/bert-and-contextual-embeddings/), picks the pair with the largest $\frac{\text{count}(ab)}{\text{count}(a)\,\text{count}(b)}$, the one that occurs together more than chance would explain. Unigram, used in multilingual-e5, works the other way around. It starts with a great many pieces and keeps dropping the ones whose loss lowers the probability of the text the least.
 
 Every token now has a number, but the fact that numbers 512 and 513 are neighbors means nothing. The [next post](/en/writing/word-embeddings/) replaces each number with a vector, so that words with similar meanings end up close together.
+
+## Further reading
+
+- [Neural Machine Translation of Rare Words with Subword Units](https://arxiv.org/abs/1508.07909) by Sennrich, Haddow and Birch (2015), the paper that brought BPE to language processing.
+- [minbpe](https://github.com/karpathy/minbpe) by Andrej Karpathy, a byte-level BPE written to be read.
+- [The BPE lesson](https://huggingface.co/learn/llm-course/chapter6/5) in the Hugging Face course, next to lessons on WordPiece and Unigram.

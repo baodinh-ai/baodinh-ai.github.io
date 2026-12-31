@@ -5,6 +5,7 @@ slug: k-means-clustering
 lang: en
 type: guide
 date: 2026-10-24
+updated: 2026-12-31
 tags: [ml, unsupervised, numpy]
 draft: false
 series: ml-den-agent
@@ -93,7 +94,39 @@ $$
 J = \sum_{i=1}^{n} \lVert x_i - \mu_{c_i} \rVert^2 ,
 $$
 
-where $c_i$ is the group of point $i$ and $\mu$ are the centers. Neither step can make $J$ go up. Switching to a closer center shortens a distance. And once the groups are fixed, the mean is the point with the smallest sum of squared distances, as in the [descriptive statistics post](/en/writing/descriptive-statistics/). Since $J$ only goes down, the algorithm has to stop.
+where $c_i$ is the group of point $i$ and $\mu$ are the centers.
+
+### Five numbers by hand
+
+The data is 1, 2, 4, 9, 10, and I want two groups. I start with two deliberately bad centers, at 1 and 2.
+
+| Step | Centers | Groups | $J$ |
+| --- | --- | --- | --- |
+| 0 | 1 and 2 | {1} and {2, 4, 9, 10} | 117 |
+| 1 | 1 and 6.25 | {1, 2} and {4, 9, 10} | 27.7 |
+| 2 | 1.5 and 7.67 | {1, 2, 4} and {9, 10} | 14.0 |
+| 3 | 2.33 and 9.5 | {1, 2, 4} and {9, 10} | 5.2 |
+
+The centers in each row are the means of the groups in the row above. At step 3 the groups stop changing, so the centers do too. The number 4 waits until step 2 to join the left group: at step 1 it was closer to 6.25 than to 1, and then 9 and 10 pulled the right center away from it.
+
+### Why it has to stop
+
+Finding the groups and the centers together so that $J$ is smallest is very hard. Fixing one and finding the other is easy, and each step of K-means does one of those halves.
+
+Fix the centers. Each point adds its own term to $J$, so choosing the nearest center for every point gives the smallest possible $J$.
+
+Fix the groups. Take a group of $n$ points with mean $\bar x$ and try a center at any place $m$. Write $x_i-m=(x_i-\bar x)+(\bar x-m)$ and expand the square:
+
+$$
+\sum_i\lVert x_i-m\rVert^2
+=\sum_i\lVert x_i-\bar x\rVert^2
++2(\bar x-m)^\top\underbrace{\sum_i(x_i-\bar x)}_{=\,0}
++n\lVert\bar x-m\rVert^2 .
+$$
+
+The last term is never negative and is 0 only when $m=\bar x$. So the mean is the best place for the center, as in the [descriptive statistics post](/en/writing/descriptive-statistics/), now with more dimensions.
+
+Neither step raises $J$. There are only finitely many ways to divide $n$ points into $k$ groups, at most $k^n$, and once a division has been left for one with a lower $J$ it can't come back. So the algorithm has to stop.
 
 ## Stopping doesn't mean it's the best
 
@@ -119,9 +152,15 @@ The best result is 140.0, and fewer than half of the runs get there.
 
 <Visual id="two-runs" />
 
-In the left panel, one center has to cover two clusters while two others share a single one. To fix that, a center would have to cross the empty space, and $J$ would rise along the way. K-means never goes uphill, so it stays.
+In the left panel, one center has to cover two clusters while two others share a single one. To fix that, a center would have to cross the empty space, and $J$ would rise along the way. K-means never goes uphill, so it stays. A place like this is called a **local minimum**.
 
-**K-means++** fixes this when choosing where to start. The first center is drawn at random. Each later one is also random, but a point is likelier to be drawn the farther it is from the centers already chosen, in proportion to the squared distance.
+**K-means++** fixes this when choosing where to start. The first center is drawn at random. Each later one is also random, but a point is likelier to be drawn the farther it is from the centers already chosen. If $D(x)$ is the distance from $x$ to the nearest chosen center, the probability of drawing $x$ is
+
+$$
+P(x)=\frac{D(x)^2}{\sum_{x'}D(x')^2}.
+$$
+
+In a cluster with no center yet, every point is far away, so together they hold most of the probability. Always taking the farthest point sounds simpler, but the farthest point is often a stray. With a random draw, one stray rarely beats a whole crowded cluster.
 
 ```python
 def pick_centers(X, k, rng):
@@ -145,11 +184,17 @@ print(f"reached {best:.1f}: "
 reached 140.0: 72% of the runs
 ```
 
-That's 72%, up from 42%. The rest is handled by running several times and keeping the lowest $J$. The chance of ten unlucky runs in a row is about three in a million. In scikit-learn, that is `KMeans(k, n_init=10)`.
+That's 72%, up from 42%. The original paper also proves that the average $J$ is at most $8(\ln k+2)$ times the best possible value, a promise that purely random starts can't make. The rest is handled by running several times and keeping the lowest $J$. The chance of ten unlucky runs in a row is about three in a million. In scikit-learn, that is `KMeans(k, n_init=10)`.
 
 ## How many groups?
 
-More groups always lower $J$, until every point is its own group and $J = 0$. So $k$ can't be chosen by looking for the smallest $J$. Two common approaches are to look for where $J$ starts to fall more slowly, and the **silhouette**. For each point, the silhouette compares the mean distance to its own group with the distance to the second-closest group. The closer to 1, the better separated the groups are.
+More groups always lower $J$, until every point is its own group and $J = 0$. So $k$ can't be chosen by looking for the smallest $J$. Two common approaches are to look for where $J$ starts to fall more slowly, and the **silhouette**. For each point $i$, let $a_i$ be the mean distance to the other points in its group. Compute the mean distance to the points of each other group and let $b_i$ be the smallest of those. The silhouette of the point is
+
+$$
+s_i=\frac{b_i-a_i}{\max(a_i,b_i)} .
+$$
+
+It lies between $-1$ and 1. Near 1, the point's own group is very close and the others are far away. At 0 it sits right on a border, and a negative value suggests it's in the wrong group. The number printed is the average over all points.
 
 ```python
 from sklearn.cluster import KMeans
@@ -238,7 +283,13 @@ Four colors are enough to recognize the tower, but the orange roof tiles disappe
 
 ## Limits
 
-K-means divides space with straight lines halfway between centers, so it suits round clusters of similar size. It cuts two moons in half. It also has no way to say "there are no groups here." I give it 300 points scattered evenly:
+K-means divides space with straight lines halfway between centers. To see that, set the distances to two centers equal. Expanding $\lVert x-\mu_1\rVert^2=\lVert x-\mu_2\rVert^2$, the two $\lVert x\rVert^2$ cancel and a linear equation in $x$ is left:
+
+$$
+2(\mu_2-\mu_1)^\top x=\lVert\mu_2\rVert^2-\lVert\mu_1\rVert^2 .
+$$
+
+So it suits round clusters of similar size. It cuts two moons in half. It also has no way to say "there are no groups here." I give it 300 points scattered evenly:
 
 ```python
 noise = np.random.default_rng(seed=0).uniform(size=(300, 2))
@@ -256,3 +307,8 @@ print(np.bincount(m.labels_),
 Four tidy groups and a silhouette of 0.40, out of completely random data. Before naming the groups, it's worth checking whether a different half of the data gives similar ones.
 
 Distance also brings every problem from the [kNN post](/en/writing/k-nearest-neighbors/): a column with large units takes over, and with too many columns every point is about equally far from every other. A pixel has only three numbers. A digit image has 64, and the next post looks for a way to squeeze those 64 down to a few while keeping the digit readable.
+
+## Further reading
+
+- [k-means++: The Advantages of Careful Seeding](https://theory.stanford.edu/~sergei/papers/kMeansPP-soda.pdf) by Arthur and Vassilvitskii (2007), with the proof behind $8(\ln k+2)$.
+- The [clustering documentation](https://scikit-learn.org/stable/modules/clustering.html) in scikit-learn, which compares K-means with many other methods, including some that handle the two moons.

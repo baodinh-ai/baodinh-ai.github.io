@@ -5,6 +5,7 @@ slug: maximum-likelihood-estimation
 lang: en
 type: guide
 date: 2026-09-19
+updated: 2026-12-30
 tags: [probability, statistics, numpy, ml]
 draft: false
 series: ml-den-agent
@@ -217,9 +218,21 @@ $$
 
 The notation $\mathcal N(0,\sigma^2)$ means a normal distribution with mean zero and variance $\sigma^2$. I'll use the generator's standard deviation $\sigma=0.35$ billion dong for every house. I'll also treat the areas as fixed. We're modeling the distribution of prices given those areas.
 
-For any proposed line, the residual $r_i=y_i-(wx_i+b)$ is the noise that would account for the observed price. The zero-mean Gaussian noise density puts its highest value at zero and gives less weight to larger residuals in either direction. As prices are continuous, the likelihood here is a product of **densities** evaluated at the observations.
+For any proposed line, the residual $r_i=y_i-(wx_i+b)$ is the noise that would account for the observed price. The zero-mean Gaussian noise density puts its highest value at zero and gives less weight to larger residuals in either direction. As prices are continuous, the likelihood here is a product of **densities** evaluated at the observations. With $n$ now counting houses:
 
-With $n$ now counting houses, add the log densities to get
+$$
+L(w,b)=\prod_{i=1}^n\frac{1}{\sigma\sqrt{2\pi}}
+\exp\left(-\frac{r_i^2}{2\sigma^2}\right).
+$$
+
+Take the log of a single factor first. The log of a product becomes a sum, and the log undoes the $\exp$:
+
+$$
+\log\left[\frac{1}{\sigma\sqrt{2\pi}}\exp\left(-\frac{r_i^2}{2\sigma^2}\right)\right]
+=-\log(\sigma\sqrt{2\pi})-\frac{r_i^2}{2\sigma^2}.
+$$
+
+Add up the $n$ factors:
 
 $$
 \ell(w,b) =
@@ -228,6 +241,8 @@ $$
 $$
 
 Here $\pi$ is the circle constant. The first term is identical for every line. In the second term the sum is $n$ times the mean squared error (MSE). Increasing MSE subtracts more from the log-likelihood. The line with the smallest MSE must have the largest log-likelihood.
+
+The square in MSE turns out to have been sitting in the exponent of the normal distribution all along. Until now I'd picked squares because they're convenient: errors can't cancel and the derivative is tidy. Now there's a further reason, and it comes with a condition, namely that the noise is Gaussian.
 
 ## Checking the fit two ways
 
@@ -323,6 +338,65 @@ for s in [0.2, 0.35, 0.7]:
 
 If each house had a different known noise level, each squared residual would get its own multiplier. A large residual on a house with very little expected noise would count more. Ordinary least squares would generally give a different fit from that weighted calculation.
 
+Change the shape of the distribution and the loss changes with it. The Laplace distribution has a density proportional to $e^{-|r|/s}$, with a sharp peak and heavier tails than a Gaussian. Take negative logs and add, and what remains is $\frac1s\sum_i|r_i|$ plus a constant, which is MAE up to a factor. Seen this way, choosing MAE over MSE means expecting an occasional house that's very far off.
+
+If we don't know $\sigma$, the same principle can estimate it. Keep the line fixed, differentiate $\ell$ with respect to $\sigma$ and set the result to zero:
+
+$$
+\frac{\partial\ell}{\partial\sigma}=-\frac n\sigma+\frac{1}{\sigma^3}\sum_i r_i^2=0
+\quad\Longrightarrow\quad
+\hat\sigma^2=\frac1n\sum_i r_i^2 .
+$$
+
+The estimated noise variance is the MSE itself. For these 20 houses $\hat\sigma=\sqrt{0.0719}\approx0.27$, below the 0.35 used to generate the data. Part of that is luck, since these 20 houses happened to get little noise. The rest is because the line was fitted to these same houses, much like the choice between $n$ and $n-1$ in the [statistics post](/en/writing/descriptive-statistics/).
+
+## When we already have a belief
+
+MLE only listens to the data. Toss a coin 3 times, get 3 heads, and it concludes that the coin always lands heads, $\hat p=1$. Nobody would believe that, because we knew before tossing that nearly every coin is close to balanced.
+
+[Bayes' rule](/en/writing/probability-and-bayes-rule/) lets us put in what we knew beforehand. This time the hypothesis is the value of $p$:
+
+$$
+P(p\mid\text{data})\ \propto\ P(\text{data}\mid p)\,P(p).
+$$
+
+The symbol $\propto$ means "proportional to". I dropped the denominator because it doesn't contain $p$ and can't affect which $p$ is best. Choosing the $p$ that maximizes the right side is called **maximum a posteriori** estimation, or MAP.
+
+For a coin, a belief of the form $P(p)\propto p^{c}(1-p)^{c}$ is very convenient, because multiplying it into the likelihood just adds exponents:
+
+$$
+p^{k}(1-p)^{n-k}\cdot p^{c}(1-p)^{c}=p^{\,k+c}(1-p)^{\,n-k+c}.
+$$
+
+That's a coin likelihood again, with $k+c$ heads in $n+2c$ tosses. We already know where it peaks:
+
+$$
+\hat p_{\text{MAP}}=\frac{k+c}{n+2c}.
+$$
+
+The prior belief acts like $c$ heads and $c$ tails that we tossed in our heads beforehand.
+
+```python
+c = 10
+for heads, total in [(3, 3), (7, 10), (700, 1000)]:
+    print(f"{heads}/{total}: MLE {heads / total:.3f}, "
+          f"MAP {(heads + c) / (total + 2 * c):.3f}")
+```
+
+```text
+3/3: MLE 1.000, MAP 0.565
+7/10: MLE 0.700, MAP 0.567
+700/1000: MLE 0.700, MAP 0.696
+```
+
+With little data the belief pulls the result toward 0.5. After 1,000 tosses it hardly has a say. The same idea comes back twice in chapter II: adding 1 to the counts in Naive Bayes, and penalizing large weights in Ridge.
+
 ## Limits
 
-I treated the noise level as fixed and put no prior on the coefficients. **Maximum a posteriori** estimation (MAP) adds the log of a [prior](/en/writing/probability-and-bayes-rule/) to the log-likelihood before maximizing. A zero-centered Gaussian prior on the weights produces the squared penalty we'll use in Ridge regression in chapter II. The cross-entropy loss post there will start from Bernoulli observations and take the negative log-likelihood for a classifier.
+MLE and MAP both return a single number and don't say how sure we should be of it. And every result here is only as good as the probability model behind it. If the real noise looks nothing like a Gaussian, we can still compute the least squares line, but we can no longer defend it as the most likely one.
+
+The cross-entropy loss post in chapter II will start from Bernoulli observations and take the negative log-likelihood for a classifier.
+
+## Further reading
+
+- [Mathematics for Machine Learning](https://mml-book.github.io/) by Deisenroth, Faisal and Ong, chapters 8 and 9, which go from MLE and MAP to linear regression.

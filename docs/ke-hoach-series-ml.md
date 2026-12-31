@@ -64,7 +64,7 @@ Bài 0 (lộ trình) vẫn đứng đầu series.
 ## 4. Chi tiết từng bài
 
 Mỗi bài ghi: mục tiêu, nội dung chính, code hoặc thí nghiệm, và liên kết với các bài khác.
-Bài toán nên ngắn (6–10 phút đọc). Chỉ dạy phần toán mà các bài sau thật sự dùng.
+Bài toán dài bao nhiêu cũng được, miễn là đủ bước: đặt câu hỏi, ví dụ tính tay, suy ra công thức từng dòng, rồi kiểm tra bằng code. Ưu tiên phần toán mà các bài sau thật sự dùng, và khi đã dùng một công thức thì phải nói nó từ đâu ra.
 
 ### Chương 1. Mathematics for machine learning
 

@@ -5,6 +5,7 @@ slug: lightgbm-and-catboost
 lang: en
 type: guide
 date: 2026-10-21
+updated: 2026-12-31
 tags: [ml, ensemble, algorithms]
 draft: false
 series: ml-den-agent
@@ -63,7 +64,13 @@ It finds the right place in just under 0.2 seconds on my machine, most of it spe
 
 ## 255 bins
 
-For two houses of 70.1 and 70.2 m², it makes no difference whether there's a cut between them. So before training, I split each column into 255 ranges with roughly equal numbers of rows and replace every value with the index of its range. Finding a cut then only takes adding up $g$ and $h$ per bin.
+For two houses of 70.1 and 70.2 m², it makes no difference whether there's a cut between them. So before training, I split each column into 255 ranges with roughly equal numbers of rows and replace every value with the index of its range. Finding a cut then only takes adding up $g$ and $h$ per bin:
+
+$$
+G_b=\sum_{i:\,\text{bin}(i)=b}g_i,\qquad H_b=\sum_{i:\,\text{bin}(i)=b}h_i .
+$$
+
+A cut after bin $b$ has $G_L=G_1+\dots+G_b$, and the gain formula works as before. Adding $n$ rows into bins still takes $n$ additions, but there's no sorting, and each column has only 254 cuts to score instead of $n-1$.
 
 ```python
 edges = np.quantile(x, np.linspace(0, 1, 256)[1:-1])
@@ -139,6 +146,14 @@ From 8.7 seconds to under 1, with the MSE changing only in the third decimal.
 
 LightGBM has another trick called **GOSS**. Rows with large gradients are the ones predicted badly, so all of them stay. Rows with small gradients are sampled, and the ones kept are scaled up to make up for the rest.
 
+The scale isn't arbitrary. Keep the fraction $a$ of rows with the largest $|g|$, then draw a random sample equal to a fraction $b$ of the whole dataset from the remaining $1-a$. Each small row is chosen with probability $b/(1-a)$. For the sum $G$ over the sample to have the true sum as its expectation, we divide by that probability, which means multiplying by
+
+$$
+\frac{1-a}{b}.
+$$
+
+With $a=0.2$ and $b=0.1$ the factor is 8, and only 30% of the rows have to be read. The small rows have small $g$, so leaving some of them out causes only a small error. A uniform 30% sample wouldn't behave as well, because rows with a large $g$ would sometimes be in and sometimes out, and $G$ would swing with them.
+
 ```python
 # the 20% with the largest gradients
 large = np.abs(g) >= np.quantile(np.abs(g), 0.8)
@@ -161,13 +176,15 @@ using 30% of the rows: best cut 0.699, gain 91666
 
 30% of the rows give the same cut with almost the same gain. GOSS is off by default. To turn it on, set `data_sample_strategy="goss"`.
 
+A third trick cuts down the columns. Sparse data often has many columns that are rarely nonzero at the same time, such as the one-hot columns made from a single text column. LightGBM puts such columns into one shared histogram, each with its own range of bins, so no information is lost. The documentation calls this **EFB** (exclusive feature bundling).
+
 ## Growing by leaf
 
 The difference you'll run into first is the shape of the trees. By default, XGBoost fills one level before moving down to the next. LightGBM always splits the leaf with the highest gain, wherever it is.
 
 <Visual id="three-shapes" />
 
-For the same number of leaves, growing by leaf lowers the training loss more, because no leaves are wasted where there's nothing left to learn. The price is that trees can get very deep. I measure it on Adult, split three ways as in the earlier posts.
+For the same number of leaves, growing by leaf usually lowers the training loss more, because no leaves are wasted where there's nothing left to learn. The price is that trees can get very deep: 31 leaves grown by level fit in a depth of 5, while growing by leaf could reach 30 in the worst case. I measure it on Adult, split three ways as in the earlier posts.
 
 ```python title="three_libraries.py"
 from catboost import CatBoostClassifier
@@ -209,7 +226,11 @@ With about 31 leaves each, some trees are 19 levels deep, and here the validatio
 
 ## Text columns and a trap
 
-Adult has columns such as occupation and country, whose values have no natural order. A common encoding replaces each category with its share of label 1. That sounds reasonable, so here it is on a column of completely meaningless codes, where each person gets one of 10,000 codes at random.
+Adult has columns such as occupation and country, whose values have no natural order. A question about a column like that divides the categories into any two groups. $K$ categories can be divided in $2^{K-1}-1$ ways, which for 41 countries is more than a trillion.
+
+LightGBM doesn't try them all. It computes $G_k/H_k$ for each category, sorts the categories by that number, and tries only the $K-1$ cuts along the sorted order. The intuition is that $-G_k/H_k$ is the value category $k$ would want if it had a leaf to itself, so categories that want similar values belong together. With a quadratic loss and no penalty, the best division can be proved to be among those $K-1$ cuts.
+
+CatBoost takes a different route and turns categories into numbers before growing the tree. The most common encoding replaces each category with its share of label 1. That sounds reasonable, so here it is on a column of completely meaningless codes, where each person gets one of 10,000 codes at random.
 
 ```python
 # a meaningless code
@@ -238,9 +259,23 @@ encoded with the mean: AUC train 0.860, test 0.492
 encoded in order: AUC train 0.502
 ```
 
-On the training set, this meaningless column reaches an AUC of 0.860. Each code only has a few people, so "the share of label 1 for this code" is practically that person's own label in disguise. The label has leaked into the input. Any model would love this column, and on the test set it's down to 0.510, which is guessing.
+On the training set, this meaningless column reaches an AUC of 0.860. Each code only has a few people, so "the share of label 1 for this code" is practically that person's own label in disguise. The label has leaked into the input. Any model would love this column, and on the test set it's down to 0.492, which is guessing.
 
-CatBoost fixes this with a simple idea. Shuffle the rows into a random order, and when encoding a row, only use the labels of rows that come before it. A row's own label is never used. The last line shows the meaningless column back to what it is: an AUC of 0.497.
+The formula shows where the leak is. Person $i$ has code $c$, a group of $m$ people, and I added one pretend person with the average value $\bar y$:
+
+$$
+\hat x_i=\frac{\sum_{j:\,c_j=c}y_j+\bar y}{m+1}.
+$$
+
+The sum includes $y_i$. Two people who are identical except for their own label get values that differ by $\frac{1}{m+1}$. Here each code has fewer than 3 people on average, so that gap is very large. A code with a thousand people would hardly be affected.
+
+CatBoost fixes this with a simple idea. Shuffle the rows into a random order, and when encoding a row, only use the labels of rows that come before it. A row's own label is never used:
+
+$$
+\hat x_i=\frac{\sum_{j\,\text{before}\,i,\;c_j=c_i}y_j+a\,\bar y}{\#\{j\,\text{before}\,i:\ c_j=c_i\}+a}.
+$$
+
+The number $a$ is the weight of the pretend person, which is 1 in the code above. The first rows have nobody before them, so they get $\bar y$ and their values are rough. CatBoost softens that by using several random orders during training. The last line of the output shows the meaningless column back to what it is: an AUC of 0.502.
 
 CatBoost also uses symmetric trees, where every branch in a level asks the same question. Each tree is weaker, but it's harder for it to memorize, and predictions are very fast.
 
@@ -307,3 +342,8 @@ These timings come from one machine, four threads, and fewer than 30,000 rows. W
 Binning loses detail. If an important boundary falls inside one bin, such as a tax rate that starts at an exact amount, raise `max_bin` or add a column for that threshold.
 
 I now have a good model made of a few hundred trees that nobody can read. The last post in this chapter asks it something specific: for this person, why did you predict that?
+
+## Further reading
+
+- The [Features page](https://lightgbm.readthedocs.io/en/latest/Features.html) of the LightGBM documentation, which lists the optimizations above and the treatment of categorical columns.
+- [CatBoost: unbiased boosting with categorical features](https://arxiv.org/abs/1706.09516) by Prokhorenkova and coauthors, a careful analysis of labels leaking into the encoding.

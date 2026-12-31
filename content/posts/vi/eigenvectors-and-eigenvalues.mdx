@@ -5,11 +5,19 @@ slug: eigenvectors-and-eigenvalues
 lang: vi
 type: guide
 date: 2026-09-12
+updated: 2026-12-30
 tags: [linear-algebra, statistics, numpy]
 draft: false
 series: ml-den-agent
 chapter: 1
 order: 3
+visuals:
+  - kind: image
+    id: tron-thanh-elip
+    src: /images/posts/eigenvectors-and-eigenvalues/tron-thanh-elip.svg
+    srcDark: /images/posts/eigenvectors-and-eigenvalues/tron-thanh-elip-dark.svg
+    alt: 'Bên trái là đường tròn đơn vị với ba vector. Bên phải là hình elip sau khi nhân với M. Vector nằm trên hai đường chéo vẫn ở nguyên trên đường thẳng cũ, một vector dài gấp ba, một vector giữ nguyên. Vector nằm ngang bị quay lên.'
+    caption: 'Nhân mọi điểm trên đường tròn đơn vị với M thì được một hình elip. Hai vector riêng (xanh và cam) nằm đúng trên hai trục của elip. Vector nằm ngang, vẽ nét đứt, thì bị đổi hướng.'
 ---
 
 Một đám điểm có thể trải rộng theo đường chéo hơn hẳn theo trục hoành hay trục tung. Muốn đo độ rộng đó, mình kẻ một đường thẳng qua tâm, hạ vuông góc từng điểm xuống đường thẳng rồi xem các hình chiếu cách xa nhau bao nhiêu.
@@ -31,6 +39,45 @@ $$
 Hướng thẳng đứng cũng thỏa. Giá trị riêng của nó là $-1$, nên vector quay ngược chiều nhưng vẫn trên cùng đường thẳng. Giá trị riêng bằng 0 thì đưa vector về gốc tọa độ. Vector không thì bị loại, vì với hệ số nhân nào nó cũng thỏa phương trình.
 
 Nếu $v$ thỏa thì mọi bội khác không của $v$ cũng thỏa với cùng giá trị riêng. Mình dùng vector độ dài một để khi đo hình chiếu, tích vô hướng cho luôn tọa độ có dấu.
+
+## Tìm vector riêng bằng tay
+
+Ma trận vừa rồi có hai hướng riêng nằm đúng trên hai trục nên nhìn là ra. Lấy một ma trận khó hơn một chút:
+
+$$
+M=\begin{bmatrix}2&1\\1&2\end{bmatrix}.
+$$
+
+Nó đưa $(1,0)$ tới $(2,1)$, lệch khỏi đường thẳng cũ. Mình cần tìm $v\ne0$ và $\lambda$ sao cho $Mv=\lambda v$. Hai ẩn nhân với nhau trông khó chịu, nhưng chuyển vế là gọn lại. Viết $\lambda v$ thành $\lambda Iv$ để trừ được hai ma trận:
+
+$$
+Mv-\lambda Iv = 0
+\quad\Longleftrightarrow\quad
+(M-\lambda I)\,v=0 .
+$$
+
+Ma trận $M-\lambda I$ đưa một vector khác không về 0. Theo [bài trước](/vi/writing/matrices-and-matrix-multiplication/), ma trận như vậy phải suy biến, vì nếu có nghịch đảo thì nhân vào hai vế sẽ ra $v=0$. Suy biến thì định thức bằng 0. Vậy là $v$ biến mất khỏi bài toán, chỉ còn một phương trình theo $\lambda$, gọi là **phương trình đặc trưng**:
+
+$$
+\det(M-\lambda I)=\det\begin{bmatrix}2-\lambda&1\\1&2-\lambda\end{bmatrix}
+=(2-\lambda)^2-1=(\lambda-1)(\lambda-3)=0 .
+$$
+
+Có hai giá trị riêng là 1 và 3. Thay từng số vào $(M-\lambda I)v=0$ để tìm hướng. Với $\lambda=3$, cả hai dòng đều nói $-v_1+v_2=0$, nên $v=(1,1)$. Với $\lambda=1$ thì $v_1+v_2=0$, nên $v=(1,-1)$. Nhân thử lại: $M(1,1)=(3,3)$ và $M(1,-1)=(1,-1)$.
+
+Hai dòng luôn trùng nội dung như vậy, vì ma trận suy biến thì dòng này là bội của dòng kia. Do đó mình chỉ tìm được hướng, không tìm được độ dài.
+
+<Visual id="tron-thanh-elip" />
+
+Làm y như trên với một ma trận $2\times2$ bất kỳ, khai triển định thức ra thì được
+
+$$
+\lambda^2-(a+d)\lambda+(ad-bc)=0 .
+$$
+
+Hệ số ở giữa là tổng đường chéo, gọi là **vết** (trace) của ma trận. Số hạng cuối là định thức. Theo định lý Viète, hai giá trị riêng có tổng bằng vết và tích bằng định thức. Với $M$: $3+1=4=2+2$, còn $3\times1=3=4-1$. Hai phép thử nhanh này cũng đúng cho ma trận lớn hơn, và lát nữa cái đầu tiên sẽ có ích.
+
+Với ma trận cỡ $d\times d$, phương trình đặc trưng có bậc $d$. Từ bậc 5 trở lên không có công thức nghiệm tổng quát, nên máy không giải theo cách này mà dùng thuật toán lặp.
 
 ## Một ma trận lập từ các điểm
 
@@ -69,9 +116,36 @@ Phần tử góc trên bên phải ghép hai cột *khác nhau*. Điểm nằm t
 
 Đổi chỗ hai cột trong tích đó thì không có gì thay đổi. Các phần tử đối xứng qua đường chéo bằng nhau, nên $C$ là ma trận đối xứng, tức $C^\top=C$. Trong `np.cov` mình đặt `rowvar=False` vì mỗi biến nằm trên một cột. Để mặc định thì nó tính hiệp phương sai cho từng cặp hàng.
 
+Áp công thức $2\times2$ vừa có vào $C$ rồi giải phương trình bậc hai:
+
+```python
+vet = C[0, 0] + C[1, 1]
+dinh_thuc = C[0, 0] * C[1, 1] - C[0, 1] * C[1, 0]
+can = np.sqrt(vet**2 - 4 * dinh_thuc)
+print(round((vet - can) / 2, 4), round((vet + can) / 2, 4))
+```
+
+```text
+0.0908 3.0706
+```
+
+Có một giá trị riêng lớn hơn hẳn giá trị còn lại. Phần sau sẽ nói con số đó đo cái gì.
+
 ## Đọc các cột của kết quả
 
-Ma trận đối xứng thực có các giá trị riêng thực và một bộ đầy đủ các vector riêng đơn vị vuông góc với nhau từng đôi một. NumPy có hàm riêng cho trường hợp này là `np.linalg.eigh`. Hàm tổng quát hơn `eig` xử lý được cả ma trận không đối xứng, khi đó giá trị riêng có thể là số phức. Hàm này không hứa sắp xếp theo thứ tự mà mình sẽ dùng dưới đây.
+Hai vector riêng $(1,1)$ và $(1,-1)$ của $M$ vuông góc với nhau. Chuyện này không tình cờ: ma trận đối xứng thực luôn có các giá trị riêng thực, và một bộ đầy đủ các vector riêng đơn vị vuông góc với nhau từng đôi một.
+
+Với cỡ $2\times2$ thì thấy ngay vì sao giá trị riêng là số thực. Biệt thức của phương trình đặc trưng khi $c=b$ là $(a+d)^2-4(ad-b^2)=(a-d)^2+4b^2$, một tổng hai bình phương nên không bao giờ âm.
+
+Còn tính vuông góc thì chứng minh được cho mọi cỡ. Lấy hai vector riêng $v_1,v_2$ với $\lambda_1\ne\lambda_2$, rồi tính $v_1^\top C v_2$ theo hai cách. Cho $C$ tác động lên $v_2$ thì được $\lambda_2\,v_1^\top v_2$. Vì $C$ đối xứng, $v_1^\top C=(Cv_1)^\top$, nên cũng con số đó bằng $\lambda_1\,v_1^\top v_2$. Trừ hai cách cho nhau:
+
+$$
+(\lambda_1-\lambda_2)\,v_1^\top v_2=0 .
+$$
+
+Hai giá trị riêng khác nhau, vậy tích vô hướng phải bằng 0. Nếu chúng bằng nhau thì mình vẫn chọn được hai vector vuông góc trong mặt phẳng mà chúng tạo ra.
+
+NumPy có hàm riêng cho trường hợp này là `np.linalg.eigh`. Hàm tổng quát hơn `eig` xử lý được cả ma trận không đối xứng, khi đó giá trị riêng có thể là số phức. Hàm này không hứa sắp xếp theo thứ tự mà mình sẽ dùng dưới đây.
 
 ```python
 values, V = np.linalg.eigh(C)
@@ -94,6 +168,14 @@ True
 NumPy sắp các giá trị riêng từ nhỏ đến lớn. Với mỗi chỉ số $j$, cột $j$ của `V` đi với phần tử $j$ của `values`. Mình đổi dấu những cột có tọa độ đầu âm để các hướng in ra đều chỉ sang phải. Chạy trên máy khác, trước bước này bạn có thể nhận dấu ngược lại, và điều đó hoàn toàn hợp lệ.
 
 Cột cuối xấp xỉ $(0{,}8863;\ 0{,}4631)$. Dòng tiếp theo kiểm tra phương trình định nghĩa trên cột đó. Nhân với ma trận hiệp phương sai cho ra cùng cặp số như nhân với 3,0706, ở độ chính xác đang in. Phép kiểm tra cuối tính mọi tích vô hướng giữa các cột cùng lúc. Ra ma trận đơn vị nghĩa là mỗi cột dài đúng một và hai cột vuông góc nhau.
+
+Có thể gộp cả hai phương trình $Cv_j=\lambda_jv_j$ thành một, bằng cách xếp các vector riêng thành cột của $V$ và các giá trị riêng lên đường chéo của $\Lambda$: $CV=V\Lambda$. Vì $V^\top V=I$, nhân bên phải với $V^\top$ thì được
+
+$$
+C = V\Lambda V^\top .
+$$
+
+Đọc từ phải sang trái: xoay sang hệ trục riêng, co giãn từng trục theo $\lambda_j$, rồi xoay về. Trong hệ trục của chính nó, một ma trận đối xứng chỉ làm mỗi việc là co giãn.
 
 ```chart
 type: scatter
@@ -168,18 +250,26 @@ Muốn tính phương sai của các khoảng cách đó thì bình phương, c�
 
 $$
 \frac{(Zu)^\top(Zu)}{n-1}
+= \frac{u^\top Z^\top Z\,u}{n-1}
+= u^\top\!\left(\frac{Z^\top Z}{n-1}\right)\!u
 = u^\top C u.
 $$
 
 Khi $u$ là vector riêng, thay $Cu$ bằng $\lambda u$ thì còn lại $\lambda u^\top u = \lambda$. Nói riêng, nếu tính chính xác thì giá trị riêng của ma trận hiệp phương sai không thể âm, vì mỗi giá trị là một tổng bình phương chia cho một số dương.
 
-Gọi hai vector riêng đơn vị là $v_1$ và $v_2$, với giá trị riêng $\lambda_1$ và $\lambda_2$ theo thứ tự tăng dần. Mọi hướng đơn vị trong mặt phẳng này đều viết được thành $u=a v_1+b v_2$, trong đó bình phương độ dài các thành phần thỏa $a^2+b^2=1$. Thay vào công thức phương sai, các tích chéo biến mất vì hai vector vuông góc.
+Gọi hai vector riêng đơn vị là $v_1$ và $v_2$, với giá trị riêng $\lambda_1$ và $\lambda_2$ theo thứ tự tăng dần. Mọi hướng đơn vị trong mặt phẳng này đều viết được thành $u=a v_1+b v_2$, trong đó bình phương độ dài các thành phần thỏa $a^2+b^2=1$. Thay vào công thức phương sai:
 
 $$
-u^\top C u = a^2\lambda_1 + b^2\lambda_2
+\begin{aligned}
+u^\top C u &= (a v_1+b v_2)^\top(a\lambda_1v_1+b\lambda_2v_2)\\
+&= a^2\lambda_1\,v_1^\top v_1 + ab(\lambda_1+\lambda_2)\,v_1^\top v_2 + b^2\lambda_2\,v_2^\top v_2\\
+&= a^2\lambda_1 + b^2\lambda_2 .
+\end{aligned}
 $$
 
-Đây là một trung bình có trọng số. Nó lớn nhất bằng giá trị riêng lớn hơn, khi dồn toàn bộ trọng số vào hướng đó. Nếu hai giá trị riêng bằng nhau thì hướng nào trong mặt phẳng cũng như nhau.
+Số hạng giữa biến mất vì hai vector vuông góc, hai số hạng kia gọn lại vì chúng dài đúng 1.
+
+Còn lại là một trung bình có trọng số của hai giá trị riêng. Trung bình thì không thể vượt số lớn nhất, nên phương sai lớn nhất là $\lambda_2$, đạt được khi $a=0$ và $u$ nằm đúng trên $v_2$. Có nhiều chiều hơn thì lập luận giữ nguyên, chỉ thêm số hạng: $u^\top Cu=\sum_j a_j^2\lambda_j$ với $\sum_j a_j^2=1$. Nếu hai giá trị riêng bằng nhau thì hướng nào trong mặt phẳng cũng như nhau.
 
 ```python
 scores = Z @ V
@@ -198,7 +288,7 @@ print(ends.round(3))
  [7.265 4.646]]
 ```
 
-Riêng tọa độ ngang có phương sai khoảng 2,43. Hình chiếu lên trục dài có phương sai khoảng 3,07, chiếm 97,13% tổng phương sai. Hai hàng cuối là hai đầu mút của đoạn dài trên biểu đồ.
+Riêng tọa độ ngang có phương sai khoảng 2,43. Hình chiếu lên trục dài có phương sai khoảng 3,07, chiếm 97,13% tổng phương sai. Mẫu số ở đây là tổng hai giá trị riêng. Nó bằng vết của $C$, tức bằng tổng phương sai của hai tọa độ gốc: xoay hệ trục chỉ chia lại phương sai cho các trục, tổng thì giữ nguyên. Hai hàng cuối là hai đầu mút của đoạn dài trên biểu đồ.
 
 ## Tự tay xoay đường thẳng
 
@@ -291,7 +381,15 @@ Dòng cuối cộng bình phương độ dài các sai số dựng lại và chi
 
 ## Cùng các hướng đó từ SVD
 
-Còn một đường khác dẫn tới cùng các hướng này. Phân tích giá trị suy biến (SVD) phân tích trực tiếp $Z$. NumPy trả về các vector suy biến trái `U`, các giá trị suy biến `s` theo thứ tự giảm dần, và các vector suy biến phải dưới dạng **hàng** của `Vt`.
+Còn một đường khác dẫn tới cùng các hướng này. Phân tích giá trị suy biến (SVD) phân tích trực tiếp $Z$. NumPy trả về các vector suy biến trái `U`, các giá trị suy biến `s` theo thứ tự giảm dần, và các vector suy biến phải dưới dạng **hàng** của `Vt`. Viết thành công thức là $Z=U\Sigma V^\top$, trong đó các cột của $U$ vuông góc nhau và dài 1, các cột của $V$ cũng vậy, còn $\Sigma$ chỉ có các số $s_j\ge0$ trên đường chéo.
+
+Thay vào $Z^\top Z$ thì $U$ tự biến mất, vì $U^\top U=I$:
+
+$$
+Z^\top Z = V\Sigma U^\top U\Sigma V^\top = V\Sigma^2V^\top .
+$$
+
+Chia cho $n-1$ rồi so với $C=V\Lambda V^\top$ ở trên. Các vector suy biến phải chính là vector riêng của ma trận hiệp phương sai, và $\lambda_j=s_j^2/(n-1)$.
 
 ```python
 U, s, Vt = np.linalg.svd(Z, full_matrices=False)
@@ -304,8 +402,12 @@ print(np.abs(Vt @ v).round(4))
 [1. 0.]
 ```
 
-Bình phương các giá trị suy biến rồi chia cho $n-1$ thì lấy lại được các phương sai, theo thứ tự ngược lại. Trị tuyệt đối của tích vô hướng cho thấy hàng nào trùng với hướng chính của mình, không tính dấu.
+Đúng là hai phương sai lúc nãy, theo thứ tự ngược lại. Trị tuyệt đối của tích vô hướng cho thấy hàng nào trùng với hướng chính của mình, không tính dấu.
 
 ## Giới hạn
 
 Ở đây hai tọa độ có thang đo tương đương. Đo một trong hai bằng đơn vị nhỏ hơn thì nó sẽ kéo hướng được chọn về phía mình nhiều hơn. Bài PCA ở chương IV sẽ dùng SVD trên ảnh chữ số viết tay và xem mình mất gì khi dựng lại một ảnh chỉ từ vài hình chiếu.
+
+## Đọc thêm
+
+- [Mathematics for Machine Learning](https://mml-book.github.io/) của Deisenroth, Faisal và Ong, chương 4 nói về định thức, vector riêng và SVD, chương 10 nói về PCA.

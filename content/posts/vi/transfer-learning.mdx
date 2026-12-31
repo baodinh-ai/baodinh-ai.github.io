@@ -7,6 +7,7 @@ slug: transfer-learning
 lang: vi
 type: guide
 date: 2026-11-14
+updated: 2026-12-31
 tags:
   - deep-learning
   - computer-vision
@@ -125,7 +126,13 @@ Mạng học từ ảnh chó và ảnh ghế đã biết nhìn kết cấu, cạ
 
 ## Chỉ cần logistic regression
 
-Đặt một mô hình logistic regression lên trên 512 số này là có bộ phân loại. Để so sánh, mình làm y như vậy với sáu số đơn giản: trung bình và độ lệch chuẩn của ba kênh màu.
+Đặt một mô hình logistic regression lên trên 512 số này là có bộ phân loại. Gọi $\phi(x)$ là 512 số mà mạng trả về cho ảnh $x$. Mạng giữ nguyên, chỉ tìm $W$ và $b$:
+
+$$
+\min_{W,\,b}\ \frac1n\sum_i\ell\bigl(\phi(x_i)W+b,\ y_i\bigr)+\text{penalty}(W).
+$$
+
+Vì $\phi$ cố định nên đây đúng là bài toán của [softmax regression](/vi/writing/softmax-regression/), chỉ có một đáy. Số tham số phải học là $512\times10+10=5{.}130$, thay vì hơn 11 triệu, nên vài chục ảnh mỗi loại đã đủ để không overfit quá nặng. Để so sánh, mình làm y như vậy với sáu số đơn giản: trung bình và độ lệch chuẩn của ba kênh màu.
 
 ```python
 from sklearn.linear_model import LogisticRegression
@@ -255,6 +262,10 @@ fine-tune: 94.1%
 
 Tám vòng là lên 94,1%. Lần này mình đưa thẳng ảnh 64 × 64 vào, vì mạng có thể tự điều chỉnh theo cỡ ảnh mới. Khi fine-tune, learning rate nên nhỏ. Bước đầu quá lớn sẽ xóa mất những gì mạng đã học trước đó.
 
+Lớp cuối mới là chỗ dễ gây chuyện nhất. Nó bắt đầu ngẫu nhiên nên những bước đầu sai rất nhiều, và phần sai đó được [chuyền ngược](/vi/writing/backpropagation/) vào phần thân vốn đang tốt. Vì vậy lịch learning rate ở trên (`OneCycleLR`) bắt đầu rất thấp, tăng dần rồi mới giảm. Hai cách khác cũng hay dùng: train riêng lớp cuối vài vòng trước khi mở cả mạng, hoặc cho phần thân một learning rate nhỏ hơn lớp cuối chừng mười lần.
+
+Khi nào chỉ lấy đặc trưng, khi nào fine-tune? Càng ít ảnh thì càng nên giữ nguyên phần thân, vì mở ra hơn 11 triệu tham số cho vài chục ảnh rất dễ overfit. Ảnh càng khác ImageNet và càng có nhiều nhãn thì fine-tune càng đáng.
+
 ## Nó nhầm gì?
 
 ```python
@@ -285,3 +296,9 @@ Các ảnh ở đây được chọn ngẫu nhiên từ cùng một bộ, nên �
 ResNet cũng chỉ nhận ba kênh đỏ, lục, lam, trong khi Sentinel-2 chụp 13 dải phổ. Dải cận hồng ngoại rất có ích để nhìn cây cối, và muốn dùng nó thì phải sửa lớp đầu của mạng.
 
 Chương này đi từ hai nơ-ron gập mặt phẳng tới một mạng nhìn được ảnh vệ tinh. Ảnh vốn đã là số. Chữ thì không, nên chương sau bắt đầu từ chuyện [cắt câu thành từng mảnh](/vi/writing/tokenization-and-bpe/).
+
+## Đọc thêm
+
+- [How transferable are features in deep neural networks?](https://arxiv.org/abs/1411.1792) của Yosinski và các đồng tác giả (2014), đo xem lớp nào dùng lại được cho bài toán khác.
+- [Ghi chú CS231n về transfer learning](https://cs231n.github.io/transfer-learning/), ngắn gọn về việc nên chọn cách nào.
+- [Bài báo EuroSAT](https://arxiv.org/abs/1709.00029), có cả kết quả khi dùng những dải phổ khác.

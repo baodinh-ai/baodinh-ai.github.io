@@ -5,6 +5,7 @@ slug: stochastic-and-mini-batch-gradient-descent
 lang: en
 type: guide
 date: 2026-09-27
+updated: 2026-12-30
 tags: [ml, optimization, numpy]
 draft: false
 series: ml-den-agent
@@ -21,7 +22,20 @@ In this post I try what nearly every large model does instead: estimate the grad
 
 ## Three ways to split the data
 
-The gradient of the MSE is the average of the per-house gradients. An average over a random group of houses is still an estimate of the average over all of them, just with some error. Depending on how many houses each step uses, the method goes by three names.
+The gradient of the MSE is the average of the per-house gradients. Write $g_i(\theta)$ for the gradient computed on house $i$ alone:
+
+$$
+\nabla L(\theta)=\frac1n\sum_{i=1}^n g_i(\theta),
+\qquad g_i(\theta)=-2\,r_i\,x_i ,
+$$
+
+where $x_i$ is row $i$ of the feature matrix. Pick one house at random, each with probability $1/n$. The expectation of the gradient we get is
+
+$$
+E[g_i(\theta)]=\sum_{i=1}^n\frac1n\,g_i(\theta)=\nabla L(\theta).
+$$
+
+Each individual pick is off, but on average it points the right way. That's called an **unbiased estimate**. The average over a group of $B$ houses is unbiased as well, because the expectation of an average is the average of the expectations. What a larger $B$ buys us is a smaller error, which I measure below. Depending on how many houses each step uses, the method goes by three names.
 
 | Name | Houses per step | Steps per epoch (10,000 houses) |
 | --- | --- | --- |
@@ -133,11 +147,36 @@ batch  1024: std of the gradient = [0.021 0.021]
 
 At the best point, the gradient over the full dataset is zero. The gradient of a group is not. With one house it varies around zero with a standard deviation of about 0.7. Every SGD step still pushes the parameters some distance, so they never settle at the minimum and keep wandering around it.
 
-The column follows a familiar pattern. Each time the batch size grows 4 times (8 to 32, 32 to 128), the standard deviation roughly halves. That's the $\sigma / \sqrt{B}$ law for the average of $B$ independent samples, the same thing we saw when averaging uniform draws in the [probability distributions post](/en/writing/probability-distributions/). Halving the gradient noise costs 4 times as much data per step.
+The column follows a familiar pattern. Each time the batch size grows 4 times (8 to 32, 32 to 128), the standard deviation roughly halves. That's the $\sigma / \sqrt{B}$ law for the average of $B$ independent samples, the same thing we saw when averaging uniform draws in the [probability distributions post](/en/writing/probability-distributions/):
+
+$$
+\operatorname{Var}\left(\frac1B\sum_{i\in\text{batch}}g_i\right)
+=\frac{1}{B^2}\cdot B\,\sigma_g^2=\frac{\sigma_g^2}{B} .
+$$
+
+The 0.7 in the first row could have been predicted too. At the best point, the residual is almost entirely the noise of 0.35, and the gradient of one house with respect to $b$ is $-2r_i$, so its standard deviation is about $2\times0.35=0.7$.
+
+Halving the gradient noise costs 4 times as much data per step. For the same data, 4 small steps usually get further than one step with half the noise.
 
 ## Decaying the learning rate
 
-The noise makes the parameters wander around the minimum, and how far they wander scales with the step length. A common fix is to start with a large learning rate to move quickly, then shrink it so the parameters settle toward the end. I tried a simple schedule
+The noise makes the parameters wander around the minimum. How far? Look at $b$ alone, with offset $\delta$ from its best value. The data is standardized, so each step shrinks the offset by a factor of $1-2\eta$, and then the gradient noise $\xi$ pushes it away a little:
+
+$$
+\delta\leftarrow(1-2\eta)\,\delta-\eta\,\xi .
+$$
+
+After enough steps the two effects balance out and the variance $v$ of $\delta$ stops changing. The noise in a new step is independent of the old offset, so the variances add:
+
+$$
+v=(1-2\eta)^2v+\eta^2\sigma_g^2
+\quad\Longrightarrow\quad
+v=\frac{\eta\,\sigma_g^2}{4(1-\eta)}\approx\frac{\eta\,\sigma_g^2}{4}.
+$$
+
+The variance is proportional to $\eta$. With $\eta=0.01$ and $\sigma_g\approx0.7$, $v$ is about 0.0012. The slope $w$ wanders by about the same amount, and the excess MSE is the sum of the two variances, about 0.0025. Keep that number for the comparison below.
+
+With a fixed learning rate this noise floor never goes away, however many epochs we add. A common fix is to start with a large learning rate to move quickly, then shrink it so the parameters settle toward the end. I tried a simple schedule
 
 $$
 \eta_t = \frac{\eta_0}{1 + t / k},
@@ -169,7 +208,7 @@ k = None: mean excess MSE after 3 epochs = 2.3e-03
 k = 2000: mean excess MSE after 3 epochs = 7.0e-05
 ```
 
-"Excess MSE" is how far the MSE still sits above the best value, 0.1230. I ran each setting 10 times with different shuffles and averaged, because SGD gives a slightly different result on every run. With the decaying learning rate, the excess is about 30 times smaller. After 3 epochs, or 30,000 steps, the learning rate has dropped from 0.01 to about 0.0006.
+"Excess MSE" is how far the MSE still sits above the best value, 0.1230. I ran each setting 10 times with different shuffles and averaged, because SGD gives a slightly different result on every run. The first row gives 0.0023, close to the 0.0025 estimated on paper. With the decaying learning rate, the excess is about 30 times smaller. After 3 epochs, or 30,000 steps, the learning rate has dropped from 0.01 to about 0.0006.
 
 ```chart
 type: line
@@ -202,7 +241,13 @@ data: |
 caption: 'Both start at η = 0.01. With a fixed η, the MSE keeps jumping around 0.123. With a decaying η, the curve stays close to the best value.'
 ```
 
-Decaying too fast has a cost too: if the learning rate approaches zero while the parameters are still far from the minimum, the model stops halfway. So $k$ is another hyperparameter to try, just like $\eta_0$.
+Decaying too fast has a cost too: if the learning rate approaches zero while the parameters are still far from the minimum, the model stops halfway. The classic condition by Robbins and Monro (1951) covers both concerns with two sums:
+
+$$
+\sum_{t}\eta_t=\infty,\qquad \sum_{t}\eta_t^2<\infty .
+$$
+
+The first sum being infinite means the steps can cover any distance, however far away we start. The second being finite means the accumulated noise doesn't grow forever. The schedule $\eta_0/(1+t/k)$ satisfies both, because the sum of $1/t$ diverges and the sum of $1/t^2$ converges. A fixed learning rate satisfies only the first. So $k$ is another hyperparameter to try, just like $\eta_0$.
 
 ## Choosing a batch size
 

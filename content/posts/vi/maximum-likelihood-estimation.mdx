@@ -5,6 +5,7 @@ slug: maximum-likelihood-estimation
 lang: vi
 type: guide
 date: 2026-09-19
+updated: 2026-12-30
 tags: [probability, statistics, numpy, ml]
 draft: false
 series: ml-den-agent
@@ -216,9 +217,21 @@ $$
 
 Ký hiệu $\mathcal N(0,\sigma^2)$ là phân phối chuẩn có trung bình 0 và phương sai $\sigma^2$. Mình dùng đúng độ lệch chuẩn của bộ sinh dữ liệu, $\sigma=0{,}35$ tỷ đồng, cho mọi căn. Mình cũng coi diện tích là cố định. Thứ mình mô hình hóa là phân phối của giá khi đã biết diện tích.
 
-Với một đường thẳng bất kỳ, phần dư $r_i=y_i-(wx_i+b)$ chính là lượng nhiễu cần có để giải thích giá quan sát được. Mật độ của nhiễu Gauss trung bình 0 cao nhất tại 0 và giảm dần khi phần dư lớn lên về cả hai phía. Vì giá là biến liên tục, likelihood ở đây là tích các **mật độ** tính tại các quan sát.
+Với một đường thẳng bất kỳ, phần dư $r_i=y_i-(wx_i+b)$ chính là lượng nhiễu cần có để giải thích giá quan sát được. Mật độ của nhiễu Gauss trung bình 0 cao nhất tại 0 và giảm dần khi phần dư lớn lên về cả hai phía. Vì giá là biến liên tục, likelihood ở đây là tích các **mật độ** tính tại các quan sát. Giờ $n$ đếm số căn nhà:
 
-Giờ $n$ đếm số căn nhà. Cộng các log mật độ lại thì được
+$$
+L(w,b)=\prod_{i=1}^n\frac{1}{\sigma\sqrt{2\pi}}
+\exp\left(-\frac{r_i^2}{2\sigma^2}\right).
+$$
+
+Lấy log của một thừa số trước. Log của tích thành tổng, và log với $\exp$ khử nhau:
+
+$$
+\log\left[\frac{1}{\sigma\sqrt{2\pi}}\exp\left(-\frac{r_i^2}{2\sigma^2}\right)\right]
+=-\log(\sigma\sqrt{2\pi})-\frac{r_i^2}{2\sigma^2}.
+$$
+
+Cộng $n$ thừa số lại:
 
 $$
 \ell(w,b) =
@@ -227,6 +240,8 @@ $$
 $$
 
 Ở đây $\pi$ là hằng số pi. Số hạng đầu như nhau với mọi đường thẳng. Trong số hạng thứ hai, tổng bằng $n$ lần sai số bình phương trung bình (MSE). MSE càng tăng thì log-likelihood càng bị trừ nhiều. Đường thẳng có MSE nhỏ nhất ắt có log-likelihood lớn nhất.
+
+Bình phương trong MSE hóa ra nằm sẵn trong số mũ của phân phối chuẩn. Trước đây mình chọn bình phương vì nó tiện: không bù trừ dấu, đạo hàm gọn. Giờ thì có thêm một lý do, kèm theo điều kiện của nó là nhiễu có dạng Gauss.
 
 ## Kiểm tra kết quả fit theo hai cách
 
@@ -322,6 +337,66 @@ for s in [0.2, 0.35, 0.7]:
 
 Nếu mỗi căn có một mức nhiễu riêng đã biết, mỗi bình phương phần dư sẽ có hệ số nhân riêng. Một phần dư lớn ở căn được kỳ vọng rất ít nhiễu sẽ bị tính nặng hơn. Khi đó bình phương tối thiểu thông thường nói chung sẽ cho kết quả khác với phép tính có trọng số đó.
 
+Đổi hẳn dạng của phân phối thì hàm mất mát cũng đổi theo. Phân phối Laplace có mật độ tỉ lệ với $e^{-|r|/s}$, nhọn ở giữa và đuôi dày hơn Gauss. Lấy log âm rồi cộng lại thì còn $\frac1s\sum_i|r_i|$ cộng một hằng số, tức là MAE. Chọn MAE thay cho MSE, nhìn từ đây, là tin rằng thỉnh thoảng sẽ có những căn lệch rất xa.
+
+Còn nếu chưa biết $\sigma$ thì ước lượng luôn bằng đúng nguyên tắc này. Giữ nguyên đường thẳng, lấy đạo hàm của $\ell$ theo $\sigma$ rồi cho bằng 0:
+
+$$
+\frac{\partial\ell}{\partial\sigma}=-\frac n\sigma+\frac{1}{\sigma^3}\sum_i r_i^2=0
+\quad\Longrightarrow\quad
+\hat\sigma^2=\frac1n\sum_i r_i^2 .
+$$
+
+Phương sai nhiễu ước lượng được chính là MSE. Với 20 căn này, $\hat\sigma=\sqrt{0{,}0719}\approx0{,}27$, thấp hơn con số 0,35 đã dùng để sinh dữ liệu. Một phần là do 20 căn này tình cờ ít nhiễu. Phần còn lại là do đường thẳng đã được chỉnh theo chính chúng, giống chuyện chia cho $n$ hay $n-1$ ở [bài thống kê](/vi/writing/descriptive-statistics/).
+
+## Khi đã có sẵn một niềm tin
+
+MLE chỉ nghe dữ liệu. Tung 3 lần ra cả 3 ngửa thì nó kết luận đồng xu luôn ra ngửa, $\hat p=1$. Người bình thường không ai tin vậy, vì trước khi tung mình đã biết đồng xu nào cũng gần cân đối.
+
+Đưa điều biết trước đó vào bằng [định lý Bayes](/vi/writing/probability-and-bayes-rule/), lần này giả thuyết là giá trị của $p$:
+
+$$
+P(p\mid\text{data})\ \propto\ P(\text{data}\mid p)\,P(p).
+$$
+
+Dấu $\propto$ nghĩa là "tỉ lệ với". Mẫu số bị bỏ vì nó không chứa $p$, không ảnh hưởng tới chuyện $p$ nào tốt nhất. Chọn $p$ làm vế phải lớn nhất gọi là **ước lượng hậu nghiệm cực đại** (maximum a posteriori, MAP).
+
+Với đồng xu, chọn niềm tin có dạng $P(p)\propto p^{c}(1-p)^{c}$ thì rất tiện, vì nhân vào likelihood chỉ là cộng số mũ:
+
+$$
+p^{k}(1-p)^{n-k}\cdot p^{c}(1-p)^{c}=p^{\,k+c}(1-p)^{\,n-k+c}.
+$$
+
+Đây lại là likelihood của một đồng xu, với $k+c$ lần ngửa trong $n+2c$ lần tung. Đỉnh của nó mình biết rồi:
+
+$$
+\hat p_{\text{MAP}}=\frac{k+c}{n+2c}.
+$$
+
+Niềm tin trước hoạt động như $c$ lần ngửa và $c$ lần sấp mình đã tung sẵn trong đầu.
+
+```python
+c = 10
+for ngua, lan in [(3, 3), (7, 10), (700, 1000)]:
+    print(f"{ngua}/{lan}: MLE {ngua / lan:.3f}, "
+          f"MAP {(ngua + c) / (lan + 2 * c):.3f}")
+```
+
+```text
+3/3: MLE 1.000, MAP 0.565
+7/10: MLE 0.700, MAP 0.567
+700/1000: MLE 0.700, MAP 0.696
+```
+
+Ít dữ liệu thì niềm tin kéo kết quả về 0,5. Có 1.000 lần tung thì nó gần như hết tiếng nói. Cùng ý tưởng này sẽ quay lại hai lần ở chương II: cộng 1 vào số đếm trong Naive Bayes, và phạt trọng số lớn trong Ridge.
+
 ## Giới hạn
 
-Mình coi mức nhiễu là cố định và không đặt tiên nghiệm nào lên các hệ số. Ước lượng **hậu nghiệm cực đại** (maximum a posteriori, MAP) cộng log của một [tiên nghiệm](/vi/writing/probability-and-bayes-rule/) vào log-likelihood trước khi tìm cực đại. Một tiên nghiệm Gauss tâm 0 trên các trọng số sinh ra đúng số hạng phạt bình phương mà mình sẽ dùng trong Ridge regression ở chương II. Bài về hàm mất mát cross-entropy ở chương đó sẽ bắt đầu từ các quan sát Bernoulli và lấy log-likelihood âm cho một bộ phân loại.
+Cả MLE lẫn MAP đều trả về một con số duy nhất, không nói mình nên chắc về nó đến đâu. Và mọi kết quả ở đây chỉ tốt bằng mô hình xác suất đã chọn: nếu nhiễu thật không giống Gauss, đường bình phương tối thiểu vẫn tính được, chỉ là lý lẽ "dễ xảy ra nhất" không còn đứng sau nó nữa.
+
+Bài về hàm mất mát cross-entropy ở chương đó sẽ bắt đầu từ các quan sát Bernoulli và lấy log-likelihood âm cho một bộ phân loại.
+
+## Đọc thêm
+
+- [Mathematics for Machine Learning](https://mml-book.github.io/) của Deisenroth, Faisal và Ong, chương 8 và 9 đi từ MLE, MAP tới hồi quy tuyến tính.
+- [Bài MLE và MAP](https://machinelearningcoban.com/2017/07/17/mlemap/) trên Machine Learning cơ bản, có thêm ví dụ với nhiều phân phối khác.

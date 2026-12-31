@@ -5,6 +5,7 @@ slug: logistic-regression
 lang: en
 type: guide
 date: 2026-10-03
+updated: 2026-12-30
 tags: [ml, classification, numpy]
 draft: false
 series: ml-den-agent
@@ -82,11 +83,21 @@ The 35 m² house gets −0.19 and the 115 m² house gets 1.09. Neither can be re
 
 ## Bending the line
 
-**Logistic regression** keeps the score $z = w^\top x + b$ and passes it through the **sigmoid** function:
+I'd like to keep the easiest part of a linear model to understand, the score $z = w^\top x + b$. The trouble is that $z$ can be any number, while a probability is confined between 0 and 1. We need something to connect the two.
+
+Start from the probability side. Instead of $p$, look at the **odds** $p/(1-p)$, the chance of happening against the chance of not happening. $p=0.8$ means odds of 4 to 1. Odds run from 0 to infinity, so the upper bound is gone. A log removes the lower bound as well: $\log\frac{p}{1-p}$ takes every value from minus infinity to plus infinity, equals 0 at $p=0.5$, and flips its sign when the two classes swap roles. That's a quantity we can sensibly set equal to a linear function:
 
 $$
-\sigma(z) = \frac{1}{1 + e^{-z}} .
+\log\frac{p}{1-p}=z=w^\top x+b .
 $$
+
+Now solve for $p$. Exponentiating both sides gives $p=e^z(1-p)$. Rearranging gives $p(1+e^z)=e^z$, so
+
+$$
+p=\frac{e^z}{1+e^z}=\frac{1}{1+e^{-z}}=\sigma(z).
+$$
+
+The function $\sigma$ is called the **sigmoid**, and the model is called **logistic regression**.
 
 ```python
 def sigmoid(z):
@@ -138,17 +149,43 @@ data: |
 caption: 'Figure 1. Near 0, a small change in the score moves the probability a lot. At the two ends it barely moves.'
 ```
 
-Solving the formula for $z$ gives $z = \log \frac{p}{1-p}$. The ratio $p/(1-p)$ is the **odds**: $p = 0.8$ means odds of 4 to 1. So the model assumes that the log of the odds is a linear function of area and age. This keeps every weight readable, and I'll come back to that after training.
+Two properties of the sigmoid will be useful in the next section. First, it's symmetric: $1-\sigma(z)=\frac{e^{-z}}{1+e^{-z}}=\frac{1}{1+e^{z}}=\sigma(-z)$. Second, its derivative can be written in terms of itself:
+
+$$
+\sigma'(z)=\frac{e^{-z}}{(1+e^{-z})^2}
+=\frac{1}{1+e^{-z}}\cdot\frac{e^{-z}}{1+e^{-z}}
+=\sigma(z)\bigl(1-\sigma(z)\bigr).
+$$
+
+The slope is steepest at $z=0$, where it equals $1/4$. Toward both ends it's close to 0.
+
+Keep in mind where the model's assumption lies: the log of the odds is a linear function of area and age. This keeps every weight readable, and I'll come back to that after training.
 
 ## The loss, and a familiar gradient
 
-Each label is a coin flip with its own probability $p_i$. The likelihood of the label $y_i$ is $p_i$ when $y_i = 1$ and $1 - p_i$ when $y_i = 0$. Taking the negative log and averaging, as in the [likelihood post](/en/writing/maximum-likelihood-estimation/), gives the **log loss**:
+Each label is a coin flip with its own probability $p_i$. The likelihood of the label $y_i$ is $p_i$ when $y_i = 1$ and $1 - p_i$ when $y_i = 0$, or $p_i^{y_i}(1-p_i)^{1-y_i}$ in one expression. Multiplying over all $n$ houses, taking the negative log and averaging, as in the [likelihood post](/en/writing/maximum-likelihood-estimation/), gives the **log loss**:
 
 $$
 L = -\frac{1}{n}\sum_i \bigl[y_i \log p_i + (1 - y_i)\log(1 - p_i)\bigr] .
 $$
 
-The next post takes this formula apart. Here I need its derivative, which is surprisingly short. For one house, the derivative of the loss with respect to $z$ is $p - y$, so for the whole dataset:
+The next post takes this formula apart. Here I need its derivative. Differentiating right away produces a pile of fractions, so I simplify first. By definition $\log\frac{p}{1-p}=z$, which means $\log p=z+\log(1-p)$. Put that into the loss of one house:
+
+$$
+\begin{aligned}
+\ell&=-y\,\bigl[z+\log(1-p)\bigr]-(1-y)\log(1-p)\\
+&=-yz-\log(1-p)\\
+&=-yz+\log(1+e^z).
+\end{aligned}
+$$
+
+The last line uses $1-p=1/(1+e^z)$. Now the derivative with respect to $z$ takes a single step:
+
+$$
+\frac{d\ell}{dz}=-y+\frac{e^z}{1+e^z}=p-y .
+$$
+
+Prediction minus label, with nothing left over. The score $z=w^\top x+b$ has derivative $x_j$ with respect to $w_j$, so by the chain rule $\partial\ell/\partial w_j=(p-y)\,x_j$. Average over the $n$ houses and collect the columns:
 
 $$
 \nabla L = \frac{1}{n} X^\top (p - y) .
@@ -180,7 +217,15 @@ True
 True
 ```
 
-It matches at two arbitrary points. The log loss is convex in $\theta$, so there are no side valleys to get stuck in, and following the gradient is enough.
+It matches at two arbitrary points.
+
+In linear regression, setting the gradient to zero gave a formula. That doesn't work here, because $\theta$ sits inside the sigmoid, so we have to go step by step. Luckily there are no traps on the way. Differentiate once more: $p_i-y_i$ has derivative $p_i(1-p_i)$ with respect to $z_i$, so the Hessian is $H=\frac1n\sum_ip_i(1-p_i)\,x_ix_i^\top$. The curvature along any direction $v$ is
+
+$$
+v^\top Hv=\frac1n\sum_ip_i(1-p_i)\,(x_i^\top v)^2\ \ge\ 0 .
+$$
+
+A function that never curves downward in any direction is convex, with no side valleys to get stuck in. Following the gradient with a moderate learning rate is enough.
 
 ```python
 theta = np.zeros(3)
@@ -239,9 +284,9 @@ a brand-new house reaches 0.5 at 68.4 m²
 1 more m² multiplies the odds by 1.24
 ```
 
-The signs are what I'd expect: large houses tend to go over budget, old ones less so. The 1.24 comes from $e^{0.213}$, because adding to the log of the odds means multiplying the odds. It shouldn't be read as "the probability goes up by 24%". Starting from 0.5, one more square meter brings the probability to about 0.55. Starting from 0.98, it hardly moves.
+The signs are what I'd expect: large houses tend to go over budget, old ones less so. The 1.24 comes from $e^{0.213}$, because adding to the log of the odds means multiplying the odds. It shouldn't be read as "the probability goes up by 24%". Starting from 0.5, one more square meter brings the probability to about 0.55. Starting from 0.98, it hardly moves. There's a shortcut for this: the sigmoid is never steeper than $1/4$, so a weight divided by 4 gives the largest possible rise in probability, here $0.213/4\approx0.053$.
 
-The houses with a probability of exactly 0.5 are the ones where $z = 0$, which is a straight line in the plane of area and age. That line is the **decision boundary**.
+The houses with a probability of exactly 0.5 are the ones where $w^\top x+b = 0$, which is a straight line in the plane of area and age. That line is the **decision boundary**. The vector $w$ is perpendicular to it, because moving along the boundary by $v$ doesn't change the score, so $w\cdot v=0$. The sigmoid curves but the boundary stays straight, since every probability level corresponds to one fixed value of $z$.
 
 <Visual id="boundary" />
 
@@ -302,7 +347,7 @@ z =  0: log loss 0.69, slope -0.5000; MSE 0.25, slope -0.2500
 z =  4: log loss 0.02, slope -0.0180; MSE 0.00, slope -0.0006
 ```
 
-At $z = -8$ the log loss has a slope close to 1 in size, while MSE is down to 0.0007. The derivative of MSE carries an extra factor of $p(1-p)$, which is almost 0 once the sigmoid saturates. The gradient nearly switches off exactly where the model needs the most correction.
+At $z = -8$ the log loss has a slope close to 1 in size, while MSE is down to 0.0007. By the chain rule, the derivative of $(p-y)^2$ with respect to $z$ is $2(p-y)\,p(1-p)$. The factor $p(1-p)$ at the end is the derivative of the sigmoid, and it's almost 0 once the sigmoid saturates. The gradient nearly switches off exactly where the model needs the most correction.
 
 ```chart
 type: line
@@ -365,7 +410,7 @@ MSE      step  100: correct 24%
 MSE      step 1000: correct 63%
 ```
 
-With the same learning rate, log loss gets out within 100 steps. MSE is still only 63% correct after 1,000.
+With the same learning rate, log loss gets out within 100 steps. MSE is still only 63% correct after 1,000. Putting MSE on top of a sigmoid also loses convexity, so in principle it can get stuck along the way.
 
 ## Limits
 
@@ -397,3 +442,7 @@ with a Ridge penalty: [ 3.5 -0.7] [-1.]
 The weights keep growing. Once a line separates the two groups perfectly, doubling every weight pushes the probabilities closer to 0 or 1 and lowers the loss again, so there is nowhere to stop. A small penalty fixes it, which is why scikit-learn has one on by default.
 
 The next post returns to log loss: why it's a log, how the same formula comes out of entropy, and what happens when the machine rounds a probability to exactly 1.
+
+## Further reading
+
+- [An Introduction to Statistical Learning](https://www.statlearning.com/), chapter 4, on logistic regression and a few other classifiers.

@@ -7,6 +7,7 @@ slug: designing-tools
 lang: vi
 type: guide
 date: 2026-12-20
+updated: 2026-12-31
 tags:
   - ai-agent
   - llm
@@ -136,6 +137,14 @@ Trừ một dòng, các số này gần như không phân biệt được với 
 
 Dòng còn lại thì rõ. Gom hết vào một công cụ, agent từ 14 lượt đúng còn 5.
 
+"Rõ" ở đây kiểm được bằng phép thử Fisher. Giả sử hai bộ công cụ ngang nhau. Cả thảy có 19 lượt đúng trên 36, vậy chia ngẫu nhiên chúng vào hai nhóm 18 thì xác suất nhóm đầu được đúng $a$ lượt là
+
+$$
+P(a)=\frac{\binom{18}{a}\binom{18}{19-a}}{\binom{36}{19}} .
+$$
+
+Cộng mọi cách chia lệch từ 14 với 5 trở lên thì được $p\approx0{,}007$. Làm tương tự với 14 và 12 thì $p\approx0{,}71$, tức là chuyện thường. Mình thử năm thay đổi cùng lúc nên cũng dễ gặp một cái may, và ngưỡng nên siết lại còn $0{,}05/5=0{,}01$. Dòng một công cụ vẫn qua.
+
 ## Vì sao một công cụ lại tệ đến vậy?
 
 Có hai kiểu hỏng. Kiểu thứ nhất là quên `print`. Đây là một lượt của việc 500 căn nhà:
@@ -184,6 +193,8 @@ doc_code("overfitting-train-…: Overfitting: chia dữ liệu…")
 ```
 
 Tên đúng nằm ngay trong câu báo lỗi. Nhưng câu cuối cùng lại bảo dùng `tim_bai`, nên agent làm y như vậy, nhận về một dòng có cả tên lẫn tựa bài, và lại chép nguyên dòng. Mình viết câu đó để giúp nó, và nó đã nghe lời mình.
+
+Riêng con số 7 so với 3 trên mười lượt thì phép thử Fisher chỉ cho $p\approx0{,}18$, chưa đủ để kết luận. Sáu lượt đi cùng một vòng, với cùng một nguyên nhân đọc được trong nhật ký, nói nhiều hơn con số đó.
 
 Cách chữa là bớt nói đi. Bản cuối trong bảng không báo lỗi gì cả: `doc_code` tự cắt phần tựa bài thừa rồi trả về code. Không còn lượt nào kẹt. Điểm lên 5 trên 10 chứ không lên hơn, vì qua được chỗ này thì gặp chỗ hỏng kế tiếp. Code trong bài in ra `200 căn: ['0.13', '0.135', '0.141']` mà không ghi số nào là của bậc nào, và ba lượt đã lấy nhầm số bên cạnh. Dòng `print` ấy cũng là của mình.
 
@@ -247,3 +258,7 @@ Những chỗ vấp ở đây cũng là của riêng mô hình này. Thứ chắ
 Muốn thử công cụ của riêng bạn thì sửa `cong_cu_moi.py` trong [notebook của bài](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/vi/8-4.ipynb) rồi chạy lại sáu việc.
 
 [Bài sau](/vi/writing/agent-planning/) giữ nguyên công cụ và đổi cách làm: có kế hoạch, không có kế hoạch, và có người kiểm lại.
+
+## Đọc thêm
+
+- [Writing Effective Tools for AI Agents](https://www.anthropic.com/engineering/writing-tools-for-agents) trên blog của Anthropic, cũng đi từ việc đọc nhật ký.

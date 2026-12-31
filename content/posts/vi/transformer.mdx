@@ -7,6 +7,7 @@ slug: transformer
 lang: vi
 type: guide
 date: 2026-11-23
+updated: 2026-12-31
 tags:
   - llm
   - nlp
@@ -38,7 +39,14 @@ Năm 2017, một nhóm ở Google viết bài báo tên là *Attention Is All Yo
 
 ## Nhiều đầu
 
-Một lớp [attention](/vi/writing/attention/) chỉ có một kiểu nhìn. Nhưng để đoán chữ tiếp theo có khi cần nhìn cùng lúc chữ ngay trước, đầu tiếng, và tiếng cuối của câu trên. **Multi-head attention** cắt vector ra thành nhiều phần nhỏ, cho mỗi phần chạy attention riêng, rồi ghép kết quả lại.
+Một lớp [attention](/vi/writing/attention/) chỉ có một kiểu nhìn. Nhưng để đoán chữ tiếp theo có khi cần nhìn cùng lúc chữ ngay trước, đầu tiếng, và tiếng cuối của câu trên. **Multi-head attention** cắt vector ra thành nhiều phần nhỏ, cho mỗi phần chạy attention riêng, rồi ghép kết quả lại. Với $h$ đầu, mỗi đầu có ba ma trận riêng cỡ $d\times\frac dh$:
+
+$$
+H_i=\text{Attention}(XW_Q^{(i)},\,XW_K^{(i)},\,XW_V^{(i)}),\qquad
+\text{MultiHead}(X)=[H_1,\dots,H_h]\,W_O .
+$$
+
+Ma trận $W_O$ cỡ $d\times d$ trộn kết quả của các đầu lại với nhau. Nhiều đầu mà không tốn thêm: mỗi đầu chỉ làm việc trên $\frac dh$ chiều, nên tổng số tham số và số phép tính vẫn như một đầu $d$ chiều.
 
 ```python title="transformer.py"
 import torch
@@ -83,7 +91,16 @@ class Khoi(nn.Module):
         return x + self.drop(self.mlp(self.ln2(x)))
 ```
 
-Cả hai phần đều được bọc trong cùng một khuôn: chuẩn hóa bằng [LayerNorm](/vi/writing/batch-and-layer-normalization/), tính, rồi cộng vào [đường tắt](/vi/writing/residual-connections/). Mỗi khối chỉ thêm vào chứ không thay thế, nên có thể xếp chồng rất nhiều khối.
+Cả hai phần đều được bọc trong cùng một khuôn: chuẩn hóa bằng [LayerNorm](/vi/writing/batch-and-layer-normalization/), tính, rồi cộng vào [đường tắt](/vi/writing/residual-connections/). Mỗi khối chỉ thêm vào chứ không thay thế, nên có thể xếp chồng rất nhiều khối. Viết gọn thì một khối là
+
+$$
+\begin{aligned}
+X'&=X+\text{MultiHead}(\text{LN}(X)),\\
+X''&=X'+\text{MLP}(\text{LN}(X')),\qquad \text{MLP}(x)=\text{GELU}(xW_1+b_1)\,W_2+b_2 .
+\end{aligned}
+$$
+
+GELU là $z\,\Phi(z)$, với $\Phi$ là hàm phân phối của phân phối chuẩn. Nó giống ReLU nhưng trơn ở quanh 0. Bài báo gốc đặt LayerNorm sau dấu cộng. Đặt trước như ở đây thì đường tắt chạy suốt từ đầu tới cuối mà không bị gì chen vào, và mạng sâu train ổn định hơn.
 
 <Visual id="cau-truc" />
 
@@ -129,6 +146,8 @@ một khối: attention 16,640, MLP 33,088, LayerNorm 256
 cả mạng: 170,559
 ```
 
+Các con số này đếm tay được. Attention có bốn ma trận $d\times d$ kèm độ lệch, $4(d^2+d)=16{.}640$. MLP đi từ $d$ lên $4d$ rồi về $d$, $8d^2+5d=33{.}088$. Mỗi LayerNorm có $\gamma$ và $\beta$, hai cái là $4d=256$.
+
 Phần MLP nhiều tham số gấp đôi attention. Ở các mô hình lớn cũng vậy, phần lớn trọng số nằm trong MLP.
 
 ## Vì sao phải cộng vị trí?
@@ -155,6 +174,35 @@ bỏ vị trí, hai câu cho cùng kết quả: True
 ```
 
 Bỏ vị trí thì hai câu là một.
+
+Bảng vị trí học được như ở đây có một nhược điểm: nó chỉ có $N$ hàng, không biết gì về vị trí thứ $N+1$. Nhiều mô hình hiện nay dùng **RoPE**. Thay vì cộng, nó xoay. Chia $q$ và $k$ thành từng cặp hai số, và ở vị trí $m$ thì xoay mỗi cặp một góc $m\theta$. Gọi $R_\alpha$ là ma trận xoay góc $\alpha$. Vì $R_\alpha^\top R_\beta=R_{\beta-\alpha}$, tích vô hướng giữa chữ ở vị trí $m$ và chữ ở vị trí $n$ là
+
+$$
+(R_{m\theta}\,q)^\top(R_{n\theta}\,k)=q^\top R_{(n-m)\theta}\,k .
+$$
+
+Chỉ còn khoảng cách $n-m$, vị trí tuyệt đối biến mất:
+
+```python
+def xoay(v, m, goc=0.3):
+    a = torch.tensor(m * goc)
+    R = torch.stack([torch.stack([a.cos(), -a.sin()]),
+                     torch.stack([a.sin(), a.cos()])])
+    return R @ v
+
+q, k = torch.tensor([1.0, 2.0]), torch.tensor([0.5, -1.0])
+for i, j in [(3, 7), (13, 17), (3, 8)]:
+    diem = xoay(q, i) @ xoay(k, j)
+    print(f"vị trí {i:2d} và {j:2d}: {diem:.3f}")
+```
+
+```text
+vị trí  3 và  7: 1.321
+vị trí 13 và 17: 1.321
+vị trí  3 và  8: 1.889
+```
+
+Hai cặp đầu cách nhau 4 nên có cùng điểm. Mỗi cặp số dùng một góc $\theta$ khác nhau, có cặp xoay nhanh để phân biệt các chữ gần, có cặp xoay chậm cho những khoảng cách xa.
 
 ## Tháo từng bộ phận
 
@@ -240,3 +288,10 @@ Còn bỏ LayerNorm thì kết quả lại nhỉnh hơn một chút. Mạng ba k
 Mỗi bản chỉ chạy 500 bước và chạy một lần, nên chênh lệch cỡ 0,3 thì đừng tin quá. Các mô hình hiện nay cũng đã thay nhiều chi tiết: vị trí thường được đưa vào bằng cách xoay vector (RoPE), LayerNorm được thay bằng RMSNorm. Khung thì vẫn là hình ở trên.
 
 Bộ phận đã đủ. [Bài sau](/vi/writing/tiny-gpt/) dùng đúng lớp `GPT` này, train lâu hơn, và bắt nó làm thơ lục bát.
+
+## Đọc thêm
+
+- [Attention Is All You Need](https://arxiv.org/abs/1706.03762) của Vaswani và các đồng tác giả (2017).
+- [The Illustrated Transformer](https://jalammar.github.io/illustrated-transformer/) của Jay Alammar, vẽ từng bước với cả bản dịch máy có hai nửa.
+- [The Annotated Transformer](https://nlp.seas.harvard.edu/annotated-transformer/), bài báo gốc kèm code PyTorch theo từng đoạn.
+- [On Layer Normalization in the Transformer Architecture](https://arxiv.org/abs/2002.04745), về chuyện đặt LayerNorm trước hay sau, và [bài báo RoPE](https://arxiv.org/abs/2104.09864).

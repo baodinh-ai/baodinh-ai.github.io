@@ -5,6 +5,7 @@ slug: shap
 lang: en
 type: guide
 date: 2026-10-22
+updated: 2026-12-31
 tags: [ml, interpretability, ensemble]
 draft: false
 series: ml-den-agent
@@ -99,6 +100,25 @@ If income is revealed first, the prediction goes from 2.026 to 2.219, so income 
 
 In 1953 Lloyd Shapley solved the problem of dividing a payout within a group by averaging over every order. Three columns have 6 orders.
 
+For the income column this can be done by hand, using only the table just printed:
+
+| Already known | Orders | Credit for income |
+| --- | --- | --- |
+| nothing | 2 | 2.219 − 2.026 = 0.193 |
+| AveOccup | 1 | 1.736 − 1.698 = 0.038 |
+| HouseAge | 1 | 2.301 − 2.043 = 0.258 |
+| both other columns | 2 | 1.724 − 1.674 = 0.050 |
+
+The middle column counts how many of the 6 orders fall into that case. The average is $(2\times0.193+0.038+0.258+2\times0.050)/6\approx0.130$.
+
+The same counting works for $d$ columns. Let $S$ be the set of columns known before column $j$. There are $|S|!$ ways to arrange the columns in $S$ in front and $(d-|S|-1)!$ ways to arrange the ones behind, out of $d!$ orders in total. The contribution of column $j$ is
+
+$$
+\phi_j=\sum_{S\,\not\ni\,j}\frac{|S|!\,(d-|S|-1)!}{d!}\,\bigl[v(S\cup\{j\})-v(S)\bigr].
+$$
+
+Now the computer goes through all 6 orders:
+
 ```python
 from itertools import permutations
 
@@ -122,7 +142,28 @@ HouseAge +0.011
 total 2.026 -0.302 = 1.724
 ```
 
-This block's income pushes the value up by 0.130. Its crowded households, 4.18 people each, pull it down by 0.444. Adding all three to the base gives exactly what the model predicted. This property of adding up with nothing left over is why people choose Shapley's way of dividing.
+This block's income pushes the value up by 0.130. Its crowded households, 4.18 people each, pull it down by 0.444. Adding all three to the base gives exactly what the model predicted.
+
+That they add up with nothing left over isn't luck. Within any single order, the credits are differences that follow one another, $v(\{1\})-v(\varnothing)$, then $v(\{1,2\})-v(\{1\})$, and so on. Add them and the middle terms cancel, leaving the last value minus the first: the prediction minus the base. It holds for every order, so it holds for the average.
+
+Shapley proved that this is the **only** way of dividing that satisfies four reasonable requirements:
+
+- The shares add up to exactly the amount being divided.
+- Two columns with the same effect in every situation get equal shares.
+- A column that never changes the prediction gets 0.
+- If the model is the sum of two smaller models, each column's share is the sum of its shares in the two.
+
+The last one is very useful here. Boosting is a sum of many trees, so it's enough to explain each tree and add up the results.
+
+### What about a linear model?
+
+Let $f(x)=b+\sum_jw_jx_j$. A known column contributes $w_jx_j$, and an unknown one contributes $w_j\bar x_j$, where $\bar x_j$ is the background mean. Revealing column $j$ always changes the prediction by
+
+$$
+\phi_j=w_j\,(x_j-\bar x_j),
+$$
+
+no matter which other columns are known, because the other terms don't change. So the SHAP value in a linear model is the weight times the distance from the mean. The order starts to matter only when columns interact, like income and household size above.
 
 ```python
 import shap
@@ -140,7 +181,7 @@ The `shap` library gives the same three numbers.
 
 ## From six orders to hundreds of trees
 
-12 columns have more than 479 million orders. Luckily, for trees there is an algorithm called **TreeSHAP** that gets the exact answer by walking down the branches, without trying every order. XGBoost has it built in as `pred_contribs=True`.
+12 columns have more than 479 million orders. Luckily, for trees there is an algorithm called **TreeSHAP** that gets the exact answer by walking down the branches, without trying every order. A tree of depth 6 asks at most 6 questions on the way to any leaf, so only the subsets of the columns on that path matter. On its way down, TreeSHAP keeps track of how many subsets of each size still follow the branch. The cost is about $TLD^2$ operations per row, for $T$ trees with $L$ leaves each and depth $D$. XGBoost has it built in as `pred_contribs=True`.
 
 ```python title="shap_adult.py"
 from sklearn.datasets import fetch_openml
@@ -289,3 +330,9 @@ The most important thing to remember is that SHAP explains the model, and the wo
 The result also depends on the baseline. Compared with 100 other blocks, the three numbers at the start of this post would change. An explanation should always say what it is comparing with.
 
 Chapter III ends here. It went from one question about years of school to a few hundred trees, and back to asking why for each person. So far, every dataset has come with the answers to learn from. The next chapter takes the answers away and begins by gathering similar points into groups.
+
+## Further reading
+
+- [The chapter on Shapley values](https://christophm.github.io/interpretable-ml-book/shapley.html) in Interpretable Machine Learning by Christoph Molnar, with a careful discussion of common misreadings.
+- [A Unified Approach to Interpreting Model Predictions](https://arxiv.org/abs/1705.07874) by Lundberg and Lee (2017), the paper that named SHAP.
+- [Consistent Individualized Feature Attribution for Tree Ensembles](https://arxiv.org/abs/1802.03888), the TreeSHAP paper.

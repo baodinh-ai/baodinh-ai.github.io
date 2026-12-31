@@ -5,6 +5,7 @@ slug: random-forests
 lang: en
 type: guide
 date: 2026-10-15
+updated: 2026-12-30
 tags: [ml, ensemble, evaluation]
 draft: false
 series: ml-den-agent
@@ -66,7 +67,17 @@ for name, trees in [
 
 With bagging, all 200 trees open with income. Swapping a few blocks through the bootstrap isn't enough to change that. When a tree sees only 3 columns, more than half of them have to start with something else, and the questions after that branch off differently too.
 
+The 79 could almost have been predicted. Drawing 3 of 8 columns includes income with probability $3/8$, so on average $200\times3/8=75$ trees get the chance to ask about it first. Whenever a tree sees income, it takes it.
+
 The columns are drawn again at every branch, not once per tree. Every tree gets to use income eventually, just not always first.
+
+Written as steps, with $n$ rows, $d$ columns and $m\le d$:
+
+1. Draw a bootstrap sample of $n$ rows.
+2. Grow a tree. At each node, draw $m$ columns at random, find the best cut among them, split, and continue until the leaves are small enough.
+3. Repeat $B$ times. For regression, average the $B$ predictions. For classification, average the $B$ sets of probabilities and pick the highest class.
+
+Setting $m=d$ gives back bagging.
 
 ## Trading good trees for a good forest
 
@@ -99,6 +110,16 @@ for k, (own, shared, whole) in results.items():
 ```
 
 With fewer columns, each tree gets worse, because sometimes the best question isn't available. The shared error drops as well, and with 200 trees it's the only part that still matters. The lowest error is at 3 columns: 0.324, against 0.355 for bagging. With a single column, each tree is almost asking at random, and the shared part rises again.
+
+It's clearer when the shared part is split into a product, $c=\frac cv\times v$. The ratio $c/v$ says how alike the trees' errors are, and $v$ says how wrong each tree is.
+
+| Columns | $c/v$ | $v$ | $c$ |
+| --- | --- | --- | --- |
+| 8 | 0.47 | 0.757 | 0.353 |
+| 3 | 0.41 | 0.780 | 0.322 |
+| 1 | 0.36 | 1.051 | 0.381 |
+
+The ratio falls steadily with fewer columns. Going from 8 to 3, each tree gets only 3% worse while the similarity drops by 11%, which is a good trade. At 1 column each tree is 39% worse, and that's too expensive.
 
 ```chart
 type: line
@@ -141,7 +162,7 @@ OOB also ranks 3 columns above 8, the same order as on the test set. One thing t
 
 ## Not much to tune
 
-Random forests are popular partly because they work well out of the box. More trees are always at least as good, they cost time and don't cause overfitting. For the number of columns, try a few values with OOB. As for the size of the leaves:
+Random forests are popular partly because they work well out of the box. More trees only cost time and don't cause overfitting: in $c+(v-c)/B$, a larger $B$ just pulls the second term toward 0. For the number of columns, try a few values with OOB. As for the size of the leaves:
 
 ```python
 for leaf in [1, 5, 20, 100]:
@@ -163,7 +184,13 @@ In a single tree, a minimum leaf size guards against memorizing. In a forest the
 
 ## Which column matters?
 
-One tree can be read, 200 can't, so people often print `feature_importances_`. It adds up how much each column reduced the impurity on the training set. To see how far it can be trusted, I add a column of random numbers to the Adult data.
+One tree can be read, 200 can't, so people often print `feature_importances_`. It adds up how much each column reduced the impurity on the training set. For column $j$, go through every node $t$ that asks about it:
+
+$$
+\text{Imp}(j)=\frac1B\sum_{\text{trees}}\ \sum_{t:\,\text{col}(t)=j}\frac{n_t}{n}\,\Delta_t ,
+$$
+
+where $n_t$ is the number of rows passing through the node and $\Delta_t$ is the drop in Gini from the [decision tree post](/en/writing/decision-trees/). scikit-learn then divides by the total so that the columns add up to 1. To see how far it can be trusted, I add a column of random numbers to the Adult data.
 
 ```python
 from sklearn.datasets import fetch_openml
@@ -203,7 +230,15 @@ The most important column is the random number. The model is still 85.8% correct
 
 The reason lies in the fully grown trees. Deep down, each branch holds only a few people, and the tree looks for a cut that separates them. The random column has nearly 49,000 distinct values, so there is always a convenient cut, while the sex column has exactly one. It gets credit for helping the tree memorize.
 
-There's another way to measure. Take the trained model, shuffle one column of the test set, and see how far accuracy falls. If the model really needs the column, shuffling it does damage. This is **permutation importance**.
+Picture a node with 10 people left. The random column offers 9 different cuts and the sex column at most one. The best of 9 lucky tries usually looks better than a single try, and every time that wins, the random column earns another $\frac{n_t}{n}\Delta_t$. There are a great many nodes like that in 200 trees. $\Delta_t$ is never negative either, so a useless column can only gain credit and never lose it.
+
+There's another way to measure. Take the trained model, shuffle one column of the test set, and see how far accuracy falls. If the model really needs the column, shuffling it does damage. This is **permutation importance**. With $s$ for the score before shuffling and $s_{r,j}$ for the score after shuffling column $j$ for the $r$th time,
+
+$$
+\text{PI}(j)=s-\frac1R\sum_{r=1}^{R}s_{r,j}.
+$$
+
+Shuffling keeps the distribution of the column and only cuts its ties to the label and to the other columns. This number can be negative, and a useless column will hover around 0.
 
 ```python
 from sklearn.inspection import permutation_importance
@@ -238,3 +273,9 @@ Shuffling has a weakness of its own. Two columns that carry nearly the same info
 A forest is still an average of values it has seen, so it can't extrapolate any more than a single tree can. It's also heavy: 200 trees with over a thousand leaves each have to stay in memory, and every prediction walks through all of them.
 
 And a random forest still grows its trees independently. Tree number 200 has no idea where the first 199 went wrong. The next post goes the other way, with very weak trees where each new one is shown exactly what the earlier ones got wrong.
+
+## Further reading
+
+- [Random Forests](https://link.springer.com/article/10.1023/A:1010933404324) by Leo Breiman (2001), the original paper.
+- [Beware Default Random Forest Importances](https://explained.ai/rf-importance/) by Terence Parr and coauthors, a closer look at the random-column trap above.
+- The [permutation importance documentation](https://scikit-learn.org/stable/modules/permutation_importance.html) in scikit-learn, with an example of correlated columns.

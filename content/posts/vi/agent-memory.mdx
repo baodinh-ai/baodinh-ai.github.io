@@ -7,6 +7,7 @@ slug: agent-memory
 lang: vi
 type: guide
 date: 2026-12-23
+updated: 2026-12-31
 tags:
   - ai-agent
   - llm
@@ -80,6 +81,8 @@ w
 ```
 
 Đoạn code chạy lại này mình viết sai ở lần đầu. Nó tìm con số của ghi chú trong tất cả những gì chương trình in ra, có làm tròn, nên ba trong năm con số sai được cho qua vì ở đâu đó trên trang có một số `0` hoặc `1`. Giờ nó dùng `khong_nguon` của [bài đánh giá](/vi/writing/evaluating-agents/).
+
+Lỗi này dễ gặp hơn mình tưởng. Nếu một số bất kỳ trên trang tình cờ khớp với số sai với xác suất $q$, thì trang có $m$ số để lọt với xác suất $1-(1-q)^m$. Chỉ cần $q=2\%$ và $m=40$ là đã 55%.
 
 Mình làm vậy với năm bài khác nhau, mỗi bài ba lượt, thêm một nhóm có ghi chú đúng để so.
 
@@ -165,7 +168,7 @@ chạy lại       15       1       12           14
 
 Cột "số thật" tụt xuống ở cả ba dòng. Với ghi chú không được chạy lại trước, giờ có 6 trên 30 lượt trả lời bằng số sai, lúc nãy là 3. Mười lăm lượt mỗi dòng thì chưa đủ để nói chắc là câu dặn làm nó dễ bị lừa hơn, nhưng đọc nhật ký thì thấy rõ cách nó bị lừa: chạy đúng một chương trình, lấy số mới từ đó, số cũ chép từ ghi chú.
 
-Mình chạy lại cả thí nghiệm với đề tiếng Anh, cùng mô hình, và ở đó thì không còn gì phải ngờ: từ 5 trên 30 lượt sai thành 20 trên 30, chỉ vì thêm một câu dặn mà ai cũng có thể viết.
+Mình chạy lại cả thí nghiệm với đề tiếng Anh, cùng mô hình, và ở đó thì không còn gì phải ngờ: từ 5 trên 30 lượt sai thành 20 trên 30, chỉ vì thêm một câu dặn mà ai cũng có thể viết. Theo phép thử Fisher ở [bài về thiết kế công cụ](/vi/writing/designing-tools/), từ 3 lên 6 cho $p\approx0{,}47$, còn từ 5 lên 20 cho $p\approx0{,}0002$.
 
 Vài lượt không chép ghi chú mà lấy nhầm một số khác trong bản in, như "từ 10000 thành 154". 10000 là số bước tối đa.
 
@@ -252,3 +255,8 @@ Năm con số, mỗi kiểu ghi chú mười lăm lượt, và đều là số c
 Phần thu gọn hội thoại chỉ thử một câu dặn, bốn lượt mỗi cách. Prompt xin tóm tắt cũng do mình viết và không nhắc gì tới lời dặn. Bảo nó chép lại lời dặn thì chắc sẽ khá hơn, dù chắc hơn cả là để những câu như vậy ở lời hệ thống, chỗ không bao giờ bị cắt.
 
 [Notebook của bài](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/vi/8-6.ipynb) có cả hai phần, ghi chú sai và thu gọn hội thoại.
+
+## Đọc thêm
+
+- [MemGPT](https://arxiv.org/abs/2310.08560) của Packer và các đồng tác giả (2023), coi hội thoại như RAM và ghi chú như ổ đĩa.
+- [Effective Context Engineering for AI Agents](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) trên blog của Anthropic, về thu gọn hội thoại và ghi chú.

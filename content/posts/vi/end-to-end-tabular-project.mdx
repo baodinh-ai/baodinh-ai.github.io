@@ -7,6 +7,7 @@ slug: end-to-end-tabular-project
 lang: vi
 type: guide
 date: 2026-10-28
+updated: 2026-12-31
 tags:
   - ml
   - classification
@@ -175,6 +176,34 @@ chỉ biết tỉ lệ của tháng: 0.783
 
 0,783, trong khi mô hình đầy đủ được 0,80. Chia ngẫu nhiên thì tháng nào cũng có mặt ở cả tập train lẫn tập test, nên mô hình chỉ cần nhận ra tháng, qua cột `month` và các chỉ số kinh tế. Lúc dùng thật thì điều đó chẳng giúp gì: mọi người trong danh sách tháng này đều đang ở cùng một tháng.
 
+Nhìn lại định nghĩa AUC ở [bài metric](/vi/writing/classification-metrics/) thì thấy rõ hơn. AUC là tỉ lệ các cặp (một người đồng ý, một người từ chối) mà mô hình xếp đúng. Chia các cặp thành hai loại, cùng tháng và khác tháng. Gọi $w$ là phần cặp cùng tháng:
+
+$$
+\text{AUC}=w\,\text{AUC}_{\text{same}}+(1-w)\,\text{AUC}_{\text{diff}} .
+$$
+
+Lúc dùng thật, chỉ loại đầu tiên tồn tại.
+
+```python
+p = boosting.fit(truoc_goi.iloc[a], y[a])
+p = p.predict_proba(truoc_goi.iloc[b])[:, 1]
+co, khong = y[b] == 1, y[b] == 0
+hon = p[co][:, None] - p[khong]
+dung = (hon > 0) + 0.5 * (hon == 0)
+cung = thang[b][co][:, None] == thang[b][khong]
+print(f"cặp cùng tháng: {cung.mean():.1%}, "
+      f"xếp đúng {dung[cung].mean():.3f}")
+print(f"cặp khác tháng: {(~cung).mean():.1%}, "
+      f"xếp đúng {dung[~cung].mean():.3f}")
+```
+
+```text
+cặp cùng tháng: 6.6%, xếp đúng 0.609
+cặp khác tháng: 93.4%, xếp đúng 0.816
+```
+
+Hơn 93% số cặp là khác tháng, và mô hình ghi điểm ở đó. Trong cùng một tháng, nó chỉ xếp đúng 61% số cặp, hơn tung đồng xu không nhiều.
+
 ## Chấm giống như lúc dùng
 
 Mình đổi cách chấm. Đứng ở đầu mỗi tháng của năm 2009, train trên tất cả các tháng trước đó, rồi xếp danh sách của tháng này. AUC tính riêng trong từng tháng rồi lấy trung bình. Con số thứ hai sát với công việc hơn: trong 20% đầu mỗi danh sách, bao nhiêu người đồng ý. Năm 2010 cất đi, chưa đụng tới.
@@ -334,6 +363,17 @@ caption: 'Hình 2. Mô hình học từ những tháng ít người đồng ý, 
 
 Nếu đặt ngưỡng cố định, có tháng gần như không gọi ai. Nhưng thứ tự trong danh sách thì không cần xác suất đúng, và số cuộc gọi vốn đã bị giới hạn bởi số nhân viên. Vậy cứ gọi từ trên xuống cho tới khi hết người gọi.
 
+[Công thức Bayes](/vi/writing/probability-and-bayes-rule/) cho thấy khi nào hai chuyện này tách rời được. Viết dưới dạng tỉ lệ cược rồi lấy log:
+
+$$
+\underbrace{\log\frac{P(\text{yes}\mid x)}{P(\text{no}\mid x)}}_{\text{logit}}
+=\log\frac{P(x\mid\text{yes})}{P(x\mid\text{no})}+\log\frac{P(\text{yes})}{P(\text{no})} .
+$$
+
+Số hạng cuối là tỉ lệ đồng ý chung, giống nhau cho mọi người trong tháng. Nếu chỉ có nó thay đổi thì logit của cả danh sách cùng dịch một đoạn: xác suất sai hết mà thứ tự không đổi. Ở đây số hạng đầu chắc cũng thay đổi ít nhiều, nhưng tỉ lệ chung thì nhảy từ vài phần trăm lên gần một nửa.
+
+Dưới đây $q$ là phần danh sách được gọi. Trong $n$ người, số người đồng ý gặp được là $qn$ nhân với tỉ lệ đồng ý trong nhóm được gọi, còn tổng số người sẽ đồng ý là $n$ nhân với tỉ lệ chung. Chia cho nhau thì $n$ mất đi, nên phần gặp được là $q$ nhân với tỉ số của hai tỉ lệ đó.
+
 ```python
 for phan in [0.1, 0.2, 0.3, 0.5, 1]:
     dau = cham_tung_thang(p, nam_2009, phan)[1]
@@ -350,7 +390,7 @@ gọi  50%: đồng ý 23.4%, gặp được 60% người sẽ đồng ý
 gọi 100%: đồng ý 19.5%, gặp được 100% người sẽ đồng ý
 ```
 
-Với một phần năm số cuộc gọi, tổng đài gặp được 30% số người sẽ đồng ý, thay vì 20% nếu gọi đại.
+Với một phần năm số cuộc gọi, tổng đài gặp được 30% số người sẽ đồng ý, thay vì 20% nếu gọi đại. Tỉ số $29{,}6/19{,}5\approx1{,}5$ này hay được gọi là **lift**.
 
 ## Vì sao gọi người này trước?
 
@@ -422,6 +462,18 @@ Nếu phải đề xuất, mình sẽ đề xuất dùng luật một dòng ngay
 
 ## Giới hạn
 
-Bộ dữ liệu chỉ có những người đã được gọi, và ngân hàng không gọi ngẫu nhiên. Khó hơn nữa, mô hình tìm người sẽ đồng ý, trong khi thứ ngân hàng cần là người đồng ý *nhờ* cuộc gọi. Khách cũ có thể tự ra quầy gửi tiếp. Muốn biết thì phải chừa ngẫu nhiên một nhóm không gọi rồi so sánh, và không mô hình nào trên dữ liệu này thay được thí nghiệm đó.
+Bộ dữ liệu chỉ có những người đã được gọi, và ngân hàng không gọi ngẫu nhiên. Khó hơn nữa, mô hình tìm người sẽ đồng ý, trong khi thứ ngân hàng cần là người đồng ý *nhờ* cuộc gọi. Khách cũ có thể tự ra quầy gửi tiếp. Mô hình ước lượng số đầu tiên trong hiệu sau, còn ngân hàng cần cả hiệu:
+
+$$
+P(\text{yes}\mid x,\ \text{call})-P(\text{yes}\mid x,\ \text{no call}).
+$$
+
+Số thứ hai không có trong dữ liệu, vì ai trong đó cũng đã được gọi. Muốn biết thì phải chừa ngẫu nhiên một nhóm không gọi rồi so sánh, và không mô hình nào trên dữ liệu này thay được thí nghiệm đó.
 
 Chương IV và phần machine learning cổ điển kết thúc ở đây. Trong tất cả các bài, cột nào đưa vào mô hình là do con người chọn. Với ảnh hay văn bản, không ai ngồi nghĩ ra được những cột đó. Chương V quay lại mô hình [softmax](/vi/writing/softmax-regression/), thêm một lớp ở giữa, và để mô hình tự học lấy các cột của nó.
+
+## Đọc thêm
+
+- [Trang của bộ dữ liệu](https://archive.ics.uci.edu/dataset/222/bank+marketing) tại UCI, có mô tả từng cột và lời dặn về `duration`.
+- [Common pitfalls](https://scikit-learn.org/stable/common_pitfalls.html) trong tài liệu scikit-learn, về rò rỉ dữ liệu và cách dùng pipeline để tránh.
+- [Tài liệu về hiệu chỉnh xác suất](https://scikit-learn.org/stable/modules/calibration.html), dành cho lúc bạn cần chính con số xác suất chứ không chỉ thứ tự.

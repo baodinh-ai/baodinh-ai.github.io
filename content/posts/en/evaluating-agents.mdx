@@ -5,6 +5,7 @@ slug: evaluating-agents
 lang: en
 type: guide
 date: 2026-12-18
+updated: 2026-12-31
 tags: [ai-agent, evaluation, llm]
 draft: false
 series: ml-den-agent
@@ -163,6 +164,16 @@ From 29 to 32, and nobody touched anything. Even the seeds are the same. The onl
 
 With the Vietnamese tasks it moved the other way, from 29 down to 26, and nine runs changed their result. If I had edited one word of the prompt in between, I would have believed that the word was worth three runs.
 
+The size of this jump can be estimated. Treat each run of task $t$ as a coin toss that comes out right with probability $p_t$. The total over three runs of twelve tasks has variance
+
+$$
+\operatorname{Var}=\sum_{t=1}^{12}3\,p_t(1-p_t).
+$$
+
+A task that is always right or always wrong contributes 0, and only the ones in between make the score move. The two sets together give six runs per task for estimating $p_t$, and the variance comes to about 2.3, a standard deviation of 1.5 runs. The difference between two independent sets has twice the variance, so its standard deviation is about 2.1. To believe a change at the 95% level, I'd need a gap of four or five runs.
+
+That holds for these same twelve tasks. For a claim about what share of tasks in general the agent can do, the sample is only twelve, and running each one more often doesn't make it any larger.
+
 So for the rest of the chapter, a difference of three runs in 36 counts as nothing seen yet.
 
 ## Larger and smaller models
@@ -199,3 +210,9 @@ I wrote these twelve tasks, about my own code, and all of them end in a few numb
 The [notebook for this post](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/en/8-3.ipynb) reruns all thirty-six on Colab.
 
 The tasks and the grader are in [`tasks.py`](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/en/tasks.py). The [next post](/en/writing/designing-tools/) uses them to see what better tools are worth.
+
+## Further reading
+
+- [Adding Error Bars to Evals](https://arxiv.org/abs/2411.00640) by Evan Miller, on computing the error when questions come in groups.
+- [τ-bench](https://arxiv.org/abs/2406.12045), a benchmark that asks how many tasks an agent gets right $k$ times in a row.
+- [SWE-bench](https://arxiv.org/abs/2310.06770), where models fix real GitHub issues and tests do the grading.

@@ -7,6 +7,7 @@ slug: softmax-regression
 lang: vi
 type: guide
 date: 2026-10-06
+updated: 2026-12-30
 tags:
   - ml
   - classification
@@ -62,11 +63,33 @@ Với hai lớp, một điểm số là đủ. Với mười lớp, mình cho m�
 
 ## Từ mười điểm số thành mười xác suất
 
-**Softmax** lấy mũ từng điểm để ra số dương, rồi chia cho tổng để cộng lại bằng 1:
+Mười điểm số $z_1,\dots,z_{10}$ là số bất kỳ, có âm có dương. Mình cần biến chúng thành mười xác suất. Ít nhất phải có ba điều: số nào cũng dương, cộng lại bằng 1, và điểm cao hơn thì xác suất cao hơn.
+
+Ý đầu tiên là chia mỗi điểm cho tổng, $z_k/\sum_jz_j$. Gặp điểm âm là hỏng ngay. Vậy phải đưa điểm qua một hàm luôn dương và đồng biến trước đã. Hàm như thế thì nhiều, sao lại chọn $e^z$?
+
+Quay lại logistic regression. Ở đó, thứ tuyến tính theo đầu vào là log của tỉ lệ cược giữa hai lớp. Mình giữ nguyên giả định này cho từng cặp lớp: so lớp $k$ với lớp $j$ thì log tỉ lệ cược bằng hiệu hai điểm số,
+
+$$
+\log\frac{p_k}{p_j}=z_k-z_j
+\quad\Longrightarrow\quad
+p_k=p_j\,e^{z_k-z_j}.
+$$
+
+Giữ $j$ cố định rồi cộng theo mọi $k$. Vế trái là tổng mọi xác suất, bằng 1:
+
+$$
+1=\sum_kp_k=p_j\,e^{-z_j}\sum_ke^{z_k}
+\quad\Longrightarrow\quad
+p_j=\frac{e^{z_j}}{\sum_ke^{z_k}} .
+$$
+
+Chỉ từ hai điều "log tỉ lệ cược là hiệu điểm số" và "tổng bằng 1" mà công thức ra duy nhất một dạng. Đó là **softmax**:
 
 $$
 \text{softmax}(z)_k = \frac{e^{z_k}}{\sum_j e^{z_j}} .
 $$
+
+Cả ba điều đòi hỏi lúc đầu đều có sẵn: hàm mũ luôn dương và đồng biến, còn mẫu số lo phần tổng. Tính tay với ba điểm $2$, $1$, $-1$: lấy mũ được $7{,}389$, $2{,}718$ và $0{,}368$, tổng là $10{,}475$. Chia ra được $0{,}705$, $0{,}259$ và $0{,}035$.
 
 ```python
 def softmax(z):
@@ -101,15 +124,59 @@ print(softmax(diem + 1000).round(3))
 [0.705 0.259 0.035]
 ```
 
-## Loss và gradient
+## Hàm mất mát
 
-Nhãn là số 7 thì phân phối one-hot có số 1 ở vị trí thứ 7. Theo [bài trước](/vi/writing/cross-entropy-loss/), cross-entropy chỉ còn $-\log$ của xác suất mà mô hình dành cho nhãn thật. Đạo hàm theo các điểm số vẫn là "xác suất trừ nhãn", bây giờ là một hàng mười số:
+Mỗi ảnh có đúng một nhãn, nên nhãn có [phân phối categorical](/vi/writing/probability-distributions/). Viết nhãn thành vector one-hot $y$, số 7 thì có số 1 ở vị trí của lớp 7, còn lại là 0. Xác suất mô hình dành cho nhãn đã thấy là $\prod_kp_k^{y_k}$. Lấy log âm thì được cross-entropy của [bài trước](/vi/writing/cross-entropy-loss/):
 
 $$
-\nabla_W L = \frac{1}{n} X^\top (P - Y),
+\ell=-\sum_ky_k\log p_k .
 $$
 
-trong đó $P$ là ma trận xác suất và $Y$ là ma trận one-hot, cùng cỡ $n \times 10$.
+Vì chỉ một $y_k$ bằng 1, tổng này thật ra chỉ có một số hạng: $-\log$ của xác suất dành cho nhãn thật.
+
+## Gradient, tính từng bước
+
+Đây là đoạn nhiều ký hiệu nhất bài. Cách đi thẳng là lấy đạo hàm của softmax trước, nhưng mỗi $p_k$ phụ thuộc vào cả mười điểm nên sẽ ra một ma trận đạo hàm $10\times10$. Lấy log trước rồi mới đạo hàm thì đỡ hẳn. Từ công thức softmax:
+
+$$
+\log p_k=z_k-\log\sum_je^{z_j}.
+$$
+
+Phân số biến mất, chỉ còn một hiệu. Thay vào loss, và nhớ rằng $\sum_ky_k=1$:
+
+$$
+\ell=-\sum_ky_kz_k+\Bigl(\sum_ky_k\Bigr)\log\sum_je^{z_j}
+=-\sum_ky_kz_k+\log\sum_je^{z_j}.
+$$
+
+**Bước 1: đạo hàm theo một điểm số $z_k$.** Số hạng đầu cho $-y_k$. Số hạng sau là log của một tổng, trong đó chỉ có $e^{z_k}$ chứa $z_k$:
+
+$$
+\frac{\partial}{\partial z_k}\log\sum_je^{z_j}=\frac{e^{z_k}}{\sum_je^{z_j}}=p_k .
+$$
+
+Đó lại chính là softmax. Vậy
+
+$$
+\frac{\partial\ell}{\partial z_k}=p_k-y_k .
+$$
+
+Xác suất trừ nhãn, y như trường hợp hai lớp. Thử với ví dụ tính tay lúc nãy, giả sử nhãn thật là lớp thứ hai. Loss là $-\log0{,}259\approx1{,}35$, và ba đạo hàm là $0{,}705$, $-0{,}741$, $0{,}035$. Đi ngược dấu đạo hàm thì điểm của lớp thứ hai được nâng lên, hai lớp kia bị hạ xuống, lớp nào đang chiếm nhiều xác suất thì bị hạ nhiều. Ba số cộng lại bằng 0 (nếu không làm tròn), vì $\sum_kp_k=\sum_ky_k=1$.
+
+**Bước 2: từ điểm số về trọng số.** Trọng số $W_{dk}$ nối điểm ảnh $d$ với lớp $k$. Nó chỉ có mặt trong $z_k=\sum_dx_dW_{dk}+b_k$, và được nhân với $x_d$:
+
+$$
+\frac{\partial\ell}{\partial W_{dk}}=x_d\,(p_k-y_k),\qquad
+\frac{\partial\ell}{\partial b_k}=p_k-y_k .
+$$
+
+**Bước 3: gộp cả tập dữ liệu.** Xếp xác suất của $n$ ảnh thành ma trận $P$, nhãn one-hot thành $Y$, cả hai cỡ $n\times10$. Lấy trung bình của $X_{id}(P_{ik}-Y_{ik})$ theo $i$ thì đúng là phần tử hàng $d$, cột $k$ của một phép nhân ma trận:
+
+$$
+\nabla_WL=\frac1nX^\top(P-Y).
+$$
+
+Kiểm tra shape cho chắc: $X^\top$ cỡ $64\times n$, $P-Y$ cỡ $n\times10$, tích cỡ $64\times10$, bằng cỡ của $W$.
 
 ```python
 def loss(W, b, X, y):
@@ -139,6 +206,26 @@ for i, k in [(20, 3), (43, 8)]:  # thử hai trọng số bất kỳ
 ```
 
 Cột trái là gradient từ công thức, cột phải là tính số. Khớp đến chữ số thứ tám.
+
+### Có cần lo thung lũng phụ không?
+
+Không. Đạo hàm của $p_k$ theo $z_j$ là $p_k(1-p_k)$ khi $j=k$ và $-p_kp_j$ khi $j\ne k$. Đó cũng là đạo hàm bậc hai của loss theo điểm số. Độ cong theo một hướng $v$ bất kỳ trong không gian điểm số vì vậy là
+
+$$
+\sum_kp_kv_k^2-\Bigl(\sum_kp_kv_k\Bigr)^2 .
+$$
+
+Nhìn kỹ thì đây là $E[v^2]-E[v]^2$, phương sai của $v$ khi bốc lớp theo xác suất $p$. Phương sai không âm, nên loss lồi theo điểm số. Điểm số tuyến tính theo $W$ và $b$, nên loss cũng lồi theo chúng.
+
+### Sao không lấy bình phương sai số?
+
+Cộng $(p_k-y_k)^2$ lại cũng ra một hàm mất mát, và làm tương tự thì đạo hàm theo $z_k$ là
+
+$$
+2p_k\Bigl[(p_k-y_k)-\sum_jp_j(p_j-y_j)\Bigr].
+$$
+
+Thừa số $p_k$ đứng ngoài là chỗ gây chuyện. Khi mô hình sai mà rất tự tin, nhãn thật có $p_k\approx0$, đạo hàm của nó cũng gần 0. Lớp đang bị đoán nhầm có $p\approx1$, và phần trong ngoặc của nó cũng gần $1-1=0$. Sai nặng nhất mà lại gần như không được sửa. Với cross-entropy, $\log$ khử mất thừa số đó.
 
 ## Huấn luyện
 
@@ -235,6 +322,16 @@ số 8 đoán thành 1 với p = 0.67, nhãn thật được 0.07
 
 Nhìn bốn ảnh này mình cũng phải đoán. Độ phân giải 8 × 8 làm mất những nét nhỏ, như khoảng hở giữa hai vòng của số 6 và số 8.
 
+## Đường biên giữa hai chữ số
+
+Softmax cong, vậy vùng của mỗi chữ số có cong không? Mô hình phân vân giữa lớp $j$ và lớp $k$ khi $p_j=p_k$, tức $z_j=z_k$:
+
+$$
+(w_j-w_k)^\top x+(b_j-b_k)=0 .
+$$
+
+Vẫn là phương trình của một mặt phẳng, chỉ khác là trong không gian 64 chiều. Vùng thuộc về lớp $k$ là chỗ $z_k$ thắng cả chín điểm kia, nên nó là phần chung của chín nửa không gian, với các mặt phẳng làm vách. Mô hình này vì thế vẫn được xếp vào nhóm tuyến tính. Muốn vách cong thì phải tạo thêm đặc trưng, hoặc chồng thêm lớp như mạng nơ-ron.
+
 ## Mười mô hình có hay không thì sao?
 
 Có một cách khác: train mười logistic regression riêng, mỗi cái trả lời "có phải số $k$ không", rồi chọn cái có xác suất cao nhất. Cách này gọi là one-vs-rest.
@@ -267,6 +364,12 @@ tổng 10 xác suất: từ 0.14 đến 1.92
 
 ## Hai lớp thì quay về sigmoid
 
+Với hai lớp, chia cả tử lẫn mẫu của softmax cho $e^{z_1}$:
+
+$$
+p_1=\frac{e^{z_1}}{e^{z_1}+e^{z_2}}=\frac{1}{1+e^{-(z_1-z_2)}}=\sigma(z_1-z_2).
+$$
+
 ```python
 z = np.array([1.3, -0.4])
 print(softmax(z)[0].round(4), sigmoid(z[0] - z[1]).round(4))
@@ -298,7 +401,7 @@ T = 2   : [0.547 0.331 0.122]
 T = 10  : [0.378 0.342 0.28 ]
 ```
 
-$T$ nhỏ thì điểm cao nhất lấn át, $T$ lớn thì các xác suất san đều ra. Thứ tự không đổi, nên độ chính xác cũng không đổi. Đây chính là thanh "temperature" khi dùng các mô hình ngôn ngữ: chúng tính điểm cho từng từ tiếp theo có thể có, qua softmax, rồi bốc ngẫu nhiên theo xác suất. Mình sẽ gặp lại nó ở những chương sau.
+$T$ nhỏ thì điểm cao nhất lấn át, $T$ lớn thì các xác suất san đều ra. Nhìn tỉ số giữa hai lớp là thấy vì sao: $p_k/p_j=e^{(z_k-z_j)/T}$. Khi $T\to0$, số mũ tiến ra vô cùng và lớp điểm cao nhất nhận hết xác suất. Khi $T\to\infty$, số mũ về 0, mọi tỉ số về 1. Thứ tự không đổi, nên độ chính xác cũng không đổi. Đây chính là thanh "temperature" khi dùng các mô hình ngôn ngữ: chúng tính điểm cho từng từ tiếp theo có thể có, qua softmax, rồi bốc ngẫu nhiên theo xác suất. Mình sẽ gặp lại nó ở những chương sau.
 
 ## Giới hạn
 
@@ -323,3 +426,8 @@ dịch xuống 1 điểm: 50.1%
 Từ 98,0% xuống 44,1%. Mỗi trọng số gắn với một vị trí cố định, nên với mô hình này số 3 dịch sang phải là một hình khác hẳn. Nó chưa hề có khái niệm "nét cong ở nửa trên". Chương về mạng tích chập sẽ xử lý đúng chuyện này.
 
 Con số 98% cũng giấu đi việc chữ số nào hay bị nhầm và nhầm thành gì. Ở đây mười chữ số có số lượng gần bằng nhau nên còn đỡ. Khi một lớp hiếm hơn hẳn, độ chính xác có thể rất cao mà mô hình chẳng làm được việc gì, và bài sau bắt đầu từ một trường hợp như vậy.
+
+## Đọc thêm
+
+- [Bài softmax regression](https://machinelearningcoban.com/2017/02/17/softmax/) trên Machine Learning cơ bản, cũng lấy log trước khi đạo hàm.
+- [Ghi chú về bộ phân loại tuyến tính](https://cs231n.github.io/linear-classify/) của khóa CS231n, có so softmax với SVM.

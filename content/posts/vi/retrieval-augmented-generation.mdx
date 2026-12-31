@@ -7,6 +7,7 @@ slug: retrieval-augmented-generation
 lang: vi
 type: guide
 date: 2026-12-12
+updated: 2026-12-31
 tags:
   - llm
   - retrieval
@@ -152,6 +153,14 @@ for k in (1, 3, 5, 10):
 
 Đưa ba đoạn là vừa. Một đoạn thì đôi khi lấy trật. Tới năm rồi mười đoạn, đáp án vẫn nằm trong đó ở 23 câu, vậy mà số câu đúng tụt xuống 15 rồi 14. Lấy câu về phần trăm token mà BERT che đi: đưa ba đoạn thì nó trả lời 15%, đưa năm đoạn thì nó bảo không có. Với một mô hình nhỏ, mỗi đoạn thừa là một chỗ để lạc.
 
+Có thể tách con số cuối thành hai phần. Gọi $R$ là việc tìm thấy đoạn đúng:
+
+$$
+P(\text{right})=P(R)\,P(\text{right}\mid R)+P(\bar R)\,P(\text{right}\mid\bar R).
+$$
+
+Phần sau coi như bằng 0, vì không đọc gì thì mô hình không đúng câu nào. Vậy với ba đoạn, $P(R)=\frac{23}{24}$ và tỉ lệ đọc đúng khi có đoạn đúng là $\frac{19}{23}\approx83\%$. Với mười đoạn, $P(R)$ y nguyên còn tỉ lệ đọc đúng chỉ là $\frac{14}{23}\approx61\%$. Thêm đoạn chỉ có lợi khi phần đầu tăng nhiều hơn phần sau giảm.
+
 Cột cuối làm mình yên tâm nhất. Câu nào blog không có, nó đều nói không có, đủ cả 6 câu. Nhờ một câu dặn trong `DAN` và mấy đoạn chẳng liên quan, nó không bịa nữa. Mặt trái là nó cũng hay nói vậy khi đáp án đang ở ngay trước mắt.
 
 ## Rơi ở đâu?
@@ -184,3 +193,8 @@ Tách ra đo như vậy mất đúng vài dòng code. Không làm thì rất d�
 Mô hình cũng không ghi nó lấy câu trả lời từ đoạn nào. Khi dùng thật, mình sẽ hiện luôn các đoạn đã đưa để người đọc tự kiểm tra.
 
 RAG cho mô hình đọc blog mỗi lần được hỏi. Cũng có thể bắt nó học thuộc blog bằng LoRA. [Bài sau](/vi/writing/fine-tuning-or-retrieval/) làm cả hai trên cùng 24 câu này.
+
+## Đọc thêm
+
+- [Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks](https://arxiv.org/abs/2005.11401) của Lewis và các đồng tác giả (2020), nơi có cái tên RAG.
+- [Lost in the Middle](https://arxiv.org/abs/2307.03172) của Liu và các đồng tác giả (2023), về việc mô hình đọc sót những gì nằm giữa một đoạn dài.

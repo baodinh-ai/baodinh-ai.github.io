@@ -5,6 +5,7 @@ slug: batch-and-layer-normalization
 lang: en
 type: note
 date: 2026-11-06
+updated: 2026-12-31
 tags: [deep-learning, statistics]
 draft: false
 series: ml-den-agent
@@ -31,6 +32,17 @@ visuals:
 ---
 
 Good initialization lets a signal pass through ten layers without fading or blowing up, but only at [the start](/en/writing/vanishing-gradients-and-initialization/). **Batch normalization** does that at every step. After each linear layer, it brings every unit to mean 0 and standard deviation 1, measured on the batch of images being processed.
+
+Let $z_1,\dots,z_B$ be the values of one unit on the $B$ images in the batch. BatchNorm computes
+
+$$
+\mu=\frac1B\sum_iz_i,\qquad
+s^2=\frac1B\sum_i(z_i-\mu)^2,\qquad
+\hat z_i=\frac{z_i-\mu}{\sqrt{s^2+\epsilon}},\qquad
+\gamma\,\hat z_i+\beta .
+$$
+
+Every unit has its own $\mu$, $s$, $\gamma$ and $\beta$. The tiny $\epsilon$ avoids dividing by 0.
 
 ```python title="normalization.py"
 import torch
@@ -133,7 +145,29 @@ std 0.5   : without 10.0%, BatchNorm 80.8%
 
 <Visual id="through-ten-layers" />
 
-Without normalization, only the middle value learns. With BatchNorm all three are above 80%, because any layer that stretches or shrinks the values gets pulled back. The learning rate is also easier to choose:
+Without normalization, only the middle value learns. With BatchNorm all three are above 80%, because any layer that stretches or shrinks the values gets pulled back.
+
+More precisely, multiplying all the weights of a layer by some $a>0$ multiplies $z$, $\mu$ and $s$ by $a$, and the division removes it:
+
+$$
+\frac{az_i-a\mu}{a\,s}=\frac{z_i-\mu}{s}.
+$$
+
+The output doesn't change, so the starting size of the weights hardly matters anymore. The bias $b$ of the linear layer is also wiped out when $\mu$ is subtracted. That's why people often write `nn.Linear(..., bias=False)` before a BatchNorm and leave that job to $\beta$.
+
+```python
+Z = 5 + 3 * torch.randn(64, 4)
+base = BatchNorm(4)(Z)
+print(torch.allclose(BatchNorm(4)(100 * Z), base, atol=1e-5))
+print(torch.allclose(BatchNorm(4)(Z + 7), base, atol=1e-5))
+```
+
+```text
+True
+True
+```
+
+The same property gives the network a brake. If the output stays the same when the weights get $a$ times longer, the gradient with respect to the weights has to get $a$ times smaller. A learning rate that is too large makes the weights longer, and longer weights make the next steps shorter. So the learning rate is easier to choose as well:
 
 ```python
 for lr in [0.01, 0.05, 0.2, 1.0]:
@@ -153,7 +187,7 @@ At 0.2 the plain network has broken down completely, while the one with BatchNor
 
 ## Don't forget eval()
 
-During training, the result for one image depends on the other images in the batch, because they all contribute to the mean. In actual use that can't work, since there may be only one image. So BatchNorm keeps a running average on the side, and `m.eval()` tells it to switch to that.
+During training, the result for one image depends on the other images in the batch, because they all contribute to the mean. In actual use that can't work, since there may be only one image. So BatchNorm keeps a running average on the side, and `m.eval()` tells it to switch to that. At every step $\bar\mu\leftarrow0.9\,\bar\mu+0.1\,\mu$, the same kind of fading average as in [Adam](/en/writing/momentum-and-adam/).
 
 ```python
 m = build(BatchNorm, 0.1414)
@@ -178,9 +212,16 @@ eval forgotten, 128 at a time: 82.8%
 
 Forgetting `eval()` raises no error. Scoring in batches of 128 still looks fine. Then the model goes into use, two images at a time, and only 21.5% come out right.
 
+The case of two images can be done by hand. Say a unit gives the values $p>q$. Their mean is $\frac{p+q}2$ and their standard deviation $\frac{p-q}2$, so after normalizing they are always $+1$ and $-1$, whatever they were before. All a unit can still report is which image had the larger value.
+
 ## LayerNorm
 
-**Layer normalization** changes the direction. It averages over the units of one image instead of over the images for one unit.
+**Layer normalization** changes the direction. It averages over the units of one image instead of over the images for one unit. For an image with $k$ values $z_1,\dots,z_k$:
+
+$$
+\mu=\frac1k\sum_{j}z_j,\qquad s^2=\frac1k\sum_j(z_j-\mu)^2,\qquad
+\gamma_j\,\frac{z_j-\mu}{\sqrt{s^2+\epsilon}}+\beta_j .
+$$
 
 <Visual id="columns-or-rows" />
 
@@ -211,3 +252,9 @@ The second `True` is the important difference. An image gives the same result al
 Why BatchNorm helps as much as it does is still debated. The original paper argued that it keeps the input of each layer stable, while later studies suggest that most of the effect comes from a smoother loss. In practice, the thing to watch is very small batches, because the mean of a few images is noisy.
 
 The network is now much easier to train. But training well on 20,000 images doesn't mean predicting well on new ones, especially with only a thousand images to learn from. That's the subject of the [next post](/en/writing/dropout-and-weight-decay/).
+
+## Further reading
+
+- [The Batch Normalization paper](https://arxiv.org/abs/1502.03167) by Ioffe and Szegedy (2015).
+- [How Does Batch Normalization Help Optimization?](https://arxiv.org/abs/1805.11604) by Santurkar and coauthors (2018), the study arguing that the main effect is a smoother loss.
+- [The Layer Normalization paper](https://arxiv.org/abs/1607.06450) by Ba, Kiros and Hinton (2016).

@@ -7,6 +7,7 @@ slug: neural-language-models
 lang: vi
 type: guide
 date: 2026-11-18
+updated: 2026-12-31
 tags:
   - nlp
   - llm
@@ -82,7 +83,21 @@ Sau "q" luôn là "u". Sau "g" thì hay là dấu cách, vì "ng" thường kế
 
 <Visual id="chu-tiep-theo" />
 
-Bảng này đã là một **mô hình ngôn ngữ**: đưa vào phần đã viết, nhận về xác suất của chữ tiếp theo. Muốn nó viết thì bốc một chữ theo xác suất đó, nối vào, rồi lặp lại. Mình cho nó nhìn lại 1, 3 rồi 6 ký tự.
+Bảng này đã là một **mô hình ngôn ngữ**: đưa vào phần đã viết, nhận về xác suất của chữ tiếp theo.
+
+Có xác suất của từng chữ thì có luôn xác suất của cả đoạn. Theo quy tắc nhân,
+
+$$
+P(c_1c_2\dots c_T)=\prod_{t=1}^{T}P(c_t\mid c_1\dots c_{t-1}),
+$$
+
+và công thức này đúng tuyệt đối, chưa giả định gì. Giả định nằm ở chỗ rút gọn vế phải: mô hình **n-gram** cho rằng chỉ $n$ chữ gần nhất là đáng kể. Khi đó xác suất ước lượng bằng tỉ lệ đếm được,
+
+$$
+P(c\mid u)=\frac{\text{count}(uc)}{\sum_{c'}\text{count}(uc')},
+$$
+
+với $u$ là $n$ chữ đứng trước. Đây cũng là lời giải [hợp lý cực đại](/vi/writing/maximum-likelihood-estimation/), cùng lý do với việc ước lượng xác suất đồng xu bằng số lần ngửa chia số lần tung. Muốn nó viết thì bốc một chữ theo xác suất đó, nối vào, rồi lặp lại. Mình cho nó nhìn lại 1, 3 rồi 6 ký tự.
 
 ```python
 rng = np.random.default_rng(seed=0)
@@ -128,10 +143,16 @@ Nhìn một ký tự thì ra chữ không đọc nổi. Nhìn ba ký tự thì h
 Để biết mô hình nào tốt hơn, mình xem nó cho chữ đúng xác suất bao nhiêu trên 300 câu chưa đọc, rồi gộp lại thành **perplexity**, bằng $e$ mũ [cross-entropy](/vi/writing/cross-entropy-loss/):
 
 $$
-\text{perplexity} = \exp\Big(-\frac{1}{n}\sum_{i} \log p(\text{chữ}_i)\Big).
+\text{perplexity} = \exp\Big(-\frac{1}{n}\sum_{i} \log p(c_i\mid u_i)\Big).
 $$
 
-Đọc nó như sau: perplexity 8,9 nghĩa là mô hình phân vân như đang chọn đều giữa khoảng 9 chữ. Đoán trúng chắc chắn mọi lần thì được 1.
+Đọc nó như sau: perplexity 8,9 nghĩa là mô hình phân vân như đang chọn đều giữa khoảng 9 chữ. Đoán trúng chắc chắn mọi lần thì được 1. Kiểm tra lại bằng công thức: nếu lần nào chữ đúng cũng được xác suất $\frac1m$ thì trung bình của $-\log\frac1m$ là $\log m$, và $e^{\log m}=m$. Chọn đều trong 127 ký tự thì perplexity là 127.
+
+Trong code có thêm số `a`. Không có nó, một chữ chưa từng gặp sau $u$ nhận xác suất 0, log của 0 là $-\infty$ và perplexity thành vô cùng chỉ vì một chữ. Cách sửa là coi như đã thấy mỗi chữ thêm $a=0{,}1$ lần:
+
+$$
+P(c\mid u)=\frac{\text{count}(uc)+a}{\text{count}(u)+a\,|V|},\qquad |V|=127 .
+$$
 
 ```python
 def perplexity(xac_suat):
@@ -185,7 +206,7 @@ data: |
 caption: 'Hình 2. Tốt nhất là nhìn lại hai ký tự. Xa hơn thì phần lớn ngữ cảnh chưa từng gặp.'
 ```
 
-Hai ký tự là tốt nhất, sau đó tệ dần. Nhìn sáu ký tự thì 43% số lần nó rơi vào một ngữ cảnh chưa từng thấy, và cách đếm không có gì để nói về thứ chưa thấy. Nó không biết rằng "thương nh" và "thường nh" gần giống nhau. Với nó, đó là hai chuỗi khác hẳn.
+Hai ký tự là tốt nhất, sau đó tệ dần. Nhìn sáu ký tự thì 43% số lần nó rơi vào một ngữ cảnh chưa từng thấy, và cách đếm không có gì để nói về thứ chưa thấy. Có tới $127^6\approx4{,}2\cdot10^{12}$ ngữ cảnh sáu ký tự, trong khi tập học chỉ dài 94.851 ký tự. Nó không biết rằng "thương nh" và "thường nh" gần giống nhau. Với nó, đó là hai chuỗi khác hẳn.
 
 ## Để mạng đoán
 
@@ -215,7 +236,9 @@ print(sum(p.numel() for p in mang.parameters()), "tham số")
 109671 tham số
 ```
 
-`nn.Embedding` là một bảng có mỗi ký tự một hàng 24 số, giống [word embedding](/vi/writing/word-embeddings/), chỉ khác là bảng này được học cùng lúc với cả mạng.
+`nn.Embedding` là một bảng có mỗi ký tự một hàng 24 số, giống [word embedding](/vi/writing/word-embeddings/), chỉ khác là bảng này được học cùng lúc với cả mạng. Lấy hàng thứ $c$ của bảng $C$ cũng là nhân vector one-hot của $c$ với $C$, nên gradient đi qua nó như qua mọi lớp tuyến tính khác.
+
+Đếm tham số thì thấy vì sao cách này đi xa hơn được: bảng ký tự có $127\times24=3{.}048$ số, lớp đầu có $288\times256+256=73{.}984$, lớp cuối có $256\times127+127=32{.}639$. Nhìn thêm một ký tự chỉ tốn thêm $24\times256$ trọng số, còn bảng đếm thì to ra 127 lần.
 
 ```python
 toi_uu = torch.optim.AdamW(mang.parameters(), lr=3e-3,
@@ -253,7 +276,14 @@ Từ 6,6 xuống 5,63, dù nhìn lại 12 ký tự và gần như chưa ngữ c�
 
 ## Nhiệt độ
 
-Lúc viết, mình chia điểm số cho một số $T$ trước khi lấy softmax, giống [nhiệt độ ở bài softmax](/vi/writing/softmax-regression/).
+Lúc viết, mình chia điểm số cho một số $T$ trước khi lấy softmax, giống [nhiệt độ ở bài softmax](/vi/writing/softmax-regression/):
+
+$$
+p_c=\frac{e^{z_c/T}}{\sum_{c'}e^{z_{c'}/T}},\qquad
+\frac{p_a}{p_b}=e^{(z_a-z_b)/T}.
+$$
+
+Tỉ số giữa hai chữ cho thấy tác dụng của $T$. Hai chữ có điểm lệch nhau 1 thì ở $T=1$ chữ trên có xác suất gấp 2,7 lần, ở $T=0{,}3$ gấp 28 lần, ở $T=1{,}5$ chỉ còn gấp 1,9 lần.
 
 ```python
 @torch.no_grad()
@@ -297,3 +327,8 @@ Nhiệt độ thấp thì nó chỉ dám chọn những chữ chắc nhất, và
 Mạng này chưa làm được thơ. Có câu dài câu ngắn, và chẳng có vần. Nó chỉ nhìn được 12 ký tự, khoảng ba tiếng, trong khi để gieo vần đúng thì phải nhớ tới tiếng cuối của câu trước. Muốn nhìn xa gấp mười lần thì lớp đầu cũng phải to gấp mười lần.
 
 [Bài sau](/vi/writing/recurrent-neural-networks/) thử một cách khác: đọc từng chữ một và mang theo một trí nhớ.
+
+## Đọc thêm
+
+- [A Neural Probabilistic Language Model](https://www.jmlr.org/papers/v3/bengio03a.html) của Bengio và các đồng tác giả (2003), bài báo gốc của mạng ở trên.
+- [Speech and Language Processing](https://web.stanford.edu/~jurafsky/slp3/) của Jurafsky và Martin, chương về n-gram có nhiều cách làm mịn tốt hơn cách cộng 0,1.

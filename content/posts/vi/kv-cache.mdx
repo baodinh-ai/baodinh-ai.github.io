@@ -7,6 +7,7 @@ slug: kv-cache
 lang: vi
 type: note
 date: 2026-12-02
+updated: 2026-12-31
 tags:
   - llm
   - deep-learning
@@ -36,7 +37,15 @@ Viết thêm một token thì mô hình phải đọc cả đoạn đã có. Tok
 
 <Visual id="bang-attention" />
 
-Hàng thứ sáu cần query của chữ thứ sáu, cộng với key và value của cả sáu chữ. Vậy chỉ cần cất key và value của các chữ cũ.
+Hàng thứ sáu cần query của chữ thứ sáu, cộng với key và value của cả sáu chữ. Vậy chỉ cần cất key và value của các chữ cũ. Với chữ mới ở vị trí $n$:
+
+$$
+h_n=\sum_{j=1}^{n}\text{softmax}_j\!\left(\frac{q_n\cdot k_j}{\sqrt d}\right)v_j ,
+$$
+
+trong đó $k_1,\dots,k_{n-1}$ và $v_1,\dots,v_{n-1}$ lấy từ kho, chỉ có $q_n,k_n,v_n$ phải tính.
+
+Điều này đúng ở mọi khối, không riêng khối đầu. Ở khối đầu, đầu vào của chữ thứ $j$ chỉ là embedding của nó. Attention có mặt nạ nên đầu ra của chữ $j$ chỉ phụ thuộc các chữ từ 1 tới $j$, và MLP thì xử lý riêng từng chữ. Vậy đầu vào của chữ $j$ ở khối hai cũng chỉ phụ thuộc các chữ từ 1 tới $j$, rồi cứ thế lên trên. BERT không có mặt nạ nên không dùng cache kiểu này được: thêm một chữ là mọi vector đều đổi.
 
 ## Thêm cache vào Transformer
 
@@ -119,6 +128,8 @@ có cache       2.9   3.6   4.0   4.2   4.8 ms
 
 Đó là thời gian cho mỗi chữ mới. Không có cache, chữ thứ 900 chậm gấp tám lần chữ thứ 100. Có cache thì chỉ từ gần 3 lên gần 5 mili giây.
 
+Tính trên cả đoạn thì chênh còn lớn hơn. Viết $T$ chữ mà không có cache thì phải đưa qua mạng $1+2+\dots+T=\frac{T(T+1)}2$ lượt chữ, với $T=1000$ là hơn 500 nghìn. Có cache thì đúng 1.000. Phần còn tăng theo độ dài là phép nhân của $q_n$ với $n$ key trong kho, cỡ $nd$ cho mỗi khối.
+
 ```chart
 type: line
 title: Thời gian cho mỗi chữ mới
@@ -173,7 +184,13 @@ for n in (100, 400, 1600):
 
 Đây chính là hai giai đoạn lúc đầu bài. Đọc 1.600 token mất hơn năm giây vì phải tính hết một lượt. Sau đó mỗi token chỉ còn khoảng một phần mười giây.
 
-Cái giá là bộ nhớ. Qwen3-0.6B có 28 khối, mỗi khối giữ một key và một value, mỗi thứ 1.024 số, mỗi số 2 byte. Nhân lại là 115 KB cho một token. 1.600 token là 184 MB, và nếu dùng hết 40 nghìn token mà mô hình này cho phép thì cache nặng hơn 4,5 GB, gần gấp bốn lần chính mô hình. Mô hình này đã tiết kiệm rồi: 16 đầu query dùng chung 8 cặp key và value, nếu không thì con số còn gấp đôi.
+Cái giá là bộ nhớ. Qwen3-0.6B có 28 khối, mỗi khối giữ một key và một value, mỗi thứ 1.024 số, mỗi số 2 byte. Nhân lại là 115 KB cho một token:
+
+$$
+\underbrace{2}_{K,V}\times\underbrace{28}_{\text{blocks}}\times\underbrace{8\times128}_{1024}\times\underbrace{2}_{\text{bytes}}=114{.}688\ \text{bytes}.
+$$
+
+1.600 token là 184 MB, và nếu dùng hết 40 nghìn token mà mô hình này cho phép thì cache nặng hơn 4,5 GB, gần gấp bốn lần chính mô hình. Mô hình này đã tiết kiệm rồi: 16 đầu query dùng chung 8 cặp key và value, nếu không thì con số còn gấp đôi.
 
 ## Dùng lại cho câu hỏi khác
 
@@ -208,3 +225,8 @@ Từ gần năm giây còn hai phần mười giây. Các dịch vụ gọi vi�
 Thời gian đo trên máy mình, máy bạn sẽ ra số khác, nhưng hình dạng hai đường thì giống. Cache cũng không cứu được mọi thứ: chữ mới vẫn phải nhìn qua mọi chữ cũ, nên khi đoạn văn dài tới hàng chục nghìn token thì đường màu dưới cũng sẽ dốc lên, và bộ nhớ thường hết trước.
 
 Muốn bớt bộ nhớ thì có thể lưu mỗi con số bằng ít bit hơn. [Bài sau](/vi/writing/quantization/) làm vậy với trọng số.
+
+## Đọc thêm
+
+- [GQA](https://arxiv.org/abs/2305.13245) của Ainslie và các đồng tác giả (2023), cách cho nhiều đầu query dùng chung một cặp key và value.
+- [Bài báo vLLM](https://arxiv.org/abs/2309.06180), chia cache thành từng trang nhớ để phục vụ nhiều người cùng lúc.

@@ -7,6 +7,7 @@ slug: gradient-boosting
 lang: vi
 type: guide
 date: 2026-10-18
+updated: 2026-12-31
 tags:
   - ml
   - ensemble
@@ -68,6 +69,19 @@ Cây 1 tách nhà to với nhà nhỏ. Cây 2 sửa nhóm nhà rất nhỏ, vố
 
 Từng cây riêng lẻ rất kém. Không cây nào cần đúng, chỉ cần làm phần còn sai nhỏ đi một chút.
 
+### Tính tay với bốn căn
+
+Bốn căn 40, 60, 80, 100 m², giá 2, 3, 5, 6 tỷ. Trung bình là 4, nên phần dư ban đầu là $-2,-1,1,2$. Chỗ cắt tốt nhất là 70 m²: lá trái có trung bình $-1{,}5$, lá phải $+1{,}5$. Cộng nửa giá trị của lá, tức $\eta=0{,}5$, vào dự đoán:
+
+| Căn | Giá | Dự đoán đầu | Phần dư | Cây đoán | Dự đoán mới | Phần dư mới |
+| --- | --- | --- | --- | --- | --- | --- |
+| 40 m² | 2 | 4 | −2 | −1,5 | 3,25 | −1,25 |
+| 60 m² | 3 | 4 | −1 | −1,5 | 3,25 | −0,25 |
+| 80 m² | 5 | 4 | 1 | 1,5 | 4,75 | 0,25 |
+| 100 m² | 6 | 4 | 2 | 1,5 | 4,75 | 1,25 |
+
+MSE từ 2,5 còn 0,81. Vòng sau làm lại y như vậy với cột cuối cùng.
+
 ## Phần dư là gradient
 
 Lấy loss của một căn nhà là $\frac12 (y - F)^2$, với $F$ là dự đoán hiện tại. Đạo hàm theo $F$:
@@ -77,6 +91,22 @@ $$
 $$
 
 Phần dư $y - F$ chính là âm gradient. Cộng nó vào $F$ là đi ngược gradient, y như [gradient descent](/vi/writing/tu-cai-dat-gradient-descent/), chỉ khác ở thứ được cập nhật. Trước đây mình chỉnh vài trọng số. Lần này mình chỉnh thẳng dự đoán của từng căn nhà.
+
+Viết cho một hàm mất mát $\ell(y,F)$ bất kỳ thì tổng loss là $L=\sum_i\ell(y_i,F_i)$. Coi $n$ dự đoán $F_1,\dots,F_n$ như $n$ tham số. Vì $F_i$ chỉ có mặt trong đúng một số hạng, âm gradient theo nó là
+
+$$
+r_i=-\frac{\partial\ell(y_i,F_i)}{\partial F_i}.
+$$
+
+Người ta gọi $r_i$ là **phần dư giả** (pseudo-residual). Mỗi hàm mất mát cho một kiểu phần dư:
+
+| Hàm mất mát | $\ell(y,F)$ | $r$ |
+| --- | --- | --- |
+| Bình phương | $\frac12(y-F)^2$ | $y-F$ |
+| Tuyệt đối | $\lvert y-F\rvert$ | $+1$ nếu $y>F$, $-1$ nếu $y<F$ |
+| Log loss | $-yF+\log(1+e^F)$ | $y-\sigma(F)$ |
+
+Hàng giữa cho thấy vì sao loss tuyệt đối lì trước điểm lạ: lệch 1 tỷ hay 100 tỷ thì cây sau cũng chỉ thấy số 1.
 
 Nếu cộng nguyên phần dư thì sau một bước mọi dự đoán đều đúng, nhưng chẳng biết đoán gì cho căn nhà mới. Cái cây đứng giữa để lo việc đó: nó tìm một quy tắc theo diện tích xấp xỉ được phần dư, và quy tắc thì áp dụng được cho nhà chưa thấy.
 
@@ -88,6 +118,16 @@ flowchart LR
 ```
 
 Đã là gradient descent thì có tốc độ học $\eta$. Mỗi cây chỉ được cộng một phần, chẳng hạn 0,1, để chừa việc cho những cây sau.
+
+Vậy là đủ để viết cả thuật toán, cho hàm mất mát nào cũng được:
+
+1. Bắt đầu với hằng số $F_0$ tốt nhất, tức số làm $\sum_i\ell(y_i,F_0)$ nhỏ nhất. Loss bình phương thì đó là trung bình.
+2. Ở vòng $m$, tính $r_i$ tại dự đoán hiện tại.
+3. Dựng một cây hồi quy trên $(x_i,r_i)$. Cây chia dữ liệu thành các lá $R_1,R_2,\dots$
+4. Với mỗi lá, tìm số $w_j$ làm $\sum_{i\in R_j}\ell(y_i,F_i+w_j)$ nhỏ nhất.
+5. Cập nhật $F_i\leftarrow F_i+\eta\,w_j$ cho mọi $i$ trong lá $R_j$, rồi quay lại bước 2.
+
+Với loss bình phương, bước 4 cho $w_j$ bằng trung bình phần dư trong lá, là con số cây đã tính sẵn. Vì vậy code ở trên và ở dưới không cần bước này.
 
 ## Viết cho 4.000 khu nhà
 
@@ -199,6 +239,8 @@ caption: 'Hình 2. Bước nhỏ đi chậm hơn nhưng xuống thấp hơn. Bư
 
 Với $\eta = 1$, mỗi cây sửa hết những gì nó thấy, kể cả nhiễu, và lỗi bắt đầu tăng rất sớm. Với $\eta = 0{,}03$ thì 300 cây chưa đủ để tới đích. Hai số này đi cặp với nhau: giảm $\eta$ thì phải thêm cây.
 
+Cứ tưởng tượng cây nào cũng đoán trúng phần dư. Khi đó mỗi vòng phần dư còn lại $1-\eta$ lần, sau $M$ vòng còn $(1-\eta)^M\approx e^{-\eta M}$. Thứ quyết định là tích $\eta M$: 300 cây với $\eta=0{,}1$ và 1.000 cây với $\eta=0{,}03$ đi được quãng đường như nhau. Cây thật thì chỉ bắt được một phần của phần dư nên chậm hơn nhiều, nhưng tỉ lệ đánh đổi vẫn gần như vậy.
+
 Khác với random forest, ở đây thêm cây có thể gây overfit. Cách thường làm là chọn $\eta$ nhỏ, khoảng 0,05 đến 0,1, rồi theo dõi lỗi trên tập validation và dừng khi nó không giảm nữa.
 
 ## So với random forest
@@ -227,7 +269,7 @@ boosting, cây sâu 3  : test 0.270
 boosting, cây sâu 5  : test 0.257
 ```
 
-Gốc cây độ sâu 1 thua xa. Mỗi cây chỉ nhìn được một cột, cộng lại bao nhiêu cây cũng chỉ là tổng của những hàm một biến. Giá nhà lại phụ thuộc vào vĩ độ *và* kinh độ cùng lúc, nên cần cây sâu hơn để kết hợp các cột. Từ độ sâu 3, boosting vượt random forest.
+Gốc cây độ sâu 1 thua xa. Mỗi cây chỉ nhìn được một cột, cộng lại bao nhiêu cây cũng chỉ là tổng của những hàm một biến, $F(x)=F_0+f_1(x_1)+\dots+f_d(x_d)$. Giá nhà lại phụ thuộc vào vĩ độ *và* kinh độ cùng lúc, nên cần cây sâu hơn để kết hợp các cột. Từ độ sâu 3, boosting vượt random forest.
 
 Hai cách này sửa hai loại lỗi khác nhau. Random forest lấy những cây sâu, bias thấp, rồi dùng trung bình để giảm variance. Boosting bắt đầu từ những cây nông, bias cao, rồi giảm bias từng chút một.
 
@@ -235,11 +277,19 @@ Hai cách này sửa hai loại lỗi khác nhau. Random forest lấy những c�
 
 Muốn phân loại, chỉ việc thay loss. Với [log loss](/vi/writing/cross-entropy-loss/), âm gradient theo điểm số là $y - p$, vẫn là một phần dư. Cây học $y - p$, còn $F$ là logit.
 
-Chỉ có một chỗ phải sửa. Trung bình của $y - p$ ở một lá cho biết nên đi hướng nào, chưa cho biết nên đi bao xa trên thang logit. Chia thêm cho đạo hàm bậc hai $p(1-p)$ là có độ dài bước hợp lý. Giá trị $w$ của mỗi lá là
+Chỉ có một chỗ phải sửa. Trung bình của $y - p$ ở một lá cho biết nên đi hướng nào, chưa cho biết nên đi bao xa trên thang logit. Bước 4 đòi tìm $w$ làm $\sum_i\ell(y_i,F_i+w)$ nhỏ nhất, và với log loss thì không có công thức nghiệm. Khai triển Taylor tới bậc hai quanh $w=0$, dùng đạo hàm bậc nhất $p_i-y_i$ và bậc hai $p_i(1-p_i)$ đã tính ở [bài logistic regression](/vi/writing/logistic-regression/):
+
+$$
+\sum_i\ell(y_i,F_i+w)\approx\sum_i\ell(y_i,F_i)-w\sum_i(y_i-p_i)+\frac{w^2}{2}\sum_ip_i(1-p_i).
+$$
+
+Đây là một parabol theo $w$. Cho đạo hàm $-\sum_i(y_i-p_i)+w\sum_ip_i(1-p_i)$ bằng 0, giá trị của lá là
 
 $$
 w = \frac{\sum_i (y_i - p_i)}{\sum_i p_i (1 - p_i)} .
 $$
+
+Đi một bước tới đáy của parabol xấp xỉ như vậy gọi là **bước Newton**. Ví dụ một lá có 4 người, xác suất hiện tại đều là 0,5, ba người nhãn 1. Tử số là $3\times0{,}5-0{,}5=1$, mẫu số là $4\times0{,}25=1$, nên $w=1$, đưa xác suất lên $\sigma(1)\approx0{,}73$. Lời giải đúng là $\log3\approx1{,}10$, ứng với 0,75. Một bước Newton đã tới rất gần.
 
 ```python
 from sklearn.datasets import make_moons
@@ -283,3 +333,8 @@ lật 32 nhãn: test 93.4%
 Gradient boosting có nhiều nút phải vặn hơn random forest: số cây, tốc độ học, độ sâu, và chúng phụ thuộc lẫn nhau. Nó cũng phải dựng cây lần lượt. Bản mình viết còn chậm, vì ở mỗi nhánh scikit-learn phải thử từng chỗ cắt trên dữ liệu đã sắp xếp.
 
 Công thức ở lá phía trên có một chi tiết đáng để ý: nó dùng cả đạo hàm bậc hai, nhưng cây thì vẫn chọn câu hỏi bằng phương sai của phần dư, như thể không biết gì về log loss. Bài sau sửa chỗ này. XGBoost dùng đạo hàm bậc hai cho cả việc chọn câu hỏi, và thêm một khoản phạt Ridge vào từng lá.
+
+## Đọc thêm
+
+- [How to explain gradient boosting](https://explained.ai/gradient-boosting/) của Terence Parr và Jeremy Howard, đi chậm từng bước với cả loss bình phương và tuyệt đối.
+- [Greedy Function Approximation](https://projecteuclid.org/journals/annals-of-statistics/volume-29/issue-5/Greedy-function-approximation-A-gradient-boosting-machine/10.1214/aos/1013203451.full) của Jerome Friedman (2001), bài báo gốc.

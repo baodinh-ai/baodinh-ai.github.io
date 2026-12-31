@@ -5,6 +5,7 @@ slug: entropy-cross-entropy-and-kl-divergence
 lang: en
 type: guide
 date: 2026-09-21
+updated: 2026-12-30
 tags: [probability, classification, math, numpy]
 draft: false
 series: ml-den-agent
@@ -25,6 +26,8 @@ An outcome we assigned probability one carries zero information under this rule.
 
 The logarithm gives us a useful way to combine observations. For independent events with positive probabilities $a$ and $b$, the probability of both is $ab$. The information in seeing both is $-\log(ab)=-\log a-\log b$. We can add the two scores. This is the same property that let us sum [log-likelihoods](/en/writing/maximum-likelihood-estimation/).
 
+Could some other function do the job? If we require a score that's continuous, decreases as the probability increases and adds up over independent events, so that $I(ab)=I(a)+I(b)$, then $-\log$ is the only choice, up to the base. The minus sign is there because the log of a number below 1 is negative.
+
 ## Before we see the outcome
 
 For a discrete distribution $p$ with probabilities $p_i$ indexed by outcome $i$, the **entropy** $H(p)$ is the expected information content. Multiply the information for each outcome by how often we expect to see it, then add.
@@ -42,6 +45,8 @@ I'll also calculate **Gini impurity**, which a decision tree can use in place of
 $$
 G(p)=1-\sum_i p_i^2
 $$
+
+With two outcomes, $1-p^2-(1-p)^2$ simplifies to $2p(1-p)$. The two ways to disagree are heads then tails, and tails then heads.
 
 ```python
 import numpy as np
@@ -241,6 +246,26 @@ The first two rows compare the direct calculation with the difference of the ent
 Individual terms in the sum can be negative. For example, the first term is negative because $0.5/0.8$ is less than one. The total is always nonnegative in exact arithmetic. A short way to see why uses the inequality $\log t\le t-1$ for $t>0$. The line on the right touches the logarithm at one and stays above it elsewhere.
 
 When both probabilities are positive, apply the inequality with $t=q_i/p_i$ and multiply by $-p_i$. Each term in KL is at least $p_i-q_i$. Summing over the positive entries of $p$ gives at least zero because those $p_i$ sum to one and the corresponding $q_i$ sum to at most one. With matching distributions every log ratio is zero.
+
+Here's the whole argument on one line, with sums over the entries where $p_i>0$:
+
+$$
+D_{\mathrm{KL}}(p\|q)=-\sum_i p_i\log\frac{q_i}{p_i}
+\ \ge\ -\sum_i p_i\left(\frac{q_i}{p_i}-1\right)
+=\sum_i p_i-\sum_i q_i\ \ge\ 0 .
+$$
+
+Equality holds only when every ratio $q_i/p_i$ is 1, meaning $q=p$. Two useful facts follow right away.
+
+First, which distribution is hardest to predict? Let $q$ be uniform over $K$ outcomes, $q_i=1/K$. Then $H(p,q)=\log K$ whatever $p$ is, so
+
+$$
+H(p)=\log K-D_{\mathrm{KL}}(p\|q)\le\log K .
+$$
+
+The largest possible entropy is $\log K$, reached when all outcomes are equally likely. For a coin that's $\log2\approx0.693$, the peak of the graph above. For ten digits it's $\log10\approx2.303$, a number we'll meet at step 0 when training a model to read digits.
+
+Second, $H(p,q)=H(p)+D_{\mathrm{KL}}(p\|q)$ and $H(p)$ has nothing to do with the model. Adjusting the model to minimize cross-entropy is therefore the same as adjusting it to minimize KL. Training with cross-entropy pulls $q$ toward $p$, and the loss can't fall below $H(p)$ however good the model is.
 
 The final two outputs illustrate the difference between two kinds of zero. An outcome absent from $p$ can be skipped. The printed `-0.0` is just zero with a floating-point sign. If $p$ gives an outcome positive weight and $q$ rules it out, the expected cost is infinite. Clipping a probability to a small positive value makes the result finite and changes the score.
 

@@ -7,6 +7,7 @@ slug: from-base-model-to-assistant
 lang: vi
 type: guide
 date: 2026-12-06
+updated: 2026-12-31
 tags:
   - llm
   - nlp
@@ -82,6 +83,8 @@ print([tk.decode([i]) for i in giong.nonzero()[::400, 0]])
 `lm_head` có một hàng số cho mỗi token, dùng để tính điểm khi đoán. Hàng của `<|im_end|>` giống hệt hàng của hơn hai nghìn token hiếm khác, phần lớn là chữ Thái và chữ của những thứ tiếng nó ít đọc.
 
 Mình chỉ biết chuyện này sau khi hỏng một lần. Lần đầu mình bắt câu trả lời kết thúc bằng `<|im_end|>` như Qwen làm, và học xong 500 cặp nó vẫn không dừng được câu nào. Tới chỗ phải dừng, nó viết ra những thứ như "保驾护". Nó biết đã tới lúc, chỉ không phân biệt nổi token nào trong hơn hai nghìn token giống nhau đó.
+
+Nhìn vào công thức thì học bao lâu cũng vậy. Điểm của token $i$ là $z_i=h\cdot w_i$, với $h$ là vector cuối và $w_i$ là hàng của nó. Hai hàng bằng nhau thì $z_i=z_j$ với mọi $h$, và softmax chia đều cho cả nhóm, mỗi token nhiều nhất $\frac1{2241}$. Loss ở chỗ đó không thể xuống dưới $\log2241\approx7{,}7$. LoRA của mình chỉ sửa query và value trong các khối, tức là chỉ sửa được $h$, nên không bao giờ tách chúng ra được.
 
 Nên mình kết thúc câu trả lời bằng `<|endoftext|>`, dấu hết văn bản mà bản Base đã thấy suốt lúc đọc.
 
@@ -163,7 +166,13 @@ Câu văn nói về nguyên nhân chính dẫn đến sự ra đời của bài 
 phải đoán: 'Câu văn nói về nguyên nhân chính dẫn đến sự ra đời của bài hát: Bản tin chiều ngày 28-4-1975 của Đài Tiếng nói Việt Nam về hành động oanh tạc sân bay Tân Sơn Nhất của phi công Nguyễn Thành Trung là cú hích quan trọng cho sự ra đời bài hát Như có Bác trong ngày đại thắng.<|endoftext|>'
 ```
 
-Những chỗ mang nhãn `-100` thì `cross_entropy` bỏ qua. Dấu `<|endoftext|>` ở cuối câu trả lời thì được chấm, và chính nó dạy mô hình dừng lại.
+Những chỗ mang nhãn `-100` thì `cross_entropy` bỏ qua. Gọi $A$ là tập các vị trí thuộc câu trả lời, kể cả dấu hết:
+
+$$
+L=-\frac1{|A|}\sum_{t\in A}\log p(x_t\mid x_1,\dots,x_{t-1}).
+$$
+
+Câu hỏi vẫn nằm trong phần điều kiện $x_1,\dots,x_{t-1}$, nên mô hình vẫn đọc nó và gradient vẫn chạy qua nó. Chỉ là không ai bắt nó đoán câu hỏi. Dấu `<|endoftext|>` ở cuối câu trả lời thì được chấm, và chính nó dạy mô hình dừng lại.
 
 ## Dạy
 
@@ -225,3 +234,9 @@ Nhìn vào thì ra dáng một trợ lý. Hỏi là đáp, đáp xong là thôi,
 500 cặp chỉ dạy được thói quen, không dạy thêm kiến thức. Những gì nó nói vẫn là thứ nó nhớ được từ lúc đọc, đúng hay sai đều cùng một giọng tự tin.
 
 Cách dạy này còn cần có người viết sẵn câu trả lời. Có những việc mình khó viết mẫu mà chấm điểm thì dễ. [Bài sau](/vi/writing/reinforcement-learning-from-rewards/) quay lại với GPT nhỏ và dạy nó bằng điểm số.
+
+## Đọc thêm
+
+- [InstructGPT](https://arxiv.org/abs/2203.02155) của Ouyang và các đồng tác giả (2022), các bước biến GPT-3 thành trợ lý.
+- [LIMA: Less Is More for Alignment](https://arxiv.org/abs/2305.11206), cho thấy với một mô hình lớn thì một nghìn ví dụ chọn kỹ đã đi được rất xa.
+- [Bài báo về bộ Aya](https://arxiv.org/abs/2402.06619).

@@ -5,6 +5,7 @@ slug: gaussian-mixture-models
 lang: en
 type: note
 date: 2026-10-27
+updated: 2026-12-31
 tags: [ml, unsupervised, probability]
 draft: false
 series: ml-den-agent
@@ -60,11 +61,33 @@ $$
 p(x) = \sum_j \pi_j \, \mathcal N(x \mid \mu_j, \Sigma_j) .
 $$
 
+The normal distribution in several dimensions has the density
+
+$$
+\mathcal N(x\mid\mu,\Sigma)=\frac{1}{\sqrt{\det(2\pi\Sigma)}}\exp\Bigl(-\tfrac12(x-\mu)^\top\Sigma^{-1}(x-\mu)\Bigr).
+$$
+
+In one dimension, $\Sigma=\sigma^2$ and this is the formula from the [probability distributions post](/en/writing/probability-distributions/). The expression in the exponent is a squared distance to the center, measured in standard deviations along each direction. Being far away in a direction where the group is naturally wide doesn't count as far.
+
 If I knew which group each point came from, estimation would be easy: compute the mean and covariance of each group. If I knew the distributions, [Bayes' rule](/en/writing/probability-and-bayes-rule/) would tell me which group each point belongs to. The trouble is that I know neither.
 
 ## Guess, correct, guess again
 
-The **EM** algorithm pretends to know. The E step uses the current distributions to compute the probability that each point belongs to each group. The M step uses those probabilities as weights to recompute the distributions.
+The **EM** algorithm pretends to know. The E step uses the current distributions to compute the probability that each point belongs to each group. This is Bayes' rule with $\pi_j$ as the prior:
+
+$$
+r_{ij}=\frac{\pi_j\,\mathcal N(x_i\mid\mu_j,\Sigma_j)}{\sum_l\pi_l\,\mathcal N(x_i\mid\mu_l,\Sigma_l)} .
+$$
+
+The M step uses those probabilities as weights to recompute the distributions. Let $n_j=\sum_ir_{ij}$, which can be read as the number of points in group $j$, including those that only partly belong to it:
+
+$$
+\pi_j=\frac{n_j}{n},\qquad
+\mu_j=\frac{1}{n_j}\sum_ir_{ij}x_i,\qquad
+\Sigma_j=\frac{1}{n_j}\sum_ir_{ij}(x_i-\mu_j)(x_i-\mu_j)^\top .
+$$
+
+If every $r_{ij}$ were 0 or 1, these would be the share, mean and covariance of each group.
 
 ```python
 def log_density(X, mu, S):  # log of a 2D normal density
@@ -123,7 +146,7 @@ weights [0.36 0.64]
 
 <Visual id="step-by-step" />
 
-The log-likelihood never drops from one step to the next. This is still [maximum likelihood](/en/writing/maximum-likelihood-estimation/), climbed one step at a time because there is no formula that solves it directly. The final groups: 36% of eruptions are short, about 2 minutes followed by a 54-minute wait, and 64% are long, 4.3 minutes followed by 80. scikit-learn gets the same result.
+The log-likelihood never drops from one step to the next. This is still [maximum likelihood](/en/writing/maximum-likelihood-estimation/), climbed one step at a time because there is no formula that solves it directly. The next section proves it. The final groups: 36% of eruptions are short, about 2 minutes followed by a 54-minute wait, and 64% are long, 4.3 minutes followed by 80. scikit-learn gets the same result.
 
 ```python
 from sklearn.mixture import GaussianMixture
@@ -138,6 +161,39 @@ print(f"log-likelihood {gm.score(X) * len(X):.1f}")
  [ 4.29 79.97]]
 log-likelihood -1130.3
 ```
+
+## Why this kind of climbing works
+
+The log-likelihood to maximize is
+
+$$
+\ell=\sum_i\log\sum_j\pi_j\,\mathcal N(x_i\mid\mu_j,\Sigma_j).
+$$
+
+The obstacle is the sum inside the log. With a single normal distribution, the log undoes the exponential and the derivative gives a formula right away. Here the log can't get past the sum.
+
+The trick is to replace $\ell$ with an easier function that always lies below it. Write $q_{ij}=\pi_j\,\mathcal N(x_i\mid\mu_j,\Sigma_j)$ for short, and take any numbers $r_{ij}\ge0$ with $\sum_jr_{ij}=1$. Multiply and divide by $r_{ij}$:
+
+$$
+\log\sum_jq_{ij}=\log\sum_jr_{ij}\,\frac{q_{ij}}{r_{ij}}
+\;\ge\;\sum_jr_{ij}\log\frac{q_{ij}}{r_{ij}} .
+$$
+
+This is Jensen's inequality. The graph of the log bends downward, so the log of an average is at least the average of the logs. The two sides are equal when all the ratios $q_{ij}/r_{ij}$ are the same, which means $r_{ij}$ is proportional to $q_{ij}$. Those are exactly the $r_{ij}$ of the E step.
+
+Call the right side, summed over all points, $B$. One round of EM goes like this:
+
+1. The E step chooses $r$ so that $B$ touches $\ell$ at the current parameters.
+2. The M step keeps $r$ and changes the parameters to maximize $B$, which can only go up.
+3. Since $\ell$ is always above $B$, the new $\ell\ge$ the new $B\ge$ the old $B=$ the old $\ell$.
+
+What remains is to check the three formulas of the M step. In $B$ the log is right next to each normal density, so the part that involves group $j$ is
+
+$$
+\sum_ir_{ij}\Bigl[\log\pi_j-\tfrac12\log\det(2\pi\Sigma_j)-\tfrac12(x_i-\mu_j)^\top\Sigma_j^{-1}(x_i-\mu_j)\Bigr].
+$$
+
+The derivative with respect to $\mu_j$ is $\Sigma_j^{-1}\sum_ir_{ij}(x_i-\mu_j)$. Setting it to zero makes $\mu_j$ the weighted mean. For $\Sigma_j$, the calculation is the maximum likelihood one for a variance, with the weights $r_{ij}$ added. The $\pi_j$ have to maximize $\sum_jn_j\log\pi_j$ subject to $\sum_j\pi_j=1$. With a Lagrange multiplier, $n_j/\pi_j$ has to be the same for every group, so $\pi_j$ is proportional to $n_j$, which makes it $n_j/n$.
 
 ## An in-between eruption
 
@@ -158,7 +214,13 @@ for (minutes, wait), r in zip(new, R):
 
 An eruption of 1.9 minutes is certainly in the short group. For 2.9 minutes followed by a 63-minute wait, the model says 80–20. An answer like that is more useful than a label. If the next step is expensive, the uncertain points can be set aside for a second look.
 
-K-means is a narrow case of a GMM. Give every group the same weight and the same circular shape, then shrink that circle, and the probabilities are pushed to 0 and 1. EM becomes the two steps from the [K-means post](/en/writing/k-means-clustering/).
+K-means is a narrow case of a GMM. Give every group the same weight and the same $\Sigma=\sigma^2I$, a circle. The constants cancel and this is left:
+
+$$
+r_{ij}=\frac{e^{-\lVert x_i-\mu_j\rVert^2/2\sigma^2}}{\sum_le^{-\lVert x_i-\mu_l\rVert^2/2\sigma^2}} .
+$$
+
+Take a point at 1.5 and centers at 0 and 4. The squared distances are 2.25 and 6.25, a difference of 4. With $\sigma=1$, the ratio of the two probabilities is $e^{2}\approx7.4$, or 88% and 12%. With $\sigma=0.5$, the ratio is $e^{8}\approx2981$, or 99.97%. As $\sigma$ shrinks to 0, the nearest center gets the full 100%, the weighted mean becomes an ordinary mean, and EM becomes the two steps from the [K-means post](/en/writing/k-means-clustering/).
 
 ## Clusters don't have to be round
 
@@ -195,7 +257,13 @@ GMM    : 98%
 
 ## How many groups?
 
-A GMM has a likelihood, which gives another way to choose. Extra groups always raise the likelihood, so the **BIC** charges for the number of parameters. Lower is better.
+A GMM has a likelihood, which gives another way to choose. With extra groups, the best likelihood that can be reached never goes down, so the **BIC** charges for the number of parameters $p$:
+
+$$
+\text{BIC}=-2\,\ell+p\ln n .
+$$
+
+Lower is better. In two dimensions each group has 2 numbers for its center and 3 for its covariance (the matrix is symmetric, so the two off-diagonal numbers are the same). The weights add up to 1 and contribute only $k-1$ more, so $p=5k+k-1=6k-1$. With two groups, $p=11$ and the BIC is $2\times1130.3+11\ln272\approx2322$. A third group costs $6\ln272\approx34$ points, while $2\ell$ rises by only about 20.
 
 ```python
 for k in range(1, 6):
@@ -221,3 +289,9 @@ Like K-means, EM only climbs to the nearest peak, so it still needs several star
 The number of parameters grows quickly too. With 64 pixels, the covariance matrix of a single group already has 2,080 numbers to estimate. In that case it's better to compress with [PCA](/en/writing/principal-component-analysis/) first.
 
 That's enough tools. The last post of the chapter uses nearly everything from the series so far on a real dataset, and most of what I try there won't help.
+
+## Further reading
+
+- [The CS229 notes on EM](https://cs229.stanford.edu/notes2020spring/cs229-notes8.pdf), which give the proof above for any model with hidden variables.
+- [Mathematics for Machine Learning](https://mml-book.github.io/), chapter 11, which derives each formula of the M step, including the derivative with respect to a covariance matrix.
+- The [GMM documentation](https://scikit-learn.org/stable/modules/mixture.html) in scikit-learn, with covariance types that need fewer parameters.

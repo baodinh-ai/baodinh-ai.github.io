@@ -7,6 +7,7 @@ slug: reinforcement-learning-from-rewards
 lang: vi
 type: guide
 date: 2026-12-08
+updated: 2026-12-31
 tags:
   - llm
   - nlp
@@ -118,13 +119,37 @@ Câu đầu có tám tiếng, và "đà" vần với "ta". Cách chấm này ch�
 
 Mô hình không sửa được điểm số, vì không có đạo hàm nào chạy từ điểm về trọng số. Nhưng nó biết xác suất của từng câu nó vừa viết. Vậy câu nào điểm cao thì tăng xác suất câu đó lên, câu nào điểm thấp thì giảm xuống.
 
-Cao hay thấp là so với gì? Có đề dễ gieo vần, có đề khó. Mình cho nó viết 16 câu cho mỗi đề, rồi lấy điểm từng câu trừ đi trung bình của nhóm:
+Cao hay thấp là so với gì? Có đề dễ gieo vần, có đề khó. Mình cho nó viết 16 câu cho mỗi đề, rồi lấy điểm $r_i$ của từng câu $y_i$ trừ đi trung bình của nhóm:
 
 $$
-L = -\sum_i (r_i - \bar r) \log p(\text{câu}_i)
+L = -\sum_i (r_i - \bar r) \log p(y_i)
 $$
 
 <Visual id="thuong-theo-nhom" />
+
+Vì sao công thức này đúng? Thứ mình muốn tăng là điểm trung bình khi mô hình tự viết,
+
+$$
+J=\sum_yp(y)\,r(y),
+$$
+
+cộng trên mọi câu $y$ có thể viết ra. Điểm $r(y)$ không phụ thuộc trọng số, chỉ có $p(y)$ là phụ thuộc. Lấy đạo hàm rồi dùng $\nabla p=p\,\nabla\log p$:
+
+$$
+\nabla J=\sum_yr(y)\,\nabla p(y)=\sum_yp(y)\,r(y)\,\nabla\log p(y)=\mathbb E_{y\sim p}\bigl[r(y)\,\nabla\log p(y)\bigr].
+$$
+
+Vế phải là một kỳ vọng, nên ước lượng được bằng cách cho mô hình viết vài câu rồi lấy trung bình. Không cần đạo hàm của $r$.
+
+Trừ đi một mức $b$ không làm sai kết quả, miễn là $b$ không phụ thuộc vào $y$:
+
+$$
+\mathbb E\bigl[b\,\nabla\log p(y)\bigr]=b\sum_y\nabla p(y)=b\,\nabla\!\sum_yp(y)=b\,\nabla1=0 .
+$$
+
+Nhưng nó làm ước lượng bớt nhiễu nhiều. Nếu mọi câu đều được từ 0,4 tới 1 điểm mà không trừ gì, câu nào cũng được đẩy lên, kể cả câu dở nhất, và mô hình phải viết rất nhiều câu mới lộ ra câu nào được đẩy mạnh hơn. Lấy bốn câu ở trên làm nhóm, điểm là 1, 0, 0, 0, trung bình 0,25, vậy câu đầu nhận $+0{,}75$ và ba câu kia mỗi câu $-0{,}25$.
+
+Còn $\log p$ của cả câu là tổng theo từng chữ, $\log p(y)=\sum_t\log p(y_t\mid y_1,\dots,y_{t-1})$. Cả câu chung một điểm, nên chữ nào trong câu cũng được đẩy như nhau, dù chỉ có tiếng thứ sáu là đáng khen.
 
 Ý này tên là *policy gradient*. So với trung bình của nhóm là cách [GRPO](https://arxiv.org/abs/2402.03300) làm, một trong những cách đang dùng để dạy mô hình lớn giải toán: cho nó giải một bài nhiều lần, lần nào đúng đáp số thì được thưởng.
 
@@ -150,7 +175,13 @@ def mot_buoc(toi_uu, beta, de=8, ban=16):
     toi_uu.step()
 ```
 
-Trong hàm mất mát còn một phần nữa là `kl`. Nó đo xem mô hình đã lệch khỏi bản gốc bao xa, và `beta` là mức phạt cho độ lệch đó. Phần dưới sẽ thấy vì sao cần nó.
+Trong hàm mất mát còn một phần nữa là `kl`. Nó là [KL divergence](/vi/writing/entropy-cross-entropy-and-kl-divergence/) giữa mô hình đang học $p$ và bản gốc $p_0$, cộng qua mọi chữ trong câu:
+
+$$
+\text{KL}=\sum_t\sum_cp(c\mid y_{<t})\log\frac{p(c\mid y_{<t})}{p_0(c\mid y_{<t})}.
+$$
+
+Hai mô hình giống hệt nhau thì nó bằng 0. Mô hình càng dồn xác suất vào những chữ mà bản gốc cho là hiếm thì nó càng lớn. `beta` là mức phạt cho độ lệch đó. Phần dưới sẽ thấy vì sao cần nó.
 
 ## Kết quả
 
@@ -241,3 +272,9 @@ Chuyện này gọi là **reward hacking**, và đó là lý do cần `kl`. Mứ
 Vần và số tiếng thì đếm được. Toán có đáp số, code có bài test. Nhưng một câu trả lời tử tế thì không có hàm nào chấm, nên người ta thường train thêm một mô hình để đoán xem người đọc thích câu nào hơn, rồi lấy nó làm giám khảo. Giám khảo đó cũng bị lách như mình vừa bị.
 
 Tới đây là hết phần dạy. Khi dùng một mô hình có sẵn, thứ duy nhất mình sửa được là prompt. [Bài sau](/vi/writing/prompting/) đo xem sửa nó thì được bao nhiêu.
+
+## Đọc thêm
+
+- [DeepSeekMath](https://arxiv.org/abs/2402.03300), bài báo giới thiệu GRPO.
+- [Proximal Policy Optimization](https://arxiv.org/abs/1707.06347) của Schulman và các đồng tác giả (2017), cách đi trước nó.
+- [Policy Gradient Algorithms](https://lilianweng.github.io/posts/2018-04-08-policy-gradient/) của Lilian Weng, chứng minh cho trường hợp có nhiều bước và phần thưởng tới muộn.

@@ -7,6 +7,7 @@ slug: attention
 lang: vi
 type: guide
 date: 2026-11-21
+updated: 2026-12-31
 tags:
   - nlp
   - llm
@@ -79,6 +80,8 @@ nước đá | nhìn: [0.5 0.5] | đá: [1.5 0.5]
 
 <Visual id="da-doi-cho" />
 
+Kiểm tra bằng tay câu đầu. Điểm của "đá" với "nước" là $1\times2+1\times0=2$, với chính nó là $1\times1+1\times1=2$. Hai điểm bằng nhau nên softmax cho mỗi bên 0,5, và vector mới là $0{,}5\,(2,0)+0{,}5\,(1,1)=(1{,}5;\ 0{,}5)$.
+
 Cùng một chữ "đá", cùng một vector ban đầu. Đứng sau "nước" thì nó ngả về phía ăn uống, đứng trước "bóng" thì ngả về phía thể thao. Vector giờ phụ thuộc vào cả câu.
 
 ## Câu hỏi, khóa, giá trị
@@ -92,6 +95,15 @@ Cùng một chữ "đá", cùng một vector ban đầu. Đứng sau "nước" t
 $$
 \text{Attention}(Q, K, V) = \text{softmax}\!\left(\frac{Q K^\top}{\sqrt{d}}\right) V .
 $$
+
+Viết cho riêng chữ thứ $i$, với $q_i,k_j,v_j$ là các hàng của $Q$, $K$, $V$:
+
+$$
+a_{ij}=\frac{\exp(q_i\cdot k_j/\sqrt d)}{\sum_{l}\exp(q_i\cdot k_l/\sqrt d)},\qquad
+h_i=\sum_j a_{ij}\,v_j .
+$$
+
+Câu có $n$ chữ, mỗi chữ là một hàng $D$ số trong $X$. Các ma trận $W_Q,W_K$ có cỡ $D\times d$ và $W_V$ có cỡ $D\times d_v$. Khi đó $QK^\top$ có cỡ $n\times n$, mỗi hàng là một chữ đi hỏi, mỗi cột là một chữ được hỏi. Softmax lấy theo hàng, và kết quả là $n$ hàng, mỗi hàng $d_v$ số. Số tham số không dính gì tới $n$, nên câu dài bao nhiêu cũng dùng chung một bộ.
 
 ```python
 def attention(X, Wq, Wk, Wv, che=False):
@@ -140,7 +152,13 @@ True
 
 ## Vì sao chia cho căn d?
 
-Tích vô hướng của hai vector dài cộng nhiều số lại nên có độ lớn cỡ $\sqrt{d}$. Điểm số càng chênh nhau thì softmax càng dồn hết vào một ô.
+Tích vô hướng của hai vector dài cộng nhiều số lại nên có độ lớn cỡ $\sqrt{d}$. Giả sử mọi phần tử của $q$ và $k$ độc lập, trung bình 0, phương sai 1. Mỗi tích $q_jk_j$ có trung bình 0 và phương sai $\mathbb E[q_j^2]\,\mathbb E[k_j^2]=1$, nên
+
+$$
+\operatorname{Var}(q\cdot k)=\sum_{j=1}^{d}\operatorname{Var}(q_jk_j)=d,
+$$
+
+và độ lệch chuẩn là $\sqrt d$. Chia cho $\sqrt d$ là đưa nó về 1. Điểm số càng chênh nhau thì softmax càng dồn hết vào một ô.
 
 ```python
 for d in [4, 64, 1024]:
@@ -158,7 +176,7 @@ d =   64: ô lớn nhất 0.87, chia căn d 0.32
 d = 1024: ô lớn nhất 0.97, chia căn d 0.32
 ```
 
-Với $d = 1024$ mà không chia, trọng số lớn nhất trung bình đã là 0,97 dù các vector hoàn toàn ngẫu nhiên. Softmax bão hòa như vậy thì gradient gần bằng 0 và mạng khó học. Chia cho $\sqrt{d}$ thì con số này đứng yên quanh 0,3, bất kể $d$. Đây là cùng một phép tính với [khởi tạo trọng số](/vi/writing/vanishing-gradients-and-initialization/).
+Với $d = 1024$ mà không chia, trọng số lớn nhất trung bình đã là 0,97 dù các vector hoàn toàn ngẫu nhiên. Softmax bão hòa như vậy thì gradient gần bằng 0 và mạng khó học. Đạo hàm của trọng số $a_i$ theo điểm của chính nó là $a_i(1-a_i)$, giống sigmoid. Ở 0,3 nó là 0,21, ở 0,97 chỉ còn 0,03. Chia cho $\sqrt{d}$ thì con số này đứng yên quanh 0,3, bất kể $d$. Đây là cùng một phép tính với [khởi tạo trọng số](/vi/writing/vanishing-gradients-and-initialization/).
 
 ## Để nó tự học cách tra cứu
 
@@ -242,10 +260,31 @@ Một tra cứu kiểu này trong Python là `danh_ba["F"]`. Attention là phiê
 
 Mọi cặp chữ được tính cùng lúc bằng một phép nhân ma trận, không ai phải chờ ai. Chữ thứ 100 nhìn chữ thứ nhất cũng xa đúng một bước như nhìn chữ thứ 99. Hai điểm yếu của RNN biến mất cùng lúc.
 
+So về lượng tính toán, với vector dài $d$: một lớp attention tốn cỡ $n^2d$ phép nhân, một lớp RNN tốn cỡ $n\,d^2$. Câu ngắn hơn $d$ thì attention còn rẻ hơn. Khác biệt lớn nhất là RNN có $n$ bước phải làm lần lượt, còn attention làm một lượt.
+
 ## Giới hạn
 
 Câu $n$ chữ thì có $n^2$ cặp phải so. Dài gấp đôi thì tốn gấp bốn, và đây là lý do các mô hình có cửa sổ ngữ cảnh dài lại đắt.
 
-Attention cũng không biết thứ tự. "chó cắn người" và "người cắn chó" với nó là cùng một túi chữ, trừ khi mình cho nó biết thêm vị trí. Và trọng số attention cho biết mô hình lấy thông tin từ đâu, nhưng chưa chắc đó là lý do nó đưa ra câu trả lời, nên đừng đọc hình attention như một lời giải thích.
+Attention cũng không biết thứ tự. "chó cắn người" và "người cắn chó" với nó là cùng một túi chữ, trừ khi mình cho nó biết thêm vị trí. Lý do nằm ngay trong công thức: $h_i$ là một tổng trên các chữ, và tổng thì không phụ thuộc thứ tự cộng. Xáo trộn câu thì các hàng kết quả chỉ xáo trộn theo:
+
+```python
+P = np.array([3, 0, 4, 1, 2])
+truoc = attention(X, Wq, Wk, Wv)[0]
+sau = attention(X[P], Wq, Wk, Wv)[0]
+print(np.allclose(sau, truoc[P]))
+```
+
+```text
+True
+```
+
+Ngoài ra, trọng số attention cho biết mô hình lấy thông tin từ đâu, nhưng chưa chắc đó là lý do nó đưa ra câu trả lời, nên đừng đọc hình attention như một lời giải thích.
 
 [Bài sau](/vi/writing/transformer/) thêm vị trí, thêm vài món quen thuộc từ chương V, và lắp thành Transformer.
+
+## Đọc thêm
+
+- [Attention Is All You Need](https://arxiv.org/abs/1706.03762) của Vaswani và các đồng tác giả (2017), mục 3.2 là phần ở bài này.
+- [Neural Machine Translation by Jointly Learning to Align and Translate](https://arxiv.org/abs/1409.0473) của Bahdanau, Cho và Bengio (2014), nơi attention xuất hiện lần đầu, còn gắn trên RNN.
+- [Attention is not Explanation](https://arxiv.org/abs/1902.10186) của Jain và Wallace, về chuyện đừng đọc hình attention như lời giải thích.

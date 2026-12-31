@@ -5,6 +5,7 @@ slug: agent-that-reruns-this-blog
 lang: en
 type: guide
 date: 2026-12-27
+updated: 2026-12-31
 tags: [ai-agent, evaluation, statistics]
 draft: false
 series: ml-den-agent
@@ -88,6 +89,8 @@ for name, (slug, _, claim, _) in CLAIMS.items():
 <Visual id="claims-that-hold" />
 
 Eight claims hold for at least 80 of the 100 seeds. The other four don't.
+
+A hundred seeds are a sample too. By the [formula from the prompting post](/en/writing/prompting/), the 95% interval for 80 out of 100 is $0.8\pm1.96\sqrt{0.8\times0.2/100}$, or 72% to 88%. For 23 it's 15% to 31%, still entirely below one half. For 44 and 47 the interval contains 50%, so they can't be told apart from a coin toss. For 100 out of 100 the formula gives a width of 0 and I need another way: if the true rate were 97%, a hundred in a row would happen with probability $0.97^{100}\approx5\%$, so the rate is probably 97% or higher.
 
 ## Posts I had to correct
 
@@ -176,10 +179,15 @@ So it can do what was promised. Checking someone else's claims is harder, and I 
 
 ## Limits
 
-Three runs per claim, so 29 of 36 describes the whole set and says nothing about which claims are harder. In Vietnamese the same model agreed in 20 of 35 runs, mostly because eight of them ran out of steps.
+Three runs per claim, so 29 of 36 describes the whole set and says nothing about which claims are harder. In Vietnamese the same model agreed in 21 of 36 runs, mostly because eight of them ran out of steps.
 
 I wrote the script that does the grading, and this post shows that it can be wrong. I compared the other eleven checks with the programs' output by hand, for one seed each.
 
 A hundred seeds only change the randomly generated data. A claim that survives all of them can still be wrong about real houses.
 
 The [notebook for this post](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/en/8-9.ipynb) has both parts, my rerun of the twelve claims and the agent's.
+
+## Further reading
+
+- [Accounting for Variance in Machine Learning Benchmarks](https://arxiv.org/abs/2103.03098) by Bouthillier and coauthors (2021), on how far seeds and data splits move results.
+- [Deep Reinforcement Learning that Matters](https://arxiv.org/abs/1709.06560) by Henderson and coauthors (2017), where changing the seed alone is enough to change the conclusion.

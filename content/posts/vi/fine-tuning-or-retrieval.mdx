@@ -7,6 +7,7 @@ slug: fine-tuning-or-retrieval
 lang: vi
 type: guide
 date: 2026-12-14
+updated: 2026-12-31
 tags:
   - llm
   - retrieval
@@ -140,6 +141,14 @@ Vì sao cần tập test? Bài này
 
 Lúc học, mô hình được thưởng khi đoán trúng token tiếp theo. Giọng văn lặp lại ở câu nào cũng có, nên nó học được ngay. Còn chuyện bộ tin nhắn SMS có 403 dòng trùng thì cả 53 bài chỉ nhắc đúng một lần, đoán sai cũng chẳng mất bao nhiêu.
 
+Tính ra số thì rõ. Loss là trung bình trên 80.545 token. Giả sử mô hình nâng xác suất của đúng token "403" từ 0,01 lên 0,9, loss chỉ giảm
+
+$$
+\frac{\log0{,}9-\log0{,}01}{80{.}545}\approx\frac{4{,}5}{80{.}545}\approx0{,}00006 .
+$$
+
+Trong khi đó, perplexity trên bài mới từ 57,3 xuống 35,4 nghĩa là mỗi token bớt được $\log\frac{57{,}3}{35{,}4}\approx0{,}48$, chỉ nhờ quen giọng. Gradient descent đi theo hướng loss giảm nhanh nhất, nên nó học giọng văn trước.
+
 ## Khi bài viết thay đổi
 
 ```python
@@ -185,3 +194,8 @@ Hai cách không loại trừ nhau. Nhiều hệ thống fine-tune để mô hì
 Mình mới thử một cỡ mô hình và cho nó đọc nguyên văn bài viết. Muốn dạy kiến thức vào trọng số, người ta thường viết lại mỗi ý thành nhiều câu hỏi đáp khác nhau rồi cho học, tốn công hơn nhiều. Máy chấm cũng cứng nhắc: có câu nó viết đúng "bốn bit" mà không được điểm, vì đáp án ghi số 4.
 
 Chương này bắt đầu từ một mô hình chỉ biết viết tiếp. Giờ nó trả lời được, ra được JSON, và biết đọc tài liệu mình đưa. Nhưng lần nào cũng là mình tìm đoạn văn, mình ghép prompt, mình đọc kết quả. Chương sau để nó tự quyết định khi nào cần tìm và tìm gì.
+
+## Đọc thêm
+
+- [Fine-Tuning or Retrieval? Comparing Knowledge Injection in LLMs](https://arxiv.org/abs/2312.05934) của Ovadia và các đồng tác giả (2023), cùng câu hỏi này với mô hình lớn hơn và nhiều câu hỏi hơn.
+- [Physics of Language Models: Part 3.1](https://arxiv.org/abs/2309.14316) của Allen-Zhu và Li, về việc một mô hình phải đọc cùng một ý viết theo nhiều cách thì mới trả lời được câu hỏi về nó.

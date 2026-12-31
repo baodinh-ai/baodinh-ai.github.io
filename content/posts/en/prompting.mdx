@@ -5,6 +5,7 @@ slug: prompting
 lang: en
 type: guide
 date: 2026-12-09
+updated: 2026-12-31
 tags: [llm, nlp, evaluation]
 draft: false
 series: ml-den-agent
@@ -146,7 +147,13 @@ Telling it to play an expert changed 14 answers, and rewording the instruction c
 
 ## How big a difference counts?
 
-150 questions are a small sample. Another 150 would give another number even if the prompt stayed the same. Each question is one draw that comes out right or wrong, a [Bernoulli distribution](/en/writing/probability-distributions/), so the size of that wobble can be computed.
+150 questions are a small sample. Another 150 would give another number even if the prompt stayed the same. Each question is one draw that comes out right or wrong, a [Bernoulli distribution](/en/writing/probability-distributions/), so the size of that wobble can be computed. One draw has variance $p(1-p)$. The mean of $n$ independent draws has variance $\frac{p(1-p)}n$, and by the normal distribution it falls 95% of the time within
+
+$$
+p\pm1.96\sqrt{\frac{p(1-p)}{n}} .
+$$
+
+For $p=0.37$ and $n=150$, the second part is $1.96\sqrt{0.2331/150}\approx0.077$.
 
 ```python
 def interval(p, n):  # 95% confidence interval
@@ -161,6 +168,16 @@ print(interval(accuracy(base, TRUTH), len(questions)))
 ```
 
 The interval for the plain question is 15 points wide, and everything I tried so far fits inside it. I can't say that any of the three pieces of advice helped. With 20 questions I might have seen 35% become 45%, and written a whole post telling people to add examples.
+
+Since $n$ is under the square root, an interval half as wide takes four times as many questions. Getting within 3 points takes about $1.96^2\times0.2331/0.03^2$, close to 1,000 questions.
+
+When two prompts run on the same questions, there's a more sensitive test that only looks at the questions where they differ. Let $b$ be the number that went from wrong to right and $c$ the number that went from right to wrong. If the prompts are equally good, each of those is a coin toss, $b-c$ has standard deviation $\sqrt{b+c}$, and
+
+$$
+z=\frac{b-c}{\sqrt{b+c}}
+$$
+
+can be compared with 1.96. Fixing 20 questions while breaking 11, for instance, gives $z\approx1.6$, which still isn't enough. This is McNemar's test.
 
 ## Shuffling the choices
 
@@ -184,7 +201,9 @@ four orders: ['37%', '33%', '38%', '39%']
 all four combined: 55%
 ```
 
-Each order on its own gives 33% to 39%. Added together they give 55%, and this time the number is far outside the interval. The preference for a position cancels out, and what's left is what the model got from the passage. The price is asking every question four times.
+Each order on its own gives 33% to 39%. Added together they give 55%, and this time the number is far outside the interval. The preference for a position cancels out, and what's left is what the model got from the passage.
+
+Think of the score of a choice as $u+b_v$, where $u$ comes from the content and $b_v$ from standing in position $v$. Over four rounds every choice stands in all four places, so its total is $4u+b_A+b_B+b_C+b_D$. The $b$ part is the same for every choice and no longer affects which one comes first. I add probabilities here instead of scores, so the cancellation is only approximate. The price is asking every question four times.
 
 <Visual id="confidence-intervals" />
 
@@ -270,3 +289,10 @@ Each token gets a single pass through the network. A problem with three operatio
 This is a very small model. Larger ones follow instructions much better, so every number here could change. What carries over is the method: the same set of questions, one change at a time, and a look at the confidence interval before believing the result.
 
 The answers here are a letter or a number, so they're easy to grade. It gets harder when another program has to read the answer. The [next post](/en/writing/structured-output/) does that.
+
+## Further reading
+
+- [Chain-of-Thought Prompting](https://arxiv.org/abs/2201.11903) by Wei and coauthors (2022), on having the model write out its steps.
+- [Calibrate Before Use](https://arxiv.org/abs/2102.09690) by Zhao and coauthors (2021), on how results change with the order of the examples, and a fix.
+- [Large Language Models Are Not Robust Multiple Choice Selectors](https://arxiv.org/abs/2309.03882), on choosing A because it's A.
+- [The Belebele paper](https://arxiv.org/abs/2308.16884).

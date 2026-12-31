@@ -5,6 +5,7 @@ slug: residual-connections
 lang: en
 type: note
 date: 2026-11-12
+updated: 2026-12-31
 tags: [deep-learning, optimization]
 draft: false
 series: ml-den-agent
@@ -145,9 +146,25 @@ shortcut True: block 1 7.5, block 10 1.1, block 20 0.7
 
 <Visual id="gradient-by-block" />
 
-Going backward through a block with a shortcut, the derivative with respect to $x$ is $1 + F'(x)$. That 1 is a direct path from the loss to the first layer that doesn't pass through any weight matrix. Without it, the gradient here grows almost a thousandfold over 20 blocks. [Last time](/en/writing/vanishing-gradients-and-initialization/), with sigmoid, it shrank instead. The two problems are opposites with the same cause, multiplying over and over.
+Going backward through a block with a shortcut, the derivative with respect to $x$ is $1 + F'(x)$. That 1 is a direct path from the loss to the first layer that doesn't pass through any weight matrix.
+
+For vectors, $F'(x)$ is a matrix $J$ holding the derivative of each output with respect to each input, and the 1 becomes the identity matrix $I$. Leave out the ReLU after the plus sign for now. Through three blocks, the gradient is multiplied by
+
+$$
+(I+J_3)(I+J_2)(I+J_1)=I+(J_1+J_2+J_3)+(J_3J_2+J_3J_1+J_2J_1)+J_3J_2J_1 .
+$$
+
+A plain network has only the last term. With shortcuts, the gradient comes back along every route: skipping everything, or going through one block, two blocks, or all three. In numbers, if each block multiplies the gradient by 0.1, twenty in a row leave $10^{-20}$, and with shortcuts it's $1.1^{20}\approx6.7$.
+
+The ReLU after the plus sign does get in the way of this direct path, which is blocked wherever a unit is off. A later version of ResNet moves the ReLU and BatchNorm inside $F$ to keep the path completely clear. Without the shortcut, the gradient here grows almost a thousandfold over 20 blocks. [Last time](/en/writing/vanishing-gradients-and-initialization/), with sigmoid, it shrank instead. The two problems are opposites with the same cause, multiplying over and over.
 
 ## Removing a block
+
+Still leaving out the ReLU after the plus sign, $x_{l+1}=x_l+F_l(x_l)$ unrolls into a sum:
+
+$$
+x_L=x_0+F_0(x_0)+F_1(x_1)+\dots+F_{L-1}(x_{L-1}).
+$$
 
 If each block adds only a small part, taking one out shouldn't matter much. I train a network with 10 blocks, then remove single blocks without training again.
 
@@ -170,10 +187,16 @@ without block  7: 80.7%
 without block 10: 81.2%
 ```
 
-The result barely changes and sometimes even goes up. In a plain network, taking out a layer in the middle would hand the later ones something they have never seen.
+The result barely changes and sometimes even goes up. Losing a block means losing one term of the sum, and the later blocks get an input that is only slightly different. In a plain network, taking out a layer in the middle would hand the later ones something they have never seen.
 
 ## Limits
 
 Shortcuts make deep networks trainable. Whether deeper is better is a separate question. Here the 6-layer network is still the best. Small clothing images and 20,000 examples don't call for 42 layers, and three epochs are too few for a deep network. ResNet, which made this idea famous, was trained on more than a million images.
 
 This plus sign is in almost every large network today, including the Transformer in the next chapter. The [next post](/en/writing/transfer-learning/) uses a pretrained ResNet to recognize forests, rivers, and housing in satellite images.
+
+## Further reading
+
+- [Deep Residual Learning for Image Recognition](https://arxiv.org/abs/1512.03385) by Kaiming He and coauthors (2015), the ResNet paper. Their Figure 1 shows a deeper network doing worse on its own training set.
+- [Identity Mappings in Deep Residual Networks](https://arxiv.org/abs/1603.05027), the follow-up from the same group on keeping the path completely clear.
+- [Residual Networks Behave Like Ensembles of Relatively Shallow Networks](https://arxiv.org/abs/1605.06431) by Veit and coauthors, the source of the block-removal experiment.

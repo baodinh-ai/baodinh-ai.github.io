@@ -7,6 +7,7 @@ slug: logistic-regression
 lang: vi
 type: guide
 date: 2026-10-03
+updated: 2026-12-30
 tags:
   - ml
   - classification
@@ -84,11 +85,21 @@ Căn 35 m² được −0,19, căn 115 m² được 1,09. Không đọc hai số
 
 ## Bẻ cong đường thẳng
 
-**Logistic regression** giữ nguyên phần tính điểm $z = w^\top x + b$, rồi cho $z$ đi qua hàm **sigmoid**:
+Mình muốn giữ phần dễ hiểu nhất của mô hình tuyến tính là điểm số $z = w^\top x + b$. Vướng ở chỗ $z$ có thể là số bất kỳ, còn xác suất thì bị nhốt trong khoảng từ 0 đến 1. Cần một chiếc cầu nối hai bên.
+
+Đi từ phía xác suất. Thay vì $p$, nhìn vào **tỉ lệ cược** $p/(1-p)$, tức xảy ra so với không xảy ra. $p=0{,}8$ thì cược 4 ăn 1. Tỉ lệ cược chạy từ 0 tới vô cùng, vậy là đã gỡ được cái chặn trên. Lấy thêm log thì gỡ nốt cái chặn dưới: $\log\frac{p}{1-p}$ nhận mọi giá trị từ âm vô cùng đến dương vô cùng, bằng 0 khi $p=0{,}5$, và đổi dấu khi đổi vai hai lớp. Đại lượng này mới hợp để đặt bằng một hàm tuyến tính:
 
 $$
-\sigma(z) = \frac{1}{1 + e^{-z}} .
+\log\frac{p}{1-p}=z=w^\top x+b .
 $$
+
+Giờ giải ngược ra $p$. Lấy mũ hai vế được $p=e^z(1-p)$, chuyển vế được $p(1+e^z)=e^z$, vậy
+
+$$
+p=\frac{e^z}{1+e^z}=\frac{1}{1+e^{-z}}=\sigma(z).
+$$
+
+Hàm $\sigma$ này gọi là **sigmoid**, còn mô hình gọi là **logistic regression**.
 
 ```python
 def sigmoid(z):
@@ -140,17 +151,43 @@ data: |
 caption: 'Hình 1. Quanh 0, thay đổi nhỏ của điểm làm xác suất đổi nhiều. Ở hai đầu thì gần như không đổi.'
 ```
 
-Giải ngược công thức cho $z$ thì được $z = \log \frac{p}{1-p}$. Tỉ số $p/(1-p)$ là **tỉ lệ cược**: $p = 0{,}8$ thì cược 4 ăn 1. Vậy mô hình đang giả định log của tỉ lệ cược là một hàm tuyến tính theo diện tích và tuổi. Nhờ vậy mỗi trọng số vẫn đọc được, mình sẽ quay lại chỗ này sau khi huấn luyện.
+Hai tính chất của sigmoid sẽ dùng ngay ở phần sau. Thứ nhất, nó đối xứng: $1-\sigma(z)=\frac{e^{-z}}{1+e^{-z}}=\frac{1}{1+e^{z}}=\sigma(-z)$. Thứ hai, đạo hàm của nó viết được bằng chính nó:
+
+$$
+\sigma'(z)=\frac{e^{-z}}{(1+e^{-z})^2}
+=\frac{1}{1+e^{-z}}\cdot\frac{e^{-z}}{1+e^{-z}}
+=\sigma(z)\bigl(1-\sigma(z)\bigr).
+$$
+
+Độ dốc lớn nhất là $1/4$, tại $z=0$. Ra hai đầu thì gần bằng 0.
+
+Nhớ rằng giả định của mô hình nằm ở chỗ log của tỉ lệ cược tuyến tính theo diện tích và tuổi. Nhờ vậy mỗi trọng số vẫn đọc được, mình sẽ quay lại chỗ này sau khi huấn luyện.
 
 ## Hàm mất mát và một gradient quen mặt
 
-Mỗi nhãn là một lần tung đồng xu với xác suất $p_i$ riêng. Likelihood của nhãn $y_i$ là $p_i$ nếu $y_i = 1$ và $1 - p_i$ nếu $y_i = 0$. Lấy log âm rồi trung bình, như ở [bài likelihood](/vi/writing/maximum-likelihood-estimation/), ta được **log loss**:
+Mỗi nhãn là một lần tung đồng xu với xác suất $p_i$ riêng. Likelihood của nhãn $y_i$ là $p_i$ nếu $y_i = 1$ và $1 - p_i$ nếu $y_i = 0$, viết gọn là $p_i^{y_i}(1-p_i)^{1-y_i}$. Nhân cả $n$ căn lại, lấy log âm rồi trung bình, như ở [bài likelihood](/vi/writing/maximum-likelihood-estimation/), ta được **log loss**:
 
 $$
 L = -\frac{1}{n}\sum_i \bigl[y_i \log p_i + (1 - y_i)\log(1 - p_i)\bigr] .
 $$
 
-Bài sau sẽ mổ xẻ công thức này. Ở đây mình cần đạo hàm của nó, và nó gọn bất ngờ. Với một căn nhà, đạo hàm của loss theo $z$ là $p - y$, nên với cả bộ dữ liệu:
+Bài sau sẽ mổ xẻ công thức này. Ở đây mình cần đạo hàm của nó. Lao vào đạo hàm ngay thì gặp một mớ phân số, nên rút gọn trước đã. Từ định nghĩa, $\log\frac{p}{1-p}=z$, tức $\log p=z+\log(1-p)$. Thay vào loss của một căn:
+
+$$
+\begin{aligned}
+\ell&=-y\,\bigl[z+\log(1-p)\bigr]-(1-y)\log(1-p)\\
+&=-yz-\log(1-p)\\
+&=-yz+\log(1+e^z).
+\end{aligned}
+$$
+
+Dòng cuối dùng $1-p=1/(1+e^z)$. Giờ đạo hàm theo $z$ chỉ mất một bước:
+
+$$
+\frac{d\ell}{dz}=-y+\frac{e^z}{1+e^z}=p-y .
+$$
+
+Dự đoán trừ nhãn, không thừa gì cả. Điểm $z=w^\top x+b$ có đạo hàm theo $w_j$ là $x_j$, nên theo quy tắc dây chuyền, $\partial\ell/\partial w_j=(p-y)\,x_j$. Lấy trung bình trên $n$ căn và gom các cột lại:
 
 $$
 \nabla L = \frac{1}{n} X^\top (p - y) .
@@ -182,7 +219,15 @@ True
 True
 ```
 
-Hai điểm bất kỳ đều khớp. Log loss là hàm lồi theo $\theta$ nên không có thung lũng phụ nào để mắc kẹt, cứ đi theo gradient là tới.
+Hai điểm bất kỳ đều khớp.
+
+Khác với hồi quy tuyến tính, cho gradient này bằng 0 thì không giải ra được công thức, vì $\theta$ nằm bên trong sigmoid. Đành phải đi từng bước. May là đường đi không có bẫy. Lấy đạo hàm thêm lần nữa: $p_i-y_i$ có đạo hàm theo $z_i$ là $p_i(1-p_i)$, nên ma trận Hessian là $H=\frac1n\sum_ip_i(1-p_i)\,x_ix_i^\top$. Độ cong theo hướng $v$ bất kỳ là
+
+$$
+v^\top Hv=\frac1n\sum_ip_i(1-p_i)\,(x_i^\top v)^2\ \ge\ 0 .
+$$
+
+Hàm cong lên theo mọi hướng tức là hàm lồi, không có thung lũng phụ nào để mắc kẹt. Cứ đi theo gradient với learning rate vừa phải là tới.
 
 ```python
 theta = np.zeros(3)
@@ -242,9 +287,9 @@ già thêm 10 năm thì cần rộng thêm 7.2 m²
 thêm 1 m² thì tỉ lệ cược nhân với 1.24
 ```
 
-Dấu của trọng số đúng như mong đợi: nhà rộng dễ vượt ngân sách, nhà cũ thì khó hơn. Con số 1,24 đến từ $e^{0{,}213}$, vì cộng thêm vào log của tỉ lệ cược cũng là nhân vào tỉ lệ cược. Đừng đọc nó thành "xác suất tăng 24%". Từ 0,5, thêm một mét vuông đưa xác suất lên khoảng 0,55, còn từ 0,98 thì gần như đứng im.
+Dấu của trọng số đúng như mong đợi: nhà rộng dễ vượt ngân sách, nhà cũ thì khó hơn. Con số 1,24 đến từ $e^{0{,}213}$, vì cộng thêm vào log của tỉ lệ cược cũng là nhân vào tỉ lệ cược. Đừng đọc nó thành "xác suất tăng 24%". Từ 0,5, thêm một mét vuông đưa xác suất lên khoảng 0,55, còn từ 0,98 thì gần như đứng im. Có một mẹo nhẩm: độ dốc lớn nhất của sigmoid là $1/4$, nên lấy trọng số chia 4 thì được mức tăng xác suất nhiều nhất có thể, ở đây là $0{,}213/4\approx0{,}053$.
 
-Tập hợp các căn có xác suất đúng bằng 0,5 là nơi $z = 0$, tức một đường thẳng trên mặt phẳng diện tích và tuổi. Đó là **đường biên quyết định**.
+Tập hợp các căn có xác suất đúng bằng 0,5 là nơi $w^\top x+b = 0$, tức một đường thẳng trên mặt phẳng diện tích và tuổi. Đó là **đường biên quyết định**. Vector $w$ vuông góc với nó, vì đi dọc theo đường biên một đoạn $v$ thì điểm số không đổi, tức $w\cdot v=0$. Sigmoid có cong thì đường biên vẫn thẳng, vì mức xác suất nào cũng ứng với một giá trị $z$ cố định.
 
 <Visual id="duong-bien" />
 
@@ -305,7 +350,7 @@ z =  0: log loss 0.69, đạo hàm -0.5000; MSE 0.25, đạo hàm -0.2500
 z =  4: log loss 0.02, đạo hàm -0.0180; MSE 0.00, đạo hàm -0.0006
 ```
 
-Ở $z = -8$, log loss có độ dốc gần bằng 1, còn MSE chỉ còn 0,0007. Đạo hàm của MSE bị nhân thêm $p(1-p)$, và số này gần 0 khi sigmoid bão hòa. Chỗ cần sửa nhiều nhất lại là chỗ gradient gần như tắt.
+Ở $z = -8$, log loss có độ dốc gần bằng 1, còn MSE chỉ còn 0,0007. Theo quy tắc dây chuyền, đạo hàm của $(p-y)^2$ theo $z$ là $2(p-y)\,p(1-p)$. Thừa số $p(1-p)$ ở cuối là đạo hàm của sigmoid, và nó gần 0 khi sigmoid bão hòa. Chỗ cần sửa nhiều nhất lại là chỗ gradient gần như tắt.
 
 ```chart
 type: line
@@ -368,7 +413,7 @@ MSE      bước  100: đoán đúng 24%
 MSE      bước 1000: đoán đúng 63%
 ```
 
-Cùng tốc độ học, log loss thoát ra sau 100 bước. MSE sau 1.000 bước vẫn mới đúng 63%.
+Cùng tốc độ học, log loss thoát ra sau 100 bước. MSE sau 1.000 bước vẫn mới đúng 63%. Ghép MSE với sigmoid cũng làm mất tính lồi, nên về nguyên tắc còn có thể kẹt lại giữa đường.
 
 ## Giới hạn
 
@@ -400,3 +445,8 @@ có phạt Ridge: [ 3.5 -0.7] [-1.]
 Trọng số cứ lớn mãi. Khi một đường thẳng đã tách được hết hai nhóm, nhân đôi mọi trọng số làm mọi xác suất sát 0 hoặc 1 hơn và loss giảm tiếp, nên không có điểm dừng. Thêm một chút phạt là xong, và đó là lý do scikit-learn bật sẵn.
 
 Bài sau quay lại log loss: vì sao lại là log, cùng một công thức đó đi ra từ entropy như thế nào, và chuyện gì xảy ra khi máy làm tròn xác suất thành đúng 1.
+
+## Đọc thêm
+
+- [An Introduction to Statistical Learning](https://www.statlearning.com/), chương 4, về logistic regression và vài cách phân loại khác.
+- [Bài logistic regression](https://machinelearningcoban.com/2017/01/27/logisticregression/) trên Machine Learning cơ bản.

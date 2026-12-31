@@ -5,6 +5,7 @@ slug: cross-entropy-loss
 lang: en
 type: guide
 date: 2026-10-04
+updated: 2026-12-30
 tags: [ml, classification, probability]
 draft: false
 series: ml-den-agent
@@ -128,13 +129,19 @@ caption: 'Figure 2. The one wrong prediction (0.3) makes up more than half of th
 
 ## The derivative: probability minus label
 
-The previous post relied on the derivative with respect to the score $z$ being $p - y$. Here are the steps. With $p = \sigma(z)$, the derivative of the sigmoid is $p(1-p)$. If $y = 1$, the loss is $-\log p$:
+The previous post simplified the loss before differentiating with respect to the score $z$ and got $p - y$. This time I go through the chain rule link by link, to see what cancels. With $p = \sigma(z)$, the derivative of the sigmoid is $p(1-p)$. If $y = 1$, the loss is $-\log p$:
 
 $$
 \frac{d}{dz}(-\log p) = -\frac{1}{p} \cdot p(1-p) = p - 1 .
 $$
 
-If $y = 0$, the loss is $-\log(1-p)$ and the same steps give $p$. Together that is $p - y$. The division by $p$ from the log cancels the factor of $p$ that makes the sigmoid saturate. This is why log loss stays steep when the model is badly wrong and MSE doesn't.
+If $y = 0$, the loss is $-\log(1-p)$:
+
+$$
+\frac{d}{dz}\bigl(-\log(1-p)\bigr) = \frac{1}{1-p} \cdot p(1-p) = p .
+$$
+
+Together that is $p - y$. The division by $p$ from the log cancels the factor of $p$ that makes the sigmoid saturate. This is why log loss stays steep when the model is badly wrong and MSE doesn't.
 
 ```python
 def sigmoid(z):
@@ -191,7 +198,7 @@ true probability    : 0.1420
 
 Even someone who knows the true probability pays 0.142. That is the entropy of the label once area and age are known, the part of the outcome that is pure luck. The entropy post had the formula $H(p, q) = H(p) + D_{KL}(p \| q)$, and logistic regression is only 0.0005 above the floor. That gap is the KL part.
 
-The upper reference is easier to get. Always answering 43.2% gives a loss of 0.684. During training I compare against this number first. A loss that isn't below it means the input columns haven't helped yet.
+The upper reference is easier to get. Always answering 43.2% gives a loss of 0.684. Among all constant answers $c$, this is the best one. With $\bar y$ for the share of 1s, the loss is $-\bar y\log c-(1-\bar y)\log(1-c)$, its derivative is zero at $c=\bar y$, and its value there is exactly the entropy of a coin with bias $\bar y$. During training I compare against this number first. A loss that isn't below it means the input columns haven't helped yet.
 
 ## When the machine returns nan
 
@@ -227,7 +234,13 @@ float32: p rounds to 1 from z = 17
 float64: p rounds to 1 from z = 37
 ```
 
-A common patch is to clip $p$ to $[10^{-7}, 1 - 10^{-7}]$. The `nan` goes away, but the loss is capped around 16 and its derivative is 0 from there on. It's better not to compute $p$ at all. Substituting $p = \sigma(z)$ and simplifying gives:
+A common patch is to clip $p$ to $[10^{-7}, 1 - 10^{-7}]$. The `nan` goes away, but the loss is capped around 16 and its derivative is 0 from there on. It's better not to compute $p$ at all. The previous post already reduced the loss of one house to $-yz+\log(1+e^z)$, which has no $p$ in it. The only thing left that can overflow is $e^z$ when $z$ is large. For $z>0$, factor $e^z$ out:
+
+$$
+\log(1+e^z)=\log\bigl(e^z(e^{-z}+1)\bigr)=z+\log(1+e^{-z}).
+$$
+
+For $z\le0$, leave it alone. One formula covers both cases:
 
 $$
 L = \max(z, 0) - y z + \log\bigl(1 + e^{-|z|}\bigr) .

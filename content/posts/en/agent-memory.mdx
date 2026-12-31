@@ -5,6 +5,7 @@ slug: agent-memory
 lang: en
 type: guide
 date: 2026-12-23
+updated: 2026-12-31
 tags: [ai-agent, llm]
 draft: false
 series: ml-den-agent
@@ -77,6 +78,8 @@ A 75 m² house costs about 4.20 bi
 ```
 
 I got this rerun check wrong the first time. It looked for the note's number anywhere in what the program printed, allowing for rounding, and let three of the five wrong numbers through because somewhere on the page there was a `0` or a `1`. Now it uses `unsourced` from [the evaluation post](/en/writing/evaluating-agents/).
+
+This mistake is easier to make than it looks. If any one number on the page matches the wrong number by accident with probability $q$, a page with $m$ numbers lets it through with probability $1-(1-q)^m$. With $q=2\%$ and $m=40$ that's already 55%.
 
 I did this with five different posts, three runs each, plus a group with correct notes to compare against.
 
@@ -170,7 +173,7 @@ with command    15     10     2             12
 rerun first     15      0    12             14
 ```
 
-Now 20 of 30 answers use my wrong number. The sentence is true, and any of us might write it. It takes away the one step that was catching the mistake.
+Now 20 of 30 answers use my wrong number, up from 5. Fisher's test from [the post on tools](/en/writing/designing-tools/) gives $p\approx0.0002$. The sentence is true, and any of us might write it. It takes away the one step that was catching the mistake.
 
 The command next to the number didn't help: 10 wrong with it, 10 without. I had hoped the agent would see a command and think of running it. Having the note checked by code did help, 0 wrong. When the number doesn't match, the agent gets the fresh output along with the old number, and it uses the fresh one.
 
@@ -254,3 +257,8 @@ The result moves with the language. In Vietnamese, with the same model and the s
 The part on shortening tests one rule, four conversations for each way. I wrote the summary prompt myself and it doesn't mention rules. Asking it to copy them would likely help, though the safer place for a rule like that is the system prompt, which never gets cut.
 
 Both parts, the wrong notes and the shortened conversations, are in the [notebook for this post](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/en/8-6.ipynb).
+
+## Further reading
+
+- [MemGPT](https://arxiv.org/abs/2310.08560) by Packer and coauthors (2023), which treats the conversation as RAM and the notes as a disk.
+- [Effective Context Engineering for AI Agents](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) on Anthropic's blog, on shortening conversations and taking notes.

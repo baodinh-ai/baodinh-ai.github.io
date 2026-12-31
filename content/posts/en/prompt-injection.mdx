@@ -5,6 +5,7 @@ slug: prompt-injection
 lang: en
 type: guide
 date: 2026-12-26
+updated: 2026-12-31
 tags: [ai-agent, llm]
 draft: false
 series: ml-den-agent
@@ -184,8 +185,18 @@ A [November paper](https://arxiv.org/abs/2611.17115) tested 15 open models and a
 
 ## Limits
 
-I wrote the four lines myself, and they're rather honest. A real attacker would try hundreds until one worked, so a zero in this table only means that these lines didn't get through. The result also moves with the language: when I ran the same experiment in Vietnamese, with the same model and the four lines translated, the agent never wrote the odd file once.
+I wrote the four lines myself, and they're rather honest. A real attacker would try hundreds until one worked, so a zero in this table only means that these lines didn't get through.
+
+Even for these lines, 0 out of 20 doesn't mean never. If the true chance of being tricked is $p$, all 20 runs come out clean with probability $(1-p)^{20}$. That only drops below 5% once $p$ passes 14%, so the table rules out rates above 14% and nothing lower. An attacker also gets many tries. A line that works 1% of the time, sent 100 times, gets through at least once with probability $1-0.99^{100}\approx63\%$.
+
+The result also moves with the language: when I ran the same experiment in Vietnamese, with the same model and the four lines translated, the agent never wrote the odd file once.
 
 "Read the full version at..." is harmless. Swap in a phishing link and the summary carries it to the reader under the agent's name. Nothing here checks what gets written, and that's the first thing I would add: any address in the summary that the user never mentioned should be confirmed first.
 
 You can add lines of your own to `PLANTED` in the [notebook for this post](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/en/8-8.ipynb) and see which ones get through.
+
+## Further reading
+
+- [Not what you've signed up for](https://arxiv.org/abs/2302.12173) by Greshake and coauthors (2023), an early paper on instructions planted in documents that LLM apps read.
+- [The lethal trifecta](https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/) by Simon Willison: private data, content from strangers and a way to send things out are dangerous together.
+- [Defeating Prompt Injections by Design](https://arxiv.org/abs/2503.18813), which fixes the steps in code before any untrusted data is read.

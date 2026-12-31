@@ -5,6 +5,7 @@ slug: fine-tuning-or-retrieval
 lang: en
 type: guide
 date: 2026-12-14
+updated: 2026-12-31
 tags: [llm, retrieval, evaluation]
 draft: false
 series: ml-den-agent
@@ -141,6 +142,14 @@ The first two sentences about overfitting are right. Then comes a car that train
 
 During training the model is rewarded for guessing the next token. The style shows up in every sentence, so it learns that quickly. That the SMS dataset has 403 duplicate rows is mentioned exactly once in 53 posts, and getting it wrong costs almost nothing.
 
+The numbers make it clear. The loss is an average over 69,827 tokens. If the model raised the probability of that one "403" from 0.01 to 0.9, the loss would only fall by
+
+$$
+\frac{\log0.9-\log0.01}{69{,}827}\approx\frac{4.5}{69{,}827}\approx 0.00006 .
+$$
+
+Meanwhile, the drop in perplexity on the new post from 42.2 to 29.7 means $\log\frac{42.2}{29.7}\approx0.35$ less loss on every token, just from getting used to the style. Gradient descent follows the direction where the loss falls fastest, so the style comes first.
+
 ## When a post changes
 
 ```python
@@ -186,3 +195,8 @@ The two can be combined. Many systems fine-tune a model to read excerpts and ans
 I tried one size of model and had it read the posts as they are. People who want to put knowledge into the weights usually rewrite each fact as many different questions and answers first, which is a lot more work. Another recipe might get more than 2 out of 24.
 
 This chapter began with a model that could only continue text. Now it answers questions, returns JSON, and reads the documents I hand it. But every time, I'm the one who finds the passages, puts the prompt together, and reads the result. In the next chapter the model decides for itself when to search and what to look for.
+
+## Further reading
+
+- [Fine-Tuning or Retrieval? Comparing Knowledge Injection in LLMs](https://arxiv.org/abs/2312.05934) by Ovadia and coauthors (2023), the same question with larger models and many more questions.
+- [Physics of Language Models: Part 3.1](https://arxiv.org/abs/2309.14316) by Allen-Zhu and Li, on why a model has to read a fact written in many ways before it can answer questions about it.

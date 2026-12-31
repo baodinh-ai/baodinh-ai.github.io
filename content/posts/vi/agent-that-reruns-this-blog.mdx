@@ -7,6 +7,7 @@ slug: agent-that-reruns-this-blog
 lang: vi
 type: guide
 date: 2026-12-27
+updated: 2026-12-31
 tags:
   - ai-agent
   - evaluation
@@ -88,6 +89,8 @@ for ten, (slug, _, cau, _) in KET_LUAN.items():
 
 Tám kết luận đứng vững ở ít nhất 80 trên 100 seed. Bốn cái còn lại thì không.
 
+Một trăm seed cũng chỉ là một mẫu. Theo [công thức ở bài về prompt](/vi/writing/prompting/), khoảng 95% của 80 trên 100 là $0{,}8\pm1{,}96\sqrt{0{,}8\times0{,}2/100}$, tức là 72% tới 88%. Của 23 là 15% tới 31%, vẫn nằm hẳn dưới một nửa. Còn 44 và 47 thì khoảng nào cũng chứa 50%, không phân biệt được với tung đồng xu. Với 100 trên 100 thì công thức này cho độ rộng bằng 0, nên phải tính cách khác: nếu tỉ lệ thật là 97% thì khả năng đúng cả trăm lần là $0{,}97^{100}\approx5\%$, vậy nó vào khoảng từ 97% trở lên.
+
 ## Những bài phải sửa
 
 **[AdaBoost](/vi/writing/adaboost/)** cho thấy đi từ 50 lên 200 vòng thì tập test tăng từ 95,1% lên 96,1%, và viết rằng chạy tiếp "vẫn không hại gì". Trong 100 seed khác, 200 vòng chỉ hơn ở 23 lần, và tính trung bình thì 50 vòng nhỉnh hơn một chút. Cũng bài đó nói khi có nhãn sai thì chạy thêm "cũng không khá hơn", và câu này đứng được ở 44 seed. Mình đã sửa cả hai chỗ.
@@ -100,7 +103,7 @@ Kết luận cuối cùng không phải là lời của bài nào, chỉ là th�
 
 ## Giờ tới lượt agent
 
-Agent nhận một câu cho mỗi lượt: tên bài, kết luận, chỗ cần đổi seed, và câu hỏi "với seed mới, kết luận đó còn đúng không?". Nó vẫn là agent của [bài vòng lặp](/vi/writing/agent-loop/), với ba công cụ và mười hai bước. Mười hai kết luận, ba seed, thành ba mươi sáu lượt. Có một lượt mất hẳn vì mô hình viết lời gọi công cụ sai định dạng.
+Agent nhận một câu cho mỗi lượt: tên bài, kết luận, chỗ cần đổi seed, và câu hỏi "với seed mới, kết luận đó còn đúng không?". Nó vẫn là agent của [bài vòng lặp](/vi/writing/agent-loop/), với ba công cụ và mười hai bước. Mười hai kết luận, ba seed, thành ba mươi sáu lượt.
 
 Mình không trông mong nhiều. Một [nghiên cứu tháng 12](https://arxiv.org/abs/2612.03381) giao cho chín cấu hình agent, dùng những mô hình lớn hơn nhiều, chạy lại các bài báo AI, và chỉ 23,9% số lượt làm trọn việc. Việc ở đây thì nhỏ: code có sẵn, chỉ đổi một con số.
 
@@ -120,7 +123,7 @@ không trả lời: 8
 kết luận hỏng: 10 lượt, agent nhận ra 6
 ```
 
-Hai mươi lượt khớp với script. Tám lượt không trả lời, và cả tám đều vì hết mười hai bước. Có lượt chỉ còn thiếu đúng một câu: ở bước cuối cùng, chương trình do nó viết in ra "200 vòng tốt hơn 50 vòng: False", rồi hết.
+Hai mươi mốt lượt khớp với script. Tám lượt không trả lời, và cả tám đều vì hết mười hai bước. Có lượt chỉ còn thiếu đúng một câu: ở bước cuối cùng, chương trình do nó viết in ra "200 vòng tốt hơn 50 vòng: False", rồi hết.
 
 ```python
 for ten in KET_LUAN:
@@ -163,8 +166,13 @@ Vậy nó làm được việc đã hẹn. Còn việc của bài này, soi lạ
 
 ## Giới hạn
 
-Mỗi kết luận chỉ có ba lượt, nên con số 20 trên 35 nói về cả bộ, không nói được kết luận nào khó hơn. Script chấm cũng do mình viết, và bài này vừa cho thấy nó sai được. Mười một phép kiểm còn lại mình đã so tay với bản in của chương trình ở một seed.
+Mỗi kết luận chỉ có ba lượt, nên con số 21 trên 36 nói về cả bộ, không nói được kết luận nào khó hơn. Script chấm cũng do mình viết, và bài này vừa cho thấy nó sai được. Mười một phép kiểm còn lại mình đã so tay với bản in của chương trình ở một seed.
 
 Mười hai bước là giới hạn mình đặt từ [bài vòng lặp](/vi/writing/agent-loop/). Tám lượt chết vì nó, nên nới ra chắc sẽ có thêm câu trả lời, đúng lẫn sai. Và một trăm seed chỉ đổi dữ liệu sinh ngẫu nhiên. Một kết luận đứng vững ở cả trăm seed vẫn có thể sai trên nhà thật.
 
 [Notebook của bài](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/vi/8-9.ipynb) có phần chạy lại mười hai kết luận và phần giao cho agent.
+
+## Đọc thêm
+
+- [Accounting for Variance in Machine Learning Benchmarks](https://arxiv.org/abs/2103.03098) của Bouthillier và các đồng tác giả (2021), về việc seed và cách chia dữ liệu làm kết quả lệch bao nhiêu.
+- [Deep Reinforcement Learning that Matters](https://arxiv.org/abs/1709.06560) của Henderson và các đồng tác giả (2017), nơi chỉ đổi seed là đủ đổi kết luận.

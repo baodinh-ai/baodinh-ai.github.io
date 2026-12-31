@@ -7,6 +7,7 @@ slug: adaboost
 lang: vi
 type: guide
 date: 2026-10-16
+updated: 2026-12-31
 tags:
   - ml
   - ensemble
@@ -90,6 +91,8 @@ print(f"{np.sum(h != y)} điểm sai giữ {w[h != y].sum():.1%} "
 ```
 
 50 điểm sai, tức một phần sáu số điểm, giờ giữ đúng một nửa tổng trọng số. Con số này không phải tình cờ, $\alpha$ được chọn để luôn ra như vậy. Với bộ trọng số mới, gốc cây vừa rồi chỉ đúng 50%, ngang tung đồng xu. Vòng sau buộc phải tìm một câu hỏi khác.
+
+Kiểm lại bằng tay cho chắc. $\varepsilon=\frac16$ nên $e^{\alpha}=\sqrt{\frac{1-\varepsilon}{\varepsilon}}=\sqrt5$. Trước khi chia lại, nhóm sai nặng $\frac16\sqrt5\approx0{,}373$, nhóm đúng nặng $\frac56\cdot\frac{1}{\sqrt5}\approx0{,}373$. Hai bên bằng nhau. Và một điểm sai nặng gấp $\sqrt5\times\sqrt5=5$ lần một điểm đúng, như code đã in.
 
 ## Ghép các vòng lại
 
@@ -200,7 +203,37 @@ $$
 L = \frac{1}{n}\sum_i e^{-y_i F(x_i)} .
 $$
 
-Tích $y_i F(x_i)$ dương khi đoán đúng, âm khi đoán sai, và càng lớn thì càng chắc. Giữ nguyên các gốc cây cũ, tìm gốc cây mới và $\alpha$ làm $L$ nhỏ nhất, thì ra đúng ba bước ở trên. Trọng số của mỗi điểm chính là phần đóng góp của nó vào loss.
+Tích $y_i F(x_i)$ dương khi đoán đúng, âm khi đoán sai, và càng lớn thì càng chắc. Giữ nguyên các gốc cây cũ, tìm gốc cây mới và $\alpha$ làm $L$ nhỏ nhất, thì ra đúng ba bước ở trên. Mình đi qua từng bước.
+
+**Trọng số.** Gọi $F$ là tổng của các gốc cây cũ. Thêm $\alpha h$ vào thì
+
+$$
+\frac1n\sum_i e^{-y_i(F(x_i)+\alpha h(x_i))}
+=\frac1n\sum_i\underbrace{e^{-y_iF(x_i)}}_{\text{fixed}}\;e^{-\alpha\,y_ih(x_i)} .
+$$
+
+Phần đầu không dính tới gốc cây mới, chỉ là một con số gắn với từng điểm. Chia nó cho tổng để cộng lại bằng 1, đó chính là $w_i$. Trọng số của mỗi điểm là phần đóng góp của nó vào loss lúc này.
+
+**Chọn gốc cây.** Tích $y_ih(x_i)$ chỉ nhận hai giá trị, $+1$ khi đúng và $-1$ khi sai. Gom các điểm đúng một bên, các điểm sai một bên, loss mới bằng loss cũ nhân với
+
+$$
+Z(\alpha)=(1-\varepsilon)\,e^{-\alpha}+\varepsilon\,e^{\alpha}
+=e^{-\alpha}+\varepsilon\,(e^{\alpha}-e^{-\alpha}).
+$$
+
+Với $\alpha>0$, cái này tăng theo $\varepsilon$. Vậy gốc cây tốt nhất là gốc có tổng trọng số sai nhỏ nhất. (`goc_cay` ở trên chọn theo Gini có trọng số, thường ra cùng một nhát cắt nhưng không bắt buộc.)
+
+**Chọn $\alpha$.** Đạo hàm của $Z$ bằng 0 khi
+
+$$
+-(1-\varepsilon)e^{-\alpha}+\varepsilon e^{\alpha}=0
+\quad\Longrightarrow\quad
+e^{2\alpha}=\frac{1-\varepsilon}{\varepsilon}
+\quad\Longrightarrow\quad
+\alpha=\frac12\log\frac{1-\varepsilon}{\varepsilon}.
+$$
+
+Dòng này cũng giải thích luôn chuyện "đúng một nửa": $\varepsilon e^{\alpha}$ là phần nặng mới của các điểm sai, $(1-\varepsilon)e^{-\alpha}$ là của các điểm đúng, và $\alpha$ tốt nhất là chỗ hai phần bằng nhau.
 
 ```python
 for m in [1, 5, 50, 200]:
@@ -223,9 +256,36 @@ trọng số khớp với loss mũ: True
 
 Mình không cập nhật trọng số nào bằng tay ở dòng cuối, chỉ tính $e^{-yF}$ rồi chia cho tổng, và ra đúng bộ trọng số của vòng 50.
 
+### Vì sao train sẽ về 100%?
+
+Thay $\alpha$ tốt nhất vào $Z$ thì được $2\sqrt{\varepsilon(1-\varepsilon)}$. Mỗi vòng nhân loss với một số như vậy, nên sau $M$ vòng
+
+$$
+L=\prod_{m=1}^{M}2\sqrt{\varepsilon_m(1-\varepsilon_m)} .
+$$
+
+Vòng đầu có $\varepsilon=\frac16$, thừa số là $2\sqrt{\frac16\cdot\frac56}\approx0{,}745$, đúng dòng đầu tiên code vừa in. Từ $\alpha$ có thể tính ngược ra thừa số này, nó bằng $1/\cosh\alpha$:
+
+```python
+thua_so = 1 / np.cosh(cac_alpha)
+for m in [1, 5, 50, 200]:
+    print(f"{m:3d} vòng: tích các thừa số {np.prod(thua_so[:m]):.3f}")
+```
+
+```text
+  1 vòng: tích các thừa số 0.745
+  5 vòng: tích các thừa số 0.413
+ 50 vòng: tích các thừa số 0.082
+200 vòng: tích các thừa số 0.011
+```
+
+Thừa số luôn nhỏ hơn 1, trừ khi $\varepsilon=\frac12$. Mà một điểm đoán sai có $y_iF(x_i)\le0$ nên đóng góp ít nhất 1 vào tổng $\sum_ie^{-y_iF(x_i)}$. Tỉ lệ đoán sai trên train vì vậy không vượt quá $L$. Chừng nào vòng nào cũng tìm được gốc cây hơn đoán mò một khoảng cố định, $L$ giảm theo cấp số nhân và lỗi trên train phải về 0. Trên test thì không có lời hứa nào như thế.
+
 ## Điểm yếu: nhãn sai
 
 Hàm mũ tăng rất nhanh. So với log loss ở [bài cross-entropy](/vi/writing/cross-entropy-loss/), nó phạt những điểm sai nặng hơn nhiều.
+
+Hai hàm này thật ra nhắm tới cùng một thứ. Xét những điểm có cùng $x$, trong đó tỉ lệ $p$ có nhãn $+1$. Loss mũ trung bình ở đó là $pe^{-F}+(1-p)e^{F}$, nhỏ nhất khi $F=\frac12\log\frac{p}{1-p}$. Vậy $F$ của AdaBoost là một nửa log tỉ lệ cược, đại lượng mà [logistic regression](/vi/writing/logistic-regression/) cũng đi tìm. Khác nhau ở cách đối xử với điểm sai. Đặt $m=yF$. Lực kéo của loss mũ lên một điểm là $e^{-m}$, tăng không giới hạn khi $m$ càng âm. Với log loss, lực kéo là $\frac{1}{1+e^{m}}$, không bao giờ quá 1.
 
 ```chart
 type: line
@@ -280,3 +340,8 @@ số điểm bị lật nhãn: 32 trong 300
 AdaBoost cần nhãn khá sạch. Với dữ liệu nhiều nhiễu, random forest thường dễ chịu hơn vì nó không dồn sức vào một điểm nào cả. AdaBoost cũng phải chạy tuần tự, cây sau đợi cây trước, nên không chia cho nhiều nhân CPU được như dựng rừng.
 
 Cả hai chuyện đều dẫn tới một câu hỏi tự nhiên. Nếu boosting thực ra là đi giảm một hàm mất mát từng cây một, thì sao không thay loss mũ bằng hàm khác, êm hơn với nhãn sai, hay dùng được cho cả hồi quy? Bài sau làm việc đó, và nó hóa ra là gradient descent.
+
+## Đọc thêm
+
+- [Additive Logistic Regression](https://projecteuclid.org/journals/annals-of-statistics/volume-28/issue-2/Additive-logistic-regression--a-statistical-view-of-boosting-With/10.1214/aos/1016218223.full) của Friedman, Hastie và Tibshirani (2000), bài báo nối AdaBoost với loss mũ.
+- [Tài liệu về các mô hình ghép](https://scikit-learn.org/stable/modules/ensemble.html) của scikit-learn, có phần AdaBoost cho nhiều lớp và cho hồi quy.

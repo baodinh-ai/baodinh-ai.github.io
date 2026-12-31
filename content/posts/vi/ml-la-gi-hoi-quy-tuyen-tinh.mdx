@@ -7,6 +7,7 @@ slug: ml-la-gi-hoi-quy-tuyen-tinh
 lang: vi
 type: guide
 date: 2026-09-22
+updated: 2026-12-30
 tags:
   - ml
   - math
@@ -233,6 +234,83 @@ data: |
 caption: 'Hình 4. Với mỗi diện tích, nhìn lên đường thẳng là thấy giá mô hình dự đoán. Các chấm là giá mình đã tạo lúc đầu.'
 ```
 
+## Mở nắp `lstsq` ra xem
+
+`lstsq` đưa ra hai con số mà không nói chúng ở đâu ra. Với một đường thẳng thì mình tự tính được, và chỉ cần hằng đẳng thức $(a+b)^2$.
+
+Bắt đầu bằng một câu dễ hơn. Giả sử $w$ đã chọn xong, $b$ nên là bao nhiêu? Gọi $\bar x$ và $\bar y$ là diện tích và giá trung bình. Mình thêm bớt hai số này vào phần dư để tách nó làm hai mảnh:
+
+$$
+y_i-wx_i-b=\underbrace{(y_i-\bar y)-w(x_i-\bar x)}_{u_i}
++\underbrace{(\bar y-w\bar x-b)}_{c}.
+$$
+
+Mảnh $c$ giống nhau ở mọi căn. Mảnh $u_i$ có tổng bằng 0, vì độ lệch quanh trung bình lúc nào cũng bù nhau hết. Bình phương lên rồi lấy trung bình:
+
+$$
+\text{MSE}=\frac1n\sum_i(u_i+c)^2
+=\frac1n\sum_i u_i^2+2c\cdot\frac1n\sum_i u_i+c^2
+=\frac1n\sum_i u_i^2+c^2 .
+$$
+
+Hệ số $b$ chỉ có mặt trong $c^2$. Số này nhỏ nhất khi bằng 0, vậy
+
+$$
+b=\bar y-w\bar x .
+$$
+
+Chuyển vế thì thấy $\bar y=w\bar x+b$: đường tốt nhất luôn đi qua điểm trung bình của dữ liệu.
+
+Giờ tới $w$. Phần còn lại của MSE là một hàm bậc hai theo $w$:
+
+$$
+\frac1n\sum_i u_i^2=s_y^2-2w\,s_{xy}+w^2s_x^2,
+$$
+
+trong đó $s_x^2$, $s_y^2$ là phương sai của diện tích và của giá, còn $s_{xy}=\frac1n\sum_i(x_i-\bar x)(y_i-\bar y)$ là hiệp phương sai giữa hai cột. Đưa về bình phương đúng, như hồi tìm đỉnh parabol:
+
+$$
+\frac1n\sum_i u_i^2=s_x^2\left(w-\frac{s_{xy}}{s_x^2}\right)^2+s_y^2-\frac{s_{xy}^2}{s_x^2}.
+$$
+
+Chỉ số hạng đầu còn chứa $w$. Cho nó bằng 0:
+
+$$
+w=\frac{s_{xy}}{s_x^2}
+=\frac{\sum_i(x_i-\bar x)(y_i-\bar y)}{\sum_i(x_i-\bar x)^2}.
+$$
+
+Đọc thành lời: hai cột cùng biến thiên bao nhiêu, chia cho riêng diện tích biến thiên bao nhiêu.
+
+### Tính tay với ba căn
+
+Lấy ba căn 60, 75 và 90 m², giá 3,4, 4,3 và 4,9 tỷ. Trung bình là 75 m² và 4,2 tỷ.
+
+| Căn | $x-\bar x$ | $y-\bar y$ | Tích | $(x-\bar x)^2$ |
+| --- | --- | --- | --- | --- |
+| 60 m² | −15 | −0,8 | 12 | 225 |
+| 75 m² | 0 | 0,1 | 0 | 0 |
+| 90 m² | 15 | 0,7 | 10,5 | 225 |
+| Tổng | 0 | 0 | 22,5 | 450 |
+
+Vậy $w=22{,}5/450=0{,}05$ và $b=4{,}2-0{,}05\times75=0{,}45$. Căn 75 m² ở chính giữa có độ lệch bằng 0 nên không góp gì vào độ dốc. Những căn ở hai đầu mới quyết định đường thẳng nghiêng bao nhiêu.
+
+Áp vào 20 căn nhà:
+
+```python
+x_lech = dien_tich - dien_tich.mean()
+y_lech = gia - gia.mean()
+w_tay = np.sum(x_lech * y_lech) / np.sum(x_lech**2)
+b_tay = gia.mean() - w_tay * dien_tich.mean()
+print(f"w = {w_tay:.4f}, b = {b_tay:.4f}")
+```
+
+```text
+w = 0.0484, b = 0.5707
+```
+
+Khớp với `lstsq`. Công thức cũng cho biết khi nào thì bó tay: nếu mọi căn cùng một diện tích, mẫu số bằng 0. Dữ liệu như vậy không nói gì được về chuyện rộng thêm thì đắt thêm bao nhiêu.
+
 ## Vì sao đây là “học”?
 
 Nhìn lại đoạn code, mình đã viết sẵn hàm `du_doan` rồi. Vậy máy học cái gì nữa?
@@ -249,7 +327,7 @@ for w_thu in [0.03, 0.04, 0.048, 0.05, 0.06]:
 
 <Visual id="mse-theo-w" />
 
-Ở $w = 0{,}03$, MSE là 2,534. Tăng lên 0,048 thì MSE giảm còn khoảng 0,073. Tăng tiếp lên 0,06 thì MSE lại lên 1,056. Nếu chưa có hàm `lstsq`, làm thế nào để biết nên tăng hay giảm $w$ tiếp, và mỗi lần chỉnh bao nhiêu? Đấy là phần mình thử ở [bài về gradient descent](/vi/writing/tu-cai-dat-gradient-descent/).
+Ở $w = 0{,}03$, MSE là 2,534. Tăng lên 0,048 thì MSE giảm còn khoảng 0,073. Tăng tiếp lên 0,06 thì MSE lại lên 1,056. Hình này là parabol vừa tìm đỉnh ở trên. Với những mô hình không giải ra được công thức như vậy, làm thế nào để biết nên tăng hay giảm $w$ tiếp, và mỗi lần chỉnh bao nhiêu? Đấy là phần mình thử ở [bài về gradient descent](/vi/writing/tu-cai-dat-gradient-descent/).
 
 Có một chỗ khá thú vị. Bạn thử đổi `n = 20` thành `n = 200` rồi chạy lại từ đầu xem. Có thêm dữ liệu thì $w$ và $b$ có gần 0,05 và 0,4 hơn không?
 

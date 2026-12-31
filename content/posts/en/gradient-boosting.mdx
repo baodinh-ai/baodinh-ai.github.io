@@ -5,6 +5,7 @@ slug: gradient-boosting
 lang: en
 type: guide
 date: 2026-10-18
+updated: 2026-12-31
 tags: [ml, ensemble, optimization]
 draft: false
 series: ml-den-agent
@@ -63,6 +64,19 @@ Tree 1 separates large houses from small ones. Tree 2 corrects the very small on
 
 Each tree is very weak by itself. None of them has to be right, only to make the remaining error a little smaller.
 
+### Four houses by hand
+
+Take four houses of 40, 60, 80 and 100 m², priced at 2, 3, 5 and 6 billion. The mean is 4, so the first residuals are $-2,-1,1,2$. The best cut is at 70 m²: the left leaf averages $-1.5$ and the right leaf $+1.5$. Add half of each leaf value, meaning $\eta=0.5$, to the prediction:
+
+| House | Price | First prediction | Residual | Tree says | New prediction | New residual |
+| --- | --- | --- | --- | --- | --- | --- |
+| 40 m² | 2 | 4 | −2 | −1.5 | 3.25 | −1.25 |
+| 60 m² | 3 | 4 | −1 | −1.5 | 3.25 | −0.25 |
+| 80 m² | 5 | 4 | 1 | 1.5 | 4.75 | 0.25 |
+| 100 m² | 6 | 4 | 2 | 1.5 | 4.75 | 1.25 |
+
+The MSE goes from 2.5 to 0.81. The next round does the same with the last column.
+
 ## The residual is a gradient
 
 Let the loss for one house be $\frac12 (y - F)^2$, where $F$ is the current prediction. Its derivative with respect to $F$ is
@@ -72,6 +86,22 @@ $$
 $$
 
 The residual $y - F$ is the negative gradient. Adding it to $F$ means stepping against the gradient, as in [gradient descent](/en/writing/implementing-gradient-descent-from-scratch/). What differs is the thing being updated. Before, I adjusted a few weights. Now I adjust the prediction for each house directly.
+
+For any loss $\ell(y,F)$, the total is $L=\sum_i\ell(y_i,F_i)$. Treat the $n$ predictions $F_1,\dots,F_n$ as $n$ parameters. Each $F_i$ appears in exactly one term, so the negative gradient with respect to it is
+
+$$
+r_i=-\frac{\partial\ell(y_i,F_i)}{\partial F_i}.
+$$
+
+These $r_i$ are called **pseudo-residuals**. Every loss has its own kind:
+
+| Loss | $\ell(y,F)$ | $r$ |
+| --- | --- | --- |
+| Squared | $\frac12(y-F)^2$ | $y-F$ |
+| Absolute | $\lvert y-F\rvert$ | $+1$ if $y>F$, $-1$ if $y<F$ |
+| Log loss | $-yF+\log(1+e^F)$ | $y-\sigma(F)$ |
+
+The middle row shows why absolute loss shrugs off strange points: off by 1 billion or by 100 billion, the next tree only sees a 1.
 
 If I added the full residual, every prediction would be right after one step, and I'd still have no idea what to say about a new house. That's what the tree is for. It looks for a rule based on area that approximates the residuals, and a rule can be applied to houses it hasn't seen.
 
@@ -83,6 +113,16 @@ flowchart LR
 ```
 
 Gradient descent comes with a learning rate $\eta$. Each tree only contributes a fraction, such as 0.1, which leaves work for the trees that follow.
+
+That's enough to write down the whole algorithm for any loss:
+
+1. Start from the best constant $F_0$, the one that minimizes $\sum_i\ell(y_i,F_0)$. For squared loss that's the mean.
+2. In round $m$, compute $r_i$ at the current predictions.
+3. Fit a regression tree to the pairs $(x_i,r_i)$. The tree divides the data into leaves $R_1,R_2,\dots$
+4. For each leaf, find the $w_j$ that minimizes $\sum_{i\in R_j}\ell(y_i,F_i+w_j)$.
+5. Update $F_i\leftarrow F_i+\eta\,w_j$ for every $i$ in leaf $R_j$ and go back to step 2.
+
+With squared loss, step 4 gives the mean residual in the leaf, which the tree has already computed. That's why the code above and below doesn't need the step.
 
 ## A version for 4,000 blocks
 
@@ -194,6 +234,8 @@ caption: 'Figure 2. Small steps move slowly but end up lower. With a step of 1.0
 
 With $\eta = 1$, each tree corrects everything it sees, noise included, and the error starts rising early. With $\eta = 0.03$, 300 trees aren't enough to arrive. The two settings go together: a smaller $\eta$ needs more trees.
 
+Imagine that every tree predicted the residuals perfectly. Each round would leave $1-\eta$ of them, and $M$ rounds would leave $(1-\eta)^M\approx e^{-\eta M}$. What counts is the product $\eta M$: 300 trees at $\eta=0.1$ cover the same distance as 1,000 trees at $\eta=0.03$. Real trees only catch part of the residuals and are much slower, but the exchange rate stays about the same.
+
 Unlike in a random forest, adding trees here can overfit. The usual approach is a small $\eta$, around 0.05 to 0.1, while watching the validation error and stopping once it no longer falls.
 
 ## Against a random forest
@@ -222,7 +264,7 @@ boosting, trees of depth 3: test 0.270
 boosting, trees of depth 5: test 0.257
 ```
 
-Stumps of depth 1 are far behind. Each one can only look at a single column, so any number of them still adds up to a sum of one-variable functions. House values depend on latitude *and* longitude together, and combining columns takes deeper trees. From depth 3 on, boosting beats the random forest.
+Stumps of depth 1 are far behind. Each one can only look at a single column, so any number of them still adds up to a sum of one-variable functions, $F(x)=F_0+f_1(x_1)+\dots+f_d(x_d)$. House values depend on latitude *and* longitude together, and combining columns takes deeper trees. From depth 3 on, boosting beats the random forest.
 
 The two methods fix different kinds of error. A random forest takes deep trees with low bias and averages them to lower the variance. Boosting starts from shallow trees with high bias and lowers the bias bit by bit.
 
@@ -230,11 +272,19 @@ The two methods fix different kinds of error. A random forest takes deep trees w
 
 For classification, I only need another loss. With [log loss](/en/writing/cross-entropy-loss/), the negative gradient with respect to the score is $y - p$, which is still a residual. The tree learns $y - p$, and $F$ is a logit.
 
-One thing has to change. The mean of $y - p$ in a leaf says which way to go, but not how far on the logit scale. Dividing by the second derivative $p(1-p)$ gives a sensible step size. The value $w$ of each leaf is
+One thing has to change. The mean of $y - p$ in a leaf says which way to go, but not how far on the logit scale. Step 4 asks for the $w$ that minimizes $\sum_i\ell(y_i,F_i+w)$, and for log loss there's no closed form. Take the Taylor expansion to second order around $w=0$, with the first derivative $p_i-y_i$ and the second derivative $p_i(1-p_i)$ from the [logistic regression post](/en/writing/logistic-regression/):
+
+$$
+\sum_i\ell(y_i,F_i+w)\approx\sum_i\ell(y_i,F_i)-w\sum_i(y_i-p_i)+\frac{w^2}{2}\sum_ip_i(1-p_i).
+$$
+
+This is a parabola in $w$. Setting its derivative $-\sum_i(y_i-p_i)+w\sum_ip_i(1-p_i)$ to zero gives the value of the leaf:
 
 $$
 w = \frac{\sum_i (y_i - p_i)}{\sum_i p_i (1 - p_i)} .
 $$
+
+Going straight to the bottom of the approximating parabola is called a **Newton step**. For example, take a leaf with 4 people, all currently at probability 0.5, three of them with label 1. The numerator is $3\times0.5-0.5=1$ and the denominator is $4\times0.25=1$, so $w=1$ and the probability rises to $\sigma(1)\approx0.73$. The exact solution is $\log3\approx1.10$, a probability of 0.75. One Newton step gets very close.
 
 ```python
 from sklearn.datasets import make_moons
@@ -278,3 +328,8 @@ These are the two moons from the previous post, with the same 32 labels flipped.
 Gradient boosting has more knobs than a random forest: the number of trees, the learning rate, and the depth, all of which affect each other. It also has to grow its trees in sequence. My version is slow as well, because at every branch scikit-learn tries each cut on sorted data.
 
 The leaf formula above has a detail worth noticing. It uses the second derivative, yet the tree still picks its questions by the variance of the residuals, as if it knew nothing about log loss. The next post fixes that. XGBoost uses second derivatives for choosing the questions too, and adds a Ridge penalty to every leaf.
+
+## Further reading
+
+- [How to explain gradient boosting](https://explained.ai/gradient-boosting/) by Terence Parr and Jeremy Howard, a slow walk through both squared and absolute loss.
+- [Greedy Function Approximation](https://projecteuclid.org/journals/annals-of-statistics/volume-29/issue-5/Greedy-function-approximation-A-gradient-boosting-machine/10.1214/aos/1013203451.full) by Jerome Friedman (2001), the original paper.

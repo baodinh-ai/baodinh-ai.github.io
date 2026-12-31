@@ -5,6 +5,7 @@ slug: matrices-and-matrix-multiplication
 lang: vi
 type: guide
 date: 2026-09-10
+updated: 2026-12-30
 tags: [linear-algebra, numpy, math]
 draft: false
 series: ml-den-agent
@@ -53,6 +54,14 @@ $$
 
 Hai chiều ở giữa phải bằng nhau, vì chúng cho biết phải cộng bao nhiêu tích để ra một phần tử của kết quả. Hai chiều ở ngoài là shape mình nhận về.
 
+Viết cho đầy đủ thì phần tử ở hàng $i$, cột $j$ của tích $AB$ là tích vô hướng của hàng $i$ bên $A$ với cột $j$ bên $B$:
+
+$$
+(AB)_{ij} = \sum_{k} A_{ik}B_{kj} .
+$$
+
+Chỉ số $k$ chạy trên chiều ở giữa. Gần như mọi tính chất của phép nhân ma trận đều đi ra từ một dòng này.
+
 ```python
 W = np.column_stack([w, [0.04, 0.2]])
 offsets = np.array([b, 0.3])
@@ -76,11 +85,40 @@ Cột đầu của bảng giá dự đoán khớp với kết quả lúc nãy. M
 
 Gọi tên các trục bằng chữ sẽ đỡ nhầm khi hai chiều tình cờ bằng nhau. Ở đây `W` là ma trận vuông. Lỡ dùng hàng của nó làm các bộ trọng số thì phép nhân vẫn chạy như thường. Tính tay một phần tử sẽ bắt được lỗi mà kiểm tra shape bỏ sót.
 
+## Đọc phép nhân theo cột
+
+Từ đầu bài mình đọc $Xw$ theo hàng: mỗi căn nhà một tích vô hướng. Cùng phép tính đó còn đọc được theo cột. Gọi $x_{(1)}$ là cột diện tích, $x_{(2)}$ là cột số phòng, thì
+
+$$
+Xw = w_1\,x_{(1)} + w_2\,x_{(2)} .
+$$
+
+Kiểm tra với ba căn nhà, chưa cộng hệ số chặn:
+
+$$
+0{,}05\begin{bmatrix}75\\85\\60\end{bmatrix}
++0{,}1\begin{bmatrix}3\\4\\2\end{bmatrix}
+=\begin{bmatrix}4{,}05\\4{,}65\\3{,}2\end{bmatrix}.
+$$
+
+Cộng thêm 0,4 là ra đúng ba giá dự đoán ở đầu bài. Cách đọc này trả lời một câu khác hẳn: với dữ liệu trong tay, mô hình có thể tạo ra những dự đoán nào? Chỉ những vector ghép được từ các cột của $X$. Tập hợp đó gọi là **không gian cột** (column space). Thêm một cột nghĩa là cho mô hình thêm một hướng để đi, miễn là cột đó chưa ghép được từ các cột cũ. Ý này sẽ quay lại ở cuối bài.
+
 ## Chuyển vị một bảng
 
 Ma trận chuyển vị $X^\top$, viết là `X.T`, đổi hàng thành cột. Giờ hàng đầu chứa tất cả diện tích. Trong $X^\top X$, phần tử góc trên bên trái là tích vô hướng của cột diện tích với chính nó. Phần tử bên phải nó là tổng của diện tích nhân số phòng qua các căn.
 
 Nói chung $X^\top X$ có shape $d \times d$. Đảo thứ tự thì $XX^\top$ có shape $n \times n$ và so từng cặp nhà với nhau. Chỗ khác nhau này sẽ xuất hiện trong phương trình chuẩn (normal equation) của hồi quy tuyến tính. Ở đó mình cần một hệ có một phương trình cho mỗi hệ số, nên tích đầu tiên mới là cái được dùng.
+
+Có một quy tắc về chuyển vị mình sẽ dùng liên tục: chuyển vị một tích thì phải đảo thứ tự. Viết phần tử ở hàng $i$, cột $j$ ra là thấy:
+
+$$
+\bigl((AB)^\top\bigr)_{ij} = (AB)_{ji}
+= \sum_k A_{jk}B_{ki}
+= \sum_k (B^\top)_{ik}(A^\top)_{kj}
+= (B^\top A^\top)_{ij}.
+$$
+
+Vậy $(AB)^\top = B^\top A^\top$. Áp vào $X^\top X$ thì được $(X^\top X)^\top = X^\top X$, tức là ma trận này luôn đối xứng.
 
 > [!NOTE] Vector chỉ có một trục
 > Chuyển vị `w` thì shape vẫn là `(2,)`. Không có trục thứ hai nào để đổi chỗ. Dùng `w[:, None]` nếu muốn một cột shape `(2, 1)`, hoặc `w[None, :]` nếu muốn một hàng shape `(1, 2)`.
@@ -151,7 +189,7 @@ print(R @ S @ square[0], S @ R @ square[0])
 [0. 2.] [0.  0.5]
 ```
 
-Với một điểm lưu dưới dạng cột $p$, phép xoay là $Rp$. Ở đây mỗi điểm nằm trên một hàng của `square`. Chuyển vị cả hai vế được $(Rp)^\top = p^\top R^\top$. Vì vậy code nhân bên phải với `R.T`. Bỏ phép chuyển vị đi thì hình vuông sẽ quay theo chiều kim đồng hồ.
+Với một điểm lưu dưới dạng cột $p$, phép xoay là $Rp$. Ở đây mỗi điểm nằm trên một hàng của `square`. Theo quy tắc chuyển vị ở trên, $(Rp)^\top = p^\top R^\top$. Vì vậy code nhân bên phải với `R.T`. Bỏ phép chuyển vị đi thì hình vuông sẽ quay theo chiều kim đồng hồ.
 
 ```chart
 type: scatter
@@ -349,6 +387,17 @@ caption: "Các chấm vẽ lại cạnh nối giữa những góc đã tính. Ph
 
 Dòng cuối áp cả hai phép lên góc đầu tiên. Đọc tích từ phải sang trái. Co giãn trước thì $(1,0)$ thành $(2,0)$, rồi xoay thành $(0,2)$. Xoay trước thì điểm nằm trên trục dọc, co giãn xong khoảng cách tới gốc chỉ còn một nửa. Cả hai tích đều hợp lệ, nhưng thứ tự vẫn quan trọng.
 
+Nhân hai ma trận với nhau vì thế có nghĩa là ghép hai phép biến đổi thành một. Tính tay cả hai thứ tự:
+
+$$
+RS=\begin{bmatrix}0&-1\\1&0\end{bmatrix}\begin{bmatrix}2&0\\0&0{,}5\end{bmatrix}
+=\begin{bmatrix}0&-0{,}5\\2&0\end{bmatrix},
+\qquad
+SR=\begin{bmatrix}0&-2\\0{,}5&0\end{bmatrix}.
+$$
+
+Hai kết quả khác nhau, nên nói chung $AB\ne BA$. Còn dấu ngoặc thì đặt đâu cũng được: $(RS)p = R(Sp)$. Tính chất kết hợp này tiện hơn vẻ ngoài của nó. Với $X$ có một triệu hàng, $X^\top(Xw)$ chỉ nhân ma trận với vector hai lần, rẻ hơn nhiều so với tính $(X^\top X)w$.
+
 ## Hoàn tác một phép biến đổi
 
 Ma trận đơn vị $I$ có số 1 trên đường chéo và 0 ở mọi chỗ khác. Mỗi hàng giữ nguyên tọa độ tương ứng. Với ma trận vuông $A$, ma trận nghịch đảo $A^{-1}$ hoàn tác tác động của nó, nên $A^{-1}A = AA^{-1} = I$.
@@ -377,7 +426,25 @@ True
 
 Với phép xoay này, ma trận chuyển vị chính là ma trận nghịch đảo. Với ma trận co giãn, nghịch đảo giảm một nửa tọa độ ngang và nhân đôi tọa độ dọc. Biết góc sau biến đổi, `solve` tìm lại góc ban đầu bằng cách giải trực tiếp hệ phương trình tuyến tính, không cần tính ma trận nghịch đảo.
 
-Phép biến đổi cuối vứt bỏ tọa độ dọc. Giờ mỗi đầu mút của đoạn thẳng nhận hai góc khác nhau. Cho một đầu mút, không phép tính nào biết được nó đến từ góc nào. Ma trận này **suy biến** (singular). Hạng (rank) của nó, tức số hướng đầu ra độc lập, chỉ là 1. Ma trận vuông phải có hạng đầy đủ thì mới có nghịch đảo.
+Với ma trận $2\times2$ thì tự tìm nghịch đảo được. Mình cần giải $Ap=q$, tức là
+
+$$
+\begin{aligned}
+a p_1 + b p_2 &= q_1,\\
+c p_1 + d p_2 &= q_2.
+\end{aligned}
+$$
+
+Nhân dòng đầu với $d$, dòng sau với $b$ rồi trừ, $p_2$ biến mất và còn $(ad-bc)\,p_1 = dq_1-bq_2$. Làm tương tự để khử $p_1$ thì được $(ad-bc)\,p_2 = aq_2-cq_1$. Nếu $ad-bc\ne0$, chia cả hai:
+
+$$
+\begin{bmatrix}a&b\\c&d\end{bmatrix}^{-1}
+=\frac{1}{ad-bc}\begin{bmatrix}d&-b\\-c&a\end{bmatrix}.
+$$
+
+Số $ad-bc$ là **định thức** (determinant), viết là $\det A$. Nó cũng có nghĩa hình học: trị tuyệt đối của nó cho biết diện tích một hình bị nhân lên bao nhiêu lần. Phép xoay có $\det R = 0\times0-(-1)\times1=1$, hình vuông giữ nguyên diện tích. Phép co giãn có $\det S = 2\times0{,}5=1$, kéo dài gấp đôi rồi ép còn một nửa nên diện tích cũng không đổi.
+
+Phép biến đổi cuối, `flat`, có định thức $1\times0-0\times0=0$. Nó ép cả hình vuông thành một đoạn thẳng, diện tích bằng 0. Công thức trên phải chia cho 0, và không có cách nào lách được, vì phép biến đổi này vứt hẳn tọa độ dọc. Giờ mỗi đầu mút của đoạn thẳng nhận hai góc khác nhau. Cho một đầu mút, không phép tính nào biết được nó đến từ góc nào. Ma trận này **suy biến** (singular). Hạng (rank) của nó, tức số hướng đầu ra độc lập, chỉ là 1. Ma trận vuông phải có hạng đầy đủ thì mới có nghịch đảo.
 
 ## Hai trọng số cho cùng một thông tin
 
@@ -402,8 +469,23 @@ Gọi diện tích là $x$, hai trọng số là $w_1$ và $w_2$. Giá dự đo�
 
 Ở ví dụ này `duplicate` là ma trận chữ nhật, nên hỏi nghịch đảo thông thường của nó là vô nghĩa. Nhân với chuyển vị theo thứ tự như trên thì được ma trận vuông, mỗi trọng số một hàng một cột. Dù vậy hạng vẫn chỉ là 1. Làm cho ma trận vuông không đem lại phần thông tin đã mất.
 
+Tên gọi chính xác cho chuyện này là **phụ thuộc tuyến tính**. Các cột của $X$ phụ thuộc tuyến tính nếu có một vector $v$ khác không mà $Xv=0$. Ở đây $v=(2,-1)$ làm được: hai lần cột đầu trừ cột sau bằng 0. Không có $v$ nào như vậy thì các cột **độc lập tuyến tính**, và hạng bằng đúng số cột.
+
+Giờ có thể chứng minh luôn điều mà code vừa cho thấy, rằng $X^\top X$ không giỏi hơn $X$ chút nào. Giả sử $X^\top Xv=0$. Nhân bên trái với $v^\top$:
+
+$$
+0 = v^\top X^\top X v = (Xv)^\top(Xv) = \|Xv\|_2^2 .
+$$
+
+Độ dài bằng 0 thì $Xv=0$. Vậy $X^\top X$ triệt tiêu đúng những vector mà $X$ triệt tiêu. Nói cách khác, $X^\top X$ nghịch đảo được khi và chỉ khi các cột của $X$ độc lập tuyến tính. Đây là điều kiện để hồi quy tuyến tính có nghiệm duy nhất.
+
 Có thêm bao nhiêu căn nhà nữa thì sự mơ hồ vẫn còn, miễn cột thứ hai giữ đúng quan hệ đó với cột thứ nhất. Bỏ một trong hai bản sao thì còn một trọng số để ước lượng. Thêm một phép đo thật sự khác, như số phòng, thì mới đổi được mô hình mình có thể fit.
 
 ## Giới hạn
 
 Cột trùng ở đây trùng hoàn toàn. Khi hai đặc trưng chỉ gần giống nhau, ma trận vẫn có thể nghịch đảo được, nhưng một thay đổi nhỏ trong dữ liệu có thể làm trọng số fit ra thay đổi rất nhiều. Bài về phương trình chuẩn ở chương II sẽ so sánh vài cách xử lý chuyện này. Đến chương V, `X @ W + offsets` sẽ tính đầu ra của một lớp mạng nơ-ron.
+
+## Đọc thêm
+
+- [Mathematics for Machine Learning](https://mml-book.github.io/) của Deisenroth, Faisal và Ong, chương 2, nếu muốn đi kỹ hơn về hạng, không gian cột và hệ phương trình.
+- Loạt video [Essence of Linear Algebra](https://www.3blue1brown.com/topics/linear-algebra) của 3Blue1Brown, để nhìn phép nhân ma trận chuyển động.

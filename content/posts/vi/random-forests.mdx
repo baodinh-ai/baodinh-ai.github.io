@@ -7,6 +7,7 @@ slug: random-forests
 lang: vi
 type: guide
 date: 2026-10-15
+updated: 2026-12-30
 tags:
   - ml
   - ensemble
@@ -69,7 +70,17 @@ for ten, cac_cay in [("8 cột", bagging), ("3 cột", rung)]:
 
 Với bagging, cả 200 cây đều mở đầu bằng thu nhập. Bootstrap có thay vài khu nhà cũng không đổi được điều này. Khi chỉ thấy 3 cột, hơn nửa số cây phải bắt đầu bằng câu hỏi khác, và những câu hỏi sau đó cũng rẽ theo hướng khác.
 
+Con số 79 gần như đoán trước được. Bốc 3 trong 8 cột, thu nhập có mặt với xác suất $3/8$, vậy trung bình $200\times3/8=75$ cây có cơ hội hỏi nó đầu tiên. Hễ thấy là cây chọn ngay.
+
 Để ý là việc bốc cột xảy ra ở từng nhánh, không phải một lần cho cả cây. Cây nào rồi cũng được dùng tới thu nhập, chỉ là không phải lúc nào cũng dùng đầu tiên.
+
+Viết ra thành các bước, với $n$ hàng, $d$ cột và $m\le d$:
+
+1. Rút một mẫu bootstrap $n$ hàng.
+2. Dựng một cây. Ở mỗi nút, bốc ngẫu nhiên $m$ cột, tìm chỗ cắt tốt nhất trong $m$ cột đó, tách đôi, làm tiếp tới khi lá đủ nhỏ.
+3. Lặp lại $B$ lần. Hồi quy thì lấy trung bình $B$ dự đoán, phân loại thì lấy trung bình $B$ bộ xác suất rồi chọn lớp cao nhất.
+
+Lấy $m=d$ là quay về bagging.
 
 ## Đổi cây tốt lấy rừng tốt
 
@@ -102,6 +113,16 @@ for k, (rieng, chung, ca_rung) in ket_qua.items():
 ```
 
 Bớt cột thì từng cây tệ đi, vì có lúc nó không được dùng câu hỏi tốt nhất. Phần sai chung cũng giảm, và với 200 cây thì chỉ phần này còn đáng kể. Lỗi thấp nhất ở 3 cột: 0,324 so với 0,355 của bagging. Bớt nữa, còn 1 cột, thì mỗi cây gần như hỏi bừa và phần chung lại tăng.
+
+Tách phần chung thành tích của hai số thì rõ hơn: $c=\frac cv\times v$. Tỉ số $c/v$ cho biết các cây sai giống nhau đến mức nào, còn $v$ cho biết từng cây sai bao nhiêu.
+
+| Số cột | $c/v$ | $v$ | $c$ |
+| --- | --- | --- | --- |
+| 8 | 0,47 | 0,757 | 0,353 |
+| 3 | 0,41 | 0,780 | 0,322 |
+| 1 | 0,36 | 1,051 | 0,381 |
+
+Bớt cột thì tỉ số giảm đều. Từ 8 xuống 3 cột, từng cây chỉ tệ đi 3% mà độ giống nhau giảm 11%, nên lời. Xuống 1 cột thì từng cây tệ đi 39%, quá đắt.
 
 ```chart
 type: line
@@ -144,7 +165,7 @@ OOB cũng xếp 3 cột trên 8 cột, đúng thứ tự như trên test. Lưu �
 
 ## Ít thứ phải chỉnh
 
-Random forest được ưa chuộng một phần vì chạy ổn ngay từ đầu. Số cây thì càng nhiều càng tốt, chỉ tốn thời gian, không gây overfit. Số cột thì thử vài giá trị bằng OOB. Còn độ lớn của lá:
+Random forest được ưa chuộng một phần vì chạy ổn ngay từ đầu. Số cây thì càng nhiều càng tốt, chỉ tốn thời gian, không gây overfit: trong $c+(v-c)/B$, tăng $B$ chỉ kéo số hạng sau về 0. Số cột thì thử vài giá trị bằng OOB. Còn độ lớn của lá:
 
 ```python
 for la in [1, 5, 20, 100]:
@@ -166,7 +187,13 @@ Với cây đơn lẻ, giới hạn lá giúp chống học thuộc. Trong rừn
 
 ## Cột nào quan trọng?
 
-Một cây thì đọc được, 200 cây thì không, nên người ta hay in `feature_importances_`. Con số này cộng lại xem mỗi cột đã làm giảm độ lẫn lộn được bao nhiêu trên tập train. Để thử độ tin cậy, mình thêm vào bộ Adult một cột toàn số ngẫu nhiên.
+Một cây thì đọc được, 200 cây thì không, nên người ta hay in `feature_importances_`. Con số này cộng lại xem mỗi cột đã làm giảm độ lẫn lộn được bao nhiêu trên tập train. Với cột $j$, đi qua mọi nút $t$ có hỏi cột đó:
+
+$$
+\text{Imp}(j)=\frac1B\sum_{\text{trees}}\ \sum_{t:\,\text{col}(t)=j}\frac{n_t}{n}\,\Delta_t ,
+$$
+
+trong đó $n_t$ là số hàng đi qua nút và $\Delta_t$ là mức giảm Gini ở [bài cây quyết định](/vi/writing/decision-trees/). scikit-learn chia tiếp cho tổng để các cột cộng lại bằng 1. Để thử độ tin cậy, mình thêm vào bộ Adult một cột toàn số ngẫu nhiên.
 
 ```python
 from sklearn.datasets import fetch_openml
@@ -206,7 +233,15 @@ Cột quan trọng nhất là số ngẫu nhiên. Mô hình vẫn đúng 85,8% t
 
 Lý do nằm ở những cây mọc hết cỡ. Xuống sâu, mỗi nhánh chỉ còn vài người, và cây tìm chỗ cắt để tách nốt họ. Cột ngẫu nhiên có gần 49.000 giá trị khác nhau nên lúc nào cũng có chỗ cắt vừa ý, trong khi cột giới tính chỉ có đúng một. Nó được khen vì giúp học thuộc lòng.
 
-Cách đo khác: lấy mô hình đã train, xáo trộn một cột trên tập test rồi xem độ chính xác tụt bao nhiêu. Cột nào mô hình thật sự cần thì xáo lên sẽ hỏng. Đây là **permutation importance**.
+Nhìn vào một nút còn 10 người cho dễ hình dung. Cột ngẫu nhiên cho 9 chỗ cắt khác nhau, cột giới tính cho nhiều nhất một. Chỗ cắt tốt nhất trong 9 lần thử may rủi thường trông khá hơn trong một lần thử, và mỗi lần thắng như vậy, cột ngẫu nhiên lại được cộng thêm $\frac{n_t}{n}\Delta_t$. Trong 200 cây có rất nhiều nút như thế. Bản thân $\Delta_t$ cũng không bao giờ âm, nên cột vô ích chỉ có được cộng chứ không bị trừ.
+
+Cách đo khác: lấy mô hình đã train, xáo trộn một cột trên tập test rồi xem độ chính xác tụt bao nhiêu. Cột nào mô hình thật sự cần thì xáo lên sẽ hỏng. Đây là **permutation importance**. Gọi $s$ là điểm lúc chưa xáo, $s_{r,j}$ là điểm khi xáo cột $j$ lần thứ $r$, thì
+
+$$
+\text{PI}(j)=s-\frac1R\sum_{r=1}^{R}s_{r,j}.
+$$
+
+Xáo trộn giữ nguyên phân phối của cột, chỉ cắt đứt liên hệ giữa nó với nhãn và với các cột khác. Con số này có thể âm, và cột vô ích sẽ dao động quanh 0.
 
 ```python
 from sklearn.inspection import permutation_importance
@@ -241,3 +276,9 @@ Cách này cũng có điểm yếu. Hai cột mang thông tin gần giống nhau
 Rừng vẫn là trung bình của những con số đã thấy, nên không ngoại suy được, cũng như từng cây. Nó cũng nặng: 200 cây, mỗi cây hơn một nghìn lá, phải nằm sẵn trong bộ nhớ và mỗi lần đoán phải đi qua hết.
 
 Và random forest vẫn dựng các cây một cách độc lập. Cây thứ 200 không hề biết 199 cây trước đã sai ở đâu. Bài sau đi theo hướng ngược lại: dùng những cây rất yếu, nhưng cây sau được chỉ cho xem đúng những chỗ các cây trước làm sai.
+
+## Đọc thêm
+
+- [Random Forests](https://link.springer.com/article/10.1023/A:1010933404324) của Leo Breiman (2001), bài báo gốc.
+- [Beware Default Random Forest Importances](https://explained.ai/rf-importance/) của Terence Parr và các đồng tác giả, đào sâu đúng cái bẫy cột ngẫu nhiên ở trên.
+- [Tài liệu về permutation importance](https://scikit-learn.org/stable/modules/permutation_importance.html) của scikit-learn, có ví dụ về các cột tương quan.

@@ -5,6 +5,7 @@ slug: neural-language-models
 lang: en
 type: guide
 date: 2026-11-18
+updated: 2026-12-31
 tags: [nlp, llm, probability]
 draft: false
 series: ml-den-agent
@@ -81,7 +82,23 @@ print(bigram["g"].most_common(5))
 
 <Visual id="next-character" />
 
-This table is already a **language model**. Give it what has been written so far and it returns a probability for each next character. To make it write, draw a character from those probabilities, append it, and repeat. I let it look back 1, 3, and then 6 characters.
+This table is already a **language model**. Give it what has been written so far and it returns a probability for each next character.
+
+With a probability for each character comes a probability for a whole passage. By the product rule,
+
+$$
+P(c_1c_2\dots c_T)=\prod_{t=1}^{T}P(c_t\mid c_1\dots c_{t-1}),
+$$
+
+and this is exact, with no assumptions yet. The assumption enters when the right side is shortened: an **n-gram** model says that only the last $n$ characters matter. The probability is then estimated by the counted share,
+
+$$
+P(c\mid u)=\frac{\text{count}(uc)}{\sum_{c'}\text{count}(uc')},
+$$
+
+where $u$ is the $n$ characters before. This is also the [maximum likelihood](/en/writing/maximum-likelihood-estimation/) answer, for the same reason that the probability of a coin is estimated by heads divided by tosses.
+
+To make it write, draw a character from those probabilities, append it, and repeat. I let it look back 1, 3, and then 6 characters.
 
 ```python
 rng = np.random.default_rng(seed=0)
@@ -127,10 +144,16 @@ Looking back one character, the output can't be read in any language. At three, 
 To tell which model is better, I look at the probability it gives to the correct character on the 300 lines it hasn't read, and combine those into **perplexity**, which is $e$ to the power of the [cross-entropy](/en/writing/cross-entropy-loss/):
 
 $$
-\text{perplexity} = \exp\Big(-\frac{1}{n}\sum_{i} \log p(\text{char}_i)\Big).
+\text{perplexity} = \exp\Big(-\frac{1}{n}\sum_{i} \log p(c_i\mid u_i)\Big).
 $$
 
-Read it like this: a perplexity of 8.9 means the model is as unsure as if it were choosing evenly among about 9 characters. Being certain and right every time would score 1.
+Read it like this: a perplexity of 8.9 means the model is as unsure as if it were choosing evenly among about 9 characters. Being certain and right every time would score 1. The formula agrees: if the correct character always gets probability $\frac1m$, the mean of $-\log\frac1m$ is $\log m$, and $e^{\log m}=m$. Choosing evenly among all 127 characters has a perplexity of 127.
+
+The code has an extra number `a`. Without it, a character never seen after $u$ gets probability 0, the log of 0 is $-\infty$, and a single character makes the perplexity infinite. The fix is to pretend each character was seen $a=0.1$ more times:
+
+$$
+P(c\mid u)=\frac{\text{count}(uc)+a}{\text{count}(u)+a\,|V|},\qquad |V|=127 .
+$$
 
 ```python
 def perplexity(probs):
@@ -184,7 +207,7 @@ data: |
 caption: 'Figure 2. Two characters of context work best. Beyond that, most contexts have never been seen.'
 ```
 
-Two characters are best, and it gets worse from there. Looking back six, it lands on a context it has never seen 43% of the time, and counting has nothing to say about things it hasn't seen. It doesn't know that "thương nh" and "thường nh" are nearly the same. To a table of counts, those are two unrelated strings.
+Two characters are best, and it gets worse from there. Looking back six, it lands on a context it has never seen 43% of the time, and counting has nothing to say about things it hasn't seen. There are $127^6\approx4.2\cdot10^{12}$ possible contexts of six characters, and the training text is only 94,851 characters long. It doesn't know that "thương nh" and "thường nh" are nearly the same. To a table of counts, those are two unrelated strings.
 
 ## Letting a network guess
 
@@ -214,7 +237,9 @@ print(sum(p.numel() for p in net.parameters()), "parameters")
 109671 parameters
 ```
 
-`nn.Embedding` is a table with a row of 24 numbers per character, like the [word embeddings](/en/writing/word-embeddings/) from last time, except that this table is learned together with the rest of the network.
+`nn.Embedding` is a table with a row of 24 numbers per character, like the [word embeddings](/en/writing/word-embeddings/) from last time, except that this table is learned together with the rest of the network. Taking row $c$ of the table $C$ is the same as multiplying the one-hot vector of $c$ by $C$, so the gradient passes through it as through any other linear layer.
+
+Counting parameters shows why this can look further back. The character table has $127\times24=3{,}048$ numbers, the first layer $288\times256+256=73{,}984$, and the last $256\times127+127=32{,}639$. Seeing one more character costs only another $24\times256$ weights, while a table of counts would become 127 times larger.
 
 ```python
 optimizer = torch.optim.AdamW(net.parameters(), lr=3e-3,
@@ -252,7 +277,14 @@ That's down from 6.6 to 5.63, even though it looks at 12 characters and almost n
 
 ## Temperature
 
-When writing, I divide the scores by a number $T$ before the softmax, the same [temperature as in the softmax post](/en/writing/softmax-regression/).
+When writing, I divide the scores by a number $T$ before the softmax, the same [temperature as in the softmax post](/en/writing/softmax-regression/):
+
+$$
+p_c=\frac{e^{z_c/T}}{\sum_{c'}e^{z_{c'}/T}},\qquad
+\frac{p_a}{p_b}=e^{(z_a-z_b)/T}.
+$$
+
+The ratio between two characters shows what $T$ does. If their scores differ by 1, the higher one is 2.7 times as likely at $T=1$, 28 times at $T=0.3$, and only 1.9 times at $T=1.5$.
 
 ```python
 @torch.no_grad()
@@ -297,3 +329,8 @@ At a low temperature it only dares to pick the safest characters and keeps circl
 This network can't write verse yet. Some lines are long, some are short, and nothing rhymes. It only sees 12 characters, about three syllables, while rhyming correctly means remembering the last syllable of the previous line. To see ten times further, the first layer would have to be ten times larger.
 
 The [next post](/en/writing/recurrent-neural-networks/) tries something different: read one character at a time and carry a memory along.
+
+## Further reading
+
+- [A Neural Probabilistic Language Model](https://www.jmlr.org/papers/v3/bengio03a.html) by Bengio and coauthors (2003), the original paper for the network above.
+- [Speech and Language Processing](https://web.stanford.edu/~jurafsky/slp3/) by Jurafsky and Martin, where the n-gram chapter has better ways of smoothing than adding 0.1.

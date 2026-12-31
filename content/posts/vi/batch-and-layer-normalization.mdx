@@ -7,6 +7,7 @@ slug: batch-and-layer-normalization
 lang: vi
 type: note
 date: 2026-11-06
+updated: 2026-12-31
 tags:
   - deep-learning
   - statistics
@@ -34,6 +35,17 @@ visuals:
 ---
 
 Khởi tạo tốt giúp tín hiệu qua mười lớp mà không tắt cũng không phình, nhưng chỉ ở [lúc bắt đầu](/vi/writing/vanishing-gradients-and-initialization/). **Batch normalization** làm việc đó ở mọi bước: sau mỗi lớp tuyến tính, đưa từng nơ-ron về trung bình 0 và độ lệch chuẩn 1, tính trên lô ảnh đang xử lý.
+
+Gọi $z_1,\dots,z_B$ là giá trị của một nơ-ron trên $B$ ảnh trong lô. BatchNorm tính
+
+$$
+\mu=\frac1B\sum_iz_i,\qquad
+s^2=\frac1B\sum_i(z_i-\mu)^2,\qquad
+\hat z_i=\frac{z_i-\mu}{\sqrt{s^2+\epsilon}},\qquad
+\gamma\,\hat z_i+\beta .
+$$
+
+Nơ-ron nào cũng có $\mu$, $s$, $\gamma$, $\beta$ của riêng nó. Số $\epsilon$ rất nhỏ để khỏi chia cho 0.
 
 ```python title="chuan_hoa.py"
 import torch
@@ -137,7 +149,29 @@ std 0.5   : không có 10.0%, BatchNorm 80.8%
 
 <Visual id="qua-muoi-lop" />
 
-Không chuẩn hóa thì chỉ số ở giữa học được. Có BatchNorm thì cả ba đều trên 80%, vì lớp nào có phình ra hay co lại cũng được kéo về như cũ. Learning rate cũng dễ chọn hơn:
+Không chuẩn hóa thì chỉ số ở giữa học được. Có BatchNorm thì cả ba đều trên 80%, vì lớp nào có phình ra hay co lại cũng được kéo về như cũ.
+
+Nói chính xác hơn, nhân mọi trọng số của một lớp với một số $a>0$ thì $z$, $\mu$ và $s$ cùng nhân với $a$, và phép chia làm $a$ biến mất:
+
+$$
+\frac{az_i-a\mu}{a\,s}=\frac{z_i-\mu}{s}.
+$$
+
+Đầu ra không đổi, nên độ lớn ban đầu của trọng số gần như không còn quan trọng. Độ lệch $b$ của lớp tuyến tính cũng bị phép trừ $\mu$ xóa mất, vì vậy người ta hay viết `nn.Linear(..., bias=False)` trước BatchNorm và để $\beta$ lo việc đó.
+
+```python
+Z = 5 + 3 * torch.randn(64, 4)
+goc = BatchNorm(4)(Z)
+print(torch.allclose(BatchNorm(4)(100 * Z), goc, atol=1e-5))
+print(torch.allclose(BatchNorm(4)(Z + 7), goc, atol=1e-5))
+```
+
+```text
+True
+True
+```
+
+Tính chất này còn làm mạng tự hãm. Đầu ra không đổi khi trọng số dài ra $a$ lần, nên gradient theo trọng số phải nhỏ đi $a$ lần. Learning rate quá lớn đẩy trọng số dài ra, trọng số dài ra thì các bước sau tự ngắn lại. Vì thế learning rate cũng dễ chọn hơn:
 
 ```python
 for lr in [0.01, 0.05, 0.2, 1.0]:
@@ -157,7 +191,7 @@ Với lr 0,2, mạng thường đã hỏng hẳn, còn mạng có BatchNorm đ�
 
 ## Đừng quên eval()
 
-Lúc train, kết quả của một ảnh phụ thuộc vào những ảnh khác trong lô, vì chúng cùng góp vào trung bình. Lúc dùng thật thì không thể như vậy được, có khi chỉ có một ảnh. Nên BatchNorm giữ sẵn một trung bình cộng dồn, và `m.eval()` báo cho nó chuyển sang dùng số đó.
+Lúc train, kết quả của một ảnh phụ thuộc vào những ảnh khác trong lô, vì chúng cùng góp vào trung bình. Lúc dùng thật thì không thể như vậy được, có khi chỉ có một ảnh. Nên BatchNorm giữ sẵn một trung bình cộng dồn, và `m.eval()` báo cho nó chuyển sang dùng số đó. Mỗi bước, $\bar\mu\leftarrow0{,}9\,\bar\mu+0{,}1\,\mu$, cùng kiểu trung bình quên dần như trong [Adam](/vi/writing/momentum-and-adam/).
 
 ```python
 m = dung(BatchNorm, 0.1414)
@@ -182,9 +216,16 @@ quên eval, mỗi lần 128 ảnh: 82.8%
 
 Quên `eval()` thì không có lỗi nào hiện ra. Chấm với lô 128 ảnh vẫn thấy ổn, tới lúc đưa vào dùng, mỗi lần hai ảnh, thì chỉ còn 21,5%.
 
+Trường hợp hai ảnh có thể tính tay. Một nơ-ron cho hai giá trị $p>q$. Trung bình là $\frac{p+q}2$, độ lệch chuẩn là $\frac{p-q}2$, nên sau chuẩn hóa hai số luôn là $+1$ và $-1$, bất kể ban đầu là gì. Mọi nơ-ron chỉ còn báo được ảnh nào có giá trị lớn hơn.
+
 ## LayerNorm
 
-**Layer normalization** đổi chiều tính: lấy trung bình qua các nơ-ron của cùng một ảnh, thay vì qua các ảnh của cùng một nơ-ron.
+**Layer normalization** đổi chiều tính: lấy trung bình qua các nơ-ron của cùng một ảnh, thay vì qua các ảnh của cùng một nơ-ron. Với ảnh có $k$ giá trị $z_1,\dots,z_k$:
+
+$$
+\mu=\frac1k\sum_{j}z_j,\qquad s^2=\frac1k\sum_j(z_j-\mu)^2,\qquad
+\gamma_j\,\frac{z_j-\mu}{\sqrt{s^2+\epsilon}}+\beta_j .
+$$
 
 <Visual id="cot-hay-hang" />
 
@@ -215,3 +256,9 @@ Dòng `True` thứ hai là khác biệt quan trọng. Một ảnh đi một mìn
 Lý do BatchNorm giúp được nhiều đến vậy vẫn còn được bàn. Bài báo gốc giải thích rằng nó giữ cho đầu vào của mỗi lớp ổn định, còn các nghiên cứu sau cho thấy có lẽ phần lớn là do nó làm loss trơn hơn. Trong thực hành thì chỗ cần cẩn thận là lô quá nhỏ, vì trung bình của vài ảnh rất nhiễu.
 
 Mạng giờ đã train được dễ hơn nhiều. Nhưng train tốt trên 20.000 ảnh không có nghĩa là đoán tốt trên ảnh mới, nhất là khi chỉ có một nghìn ảnh. Đó là chuyện của [bài sau](/vi/writing/dropout-and-weight-decay/).
+
+## Đọc thêm
+
+- [Bài báo Batch Normalization](https://arxiv.org/abs/1502.03167) của Ioffe và Szegedy (2015).
+- [How Does Batch Normalization Help Optimization?](https://arxiv.org/abs/1805.11604) của Santurkar và các đồng tác giả (2018), nghiên cứu cho rằng tác dụng chính là làm loss trơn hơn.
+- [Bài báo Layer Normalization](https://arxiv.org/abs/1607.06450) của Ba, Kiros và Hinton (2016).

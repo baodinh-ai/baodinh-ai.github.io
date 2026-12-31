@@ -5,6 +5,7 @@ slug: overfitting-train-validation-test
 lang: en
 type: guide
 date: 2026-09-28
+updated: 2026-12-30
 tags: [ml, evaluation, numpy]
 draft: false
 series: ml-den-agent
@@ -177,7 +178,53 @@ degree 9: bias² = 0.000, variance = 1.306
 
 Degree 0 has almost no variance. Whatever the noise, it predicts nearly the same thing and is wrong in the same way every time. Degree 9 has almost no bias, so it's right on average, but each individual fit jumps around with the noise. With a single dataset, one of those jumps is what I get.
 
-The average error on new houses is the sum of three parts: squared bias, variance, and the variance of the noise. Raising the degree lowers bias and raises variance. Here the correct price really is a straight line, so degree 1 already has no bias, and every higher degree only adds variance.
+### Three parts that add up to the error
+
+One more part is missing before these two numbers can rebuild the error on new houses. Fix an area $x$. Let $f(x)$ be the correct price from the formula, so a new house costs $y=f(x)+\varepsilon$, with noise of mean 0 and variance $\sigma^2$. A model fitted to a random dataset predicts $\hat f(x)$, and its average over all datasets is $\bar f(x)$. Add and subtract $f$ and $\bar f$ in the error:
+
+$$
+y-\hat f=\underbrace{\varepsilon}_{\text{noise}}
++\underbrace{(f-\bar f)}_{\text{bias}}
++\underbrace{(\bar f-\hat f)}_{\text{variance}} .
+$$
+
+Squaring gives three squares and three cross products. In expectation, all three cross products vanish:
+
+- $E[\varepsilon(f-\bar f)]=0$ and $E[\varepsilon(\bar f-\hat f)]=0$, because the noise of a new house has mean 0 and is independent of the training data.
+- $E[(f-\bar f)(\bar f-\hat f)]=(f-\bar f)\,E[\bar f-\hat f]=0$, because $f-\bar f$ is a fixed number and $\bar f$ is by definition the average of $\hat f$.
+
+What's left is
+
+$$
+E\bigl[(y-\hat f)^2\bigr]=\sigma^2+(f-\bar f)^2+E\bigl[(\hat f-\bar f)^2\bigr].
+$$
+
+From left to right: the part nobody can predict, the part where the model is systematically wrong, and the part where it swings with the data. I tested it at degree 9, measuring only between 40 and 110 m² to stay clear of the two ends:
+
+```python
+rng_check = np.random.default_rng(seed=6)
+mid = np.linspace(40, 110, 141)
+correct = 0.05 * mid + 0.4
+preds, errors = [], []
+for _ in range(5000):
+    y = 0.05 * dien_tich + 0.4 + rng_check.normal(0, 0.35, size=n)
+    pred = powers(mid, 9) @ fit(dien_tich, y, 9)
+    y_new = correct + rng_check.normal(0, 0.35, size=len(mid))
+    preds.append(pred)
+    errors.append(np.mean((y_new - pred) ** 2))
+preds = np.array(preds)
+bias2 = np.mean((preds.mean(axis=0) - correct) ** 2)
+variance = np.mean(preds.var(axis=0))
+print(f"sum of three parts: {0.35**2 + bias2 + variance:.3f}")
+print(f"measured directly:  {np.mean(errors):.3f}")
+```
+
+```text
+sum of three parts: 0.197
+measured directly:  0.198
+```
+
+The two agree. Raising the degree lowers bias and raises variance. Here the correct price really is a straight line, so degree 1 already has no bias, and every higher degree only adds variance.
 
 ## When there are no 1,000 new houses
 
@@ -240,6 +287,14 @@ the same model on 1,000 new houses: 0.169
 ```
 
 On average, the winner's validation score is 0.124 and its actual error is 0.169. I tried 16 models and kept the one with the lowest score. Part of the reason it was lowest is luck: those 20 validation houses happened to suit it. The more models I try on the same validation set, the bigger that share of luck gets.
+
+This happens even though each validation score by itself is unbiased. Let $V_1,\dots,V_m$ be the scores of $m$ models. The smallest of them is never larger than any particular one, so
+
+$$
+E\bigl[\min_j V_j\bigr]\le\min_j E[V_j].
+$$
+
+The left side is the average score of the winner. The right side is the actual error of the best model. Picking the smallest number is enough to make it look better than the truth.
 
 The test set took no part in any choice, so it doesn't have this bias. If I look at the test score and then go back to adjust the model, though, it has become another validation set.
 

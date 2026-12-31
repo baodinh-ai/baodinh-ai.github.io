@@ -7,6 +7,7 @@ slug: shap
 lang: vi
 type: guide
 date: 2026-10-22
+updated: 2026-12-31
 tags:
   - ml
   - interpretability
@@ -103,6 +104,25 @@ Biết thu nhập trước thì dự đoán tăng từ 2,026 lên 2,219, tức t
 
 Lời giải của Lloyd Shapley cho bài toán chia tiền trong một nhóm, từ năm 1953, là lấy trung bình trên mọi thứ tự. Ba cột có 6 thứ tự.
 
+Tính tay cho cột thu nhập, chỉ dùng bảng vừa in:
+
+| Đã biết trước đó | Số thứ tự | Công của thu nhập |
+| --- | --- | --- |
+| chưa biết gì | 2 | 2,219 − 2,026 = 0,193 |
+| AveOccup | 1 | 1,736 − 1,698 = 0,038 |
+| HouseAge | 1 | 2,301 − 2,043 = 0,258 |
+| cả hai cột kia | 2 | 1,724 − 1,674 = 0,050 |
+
+Cột giữa đếm xem trong 6 thứ tự có mấy thứ tự rơi vào trường hợp đó. Trung bình là $(2\times0{,}193+0{,}038+0{,}258+2\times0{,}050)/6\approx0{,}130$.
+
+Với $d$ cột cũng đếm như vậy. Gọi $S$ là nhóm cột đã biết trước cột $j$. Có $|S|!$ cách xếp những cột trong $S$ đứng trước, $(d-|S|-1)!$ cách xếp những cột đứng sau, trên tổng số $d!$ thứ tự. Đóng góp của cột $j$ là
+
+$$
+\phi_j=\sum_{S\,\not\ni\,j}\frac{|S|!\,(d-|S|-1)!}{d!}\,\bigl[v(S\cup\{j\})-v(S)\bigr].
+$$
+
+Cho máy đi qua cả 6 thứ tự:
+
 ```python
 from itertools import permutations
 
@@ -126,7 +146,28 @@ HouseAge +0.011
 cộng lại 2.026 -0.302 = 1.724
 ```
 
-Thu nhập của khu này đẩy giá lên 0,130. Hộ đông người, 4,18 người một hộ, kéo giá xuống 0,444. Cộng cả ba với mức nền thì ra đúng dự đoán của mô hình. Tính chất cộng lại vừa khít này là lý do người ta chọn cách chia của Shapley.
+Thu nhập của khu này đẩy giá lên 0,130. Hộ đông người, 4,18 người một hộ, kéo giá xuống 0,444. Cộng cả ba với mức nền thì ra đúng dự đoán của mô hình.
+
+Chuyện cộng lại vừa khít không phải may mắn. Trong một thứ tự bất kỳ, công của các cột là những hiệu nối đuôi nhau, $v(\{1\})-v(\varnothing)$, rồi $v(\{1,2\})-v(\{1\})$, cứ thế tiếp. Cộng lại thì các số ở giữa triệt tiêu, chỉ còn số cuối trừ số đầu: dự đoán trừ mức nền. Thứ tự nào cũng vậy nên trung bình cũng vậy.
+
+Shapley chứng minh rằng đây là cách chia **duy nhất** thỏa cả bốn điều nghe rất hợp lý:
+
+- Tổng các phần bằng đúng khoản cần chia.
+- Hai cột có cùng ảnh hưởng trong mọi tình huống thì nhận phần bằng nhau.
+- Cột không bao giờ làm đổi dự đoán thì nhận 0.
+- Nếu mô hình là tổng của hai mô hình nhỏ thì phần của mỗi cột là tổng hai phần trong hai mô hình đó.
+
+Điều cuối rất có ích ở đây. Boosting là tổng của nhiều cây, nên chỉ cần giải thích từng cây rồi cộng lại.
+
+### Với mô hình tuyến tính thì sao?
+
+Cho $f(x)=b+\sum_jw_jx_j$. Cột đã biết góp $w_jx_j$, cột chưa biết góp $w_j\bar x_j$ với $\bar x_j$ là trung bình của nền. Biết thêm cột $j$ thì dự đoán luôn đổi một lượng
+
+$$
+\phi_j=w_j\,(x_j-\bar x_j),
+$$
+
+bất kể đã biết những cột nào khác, vì các số hạng kia không đổi. Vậy SHAP của mô hình tuyến tính là trọng số nhân với khoảng lệch so với trung bình. Thứ tự chỉ bắt đầu quan trọng khi các cột tương tác với nhau, như thu nhập và số người mỗi hộ ở trên.
 
 ```python
 import shap
@@ -144,7 +185,7 @@ Thư viện `shap` cho cùng ba con số.
 
 ## Từ sáu thứ tự tới hàng trăm cây
 
-Với 12 cột thì có hơn 479 triệu thứ tự. May là với cây, có một thuật toán tên **TreeSHAP** tính được kết quả chính xác bằng cách đi dọc theo các nhánh, không phải thử từng thứ tự. XGBoost có sẵn nó qua `pred_contribs=True`.
+Với 12 cột thì có hơn 479 triệu thứ tự. May là với cây, có một thuật toán tên **TreeSHAP** tính được kết quả chính xác bằng cách đi dọc theo các nhánh, không phải thử từng thứ tự. Một cây độ sâu 6 chỉ hỏi nhiều nhất 6 câu cho mỗi lá, nên chỉ có các nhóm con của những cột trên đường đi tới lá đó là đáng kể. TreeSHAP vừa đi xuống vừa ghi lại có bao nhiêu nhóm con mỗi cỡ còn đi theo được nhánh này, và tốn khoảng $TLD^2$ phép tính cho một hàng, với $T$ cây, $L$ lá mỗi cây và độ sâu $D$. XGBoost có sẵn nó qua `pred_contribs=True`.
 
 ```python title="shap_adult.py"
 from sklearn.datasets import fetch_openml
@@ -291,3 +332,9 @@ Log loss chỉ nhích 0,002. Vậy mà `relationship` nhảy từ 0,17 lên 1,16
 Kết quả cũng phụ thuộc vào mức nền. So với 100 khu khác, ba con số ở đầu bài sẽ đổi. Đưa lời giải thích cho người khác thì nên nói luôn là đang so với ai.
 
 Chương III khép lại ở đây: từ một câu hỏi về số năm học, tới vài trăm cây, rồi quay lại câu hỏi vì sao cho từng người. Từ đầu tới giờ, dữ liệu nào cũng có sẵn đáp án để học theo. Chương sau bỏ đáp án đi, và bắt đầu bằng việc gom những điểm giống nhau thành nhóm.
+
+## Đọc thêm
+
+- [Chương về giá trị Shapley](https://christophm.github.io/interpretable-ml-book/shapley.html) trong Interpretable Machine Learning của Christoph Molnar, có bàn kỹ về cách hiểu sai thường gặp.
+- [A Unified Approach to Interpreting Model Predictions](https://arxiv.org/abs/1705.07874) của Lundberg và Lee (2017), bài báo đặt tên SHAP.
+- [Consistent Individualized Feature Attribution for Tree Ensembles](https://arxiv.org/abs/1802.03888), bài báo về TreeSHAP.

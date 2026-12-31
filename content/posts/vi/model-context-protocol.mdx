@@ -7,6 +7,7 @@ slug: model-context-protocol
 lang: vi
 type: note
 date: 2026-12-24
+updated: 2026-12-31
 tags:
   - ai-agent
   - llm
@@ -27,7 +28,7 @@ visuals:
     caption: 'Hình 1. Bên trái là những gì phải đi qua dây trước lần gọi công cụ đầu tiên theo bản cũ, bên phải là bản mới.'
 ---
 
-Ba công cụ của agent trong chương này là ba hàm Python nằm chung một chương trình. Muốn dùng chúng ở một ứng dụng khác thì phải chép code sang. **MCP** (Model Context Protocol) là quy ước chung để khỏi phải chép: công cụ nằm ở một chương trình riêng, ai nói đúng quy ước thì gọi được.
+Ba công cụ của agent trong chương này là ba hàm Python nằm chung một chương trình. Muốn dùng chúng ở một ứng dụng khác thì phải chép code sang. **MCP** (Model Context Protocol) là quy ước chung để khỏi phải chép: công cụ nằm ở một chương trình riêng, ai nói đúng quy ước thì gọi được. Có $M$ ứng dụng và $N$ bộ công cụ mà nối thẳng từng đôi thì phải viết $M\times N$ đoạn nối. Có quy ước chung thì mỗi bên viết một lần, $M+N$. Với 5 và 20 là 25 thay vì 100.
 
 Các hướng dẫn mình đọc đều bắt đầu bằng `pip install` một thư viện, và sau đó thì không thấy gì đi qua dây nữa. Mình viết tay một máy chủ để xem.
 
@@ -255,7 +256,7 @@ không có công cụ: 14 token
 50 công cụ: thêm 3991 token
 ```
 
-Khoảng 200 token đầu là lời dặn cách gọi công cụ, chỉ tốn một lần. Sau đó mỗi công cụ thêm chừng 75 token, dù mô tả của mình chỉ dài một câu. Cắm vài máy chủ có tổng cộng 50 công cụ thì mô hình phải đọc gần 4.000 token trước khi tới câu hỏi, dài gần gấp đôi cả cuộc trò chuyện của [việc 500 căn nhà](/vi/writing/agent-loop/).
+Khoảng 200 token đầu là lời dặn cách gọi công cụ, chỉ tốn một lần. Sau đó mỗi công cụ thêm chừng 75 token, dù mô tả của mình chỉ dài một câu. Vậy $n$ công cụ tốn khoảng $200+75n$ token, và số này nằm trong prompt của mọi bước. [KV cache](/vi/writing/kv-cache/) giúp khỏi tính lại, nhưng chúng vẫn chiếm chỗ. Cắm vài máy chủ có tổng cộng 50 công cụ thì mô hình phải đọc gần 4.000 token trước khi tới câu hỏi, dài gần gấp đôi cả cuộc trò chuyện của [việc 500 căn nhà](/vi/writing/agent-loop/).
 
 ## Giới hạn
 
@@ -264,3 +265,7 @@ Máy chủ này chỉ có công cụ. MCP còn định nghĩa tài liệu để 
 Máy chủ cũng tin mọi thứ nó nhận được, vì ở đây chính mình viết máy khách. Chiều ngược lại đáng lo hơn: chữ mà công cụ trả về đi thẳng vào hội thoại của mô hình, và chữ đó có thể do người lạ viết. [Bài sau](/vi/writing/prompt-injection/) thử chuyện đó.
 
 Máy chủ và máy khách nằm trong [notebook của bài](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/vi/8-7.ipynb).
+
+## Đọc thêm
+
+- [Đặc tả MCP bản 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28).

@@ -7,6 +7,7 @@ slug: xgboost
 lang: vi
 type: guide
 date: 2026-10-19
+updated: 2026-12-31
 tags:
   - ml
   - ensemble
@@ -31,7 +32,7 @@ visuals:
 
 ## Mỗi người góp hai con số
 
-Bài toán vẫn là thu nhập có trên 50K không. Ban đầu chưa có cây nào, ai cũng có logit 0 và xác suất 0,5. Với log loss, đạo hàm bậc nhất theo logit là $g = p - y$, bậc hai là $h = p(1 - p)$.
+Bài toán vẫn là thu nhập có trên 50K không. Ban đầu chưa có cây nào, ai cũng có logit 0 và xác suất 0,5. Với log loss, đạo hàm bậc nhất theo logit là $g = p - y$, bậc hai là $h = p(1 - p)$. Cả hai có từ [bài logistic regression](/vi/writing/logistic-regression/): loss của một người là $-yz+\log(1+e^z)$, đạo hàm một lần ra $\sigma(z)-y$, đạo hàm lần nữa ra $\sigma'(z)=p(1-p)$.
 
 ```python title="xgboost_tay.py"
 import numpy as np
@@ -49,17 +50,31 @@ g: [ 0.5  0.5  0.5 -0.5  0.5 -0.5]
 h: [0.25 0.25 0.25 0.25 0.25 0.25]
 ```
 
-Từ đây trở đi, cây không cần nhìn nhãn nữa. Mọi thứ nó cần nằm trong $g$ và $h$. Muốn đổi sang bài toán khác, chỉ cần đưa cho nó $g$ và $h$ của hàm mất mát mới.
+Từ đây trở đi, cây không cần nhìn nhãn nữa. Mọi thứ nó cần nằm trong $g$ và $h$. Muốn đổi sang bài toán khác, chỉ cần đưa cho nó $g$ và $h$ của hàm mất mát mới. Loss bình phương $\frac12(y-F)^2$ chẳng hạn thì có $g=F-y$ và $h=1$.
 
 ## Giá trị tốt nhất cho một lá
 
-Giả sử một lá cộng thêm $w$ vào logit của mọi người trong nó. Loss mới khó tính chính xác, nhưng quanh điểm hiện tại có thể thay bằng một parabol. Gọi $G$ và $H$ là tổng $g$ và tổng $h$ trong lá, rồi cộng thêm phạt Ridge $\frac{\lambda}{2}w^2$:
+Cây mới $f$ gán cho mỗi người một con số để cộng vào logit. XGBoost muốn chọn $f$ làm nhỏ nhất tổng loss, cộng với tiền phạt cho độ phức tạp của cây:
+
+$$
+\sum_i\ell\bigl(y_i,\,F_i+f(x_i)\bigr)+\gamma T+\frac\lambda2\sum_{j=1}^{T}w_j^2 .
+$$
+
+$T$ là số lá, $w_j$ là giá trị của lá thứ $j$. Mỗi lá tốn $\gamma$, và giá trị càng lớn càng bị phạt.
+
+Loss mới khó tính chính xác, nhưng quanh điểm hiện tại có thể thay bằng khai triển Taylor bậc hai:
+
+$$
+\ell(y_i,F_i+w)\approx\ell(y_i,F_i)+g_iw+\tfrac12h_iw^2 .
+$$
+
+Người nào cũng rơi vào đúng một lá, và mọi người trong một lá nhận cùng một $w$. Vậy tổng trên mọi người tách được thành từng lá, không lá nào ảnh hưởng lá nào. Xét riêng một lá, gọi $G$ và $H$ là tổng $g$ và tổng $h$ của những người trong đó, thì phần loss của nó là
 
 $$
 L(w) \approx L(0) + G w + \tfrac12 (H + \lambda) w^2 .
 $$
 
-Đáy của parabol này, và phần loss $\Delta$ giảm được khi đi tới đó, tính được ngay:
+Cho đạo hàm $G+(H+\lambda)w$ bằng 0 thì được đáy của parabol. Thay ngược lại vào $Gw+\frac12(H+\lambda)w^2$ thì được $-\frac{G^2}{H+\lambda}+\frac12\cdot\frac{G^2}{H+\lambda}$, nên phần loss giảm được là $\Delta$ dưới đây:
 
 $$
 w^* = -\frac{G}{H + \lambda}, \qquad \Delta = \frac12 \cdot \frac{G^2}{H + \lambda} .
@@ -96,13 +111,22 @@ Ba người đều nhãn 0 thì loss thật giảm mãi khi $w$ càng âm. Parab
 
 ## Chấm điểm một chỗ cắt
 
-Muốn biết một câu hỏi có đáng không, so phần loss giảm được khi có hai lá với khi chỉ có một:
+Muốn biết một câu hỏi có đáng không, so phần loss giảm được khi có hai lá với khi chỉ có một. Tách một lá thành hai thì $T$ tăng 1, nên trả thêm $\gamma$:
 
 $$
 \text{gain} = \frac12\left[\frac{G_L^2}{H_L + \lambda} + \frac{G_R^2}{H_R + \lambda} - \frac{G^2}{H + \lambda}\right] - \gamma .
 $$
 
-Số $\gamma$ là phí cho mỗi lần thêm lá. Gain không dương thì khỏi cắt. Nó thay cho Gini của [cây quyết định](/vi/writing/decision-trees/).
+Gain không dương thì khỏi cắt. Nó thay cho Gini của [cây quyết định](/vi/writing/decision-trees/).
+
+Tính tay cho nhát cắt giữa 31 và 38 tuổi, với $\lambda=1$ và $\gamma=0$. Bên trái có ba người nhãn 0: $G_L=1{,}5$, $H_L=0{,}75$. Bên phải có một nhãn 0 và hai nhãn 1: $G_R=0{,}5-0{,}5-0{,}5=-0{,}5$, $H_R=0{,}75$. Gộp lại thì $G=1$, $H=1{,}5$:
+
+$$
+\text{gain}=\frac12\left[\frac{1{,}5^2}{1{,}75}+\frac{0{,}5^2}{1{,}75}-\frac{1^2}{2{,}5}\right]
+=\frac12\,[1{,}286+0{,}143-0{,}4]\approx0{,}514 .
+$$
+
+Hai lá có giá trị $-1{,}5/1{,}75\approx-0{,}857$ và $0{,}5/1{,}75\approx0{,}286$. Giờ cho máy tính hết các chỗ cắt:
 
 ```python
 def cham_diem(g, h, lam=1.0):
@@ -152,6 +176,8 @@ print(m.get_booster().get_dump(with_stats=True)[0])
 ```
 
 Cùng chỗ cắt, cùng hai giá trị ở lá. `gain` của XGBoost là 1,0286, đúng gấp đôi số của mình, vì nó bỏ số $\frac12$ đứng trước. `cover` là tổng $h$, tức là $H$.
+
+Công thức này bao luôn cây hồi quy thường. Lấy loss bình phương và $\lambda=\gamma=0$: $H$ là số người, $-G/H$ là trung bình phần dư, và gain rút lại thành $\frac12\cdot\frac{n_Ln_R}{n}(\bar r_L-\bar r_R)^2$, tức mức giảm phương sai ở [bài cây quyết định](/vi/writing/decision-trees/) nhân với $n/2$. Cái mới là $h$. Với log loss, một người đã được đoán chắc, $p$ gần 0 hoặc 1, có $h$ gần 0 và hầu như không còn tiếng nói. Thông số `min_child_weight` đặt mức tối thiểu cho $H$ của một lá, nên nó đếm "số người còn đang phân vân" chứ không đếm đầu người.
 
 ## Lá ít người thì bị kéo về 0
 
@@ -299,3 +325,8 @@ Tập validation vừa quyết định số cây vừa dùng để so các cấu
 Trên dữ liệu dạng bảng, mô hình như thế này rất khó bị đánh bại. Nhưng nó vẫn không ngoại suy, và không hợp với ảnh hay văn bản, nơi từng cột riêng lẻ chẳng nói lên gì.
 
 Bản tính tay thử mọi chỗ cắt, vì chỉ có năm. Với hàng triệu hàng thì đó là phần tốn thời gian nhất. Bài sau xem LightGBM và CatBoost làm gì để khỏi phải thử hết.
+
+## Đọc thêm
+
+- [Introduction to Boosted Trees](https://xgboost.readthedocs.io/en/stable/tutorials/model.html) trong tài liệu XGBoost, cũng đi theo đường khai triển bậc hai này.
+- [XGBoost: A Scalable Tree Boosting System](https://arxiv.org/abs/1603.02754) của Tianqi Chen và Carlos Guestrin (2016), bài báo gốc.

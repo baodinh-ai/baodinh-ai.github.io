@@ -5,6 +5,7 @@ slug: regularization-ridge-lasso-elastic-net
 lang: en
 type: guide
 date: 2026-10-01
+updated: 2026-12-30
 tags: [ml, evaluation, numpy]
 draft: false
 series: ml-den-agent
@@ -75,11 +76,27 @@ $$
 
 The number $\lambda$ (lambda) sets the size of the penalty. With $\lambda = 0$ this is plain least squares. With a very large $\lambda$, every coefficient is pressed close to 0 and the model predicts the mean price for everything.
 
-The function is still quadratic in $w$, so setting the gradient to zero still gives a linear system. Compared with the normal equation, the only change is $\lambda$ on the diagonal:
+The function is still quadratic in $w$, so we can still set the gradient to zero and solve. The gradient of the MSE comes from the normal equation post, and the gradient of $\lambda\sum_jw_j^2$ is $2\lambda w$ (here $y$ is the price with its mean subtracted):
+
+$$
+-\frac2nZ^\top(y-Zw)+2\lambda w=0 .
+$$
+
+Divide by 2 and collect the terms with $w$ on one side:
 
 $$
 \left(\tfrac{1}{n} Z^\top Z + \lambda I\right) w = \tfrac{1}{n} Z^\top y .
 $$
+
+Compared with the normal equation, the only change is $\lambda$ on the diagonal.
+
+That small addition to the diagonal also takes care of duplicate columns. For any vector $v\ne0$,
+
+$$
+v^\top\left(\tfrac1nZ^\top Z+\lambda I\right)v=\tfrac1n\|Zv\|^2+\lambda\|v\|^2>0,
+$$
+
+so this matrix can't send any $v$ to 0. It's invertible for every $\lambda>0$, whether or not the columns of $Z$ are linearly dependent. Ridge always has exactly one solution.
 
 ```python
 def ridge(lam):
@@ -134,6 +151,49 @@ data: |
 caption: 'Figure 1. The error on the training houses only grows with the penalty. The error on new houses is lowest around λ = 0.003 (log λ = −2.5).'
 ```
 
+### Which directions does Ridge shrink most?
+
+A single column shows the mechanism. The column $z$ is standardized, so $\frac1n\sum z_i^2=1$ and the solution with no penalty is $w_0=\frac1n\sum_iz_iy_i$. The system above reduces to $(1+\lambda)w=w_0$, or
+
+$$
+w_{\text{ridge}}=\frac{w_0}{1+\lambda}.
+$$
+
+With several columns, rotating to the eigenvectors of $\frac1nZ^\top Z$ brings us back to this case. Along the direction with eigenvalue $d_j$, which is the variance of the data in that direction, the unpenalized solution is multiplied by
+
+$$
+\frac{d_j}{d_j+\lambda}.
+$$
+
+A direction where the data is spread out, $d_j\gg\lambda$, is left nearly alone. A direction where the data barely varies is pressed toward 0. And those last directions are the ones that produce the giant coefficients:
+
+```python
+d = np.linalg.eigvalsh(Z.T @ Z / 20)[::-1]
+print("largest: ", d[:4].round(4))
+print("smallest:", " ".join(f"{v:.0e}" for v in d[-3:]))
+print("kept when λ = 0.01:", (d / (d + 0.01))[:6].round(3))
+```
+
+```text
+largest:  [10.5205  3.5164  0.7126  0.1763]
+smallest: 9e-10 4e-12 2e-13
+kept when λ = 0.01: [0.999 0.997 0.986 0.946 0.856 0.532]
+```
+
+Of the 15 directions, the first four are almost untouched and the sixth has already lost nearly half. The last ones have so little variance that they're wiped out. On paper the model has 15 columns, but it can only move freely in about five directions.
+
+### What do we gain by bending the coefficients?
+
+Ridge deliberately gives a slightly wrong answer. In return the answer swings less. With one column, both sides of the trade can be computed exactly. Let $w^*$ be the true coefficient. The unpenalized solution has mean $w^*$ and variance $\sigma^2/n$. Divide by $1+\lambda$, and the mean squared error of the coefficient is
+
+$$
+E\bigl[(w_{\text{ridge}}-w^*)^2\bigr]
+=\underbrace{\left(\frac{\lambda w^*}{1+\lambda}\right)^2}_{\text{bias}^2}
++\underbrace{\frac{\sigma^2/n}{(1+\lambda)^2}}_{\text{variance}} .
+$$
+
+For a very small $\lambda$, the squared bias is on the order of $\lambda^2$ and hardly matters yet, while the variance has already dropped by about $2\lambda\sigma^2/n$. So raising $\lambda$ a little above 0 always pays off. How far it keeps paying off depends on $w^*$, $\sigma$ and $n$. We don't know the first two, which is why cross-validation takes over near the end of this post.
+
 The four houses that exposed the model last time now get these prices:
 
 ```python
@@ -164,7 +224,27 @@ $$
 \tfrac{1}{2}\,\text{MSE}(w) + \lambda \sum_j |w_j| .
 $$
 
-The $\frac12$ follows scikit-learn's convention and keeps the formula below tidy. This small change has a visible effect: Lasso sets some coefficients to exactly 0. A single standardized column shows it best. Let $w_0$ be the coefficient with no penalty. Ridge divides it by $1 + \lambda$. Lasso subtracts $\lambda$ from it and stops at 0.
+The $\frac12$ follows scikit-learn's convention and keeps the formula below tidy. This small change has a visible effect: Lasso sets some coefficients to exactly 0. A single standardized column shows it best.
+
+Let $w_0$ again be the coefficient with no penalty. Expanding the MSE around $w_0$ gives $\frac12\text{MSE}(w)=\frac12(w-w_0)^2$ plus a constant, so the job is to find the $w$ that minimizes
+
+$$
+\tfrac12(w-w_0)^2+\lambda|w| .
+$$
+
+The absolute value has no derivative at 0, so I take it piece by piece.
+
+- **If the solution is positive**, then $|w|=w$ and the derivative is $w-w_0+\lambda$. Setting it to zero gives $w=w_0-\lambda$. That's really positive only when $w_0>\lambda$.
+- **If the solution is negative**, the same steps give $w=w_0+\lambda$, which needs $w_0<-\lambda$.
+- **If $|w_0|\le\lambda$**, both cases contradict themselves. To the right of 0 the derivative is $w-w_0+\lambda\ge0$, so the function goes up. To the left it's $w-w_0-\lambda\le0$, so the function comes down toward 0. The lowest point is exactly $w=0$.
+
+Together these make a formula called **soft-thresholding**:
+
+$$
+w_{\text{lasso}}=S(w_0,\lambda)=\operatorname{sign}(w_0)\,\max(|w_0|-\lambda,\,0).
+$$
+
+Ridge divides the coefficient by $1+\lambda$. Lasso subtracts $\lambda$ from its size and stops at 0.
 
 ```python
 lam = 0.1
@@ -183,7 +263,13 @@ no penalty 0.05: Ridge 0.045, Lasso 0.000
 
 The derivative of $w^2$ shrinks as $w$ approaches 0, so Ridge's pull weakens and never finishes the job. The derivative of $|w|$ is always 1 (or −1). A coefficient that can't reduce the error by more than that gets pulled to 0 and stays there.
 
-With several columns, the absolute value takes away the closed-form solution. The one-column problem still has one, though, so I cycle through the 15 columns and adjust one coefficient at a time while holding the others fixed. This is called coordinate descent, and scikit-learn uses it too.
+With several columns, the absolute value takes away the closed-form solution. The one-column problem still has one, though, so I cycle through the 15 columns and adjust one coefficient at a time while holding the others fixed. To adjust column $j$, first subtract the part of the price the other columns already explain, which leaves the residual $r^{(j)}=y-\sum_{k\ne j}z_kw_k$. In terms of $w_j$ this is exactly the one-column problem we just solved:
+
+$$
+w_j\leftarrow S\left(\tfrac1n z_j^\top r^{(j)},\ \lambda\right).
+$$
+
+This is called coordinate descent, and scikit-learn uses it too.
 
 ```python
 from sklearn.linear_model import Lasso
@@ -217,11 +303,25 @@ Ridge [ 0.79  0.2   0.36 -0.21  0.14 -0.15  0.02 -0.08 -0.03 -0.01 -0.05  0.04
 Lasso on new houses: 0.189
 ```
 
-Lasso keeps only 4 columns: $z$, $z^3$, $z^6$, and $z^8$. Ridge keeps all 15. At the same $\lambda = 0.01$, Lasso gets 0.189 on new houses, slightly better than Ridge.
+Lasso keeps only 4 columns: $z$, $z^3$, $z^6$, and $z^8$. Ridge keeps all 15.
+
+Lasso gets 0.189 on new houses, and Ridge got 0.201 in the previous section. I wouldn't conclude much from those two numbers. Both say $\lambda=0.01$, but one multiplies $w^2$ and the other multiplies $|w|$, so the penalties aren't equally strong. A fair comparison needs a separately chosen $\lambda$ for each, which I do in the cross-validation section.
+
+The update formula also tells us how large the penalty must be for Lasso to drop every column. When all coefficients are 0, the residual is $y$, and they stay at 0 if $\frac1n|z_j^\top y|\le\lambda$ for every $j$. The threshold is therefore the largest of the $\frac1n|z_j^\top y|$, here 1.21. A search over $\lambda$ never has to go above that.
 
 ## The circle and the diamond
 
-There is another way to look at this. Penalizing the sum of squares with some $\lambda$ is equivalent to putting a cap on the sum of squares and finding the lowest MSE under that cap. With two coefficients, "the sum of squares stays below a limit" is a circle, and "the sum of absolute values stays below a limit" is a diamond.
+There is another way to look at this. Penalizing the sum of squares with some $\lambda$ is equivalent to putting a cap on the sum of squares and finding the lowest MSE under that cap.
+
+The proof is short. Let $\hat w$ be the penalized solution and set the cap to exactly $t=\|\hat w\|^2$. Since $\hat w$ is the best under the penalty, for every other $w$:
+
+$$
+\text{MSE}(\hat w)+\lambda t\ \le\ \text{MSE}(w)+\lambda\|w\|^2 .
+$$
+
+If $w$ is under the cap, $\|w\|^2\le t$, the right side is at most $\text{MSE}(w)+\lambda t$. Remove $\lambda t$ from both sides and we have $\text{MSE}(\hat w)\le\text{MSE}(w)$. Nothing under this cap beats $\hat w$. Replace $\|w\|^2$ with the sum of absolute values and the argument stays the same.
+
+With two coefficients, "the sum of squares stays below a limit" is a circle, and "the sum of absolute values stays below a limit" is a diamond.
 
 <Visual id="circle-and-diamond" />
 
@@ -326,7 +426,13 @@ The 5-fold score (0.075) is well below the actual error. These 20 houses happene
 
 ## When two columns are nearly the same
 
-Back to the square meter and square foot columns. I fit them in four ways, then left out one house at a time to see whether the coefficients hold still. **Elastic Net** uses both kinds of penalty, and `l1_ratio=0.5` splits it evenly between them.
+Back to the square meter and square foot columns. I fit them in four ways, then left out one house at a time to see whether the coefficients hold still. **Elastic Net** uses both kinds of penalty. In scikit-learn's notation, with $\rho$ for `l1_ratio`:
+
+$$
+\tfrac12\,\text{MSE}(w)+\lambda\rho\sum_j|w_j|+\tfrac12\lambda(1-\rho)\sum_jw_j^2 .
+$$
+
+$\rho=1$ is Lasso. $\rho=0$ is exactly half of the Ridge loss above, so it has the same solution. In between, the one-column problem is solved by $S(w_0,\lambda\rho)/\bigl(1+\lambda(1-\rho)\bigr)$: subtract like Lasso, then divide like Ridge. I use $\rho=0.5$.
 
 ```python
 from sklearn.linear_model import ElasticNet
@@ -357,11 +463,13 @@ Elastic Net [0.61 0.59] drop one house: m² weight from 0.58 to 0.63
 
 Without a penalty, the coefficient jumps between 36 and 104 depending on which house is left out. All three penalties stop that, each in its own way. Ridge splits the weight evenly. Lasso picks one column and drops the other. Elastic Net splits it almost evenly like Ridge and can still remove useless columns like Lasso.
 
+Why does Ridge like an even split? Suppose the two columns are identical. Then only the sum $w_1+w_2=s$ affects the predictions. For a fixed sum, $w_1^2+w_2^2$ is smallest at $w_1=w_2=s/2$. But $|w_1|+|w_2|$ is the same for every split with matching signs, so Lasso has no reason to prefer one, and a little noise is enough to decide which column stays.
+
 If you're not sure, start with Ridge. With a lot of columns and a suspicion that most are useless, try Lasso. If the columns come in groups of near-copies, Elastic Net avoids keeping one of each group more or less arbitrarily.
 
 ## The penalty as a prior belief
 
-The [likelihood post](/en/writing/maximum-likelihood-estimation/) promised to connect Ridge to probability. Suppose that before seeing any data, I believe each coefficient is near 0, following a normal distribution with standard deviation $\tau$. Multiply that belief by the Gaussian likelihood, take the negative log, and drop everything that doesn't depend on $w$:
+The [likelihood post](/en/writing/maximum-likelihood-estimation/) promised to connect Ridge to probability. Suppose that before seeing any data, I believe each coefficient is near 0, following a normal distribution with standard deviation $\tau$. The density of that belief is proportional to $\exp\bigl(-\sum_jw_j^2/(2\tau^2)\bigr)$. Multiply it by the Gaussian likelihood and take the negative log, as in the MAP section of that post, and drop everything that doesn't depend on $w$:
 
 $$
 \frac{1}{2\sigma^2}\sum_i r_i^2 + \frac{1}{2\tau^2}\sum_j w_j^2 .
@@ -376,3 +484,8 @@ The columns Lasso keeps aren't necessarily the right ones. At $\lambda = 0.01$ i
 Penalized coefficients are also pulled toward 0 on purpose, so they shouldn't be read as the price of a square meter. That's the cost of trading bias for variance.
 
 Every model so far answers with a number. The next post changes the question to "is this house over budget?", and the familiar line needs a bend in it to answer with a probability.
+
+## Further reading
+
+- [An Introduction to Statistical Learning](https://www.statlearning.com/), chapter 6, on Ridge, Lasso and choosing the penalty.
+- The [linear models documentation](https://scikit-learn.org/stable/modules/linear_model.html) in scikit-learn, to look up exactly which formula each function minimizes.

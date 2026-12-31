@@ -7,6 +7,7 @@ slug: regularization-ridge-lasso-elastic-net
 lang: vi
 type: guide
 date: 2026-10-01
+updated: 2026-12-30
 tags:
   - ml
   - evaluation
@@ -78,11 +79,27 @@ $$
 
 Số $\lambda$ (lambda) là mức phạt. $\lambda = 0$ thì trở về bình phương tối thiểu. $\lambda$ rất lớn thì mọi hệ số bị ép sát về 0 và mô hình chỉ còn đoán giá trung bình.
 
-Hàm này vẫn là bậc hai theo $w$, nên cho gradient bằng 0 vẫn ra một hệ phương trình bậc nhất. So với phương trình chuẩn, nó chỉ có thêm $\lambda$ trên đường chéo:
+Hàm này vẫn là bậc hai theo $w$, nên cho gradient bằng 0 vẫn giải được. Gradient của MSE lấy từ bài phương trình chuẩn, gradient của $\lambda\sum_jw_j^2$ là $2\lambda w$ (ở đây $y$ là giá đã trừ trung bình):
+
+$$
+-\frac2nZ^\top(y-Zw)+2\lambda w=0 .
+$$
+
+Chia cho 2 rồi gom các số hạng chứa $w$ về một bên:
 
 $$
 \left(\tfrac{1}{n} Z^\top Z + \lambda I\right) w = \tfrac{1}{n} Z^\top y .
 $$
+
+So với phương trình chuẩn, nó chỉ có thêm $\lambda$ trên đường chéo.
+
+Thêm một chút vào đường chéo còn chữa luôn chuyện hai cột trùng nhau. Với mọi vector $v\ne0$,
+
+$$
+v^\top\left(\tfrac1nZ^\top Z+\lambda I\right)v=\tfrac1n\|Zv\|^2+\lambda\|v\|^2>0,
+$$
+
+nên ma trận này không thể đưa $v$ nào về 0. Nó luôn nghịch đảo được khi $\lambda>0$, dù các cột của $Z$ có phụ thuộc tuyến tính hay không. Ridge lúc nào cũng có đúng một nghiệm.
 
 ```python
 def ridge(lam):
@@ -137,6 +154,49 @@ data: |
 caption: 'Hình 1. Lỗi trên nhà đã học chỉ tăng theo mức phạt. Lỗi trên nhà mới thấp nhất quanh λ = 0,003 (log λ = −2,5).'
 ```
 
+### Ridge co hướng nào nhiều nhất?
+
+Trường hợp một cột cho thấy cơ chế. Cột $z$ đã chuẩn hóa nên $\frac1n\sum z_i^2=1$, và nghiệm không phạt là $w_0=\frac1n\sum_iz_iy_i$. Phương trình trên rút lại còn $(1+\lambda)w=w_0$, tức
+
+$$
+w_{\text{ridge}}=\frac{w_0}{1+\lambda}.
+$$
+
+Nhiều cột thì xoay sang các vector riêng của $\frac1nZ^\top Z$ là lại về trường hợp này. Trên hướng có giá trị riêng $d_j$, tức là phương sai của dữ liệu theo hướng đó, nghiệm không phạt bị nhân với
+
+$$
+\frac{d_j}{d_j+\lambda}.
+$$
+
+Hướng nào dữ liệu trải rộng, $d_j\gg\lambda$, thì gần như giữ nguyên. Hướng nào dữ liệu gần như không biến thiên thì bị ép về 0. Mà những hướng sau mới là nơi sinh ra các hệ số khổng lồ:
+
+```python
+d = np.linalg.eigvalsh(Z.T @ Z / 20)[::-1]
+print("lớn nhất:", d[:4].round(4))
+print("nhỏ nhất:", " ".join(f"{so:.0e}" for so in d[-3:]))
+print("giữ lại khi λ = 0,01:", (d / (d + 0.01))[:6].round(3))
+```
+
+```text
+lớn nhất: [10.5205  3.5164  0.7126  0.1763]
+nhỏ nhất: 9e-10 4e-12 2e-13
+giữ lại khi λ = 0,01: [0.999 0.997 0.986 0.946 0.856 0.532]
+```
+
+Trong 15 hướng, bốn hướng đầu gần như còn nguyên, hướng thứ sáu đã mất gần một nửa. Những hướng cuối có phương sai bé tới mức bị xóa sạch. Trên giấy mô hình có 15 cột, nhưng nó chỉ được dùng thoải mái chừng năm hướng.
+
+### Kéo lệch hệ số thì được gì?
+
+Ridge cố tình trả lời sai một chút. Đổi lại nó bớt chao đảo. Với một cột thì tính được chính xác hai bên. Gọi $w^*$ là hệ số thật. Nghiệm không phạt có trung bình $w^*$ và phương sai $\sigma^2/n$. Chia cho $1+\lambda$ thì sai số bình phương trung bình của hệ số là
+
+$$
+E\bigl[(w_{\text{ridge}}-w^*)^2\bigr]
+=\underbrace{\left(\frac{\lambda w^*}{1+\lambda}\right)^2}_{\text{bias}^2}
++\underbrace{\frac{\sigma^2/n}{(1+\lambda)^2}}_{\text{variance}} .
+$$
+
+Khi $\lambda$ rất nhỏ, bias² cỡ $\lambda^2$ nên gần như chưa đáng kể, còn variance đã giảm một lượng cỡ $2\lambda\sigma^2/n$. Vậy tăng $\lambda$ từ 0 lên một chút thì lúc nào cũng lời. Lời được bao lâu thì tùy $w^*$, $\sigma$ và $n$, những thứ mình không biết, nên cuối bài phải nhờ tới cross-validation.
+
 Bốn căn nhà từng làm mô hình lộ mặt giờ được định giá thế này:
 
 ```python
@@ -165,7 +225,27 @@ $$
 \tfrac{1}{2}\,\text{MSE}(w) + \lambda \sum_j |w_j| .
 $$
 
-Số $\frac12$ là cách viết của scikit-learn, để công thức bên dưới gọn hơn. Đổi có vậy mà kết quả khác hẳn: Lasso đưa một số hệ số về đúng 0. Trường hợp chỉ có một cột đã chuẩn hóa cho thấy rõ nhất. Gọi $w_0$ là hệ số khi không phạt. Ridge chia nó cho $1 + \lambda$, còn Lasso trừ thẳng đi $\lambda$ và dừng lại khi chạm 0.
+Số $\frac12$ là cách viết của scikit-learn, để công thức bên dưới gọn hơn. Đổi có vậy mà kết quả khác hẳn: Lasso đưa một số hệ số về đúng 0. Trường hợp chỉ có một cột đã chuẩn hóa cho thấy rõ nhất.
+
+Vẫn gọi $w_0$ là hệ số khi không phạt. Khai triển MSE quanh $w_0$ thì $\frac12\text{MSE}(w)=\frac12(w-w_0)^2$ cộng một hằng số, nên việc cần làm là tìm $w$ sao cho
+
+$$
+\tfrac12(w-w_0)^2+\lambda|w|
+$$
+
+nhỏ nhất. Trị tuyệt đối không có đạo hàm tại 0, nên mình xét từng khoảng.
+
+- **Nếu nghiệm dương** thì $|w|=w$, đạo hàm là $w-w_0+\lambda$. Cho bằng 0 thì $w=w_0-\lambda$. Kết quả này chỉ dương thật khi $w_0>\lambda$.
+- **Nếu nghiệm âm** thì tương tự, $w=w_0+\lambda$, và cần $w_0<-\lambda$.
+- **Nếu $|w_0|\le\lambda$** thì cả hai trường hợp trên đều tự mâu thuẫn. Bên phải số 0, đạo hàm là $w-w_0+\lambda\ge0$ nên hàm đi lên. Bên trái, đạo hàm là $w-w_0-\lambda\le0$ nên hàm đi xuống tới 0. Điểm thấp nhất nằm đúng tại $w=0$.
+
+Gộp lại được công thức gọi là **soft-thresholding**:
+
+$$
+w_{\text{lasso}}=S(w_0,\lambda)=\operatorname{sign}(w_0)\,\max(|w_0|-\lambda,\,0).
+$$
+
+Ridge chia hệ số cho $1+\lambda$, còn Lasso trừ thẳng đi $\lambda$ và dừng lại khi chạm 0.
 
 ```python
 lam = 0.1
@@ -184,7 +264,13 @@ không phạt 0.05: Ridge 0.045, Lasso 0.000
 
 Đạo hàm của $w^2$ nhỏ dần khi $w$ tới gần 0, nên lực kéo của Ridge yếu đi và không bao giờ kéo hết. Đạo hàm của $|w|$ thì luôn là 1 (hoặc −1). Hệ số nào không giúp giảm lỗi được nhiều hơn mức đó thì bị kéo về 0 và nằm yên ở đấy.
 
-Có nhiều cột thì trị tuyệt đối làm mất công thức nghiệm. Bù lại, bài toán một cột giải được ngay, nên mình đi vòng quanh 15 cột, mỗi lần chỉnh đúng một hệ số trong khi giữ các hệ số khác. Cách này gọi là coordinate descent, scikit-learn cũng dùng nó.
+Có nhiều cột thì trị tuyệt đối làm mất công thức nghiệm. Bù lại, bài toán một cột giải được ngay, nên mình đi vòng quanh 15 cột, mỗi lần chỉnh đúng một hệ số trong khi giữ các hệ số khác. Khi chỉnh cột $j$, phần giá mà các cột khác đã giải thích thì trừ ra trước, còn lại phần dư $r^{(j)}=y-\sum_{k\ne j}z_kw_k$. Bài toán theo $w_j$ lúc này đúng là bài toán một cột vừa giải:
+
+$$
+w_j\leftarrow S\left(\tfrac1n z_j^\top r^{(j)},\ \lambda\right).
+$$
+
+Cách này gọi là coordinate descent, scikit-learn cũng dùng nó.
 
 ```python
 from sklearn.linear_model import Lasso
@@ -218,11 +304,25 @@ Ridge [ 0.79  0.2   0.36 -0.21  0.14 -0.15  0.02 -0.08 -0.03 -0.01 -0.05  0.04
 Lasso trên nhà mới: 0.189
 ```
 
-Lasso chỉ giữ lại 4 cột: $z$, $z^3$, $z^6$ và $z^8$. Ridge giữ đủ 15. Với cùng $\lambda = 0{,}01$, Lasso được 0,189 trên nhà mới, nhỉnh hơn Ridge một chút.
+Lasso chỉ giữ lại 4 cột: $z$, $z^3$, $z^6$ và $z^8$. Ridge giữ đủ 15.
+
+Lasso được 0,189 trên nhà mới, Ridge ở phần trước được 0,201. Đừng vội kết luận từ hai số này. Tuy cùng viết là $\lambda=0{,}01$, một bên nhân với $w^2$ còn bên kia nhân với $|w|$, nên mức phạt nặng nhẹ không giống nhau. Muốn so công bằng thì phải chọn $\lambda$ riêng cho từng loại, mình sẽ làm ở phần cross-validation.
+
+Công thức cập nhật còn cho biết phạt đến đâu thì Lasso bỏ hết mọi cột. Khi mọi hệ số đều bằng 0, phần dư là $y$, và chúng đứng yên ở 0 nếu $\frac1n|z_j^\top y|\le\lambda$ với mọi $j$. Vậy ngưỡng là số lớn nhất trong các $\frac1n|z_j^\top y|$, ở đây là 1,21. Dò $\lambda$ thì chỉ cần dò từ đó trở xuống.
 
 ## Hình tròn và hình thoi
 
-Có một cách khác để nhìn cùng chuyện đó. Phạt tổng bình phương với một $\lambda$ nào đó thì tương đương với việc đặt trần cho tổng bình phương rồi tìm MSE nhỏ nhất dưới trần ấy. Với hai hệ số, "tổng bình phương không quá một mức" là một hình tròn, "tổng trị tuyệt đối không quá một mức" là một hình thoi.
+Có một cách khác để nhìn cùng chuyện đó. Phạt tổng bình phương với một $\lambda$ nào đó thì tương đương với việc đặt trần cho tổng bình phương rồi tìm MSE nhỏ nhất dưới trần ấy.
+
+Chứng minh khá ngắn. Gọi $\hat w$ là nghiệm có phạt, và lấy trần đúng bằng $t=\|\hat w\|^2$. Vì $\hat w$ là tốt nhất khi có phạt, với mọi $w$ khác:
+
+$$
+\text{MSE}(\hat w)+\lambda t\ \le\ \text{MSE}(w)+\lambda\|w\|^2 .
+$$
+
+Nếu $w$ nằm dưới trần, $\|w\|^2\le t$, thì vế phải không vượt quá $\text{MSE}(w)+\lambda t$. Bỏ $\lambda t$ ở hai bên là còn $\text{MSE}(\hat w)\le\text{MSE}(w)$. Vậy dưới trần này không ai hơn được $\hat w$. Thay $\|w\|^2$ bằng tổng trị tuyệt đối thì lập luận vẫn y nguyên.
+
+Với hai hệ số, "tổng bình phương không quá một mức" là một hình tròn, "tổng trị tuyệt đối không quá một mức" là một hình thoi.
 
 <Visual id="hinh-tron-hinh-thoi" />
 
@@ -327,7 +427,13 @@ Hai lựa chọn này cho lỗi 0,236 và 0,189 trên nhà mới, so với hơn 
 
 ## Khi hai cột gần trùng nhau
 
-Quay lại hai cột mét vuông và feet vuông. Mình fit bằng cả bốn cách, rồi bỏ lần lượt từng căn để xem hệ số có đứng yên không. **Elastic Net** là bản dùng cả hai loại phạt, `l1_ratio=0.5` chia đều cho hai bên.
+Quay lại hai cột mét vuông và feet vuông. Mình fit bằng cả bốn cách, rồi bỏ lần lượt từng căn để xem hệ số có đứng yên không. **Elastic Net** là bản dùng cả hai loại phạt. Theo cách viết của scikit-learn, với $\rho$ là `l1_ratio`:
+
+$$
+\tfrac12\,\text{MSE}(w)+\lambda\rho\sum_j|w_j|+\tfrac12\lambda(1-\rho)\sum_jw_j^2 .
+$$
+
+$\rho=1$ là Lasso. $\rho=0$ là đúng một nửa hàm mất mát của Ridge ở trên, nên cho cùng nghiệm. Ở giữa, bài toán một cột có lời giải $S(w_0,\lambda\rho)/\bigl(1+\lambda(1-\rho)\bigr)$: trừ trước như Lasso, rồi chia như Ridge. Mình dùng $\rho=0{,}5$.
 
 ```python
 from sklearn.linear_model import ElasticNet
@@ -358,11 +464,13 @@ Elastic Net [0.61 0.59] bỏ một căn, hệ số m² từ 0.58 đến 0.63
 
 Không phạt thì hệ số nhảy từ 36 đến 104 tùy căn nào bị bỏ. Cả ba cách phạt đều chặn được chuyện đó, nhưng mỗi cách xử lý hai cột một kiểu. Ridge chia đều cho cả hai. Lasso chọn một cột, bỏ hẳn cột kia. Elastic Net thì chia gần đều như Ridge và vẫn có thể loại những cột vô ích như Lasso.
 
+Vì sao Ridge thích chia đều? Giả sử hai cột giống hệt nhau, thì chỉ tổng $w_1+w_2=s$ ảnh hưởng tới dự đoán. Với tổng cố định, $w_1^2+w_2^2$ nhỏ nhất khi $w_1=w_2=s/2$. Còn $|w_1|+|w_2|$ thì bằng nhau với mọi cách chia cùng dấu, nên Lasso không có lý do gì để ưu tiên cách nào, và chỉ một chút nhiễu cũng đủ quyết định cột nào được giữ.
+
 Chưa biết chọn gì thì cứ bắt đầu với Ridge. Khi có rất nhiều cột và nghi phần lớn vô dụng thì thử Lasso. Còn nếu các cột đi thành nhóm giống nhau, Elastic Net tránh được việc giữ một cột trong nhóm gần như tùy hứng.
 
 ## Mức phạt là một niềm tin có sẵn
 
-[Bài likelihood](/vi/writing/maximum-likelihood-estimation/) có hẹn sẽ nối Ridge với xác suất. Giả sử trước khi thấy dữ liệu, mình tin mỗi hệ số nằm quanh 0 theo phân phối chuẩn với độ lệch chuẩn $\tau$. Nhân niềm tin đó với likelihood Gauss rồi lấy log âm, bỏ những phần không phụ thuộc vào $w$:
+[Bài likelihood](/vi/writing/maximum-likelihood-estimation/) có hẹn sẽ nối Ridge với xác suất. Giả sử trước khi thấy dữ liệu, mình tin mỗi hệ số nằm quanh 0 theo phân phối chuẩn với độ lệch chuẩn $\tau$. Mật độ của niềm tin đó tỉ lệ với $\exp\bigl(-\sum_jw_j^2/(2\tau^2)\bigr)$. Nhân với likelihood Gauss rồi lấy log âm như cách làm MAP ở bài đó, bỏ những phần không phụ thuộc vào $w$:
 
 $$
 \frac{1}{2\sigma^2}\sum_i r_i^2 + \frac{1}{2\tau^2}\sum_j w_j^2 .
@@ -377,3 +485,8 @@ Những cột Lasso giữ lại chưa chắc là những cột "đúng". Ở $\l
 Hệ số bị phạt cũng bị kéo lệch về 0 một cách có chủ ý, nên đừng đọc chúng như giá của một mét vuông. Đổi bias lấy variance là vậy.
 
 Đến đây mô hình nào cũng trả lời bằng một con số. Bài sau đổi câu hỏi thành "căn này có vượt ngân sách không?", và đường thẳng quen thuộc sẽ cần thêm một khúc cong để trả lời bằng xác suất.
+
+## Đọc thêm
+
+- [An Introduction to Statistical Learning](https://www.statlearning.com/), chương 6, về Ridge, Lasso và cách chọn mức phạt.
+- [Tài liệu mô hình tuyến tính](https://scikit-learn.org/stable/modules/linear_model.html) của scikit-learn, để tra đúng công thức mà từng hàm đang tối ưu.

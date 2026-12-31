@@ -5,6 +5,7 @@ slug: attention
 lang: en
 type: guide
 date: 2026-11-21
+updated: 2026-12-31
 tags: [nlp, llm, deep-learning, numpy]
 draft: false
 series: ml-den-agent
@@ -75,6 +76,8 @@ bank loan | looks at: [0.5 0.5] | bank: [0.5 1.5]
 
 <Visual id="bank-moves" />
 
+The first phrase can be checked by hand. The score of "bank" with "river" is $1\times2+1\times0=2$, and with itself $1\times1+1\times1=2$. Equal scores mean a softmax of 0.5 each, and the new vector is $0.5\,(2,0)+0.5\,(1,1)=(1.5,\ 0.5)$.
+
 The same word with the same starting vector. After "river" it tilts toward nature, before "loan" it tilts toward money. The vector now depends on the whole phrase.
 
 ## Query, key, value
@@ -88,6 +91,15 @@ Above, each word used one vector for three jobs: asking, being asked, and being 
 $$
 \text{Attention}(Q, K, V) = \text{softmax}\!\left(\frac{Q K^\top}{\sqrt{d}}\right) V .
 $$
+
+For word $i$ alone, with $q_i,k_j,v_j$ for the rows of $Q$, $K$ and $V$:
+
+$$
+a_{ij}=\frac{\exp(q_i\cdot k_j/\sqrt d)}{\sum_{l}\exp(q_i\cdot k_l/\sqrt d)},\qquad
+h_i=\sum_j a_{ij}\,v_j .
+$$
+
+A sentence has $n$ words, each a row of $D$ numbers in $X$. The matrices $W_Q,W_K$ are $D\times d$ and $W_V$ is $D\times d_v$. Then $QK^\top$ is $n\times n$, with one row per word that asks and one column per word that is asked. The softmax runs along the rows, and the result has $n$ rows of $d_v$ numbers. The number of parameters doesn't involve $n$ at all, so sentences of any length share the same set.
 
 ```python
 def attention(X, Wq, Wk, Wv, mask=False):
@@ -136,7 +148,13 @@ True
 
 ## Why divide by the square root of d?
 
-The dot product of two long vectors adds up many numbers, so its size is around $\sqrt{d}$. The further apart the scores, the more the softmax puts everything on one word.
+The dot product of two long vectors adds up many numbers, so its size is around $\sqrt{d}$. Suppose all elements of $q$ and $k$ are independent with mean 0 and variance 1. Each product $q_jk_j$ has mean 0 and variance $\mathbb E[q_j^2]\,\mathbb E[k_j^2]=1$, so
+
+$$
+\operatorname{Var}(q\cdot k)=\sum_{j=1}^{d}\operatorname{Var}(q_jk_j)=d,
+$$
+
+and the standard deviation is $\sqrt d$. Dividing by $\sqrt d$ brings it back to 1. The further apart the scores, the more the softmax puts everything on one word.
 
 ```python
 for d in [4, 64, 1024]:
@@ -154,7 +172,7 @@ d =   64: largest weight 0.87, scaled 0.32
 d = 1024: largest weight 0.97, scaled 0.32
 ```
 
-At $d = 1024$ without scaling, the largest weight already averages 0.97 even though the vectors are completely random. A softmax that saturated has a gradient close to 0, and the network struggles to learn. Dividing by $\sqrt{d}$ keeps this number around 0.3 for any $d$. It's the same calculation as in [weight initialization](/en/writing/vanishing-gradients-and-initialization/).
+At $d = 1024$ without scaling, the largest weight already averages 0.97 even though the vectors are completely random. A softmax that saturated has a gradient close to 0, and the network struggles to learn. The derivative of a weight $a_i$ with respect to its own score is $a_i(1-a_i)$, as for a sigmoid. At 0.3 that's 0.21, and at 0.97 only 0.03. Dividing by $\sqrt{d}$ keeps this number around 0.3 for any $d$. It's the same calculation as in [weight initialization](/en/writing/vanishing-gradients-and-initialization/).
 
 ## Letting it learn to look things up
 
@@ -241,10 +259,31 @@ In Python this lookup would be `book["F"]`. Attention is a soft version of it. E
 
 All pairs of words are computed at once in a single matrix multiplication, and nobody waits for anybody. Word 100 is exactly one step from word 1, the same as from word 99. Both weaknesses of the RNN disappear together.
 
+As for the amount of work with vectors of length $d$, an attention layer takes on the order of $n^2d$ multiplications and an RNN layer $n\,d^2$. For sentences shorter than $d$, attention is even cheaper. The biggest difference is that the RNN has $n$ steps to do in order, while attention does everything in one go.
+
 ## Limits
 
 A sentence of $n$ words has $n^2$ pairs to compare. Twice the length costs four times as much, which is why models with long context windows are expensive.
 
-Attention also doesn't know about order. "Dog bites man" and "man bites dog" are the same bag of words to it unless I tell it the positions as well. And attention weights show where a model takes information from, which isn't necessarily the reason for its answer, so an attention plot shouldn't be read as an explanation.
+Attention also doesn't know about order. "Dog bites man" and "man bites dog" are the same bag of words to it unless I tell it the positions as well. The reason is in the formula: $h_i$ is a sum over words, and a sum doesn't depend on the order of its terms. Shuffle the sentence and the rows of the result are shuffled in the same way:
+
+```python
+P = np.array([3, 0, 4, 1, 2])
+before = attention(X, Wq, Wk, Wv)[0]
+after = attention(X[P], Wq, Wk, Wv)[0]
+print(np.allclose(after, before[P]))
+```
+
+```text
+True
+```
+
+Also, attention weights show where a model takes information from, which isn't necessarily the reason for its answer, so an attention plot shouldn't be read as an explanation.
 
 The [next post](/en/writing/transformer/) adds positions and a few familiar pieces from chapter V, and assembles a Transformer.
+
+## Further reading
+
+- [Attention Is All You Need](https://arxiv.org/abs/1706.03762) by Vaswani and coauthors (2017), where section 3.2 is the subject of this post.
+- [Neural Machine Translation by Jointly Learning to Align and Translate](https://arxiv.org/abs/1409.0473) by Bahdanau, Cho and Bengio (2014), where attention first appeared, still attached to an RNN.
+- [Attention is not Explanation](https://arxiv.org/abs/1902.10186) by Jain and Wallace, on why attention plots shouldn't be read as explanations.

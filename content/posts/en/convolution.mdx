@@ -5,6 +5,7 @@ slug: convolution
 lang: en
 type: guide
 date: 2026-11-09
+updated: 2026-12-31
 tags: [deep-learning, computer-vision, numpy]
 draft: false
 series: ml-den-agent
@@ -40,7 +41,13 @@ In the [softmax post](/en/writing/softmax-regression/), I shifted the digits one
 
 ## Nine numbers
 
-Take a 3 by 3 matrix, called a **filter**. Place it on the top left corner of the image, multiply each cell by the pixel underneath, and add everything up to get one number. Slide one cell to the right and do it again. At the end of the row, move down one.
+Take a 3 by 3 matrix, called a **filter**. Place it on the top left corner of the image, multiply each cell by the pixel underneath, and add everything up to get one number. Slide one cell to the right and do it again. At the end of the row, move down one. For an image $X$ and a $k\times k$ filter $K$, cell $(i,j)$ of the result is
+
+$$
+Y_{ij}=\sum_{a=0}^{k-1}\sum_{b=0}^{k-1}X_{i+a,\,j+b}\,K_{ab}.
+$$
+
+In mathematics, convolution also flips the filter before sliding it, and the operation above has its own name, cross-correlation. For neural networks the difference is harmless. The filter is learned, so the network ends up with whichever version it needs.
 
 ```python title="convolution.py"
 import numpy as np
@@ -111,6 +118,14 @@ True
 
 The output is two rows and two columns smaller than the photo, because the filter isn't allowed to hang over the edge. To keep the size, you add a border of zeros around the image, called **padding**. And if the filter moves two cells at a time instead of one, the output is half as large. That step is called the **stride**.
 
+Both fit into one formula. A side of length $n$ with a border of $p$ at each end becomes $n+2p$. A filter of length $k$ can start at positions $0,s,2s,\dots$ as long as they don't go past $n+2p-k$, so the number of positions is
+
+$$
+\left\lfloor\frac{n+2p-k}{s}\right\rfloor+1 .
+$$
+
+The photo above has $n=427$, $k=3$, $p=0$ and $s=1$, which gives 425. A 3 by 3 filter with $p=1$ keeps the size the same.
+
 ## Far fewer parameters
 
 A `Linear` layer could also take a 28 by 28 image and return 26 by 26 numbers. Here is the parameter count for both:
@@ -145,9 +160,33 @@ True
 
 I leave out the first ten columns of the comparison, because `np.roll` wraps whatever falls off the right edge around to the left.
 
+The formula shows why it works. Let $X'_{ij}=X_{i,j-t}$ be the image shifted right by $t$ cells. Filtering it gives $\sum_{a,b}X_{i+a,\,j-t+b}K_{ab}=Y_{i,\,j-t}$ at cell $(i,j)$, which is the old result shifted by $t$. This property is called translation **equivariance**.
+
 ## Letting the network choose the filters
 
 A person came up with the edge filter above. In a neural network those nine numbers are parameters. They start out random and gradient descent adjusts them. A layer has many filters, each producing its own image, and the next layer filters all of those images again.
+
+How do you compute the gradient of a filter that is used at every position? It's still the [chain rule](/en/writing/backpropagation/). Let $D_{ij}=\partial L/\partial Y_{ij}$. The number $K_{ab}$ contributes to every cell $Y_{ij}$ with the factor $X_{i+a,j+b}$, so everything adds up:
+
+$$
+\frac{\partial L}{\partial K_{ab}}=\sum_{i,j}D_{ij}\,X_{i+a,\,j+b}.
+$$
+
+This is another sliding operation, with $D$ playing the filter this time. I test it with the loss $\frac12\sum Y_{ij}^2$, for which $D=Y$:
+
+```python
+A = torch.tensor(photo[100:106, 100:106])
+K = torch.tensor(vertical_edge, dtype=torch.float64,
+                 requires_grad=True)
+Y = F.conv2d(A[None, None], K[None, None])[0, 0]
+(0.5 * Y**2).sum().backward()
+D = Y.detach().numpy()
+print(np.allclose(K.grad.numpy(), convolve(A.numpy(), D)))
+```
+
+```text
+True
+```
 
 I train a small network on the same 8 by 8 digits as the softmax post.
 
@@ -208,3 +247,9 @@ Throwing away all the position information can hurt too. A 6 and a 9 have simila
 Convolution also only takes care of shifts. A rotated or enlarged image is still unfamiliar to it.
 
 The [next post](/en/writing/convolutional-neural-networks/) stacks these layers into a full network and goes back to the clothing images.
+
+## Further reading
+
+- [Image Kernels](https://setosa.io/ev/image-kernels/) by Victor Powell, where you move the mouse over a photo and see every multiplication of the filter.
+- [A guide to convolution arithmetic for deep learning](https://arxiv.org/abs/1603.07285) by Dumoulin and Visin, every combination of padding and stride with pictures.
+- [The CS231n notes on convolutional networks](https://cs231n.github.io/convolutional-networks/).

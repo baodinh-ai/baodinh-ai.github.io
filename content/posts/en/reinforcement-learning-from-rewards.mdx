@@ -5,6 +5,7 @@ slug: reinforcement-learning-from-rewards
 lang: en
 type: guide
 date: 2026-12-08
+updated: 2026-12-31
 tags: [llm, nlp, deep-learning]
 draft: false
 series: ml-den-agent
@@ -124,6 +125,30 @@ $$
 
 <Visual id="group-rewards" />
 
+Why does this formula work? What I want to raise is the average score of what the model writes,
+
+$$
+J=\sum_yp(y)\,r(y),
+$$
+
+summed over every line $y$ it could write. The score $r(y)$ doesn't depend on the weights, only $p(y)$ does. Take the derivative and use $\nabla p=p\,\nabla\log p$:
+
+$$
+\nabla J=\sum_yr(y)\,\nabla p(y)=\sum_yp(y)\,r(y)\,\nabla\log p(y)=\mathbb E_{y\sim p}\bigl[r(y)\,\nabla\log p(y)\bigr].
+$$
+
+The right side is an expected value, so it can be estimated by having the model write a few lines and averaging. No derivative of $r$ is needed.
+
+Subtracting a level $b$ doesn't bias the result, as long as $b$ doesn't depend on $y$:
+
+$$
+\mathbb E\bigl[b\,\nabla\log p(y)\bigr]=b\sum_y\nabla p(y)=b\,\nabla\!\sum_yp(y)=b\,\nabla1=0 .
+$$
+
+It does make the estimate a lot less noisy. If every line scored between 0.4 and 1 and nothing were subtracted, every line would be pushed up, even the worst one, and it would take a great many samples to see which was pushed harder. Take the four lines above as a group. Their scores are 1, 0, 0, 0 with a mean of 0.25, so the first gets $+0.75$ and the others $-0.25$ each.
+
+The $\log p$ of a line is a sum over its characters, $\log p(y)=\sum_t\log p(y_t\mid y_1,\dots,y_{t-1})$. The whole line shares one score, so every character in it gets the same push, even though only the sixth syllable earned the praise.
+
 This idea is called *policy gradient*. Comparing against the group's own average is what [GRPO](https://arxiv.org/abs/2402.03300) does, one of the methods used to teach large models to solve math problems. The model tries the same problem many times and is rewarded each time the final number is right.
 
 ```python
@@ -148,7 +173,13 @@ def one_step(optimizer, beta, given=8, copies=16):
     optimizer.step()
 ```
 
-There's one more piece in the loss, `kl`. It measures how far the model has drifted from the original, and `beta` sets the penalty for drifting. The results show why it's there.
+There's one more piece in the loss, `kl`. It's the [KL divergence](/en/writing/entropy-cross-entropy-and-kl-divergence/) between the model being trained, $p$, and the original, $p_0$, added up over the characters of the line:
+
+$$
+\text{KL}=\sum_t\sum_cp(c\mid y_{<t})\log\frac{p(c\mid y_{<t})}{p_0(c\mid y_{<t})}.
+$$
+
+It's 0 when the two models agree, and it grows as the model puts more probability on characters the original considers rare. `beta` sets the penalty for drifting. The results show why it's there.
 
 ## Results
 
@@ -240,3 +271,9 @@ This is called **reward hacking**, and it's the reason for `kl`. The penalty hol
 Rhymes and syllables can be counted. Math has final answers and code has tests. No function can score a decent answer to an open question, though, so people often train a second model to guess which reply a reader would prefer, and use that as the judge. That judge can be gamed the same way mine was.
 
 That's the end of the teaching part. With a model somebody else trained, the only thing I can change is the prompt. The [next post](/en/writing/prompting/) measures how much that buys.
+
+## Further reading
+
+- [DeepSeekMath](https://arxiv.org/abs/2402.03300), the paper that introduced GRPO.
+- [Proximal Policy Optimization](https://arxiv.org/abs/1707.06347) by Schulman and coauthors (2017), the method before it.
+- [Policy Gradient Algorithms](https://lilianweng.github.io/posts/2018-04-08-policy-gradient/) by Lilian Weng, with the proof for many steps and rewards that arrive late.

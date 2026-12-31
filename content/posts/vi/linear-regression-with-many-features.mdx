@@ -7,6 +7,7 @@ slug: linear-regression-with-many-features
 lang: vi
 type: guide
 date: 2026-09-24
+updated: 2026-12-30
 tags:
   - ml
   - linear-algebra
@@ -67,7 +68,15 @@ $$
 
 ## Cho gradient bằng 0
 
-Ở [bài đạo hàm](/vi/writing/derivatives-and-gradients/), đạo hàm của MSE theo hệ số góc là $-2$ nhân trung bình của phần dư nhân diện tích. Theo hệ số chặn thì cũng vậy, thay diện tích bằng số 1. Có thêm số phòng và tuổi thì có thêm hai đạo hàm cùng dạng. Mỗi đạo hàm là tích vô hướng của phần dư với một cột của $X$, nên viết chung lại được
+Ở [bài đạo hàm](/vi/writing/derivatives-and-gradients/), đạo hàm của MSE theo hệ số góc là $-2$ nhân trung bình của phần dư nhân diện tích. Theo hệ số chặn thì cũng vậy, thay diện tích bằng số 1. Có thêm số phòng và tuổi thì có thêm hai đạo hàm cùng dạng. Với hệ số $w_j$ bất kỳ, phần dư $r_i=y_i-\sum_k X_{ik}w_k$ có đạo hàm $-X_{ij}$, nên theo quy tắc dây chuyền
+
+$$
+\frac{\partial\,\text{MSE}}{\partial w_j}
+=\frac1n\sum_i 2r_i\cdot(-X_{ij})
+=-\frac2n\sum_i X_{ij}\,r_i .
+$$
+
+Tổng cuối là tích vô hướng của phần dư với cột $j$ của $X$. Xếp bốn tích đó thành một vector thì được
 
 $$
 \nabla \text{MSE}(w) = -\frac{2}{n} X^\top (y - Xw).
@@ -80,6 +89,18 @@ X^\top X\, w = X^\top y.
 $$
 
 Đây là **phương trình chuẩn** (normal equation). Vế trái có ma trận $4 \times 4$, vế phải là vector 4 phần tử, tức là bốn phương trình bậc nhất với bốn ẩn. Có bao nhiêu căn nhà đi nữa thì hệ vẫn chỉ cỡ đó.
+
+Hệ này có đúng một nghiệm khi $X^\top X$ nghịch đảo được. [Bài ma trận](/vi/writing/matrices-and-matrix-multiplication/) đã chứng minh điều đó xảy ra khi và chỉ khi không cột nào của $X$ ghép được từ các cột còn lại. Ở đây điều kiện này thỏa mãn. Phần sau mình sẽ cố tình phá nó.
+
+Thử lại với trường hợp một đặc trưng cho yên tâm. Khi $X$ chỉ có cột diện tích và cột số 1, phương trình chuẩn là
+
+$$
+\begin{bmatrix}\sum x_i^2&\sum x_i\\ \sum x_i&n\end{bmatrix}
+\begin{bmatrix}w\\b\end{bmatrix}
+=\begin{bmatrix}\sum x_iy_i\\ \sum y_i\end{bmatrix}.
+$$
+
+Dòng dưới chia cho $n$ là $w\bar x+b=\bar y$. Rút $b$ rồi thế lên dòng trên thì ra lại $w=s_{xy}/s_x^2$ của bài trước.
 
 ```python
 w = np.linalg.solve(X.T @ X, X.T @ gia)
@@ -162,6 +183,35 @@ print(np.std(cac_w, axis=0).round(3))
 
 Tính trung bình thì cả bốn đều về đúng chỗ. Nhưng trong một lần fit, hệ số số phòng lệch 0,16 là chuyện bình thường. Với 20 căn, mình chưa nên đọc 0,361 thành "thêm một phòng thì giá tăng 361 triệu".
 
+### Tính độ dao động mà không cần giả lập
+
+Cột cuối của bảng trên có công thức. Dữ liệu thật thì không sinh lại nhiễu 5.000 lần được, nên công thức này đáng để biết.
+
+Gọi $w^*$ là bộ hệ số thật, giá là $y=Xw^*+\varepsilon$, với các $\varepsilon_i$ độc lập, trung bình 0 và phương sai $\sigma^2$. Thay vào nghiệm của phương trình chuẩn:
+
+$$
+\hat w=(X^\top X)^{-1}X^\top(Xw^*+\varepsilon)
+=w^*+(X^\top X)^{-1}X^\top\varepsilon .
+$$
+
+Kỳ vọng của $\varepsilon$ bằng 0, nên kỳ vọng của $\hat w$ là $w^*$. Đó là lý do trung bình 5.000 lần về đúng chỗ. Phần còn lại là nhiễu bị nhân với ma trận $A=(X^\top X)^{-1}X^\top$. Mỗi hệ số vì vậy lệch đi một tổng $\sum_iA_{ji}\varepsilon_i$, có phương sai $\sigma^2\sum_iA_{ji}^2$. Các tổng bình phương này nằm trên đường chéo của $AA^\top$, mà
+
+$$
+AA^\top=(X^\top X)^{-1}X^\top X(X^\top X)^{-1}=(X^\top X)^{-1}.
+$$
+
+Vậy độ lệch chuẩn của hệ số thứ $j$ là $\sigma\sqrt{\bigl[(X^\top X)^{-1}\bigr]_{jj}}$.
+
+```python
+print((0.35 * np.sqrt(np.diag(np.linalg.inv(X.T @ X)))).round(3))
+```
+
+```text
+[0.008 0.17  0.008 0.319]
+```
+
+Gần như trùng với kết quả giả lập. Công thức không cần biết giá, chỉ cần biết 20 căn nhà là những căn nào. Khi hai cột đi sát nhau, $X^\top X$ gần suy biến, các số trong ma trận nghịch đảo phình lên, và độ dao động phình theo.
+
 Độ lớn của hệ số còn phụ thuộc vào đơn vị. Đo diện tích theo trăm mét vuông thì hệ số 0,041 thành 4,1, còn giá dự đoán không đổi. Vậy nên so 0,041 với 0,361 cũng không cho biết diện tích hay số phòng quan trọng hơn.
 
 ## Hai cột gần như trùng nhau
@@ -192,6 +242,8 @@ giá căn 75 m²: từ 4.25 đến 4.33
 ```
 
 Theo mô hình này, thêm 1 m² thì giá tăng hơn 3 tỷ, còn thêm 1 foot vuông thì giá giảm 279 triệu. Vì 1 m² là 10,7639 feet vuông, hai con số gần như triệt tiêu: $3{,}064 - 0{,}279 \times 10{,}7639 \approx 0{,}06$. Phần còn lại đúng cỡ giá của một mét vuông.
+
+Tính theo hướng thì thấy rõ hơn. Đi theo hướng $v$, dự đoán đổi một lượng $Xv$. Cột feet xấp xỉ 10,7639 lần cột m², nên với $v=(10{,}7639;\,-1;\,0)$ thì $Xv$ chỉ còn là phần làm tròn, gần bằng 0. Trượt dọc hướng này, hệ số thay đổi rất nhiều mà giá đoán gần như đứng yên, và MSE cũng vậy. Đáy của cái bát MSE bị kéo dài thành một cái máng gần phẳng.
 
 Hai cột chỉ khác nhau ở phần làm tròn, chưa tới nửa foot vuông. Mô hình dùng chính phần chênh đó để khớp thêm một ít nhiễu, và muốn một phần chênh nhỏ như thế có tác dụng thì hệ số phải rất lớn. Thử bỏ lần lượt từng căn rồi fit lại, hệ số m² chạy từ 1,14 đến 6,00. Giá đoán cho căn 75 m² thì chỉ xê dịch trong khoảng 4,25 đến 4,33 tỷ.
 
@@ -281,6 +333,14 @@ Số điều kiện nhảy từ khoảng 38 nghìn lên 1,4 tỷ. Sai số $10^{
 1. Bỏ hẳn cột feet vuông.
 2. Giữ cả hai cột nhưng đặt `rcond=1e-4`. `lstsq` sẽ bỏ qua những hướng mà dữ liệu biến thiên quá ít, ở đây là hướng "m² tăng mà feet vuông không tăng theo".
 
+Cách thứ hai cần một lời giải thích. `lstsq` phân tích $X=U\Sigma V^\top$ bằng SVD như ở [bài vector riêng](/vi/writing/eigenvectors-and-eigenvalues/). Thay vào phương trình chuẩn, $V\Sigma^2V^\top w=V\Sigma U^\top y$, nên
+
+$$
+w=V\Sigma^{-1}U^\top y=\sum_j\frac{u_j^\top y}{s_j}\,v_j .
+$$
+
+Mỗi hướng $v_j$ góp một phần, chia cho giá trị suy biến $s_j$ của nó. Hướng nào dữ liệu gần như không biến thiên thì $s_j$ rất nhỏ, và chút nhiễu trong $u_j^\top y$ được phóng đại lên. `rcond=1e-4` bảo NumPy bỏ mọi số hạng có $s_j$ nhỏ hơn $10^{-4}$ lần giá trị lớn nhất.
+
 Rồi mình đưa vào một căn ghi lệch: 75 m² nhưng cột feet lại là 800 thay vì 807.
 
 ```python
@@ -319,3 +379,8 @@ Quan trọng hơn, cho gradient bằng 0 mà ra được một hệ phương tr�
 ## Giới hạn
 
 Mình đo MSE trên chính 20 căn dùng để fit. Với bình phương tối thiểu, thêm một cột bất kỳ thì con số này không bao giờ tăng, vì mô hình luôn có thể cho cột mới hệ số 0. Cột feet vuông làm tròn chẳng có thông tin gì mới mà vẫn kéo MSE từ 0,158 xuống 0,152. Muốn biết một cột có đáng thêm hay không thì phải thử trên những căn mô hình chưa thấy.
+
+## Đọc thêm
+
+- [An Introduction to Statistical Learning](https://www.statlearning.com/), chương 3, về cách đọc hệ số và sai số chuẩn của chúng.
+- [Mathematics for Machine Learning](https://mml-book.github.io/) của Deisenroth, Faisal và Ong, chương 9, về cách nhìn hồi quy như một phép chiếu.

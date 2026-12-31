@@ -5,6 +5,7 @@ slug: convolutional-neural-networks
 lang: en
 type: guide
 date: 2026-11-11
+updated: 2026-12-31
 tags: [deep-learning, computer-vision, classification]
 draft: false
 series: ml-den-agent
@@ -78,13 +79,31 @@ Linear    (1, 10)              650
 
 The middle column is the size after each layer. The first `Conv2d` has 16 filters, so it produces 16 images, usually called maps. `MaxPool2d(2)` splits each map into 2 by 2 cells and keeps only the largest number in each, which halves the height and width. This is called **pooling**.
 
-The second convolutional layer has 32 filters. Each is a 16 by 3 by 3 block, because it looks at all 16 maps from the layer before at once. That makes 32 × (16 × 9 + 1) = 4,640 parameters.
+The second convolutional layer has 32 filters. Each is a 16 by 3 by 3 block, because it looks at all 16 maps from the layer before at once. That makes 32 × (16 × 9 + 1) = 4,640 parameters. As a formula, with $C$ input channels, output channel $c$ is
+
+$$
+Y^{(c)}_{ij}=b_c+\sum_{m=1}^{C}\sum_{a,b}X^{(m)}_{i+a,\,j+b}\,K^{(c)}_{m,a,b} .
+$$
+
+Every input channel has its own slice of the filter, and the results of the slices are added up.
 
 <Visual id="inside" />
 
 The maps in the first layer still look like the boot. Some keep only the upper outline, some only the sole. In the second layer each map is down to 49 cells and much harder to read.
 
 Pooling has a less obvious effect. One cell in the last maps sees a 10 by 10 area of the original image, even though every filter is only 3 by 3. The more layers you stack, the wider each cell sees, from edges to corners to a whole part of a shoe.
+
+The 10 comes from keeping track of two quantities: $r$, the width of the area a cell sees, and $j$, the distance in the original image between neighboring cells. A layer with a filter of length $k$ sees $k-1$ extra cells, each $j$ apart, so $r\leftarrow r+(k-1)\,j$. Then a stride of $s$ spreads the cells out, $j\leftarrow j\,s$.
+
+| Layer | $k$ | $s$ | $r$ | $j$ |
+| --- | --- | --- | --- | --- |
+| original image | | | 1 | 1 |
+| convolution 1 | 3 | 1 | 3 | 1 |
+| pooling 1 | 2 | 2 | 4 | 2 |
+| convolution 2 | 3 | 1 | 8 | 2 |
+| pooling 2 | 2 | 2 | 10 | 4 |
+
+Without pooling, two convolutional layers would see only 5 by 5. In the backward pass, a pooling layer sends the gradient only to the winning cell of each 2 by 2 group. Nudging any of the other three wouldn't change the output, so their derivatives are 0.
 
 ## Against a plain network
 
@@ -135,6 +154,8 @@ epoch 5: 86.8%
 ```
 
 The plain network has 101,770 parameters and the CNN has 105,866, close enough to call equal. The CNN is 2.5 points better, and nearly all of its parameters sit in the `Linear` layer at the end. The two convolutional layers together have only 4,800.
+
+Counting multiplications turns this around. Each weight in a `Linear` layer is used once per image, while each convolutional weight is used again at every position. The second convolutional layer takes $14\times14\times32\times(16\times9)=903{,}168$ multiplications and the first takes 112,896, while the large `Linear` layer takes only 100,352. Having few parameters doesn't make a layer fast.
 
 Where is it better?
 
@@ -205,3 +226,8 @@ The digit network in the previous post didn't have this problem, because it took
 With a few more layers, BatchNorm, and longer training, this dataset goes above 90%. I stop here because each epoch already takes around ten seconds on a CPU.
 
 More layers let each cell see further, so everyone wants deeper networks. At a few dozen layers a new obstacle shows up, and the way past it is just [a plus sign](/en/writing/residual-connections/).
+
+## Further reading
+
+- [CNN Explainer](https://poloclub.github.io/cnn-explainer/), a small network running in the browser, where you can click on any cell to see how it was computed.
+- [The CS231n notes on convolutional networks](https://cs231n.github.io/convolutional-networks/), including how to arrange layers and how much memory they need.

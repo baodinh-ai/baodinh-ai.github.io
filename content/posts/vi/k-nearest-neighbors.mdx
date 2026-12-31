@@ -7,6 +7,7 @@ slug: k-nearest-neighbors
 lang: vi
 type: note
 date: 2026-10-09
+updated: 2026-12-30
 tags:
   - ml
   - algorithms
@@ -28,6 +29,20 @@ visuals:
 ---
 
 Muốn biết giá một căn nhà, cách tự nhiên nhất là hỏi giá mấy căn gần đó. **k-nearest neighbors** (kNN) làm đúng việc này: tìm $k$ điểm gần nhất trong dữ liệu cũ rồi lấy trung bình. Không có trọng số, không có hàm mất mát, cũng không có gradient.
+
+Viết thành công thức thì cần hai thứ. Một là cách đo xa gần, thường là khoảng cách Euclid giữa hai vector đặc trưng $d$ chiều:
+
+$$
+\operatorname{dist}(x,x')=\sqrt{\sum_{j=1}^{d}(x_j-x'_j)^2} .
+$$
+
+Hai là tập $N_k(x)$ gồm $k$ điểm trong dữ liệu gần $x$ nhất. Giá dự đoán là trung bình trên tập đó:
+
+$$
+\hat y(x)=\frac1k\sum_{i\in N_k(x)}y_i .
+$$
+
+Vì sao lấy trung bình? Trung bình là số có tổng bình phương sai số nhỏ nhất so với các giá trong nhóm, như [bài thống kê](/vi/writing/descriptive-statistics/) đã chứng minh. Vậy kNN là bài toán bình phương tối thiểu với mô hình đơn giản nhất có thể, một hằng số, nhưng giải riêng cho từng chỗ trên bản đồ.
 
 ## Chỉ cần vĩ độ và kinh độ
 
@@ -65,7 +80,7 @@ print("kNN, chỉ biết vị trí     : "
 kNN, chỉ biết vị trí     : R² = 0.806
 ```
 
-Toàn bộ mô hình nằm trong ba dòng của vòng lặp. "Huấn luyện" chỉ là giữ lại dữ liệu. Để so sánh, đây là hồi quy tuyến tính với đủ tám cột, có cả thu nhập và tuổi nhà:
+Trong code mình so $d^2$ thay vì khoảng cách, vì căn bậc hai không làm đổi thứ tự. Toàn bộ mô hình nằm trong ba dòng của vòng lặp. "Huấn luyện" chỉ là giữ lại dữ liệu. Để so sánh, đây là hồi quy tuyến tính với đủ tám cột, có cả thu nhập và tuổi nhà:
 
 ```python
 from sklearn.linear_model import LinearRegression
@@ -107,7 +122,50 @@ Với $k = 1$, mô hình chép giá của đúng một khu nên nhiễu của kh
 
 <Visual id="ban-do" />
 
-Đây lại là bias và variance ở [bài overfitting](/vi/writing/overfitting-train-validation-test/), chỉ khác là núm vặn quay ngược: $k$ càng nhỏ thì mô hình càng phức tạp. Chọn $k$ thì dùng tập validation hoặc cross-validation như thường lệ.
+Đây lại là bias và variance ở [bài overfitting](/vi/writing/overfitting-train-validation-test/), chỉ khác là núm vặn quay ngược: $k$ càng nhỏ thì mô hình càng phức tạp. Với kNN, hai phần này viết ra được khá gọn. Giả sử giá là $y_i=f(x_i)+\varepsilon_i$ với nhiễu độc lập có phương sai $\sigma^2$, và vị trí các khu là cố định. Khi đó
+
+$$
+\hat y(x)=\frac1k\sum_{i\in N_k(x)}f(x_i)+\frac1k\sum_{i\in N_k(x)}\varepsilon_i ,
+$$
+
+và sai số kỳ vọng ở một khu mới là
+
+$$
+\sigma^2+\Bigl(f(x)-\frac1k\sum_{i\in N_k(x)}f(x_i)\Bigr)^2+\frac{\sigma^2}{k}.
+$$
+
+Số hạng cuối là variance, trung bình của $k$ nhiễu độc lập, giảm đều khi tăng $k$. Số hạng ở giữa là bias bình phương: hàng xóm càng xa thì $f(x_i)$ càng khác $f(x)$, nên nó thường tăng theo $k$. $k$ tốt là chỗ hai bên cân nhau. Chọn $k$ thì dùng tập validation hoặc cross-validation như thường lệ.
+
+### Người gần hơn được nói to hơn
+
+Trung bình thường coi khu gần nhất và khu thứ $k$ như nhau. Có thể cho mỗi hàng xóm một trọng số giảm theo khoảng cách, hay dùng nhất là nghịch đảo:
+
+$$
+\hat y(x)=\frac{\sum_{i\in N_k(x)}\alpha_i\,y_i}{\sum_{i\in N_k(x)}\alpha_i},
+\qquad \alpha_i=\frac{1}{\operatorname{dist}(x,x_i)} .
+$$
+
+Chia cho tổng trọng số để kết quả vẫn là một trung bình. Nếu có khu trùng đúng vị trí, khoảng cách bằng 0, thì scikit-learn chỉ lấy những khu trùng đó.
+
+```python
+for k in [10, 30, 100, 1000]:
+    diem = []
+    for cach in ["uniform", "distance"]:
+        m = KNeighborsRegressor(n_neighbors=k, weights=cach)
+        m.fit(vi_tri[train], gia[train])
+        diem.append(m.score(vi_tri[test], gia[test]))
+    print(f"k = {k:4d}: đều nhau {diem[0]:.3f}, "
+          f"theo khoảng cách {diem[1]:.3f}")
+```
+
+```text
+k =   10: đều nhau 0.804, theo khoảng cách 0.792
+k =   30: đều nhau 0.765, theo khoảng cách 0.779
+k =  100: đều nhau 0.690, theo khoảng cách 0.755
+k = 1000: đều nhau 0.425, theo khoảng cách 0.687
+```
+
+Ở $k=10$ thì trọng số không giúp gì, còn kém đi một chút. Nó có ích khi lỡ chọn $k$ quá lớn: ở $k=1.000$, R² là 0,687 thay vì 0,425, vì những khu ở xa bị hạ tiếng nói.
 
 ## Đơn vị đo quyết định ai là hàng xóm
 
@@ -134,7 +192,9 @@ print(X.std().round(1).to_dict())
 {'MedInc': 1.9, 'HouseAge': 12.6, 'AveRooms': 2.5, 'AveBedrms': 0.5, 'Population': 1132.5, 'AveOccup': 10.4, 'Latitude': 2.1, 'Longitude': 2.0}
 ```
 
-R² từ 0,806 rơi xuống 0,175. Thủ phạm là `Population`: độ lệch chuẩn của nó là 1.132, còn vĩ độ chỉ 2,1. Tính khoảng cách trên các cột thô thì "gần nhau" gần như có nghĩa là "có dân số gần bằng nhau". Chuẩn hóa xong được 0,720.
+R² từ 0,806 rơi xuống 0,175. Thủ phạm là `Population`: độ lệch chuẩn của nó là 1.132, còn vĩ độ chỉ 2,1. Trong tổng $\sum_j(x_j-x'_j)^2$, hai khu chênh nhau 1.000 dân góp một triệu, còn chênh nhau 2 độ vĩ, tức hơn 200 km, chỉ góp 4. Tính khoảng cách trên các cột thô thì "gần nhau" gần như có nghĩa là "có dân số gần bằng nhau".
+
+Chuẩn hóa mỗi cột bằng trung bình và độ lệch chuẩn của tập train, $z_j=(x_j-\mu_j)/s_j$, thì tổng thành $\sum_j(x_j-x'_j)^2/s_j^2$, chênh lệch nào cũng tính bằng số độ lệch chuẩn. Làm xong được 0,720.
 
 Vẫn thua bản chỉ dùng vị trí. Sau khi chuẩn hóa, mọi cột có tiếng nói ngang nhau trong khoảng cách, kể cả những cột chẳng liên quan mấy đến giá. Hồi quy tuyến tính có thể tự cho một cột trọng số gần 0. kNN thì không có gì để điều chỉnh.
 
@@ -184,12 +244,55 @@ for d in [2, 10, 100, 1000]:
 1000 cột: gần nhất / xa nhất = 0.89
 ```
 
-Trong 2 chiều, hàng xóm gần nhất gần hơn điểm xa nhất cả trăm lần. Trong 1.000 chiều, tỉ lệ là 0,89: ai cũng cách xa gần như nhau, và chữ "gần nhất" mất dần ý nghĩa. Hiện tượng này được gọi là curse of dimensionality. Dữ liệu thật đỡ hơn số ngẫu nhiên, vì các cột thường liên quan đến nhau nên số chiều thực chất nhỏ hơn số cột.
+Trong 2 chiều, hàng xóm gần nhất gần hơn điểm xa nhất cả trăm lần. Trong 1.000 chiều, tỉ lệ là 0,89: ai cũng cách xa gần như nhau, và chữ "gần nhất" mất dần ý nghĩa. Hiện tượng này được gọi là **lời nguyền số chiều** (curse of dimensionality).
+
+Giải thích được bằng chính phép cộng trong khoảng cách. Với các cột độc lập, bình phương khoảng cách là tổng của $d$ số hạng ngẫu nhiên. Trung bình của tổng tăng theo $d$, còn độ lệch chuẩn của nó chỉ tăng theo $\sqrt d$. Mức dao động so với trung bình vì vậy co lại như $1/\sqrt d$: mọi khoảng cách cùng dồn về một con số.
+
+Nhìn theo cách khác thì "hàng xóm" cũng hết là hàng xóm. Muốn một khối lập phương con chứa tỉ lệ $q$ số điểm rải đều trong khối đơn vị $d$ chiều, cạnh của nó phải dài $q^{1/d}$. Lấy 10 điểm gần nhất trong 16.640 khu, $q\approx0{,}0006$. Trong 2 chiều, cạnh chỉ là 0,025. Trong 10 chiều đã là 0,48, trong 100 chiều là 0,93. Để gom đủ 10 hàng xóm, phải đi gần hết chiều dài của mỗi cột. Dữ liệu thật đỡ hơn số ngẫu nhiên, vì các cột thường liên quan đến nhau nên số chiều thực chất nhỏ hơn số cột.
+
+## Phân loại thì bỏ phiếu
+
+Tới giờ mình mới đoán giá. Với bài toán phân loại, chỉ cần thay trung bình bằng bỏ phiếu: lớp nào có nhiều hàng xóm nhất thì thắng.
+
+$$
+\hat y(x)=\arg\max_{c}\sum_{i\in N_k(x)}\mathbb 1[y_i=c] .
+$$
+
+Ký hiệu $\mathbb 1[\cdot]$ bằng 1 khi điều trong ngoặc đúng, bằng 0 khi sai. Chia số phiếu cho $k$ thì được một ước lượng thô cho xác suất của từng lớp. Thử với bộ chữ số viết tay ở [bài softmax](/vi/writing/softmax-regression/), chia dữ liệu y như bài đó:
+
+```python
+from sklearn.datasets import load_digits
+
+so = load_digits()
+tron = np.random.default_rng(seed=0).permutation(len(so.target))
+A, nhan = so.data[tron] / 16, so.target[tron]
+
+def doan_so(x, k):
+    d2 = np.sum((A[:1400] - x) ** 2, axis=1)
+    phieu = nhan[:1400][np.argsort(d2, kind="stable")[:k]]
+    return np.bincount(phieu, minlength=10).argmax()
+
+for k in [1, 3, 10]:
+    doan = np.array([doan_so(x, k) for x in A[1400:]])
+    print(f"k = {k:2d}: đúng {np.mean(doan == nhan[1400:]):.1%}")
+```
+
+```text
+k =  1: đúng 99.0%
+k =  3: đúng 98.7%
+k = 10: đúng 97.5%
+```
+
+Không train gì mà ngang ngửa softmax regression (98,0%), dù ở đây có tới 64 cột. Các điểm ảnh không độc lập với nhau, và ảnh của cùng một chữ số nằm khá gần nhau, nên lời nguyền ở phần trên nhẹ đi nhiều. Khi hai lớp hòa phiếu, `argmax` lấy lớp có số nhỏ hơn. Với hai lớp thì chọn $k$ lẻ là tránh được hòa.
 
 ## Giới hạn
 
-kNN không tốn công train nhưng tốn công trả lời, vì mỗi lần đoán phải so với cả kho dữ liệu. scikit-learn dùng cấu trúc cây để bỏ bớt phép so, và cách này chỉ hiệu quả khi ít chiều. Nó cũng không ngoại suy được: giá đoán luôn nằm giữa những giá đã thấy.
+kNN không tốn công train nhưng tốn công trả lời, vì mỗi lần đoán phải so với cả kho dữ liệu: $n$ điểm, mỗi điểm $d$ phép trừ, tổng cộng cỡ $nd$ phép tính cho một câu hỏi. scikit-learn dùng cấu trúc cây để bỏ bớt phép so, và cách này chỉ hiệu quả khi ít chiều. Nó cũng không ngoại suy được: giá đoán luôn nằm giữa những giá đã thấy.
 
 Dù vậy ý tưởng này còn dùng rất nhiều. Khi tìm tài liệu cho một mô hình ngôn ngữ, người ta biến mỗi đoạn văn thành một vector rồi tìm vài vector gần câu hỏi nhất, tức là kNN trên một kiểu tọa độ khác. Chương VII sẽ quay lại chuyện đó.
 
 Bài phụ thứ hai cũng gần như không train, chỉ đếm từ, và nó lọc tin rác khá tốt.
+
+## Đọc thêm
+
+- [Bài kNN](https://machinelearningcoban.com/2017/01/08/knn/) trên Machine Learning cơ bản, thử trên bộ hoa Iris.

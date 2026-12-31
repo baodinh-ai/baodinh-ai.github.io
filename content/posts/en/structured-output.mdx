@@ -5,6 +5,7 @@ slug: structured-output
 lang: en
 type: note
 date: 2026-12-11
+updated: 2026-12-31
 tags: [llm, python, evaluation]
 draft: false
 series: ml-den-agent
@@ -158,7 +159,13 @@ Two examples fix the shape completely. Nothing in my prompt says that numbers go
 
 ## Only allow tokens that fit
 
-The model writes one token at a time, and [choosing the token is up to me](/en/writing/choosing-the-next-token/). So at every step I can skip the ones that would break the shape.
+The model writes one token at a time, and [choosing the token is up to me](/en/writing/choosing-the-next-token/). So at every step I can skip the ones that would break the shape. Let $u$ be the text so far and $\mathcal P$ the set of all beginnings of valid strings. The probability of token $i$ becomes
+
+$$
+p'(i\mid u)=\frac{p(i\mid u)\,\mathbb 1[\,ui\in\mathcal P\,]}{\sum_jp(j\mid u)\,\mathbb 1[\,uj\in\mathcal P\,]} .
+$$
+
+Invalid tokens get 0 and the rest are rescaled to add up to 1, just like cutting the tail in top-p. Since $u$ always stays inside $\mathcal P$, there's always a way to continue.
 
 The shape is written as a regular expression. The `regex` library has a `partial` mode, which tells whether an unfinished string could still grow into one that matches.
 
@@ -228,6 +235,12 @@ The shape can do harm as well. Look back at the townhouse in the previous sectio
 
 ## Limits
 
-Trying tokens one by one is fast enough for a small shape. Libraries such as Outlines, or the grammars in llama.cpp, work out in advance which tokens are allowed in each state, so the check costs almost nothing. Many hosted services take a JSON Schema directly.
+Trying tokens one by one is fast enough for a small shape. Libraries such as Outlines, or the grammars in llama.cpp, work out in advance which tokens are allowed in each state, so the check costs almost nothing. That works because a regular expression can be turned into a finite state machine. To know which tokens can come next, it's enough to know the current state, for example "two digits of the price written so far", without looking at the whole text again. There are few states, so one table, built once, covers them all. JSON with arbitrary nesting needs a grammar with a stack, to remember how many braces are still open. Many hosted services take a JSON Schema directly.
 
 The shape guarantees that a program can read the answer. It doesn't guarantee that the answer is right. For that the model needs something to go on. The [next post](/en/writing/retrieval-augmented-generation/) gives it the posts on this blog to read.
+
+## Further reading
+
+- [Efficient Guided Generation for Large Language Models](https://arxiv.org/abs/2307.09702) by Willard and Louf (2023), the idea behind Outlines.
+- [The llama.cpp guide to grammars](https://github.com/ggml-org/llama.cpp/blob/master/grammars/README.md).
+- [Let Me Speak Freely?](https://arxiv.org/abs/2408.02442), which measures how much a forced format hurts reasoning.

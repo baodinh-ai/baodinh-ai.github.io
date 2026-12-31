@@ -7,6 +7,7 @@ slug: principal-component-analysis
 lang: vi
 type: guide
 date: 2026-10-25
+updated: 2026-12-31
 tags:
   - ml
   - unsupervised
@@ -46,6 +47,16 @@ visuals:
 
 [Bài vector riêng](/vi/writing/eigenvectors-and-eigenvalues/) đã làm chuyện này với 48 điểm trên mặt phẳng: trừ trung bình, tìm hướng mà các điểm trải rộng nhất, rồi chỉ giữ tọa độ trên hướng đó. PCA làm y hệt, chỉ khác là mỗi điểm bây giờ là một ảnh trong không gian 64 chiều.
 
+Nhắc lại phần cần dùng. Gọi $Z$ là dữ liệu đã trừ trung bình, mỗi hàng một ảnh, và $C=\frac{Z^\top Z}{n-1}$ là ma trận hiệp phương sai. Chiếu lên một hướng đơn vị $u$ thì được các tọa độ $Zu$, có phương sai $u^\top Cu$. Bài trước đã chứng minh phương sai này lớn nhất khi $u$ là vector riêng ứng với giá trị riêng lớn nhất $\lambda_1$, và đúng bằng $\lambda_1$.
+
+Hướng thứ hai thì sao? Nếu không đòi hỏi gì thêm, câu trả lời lại là hướng thứ nhất. Vì vậy ta bắt nó phải vuông góc với $v_1$. Viết $u=\sum_ja_jv_j$ với $\sum_ja_j^2=1$, vuông góc với $v_1$ nghĩa là $a_1=0$, và
+
+$$
+u^\top Cu=\sum_{j\ge2}a_j^2\lambda_j\;\le\;\lambda_2 .
+$$
+
+Dấu bằng xảy ra ở $u=v_2$. Lặp lại lập luận đó thì hướng thứ $k$ là vector riêng thứ $k$. Tọa độ trên hai hướng khác nhau cũng không tương quan với nhau, vì hiệp phương sai của chúng là $v_i^\top Cv_j=\lambda_jv_i^\top v_j=0$. Chỗ thừa giữa các điểm ảnh đã được gỡ hết.
+
 ```python title="pca.py"
 import numpy as np
 from sklearn.datasets import load_digits
@@ -62,7 +73,7 @@ print(Z.shape, "tổng phương sai",
 (1797, 64) tổng phương sai 1202.1
 ```
 
-SVD cho luôn các hướng, xếp sẵn từ rộng tới hẹp. Bình phương giá trị suy biến chia cho $n - 1$ là phương sai trên mỗi hướng.
+SVD cho luôn các hướng, xếp sẵn từ rộng tới hẹp. Nếu $Z=U\Sigma V^\top$ thì $C=V\frac{\Sigma^2}{n-1}V^\top$, nên các hàng của `Vt` là các hướng, còn bình phương giá trị suy biến chia cho $n - 1$ là phương sai trên mỗi hướng. Phần phương sai mà hướng $j$ giữ được là $\lambda_j/\sum_i\lambda_i$.
 
 ```python
 U, s, Vt = np.linalg.svd(Z, full_matrices=False)
@@ -173,7 +184,17 @@ k = 21: lỗi dựng lại 116.4, phương sai bị bỏ 116.4
 k = 40: lỗi dựng lại  14.2, phương sai bị bỏ  14.2
 ```
 
-Lỗi dựng lại đúng bằng tổng phương sai của những hướng bị bỏ, như đã thấy với hai chiều ở bài vector riêng. Vậy tìm hướng trải rộng nhất và tìm cách nén ít mất mát nhất là cùng một việc.
+Lỗi dựng lại đúng bằng tổng phương sai của những hướng bị bỏ, như đã thấy với hai chiều ở bài vector riêng.
+
+Với nhiều chiều, lý do vẫn là định lý Pythagoras. Viết một ảnh đã trừ trung bình theo 64 hướng, $z=\sum_{j=1}^{64}t_jv_j$ với $t_j=z^\top v_j$. Bản dựng lại chỉ giữ $k$ số hạng đầu, nên phần thiếu là $\sum_{j>k}t_jv_j$. Các $v_j$ vuông góc và dài 1, nên bình phương độ dài của phần thiếu là $\sum_{j>k}t_j^2$. Cộng qua mọi ảnh rồi chia cho $n-1$, mỗi $t_j^2$ trở thành phương sai trên hướng $j$:
+
+$$
+\frac{1}{n-1}\sum_{i}\lVert z_i-\hat z_i\rVert^2=\sum_{j>k}\lambda_j .
+$$
+
+Lập luận này đúng với bất kỳ bộ $k$ hướng vuông góc nào, chỉ cần thay $\lambda_j$ bằng phương sai trên hướng tương ứng. Tổng phương sai thì cố định, giữ được bao nhiêu là bớt mất bấy nhiêu. Vậy tìm hướng trải rộng nhất và tìm cách nén ít mất mát nhất là cùng một việc.
+
+Về dung lượng, bản gốc có $1797\times64=115{.}008$ con số. Giữ 10 hướng thì cần $1797\times10$ tọa độ, 640 số cho các hướng và 64 số cho ảnh trung bình, tổng cộng 18.674, khoảng 16%.
 
 <Visual id="dung-lai" />
 
@@ -229,6 +250,8 @@ chuẩn hóa: [0.25 0.24 0.16 0.13]
 
 Để nguyên thì PCA tuyên bố một hướng giữ được 99,98% phương sai. Nghe rất ấn tượng, cho tới khi nhận ra hướng đó chỉ là dân số, cột duy nhất tính bằng hàng nghìn. Chuẩn hóa xong, phương sai chia ra khá đều, và tám cột này thật ra không nén được bao nhiêu.
 
+Chia mỗi cột cho độ lệch chuẩn của nó thì ma trận hiệp phương sai trở thành ma trận hệ số tương quan, cột nào cũng có phương sai 1. Các cột cùng đơn vị, như điểm ảnh, thì thường để nguyên. Các cột khác đơn vị thì nên chuẩn hóa.
+
 ## Giới hạn
 
 PCA chỉ biết tới độ trải, không biết mình định dùng dữ liệu vào việc gì. Mình dựng một ví dụ xấu: một cột trải rộng nhưng vô nghĩa, một cột hẹp chứa toàn bộ đáp án.
@@ -261,3 +284,9 @@ Hướng 1 giữ 98,8% phương sai và đoán không hơn tung đồng xu. Hư�
 Các hướng cũng luôn là đường thẳng. Dữ liệu nằm trên một mặt cong thì PCA không trải phẳng ra được.
 
 Bài sau quay lại chuyện gom nhóm. K-means bắt mỗi điểm thuộc hẳn về một nhóm, kể cả điểm nằm ngay giữa hai tâm. Có một mô hình xác suất cho phép trả lời "80% nhóm này, 20% nhóm kia".
+
+## Đọc thêm
+
+- Hai bài về PCA trên Machine Learning cơ bản, [phần 1](https://machinelearningcoban.com/2017/06/15/pca/) và [phần 2](https://machinelearningcoban.com/2017/06/21/pca2/), có thêm mẹo tính khi số chiều lớn hơn số điểm.
+- [A Tutorial on Principal Component Analysis](https://arxiv.org/abs/1404.1100) của Jonathon Shlens, đi từ trực giác tới SVD.
+- [Hình PCA tương tác](https://setosa.io/ev/principal-component-analysis/) của Victor Powell, kéo từng điểm và xem các hướng xoay theo.

@@ -7,6 +7,7 @@ slug: first-neural-network
 lang: vi
 type: guide
 date: 2026-10-30
+updated: 2026-12-31
 tags:
   - deep-learning
   - classification
@@ -45,6 +46,14 @@ Softmax regression đọc chữ số khá tốt, nhưng mỗi lớp vẫn chỉ 
 ## Bốn điểm và hai cột mới
 
 Bài toán XOR: đáp án là 1 khi hai số khác nhau. Vẽ bốn điểm lên giấy thì hai điểm cùng đáp án nằm chéo góc nhau, nên kẻ đường thẳng kiểu gì cũng sai ít nhất một điểm.
+
+Chứng minh cũng ngắn. Giả sử có một điểm số tuyến tính $f(x)=w_1x_1+w_2x_2+b$, dương ở hai điểm đáp án 1 và âm ở hai điểm đáp án 0. Thay bốn điểm vào thì
+
+$$
+f(0,0)+f(1,1)=w_1+w_2+2b=f(0,1)+f(1,0).
+$$
+
+Vế trái là tổng hai số âm, vế phải là tổng hai số dương, không thể bằng nhau.
 
 Mình thêm hai cột tính từ hai cột cũ. Hàm `relu` giữ nguyên số dương và biến số âm thành 0.
 
@@ -103,7 +112,17 @@ $$
 h = \tanh(x W_1 + b_1), \qquad z = h \cdot w_2 + b_2 .
 $$
 
-Ở đây mình dùng $\tanh$ thay cho ReLU. Nó cũng là hàm cong, ép mọi số vào khoảng từ −1 đến 1, và vẽ ra trơn hơn.
+Mỗi điểm $x$ là một hàng 2 số, $W_1$ có cỡ $2\times k$, $b_1$ có $k$ số, nên $h$ là một hàng $k$ số. $w_2$ có $k$ số và $b_2$ là một số, nên $z$ là một điểm số. Đếm hết thì có $2k+k+k+1=4k+1$ tham số.
+
+Ở đây mình dùng $\tanh$ thay cho ReLU. Nó cũng là hàm cong, ép mọi số vào khoảng từ −1 đến 1, và vẽ ra trơn hơn. Ba hàm hay gặp nhất:
+
+| Hàm | Công thức | Đạo hàm |
+| --- | --- | --- |
+| sigmoid | $\sigma(z)=\frac{1}{1+e^{-z}}$ | $\sigma(z)\,(1-\sigma(z))$, lớn nhất 0,25 |
+| tanh | $\frac{e^z-e^{-z}}{e^z+e^{-z}}$ | $1-\tanh^2z$, lớn nhất 1 |
+| ReLU | $\max(z,0)$ | 1 nếu $z>0$, 0 nếu $z<0$ |
+
+Cột đạo hàm chưa cần tới trong bài này, nhưng vài bài nữa nó sẽ quyết định mạng sâu có học được hay không.
 
 ```python
 def mang(t, X, k=8):
@@ -174,7 +193,7 @@ print(np.allclose(hai_lop, mot_lop))
 True
 ```
 
-Nhân với $W_1$ rồi nhân với $W_2$ cũng là nhân với một ma trận $W_1 W_2$, như ở [bài ma trận](/vi/writing/matrices-and-matrix-multiplication/). Chồng một trăm lớp tuyến tính lên nhau vẫn chỉ ra một lớp tuyến tính. Hàm cong ở giữa, gọi là **hàm kích hoạt**, là thứ khiến lớp ẩn có ý nghĩa.
+Nhân với $W_1$ rồi nhân với $W_2$ cũng là nhân với một ma trận $W_1 W_2$, như ở [bài ma trận](/vi/writing/matrices-and-matrix-multiplication/). Có thêm $b$ cũng vậy: $(xW_1+b_1)W_2+b_2=x(W_1W_2)+(b_1W_2+b_2)$. Chồng một trăm lớp tuyến tính lên nhau vẫn chỉ ra một lớp tuyến tính. Hàm cong ở giữa, gọi là **hàm kích hoạt**, là thứ khiến lớp ẩn có ý nghĩa.
 
 ## Bao nhiêu nơ-ron là đủ?
 
@@ -199,7 +218,9 @@ for k in [1, 2, 4, 8]:
  8 nơ-ron ẩn,  33 tham số: đúng 96.8%
 ```
 
-Một hay hai nơ-ron thì chưa uốn được. Bốn là đủ, và tám không hơn gì. Có một định lý nói rằng một lớp ẩn đủ rộng thì xấp xỉ được mọi hàm liên tục trên một miền giới hạn. Định lý đó không cho biết "đủ rộng" là bao nhiêu, cũng không hứa gradient descent sẽ tìm ra bộ trọng số ấy.
+Một hay hai nơ-ron thì chưa uốn được. Bốn là đủ, và tám không hơn gì. Có một định lý nói rằng một lớp ẩn đủ rộng thì xấp xỉ được mọi hàm liên tục trên một miền giới hạn.
+
+Với một đầu vào thì dễ tin. Lấy hai nơ-ron sigmoid rất dốc, một cái bật lên ở $x=a$, một cái bật lên ở $x=b$. Hiệu của chúng gần bằng 1 trong khoảng $(a,b)$ và gần bằng 0 ở ngoài, như một cây cột. Nhân cây cột với chiều cao tùy ý, xếp nhiều cây cạnh nhau, là vẽ được hình bậc thang bám theo bất kỳ đường cong nào. Muốn bám sát hơn thì dùng cột hẹp hơn, tức là nhiều nơ-ron hơn. Định lý đó không cho biết "đủ rộng" là bao nhiêu, cũng không hứa gradient descent sẽ tìm ra bộ trọng số ấy.
 
 ## Giới hạn
 
@@ -228,3 +249,9 @@ print(f"{so} tham số: một gradient cần "
 ```
 
 Hai nghìn bước sẽ mất hơn nửa tiếng, cho một bài mà softmax regression làm trong vài giây. [Bài sau](/vi/writing/backpropagation/) tính cả 2.410 đạo hàm cùng lúc, với thời gian chỉ bằng khoảng ba lần tính loss.
+
+## Đọc thêm
+
+- [TensorFlow Playground](https://playground.tensorflow.org/), kéo thả số nơ-ron và xem ranh giới uốn theo ngay trên trình duyệt.
+- [Chương 4](http://neuralnetworksanddeeplearning.com/chap4.html) trong sách của Michael Nielsen, chứng minh bằng hình cho định lý xấp xỉ ở trên.
+- [Bài về multi-layer perceptron](https://machinelearningcoban.com/2017/02/24/mlp/) trên Machine Learning cơ bản.

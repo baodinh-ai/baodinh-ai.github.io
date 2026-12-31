@@ -5,6 +5,7 @@ slug: lora-fine-tuning
 lang: en
 type: guide
 date: 2026-12-05
+updated: 2026-12-31
 tags: [llm, deep-learning, optimization]
 draft: false
 series: ml-den-agent
@@ -40,7 +41,7 @@ $B$ and $A$ are both very thin. A query matrix in Qwen3 has 2048 × 1024 numbers
 
 <Visual id="two-thin-matrices" />
 
-The 8 is called the **rank**. The product is as large as $W$, but it can only change $W$ along 8 directions. LoRA bets that getting used to a new task doesn't take more than a few.
+The 8 is called the **rank**. The product is as large as $W$, but it can only change $W$ along 8 directions. Writing $BA=\sum_{i=1}^{8}b_ia_i^\top$, with $b_i$ the columns of $B$ and $a_i^\top$ the rows of $A$, shows why: the input $x$ is measured along the 8 directions $a_i$, and each measurement comes out along one direction $b_i$. For an $m\times n$ matrix and rank $r$, that takes $r(m+n)$ parameters instead of $mn$. For a query matrix it's $8\times3072=24{,}576$ against almost 2.1 million. LoRA bets that getting used to a new task doesn't take more than a few.
 
 ```python title="lora.py"
 import torch
@@ -68,6 +69,15 @@ def add_lora(m, names=("q_proj", "v_proj"), r=8):
 ```
 
 `B` starts at zero, so right after attaching it the added part is zero and the model hasn't changed.
+
+Then why not start both at zero? Let $G=\frac{\partial L}{\partial W'}$ be the gradient of the full matrix. By the [chain rule](/en/writing/backpropagation/),
+
+$$
+\frac{\partial L}{\partial B}=s\,GA^\top,\qquad
+\frac{\partial L}{\partial A}=s\,B^\top G .
+$$
+
+With $B=0$ the gradient of $A$ is zero but the gradient of $B$ isn't, so $B$ moves on the first step and from the second step on both of them learn. If $A$ were zero as well, both gradients would be zero and nothing would ever happen.
 
 ```python
 import torch
@@ -97,7 +107,7 @@ same as before adding it: True
 training 1,146,880 of 596,049,920 parameters (0.19%)
 ```
 
-I only attach it to the queries and values of the 28 blocks. That's 1.1 million parameters, slightly more than the whole tiny GPT.
+I only attach it to the queries and values of the 28 blocks. Each block has $24{,}576$ numbers for the query and $8\times(1024+1024)=16{,}384$ for the value, which times 28 makes 1,146,880, slightly more than the whole tiny GPT.
 
 ## Before training
 
@@ -262,3 +272,9 @@ Left unmerged, everything it learned is a 4.6 MB file. One base model can come w
 I didn't try other ranks, or compare with fine-tuning the whole network. To make it forget less, I could mix some ordinary text into the training data, or simply stop earlier.
 
 After all this it still only continues text. Ask it a question and it will continue the question. The [next post](/en/writing/from-base-model-to-assistant/) uses the same `lora.py` to teach it to answer.
+
+## Further reading
+
+- [LoRA](https://arxiv.org/abs/2106.09685) by Hu and coauthors (2021).
+- [QLoRA](https://arxiv.org/abs/2305.14314) by Dettmers and coauthors (2023), LoRA on top of a model compressed to 4 bits.
+- [LoRA Learns Less and Forgets Less](https://arxiv.org/abs/2405.09673), a comparison of LoRA with fine-tuning the whole network.

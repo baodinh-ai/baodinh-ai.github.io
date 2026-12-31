@@ -5,12 +5,20 @@ slug: eigenvectors-and-eigenvalues
 lang: en
 type: guide
 date: 2026-09-12
+updated: 2026-12-30
 tags: [linear-algebra, statistics, numpy]
 draft: false
 series: ml-den-agent
 chapter: 1
 order: 3
 translationOf: eigenvectors-and-eigenvalues
+visuals:
+  - kind: image
+    id: circle-to-ellipse
+    src: /images/posts/eigenvectors-and-eigenvalues/circle-to-ellipse.svg
+    srcDark: /images/posts/eigenvectors-and-eigenvalues/circle-to-ellipse-dark.svg
+    alt: 'On the left, the unit circle with three vectors. On the right, the ellipse after multiplying by M. The vectors on the two diagonals stay on their lines, one three times as long and one unchanged. The horizontal vector is turned upward.'
+    caption: 'Multiplying every point of the unit circle by M gives an ellipse. The two eigenvectors (blue and orange) lie along the axes of the ellipse. The horizontal vector, drawn dashed, changes direction.'
 ---
 
 A cloud of points can be wider along a diagonal than it is along either coordinate axis. To measure that width, draw a line through the center, drop each point onto the line at a right angle and look at how far apart the projected points are.
@@ -32,6 +40,45 @@ $$
 The vertical direction qualifies too. Its eigenvalue is $-1$, so the vector points the other way along the same line. An eigenvalue of zero sends a vector to the origin. We exclude the zero vector itself because it would satisfy the equation for every possible multiplier.
 
 If $v$ works, any nonzero multiple of $v$ works with the same eigenvalue. I'll use vectors of length one so that when we measure a projection we can read its signed coordinate directly from a dot product.
+
+## Finding eigenvectors by hand
+
+That matrix had its two special directions on the axes, so we could spot them. Here's one that's a little harder:
+
+$$
+M=\begin{bmatrix}2&1\\1&2\end{bmatrix}.
+$$
+
+It sends $(1,0)$ to $(2,1)$, off its original line. We need a $v\ne0$ and a $\lambda$ with $Mv=\lambda v$. Two unknowns multiplied together look awkward, but moving everything to one side tidies it up. Write $\lambda v$ as $\lambda Iv$ so the two matrices can be subtracted:
+
+$$
+Mv-\lambda Iv = 0
+\quad\Longleftrightarrow\quad
+(M-\lambda I)\,v=0 .
+$$
+
+The matrix $M-\lambda I$ sends a nonzero vector to zero. According to the [previous post](/en/writing/matrices-and-matrix-multiplication/), a matrix like that has to be singular, because multiplying by an inverse would give $v=0$. A singular matrix has determinant zero. That removes $v$ from the problem and leaves one equation in $\lambda$, called the **characteristic equation**:
+
+$$
+\det(M-\lambda I)=\det\begin{bmatrix}2-\lambda&1\\1&2-\lambda\end{bmatrix}
+=(2-\lambda)^2-1=(\lambda-1)(\lambda-3)=0 .
+$$
+
+The eigenvalues are 1 and 3. Put each into $(M-\lambda I)v=0$ to find its direction. For $\lambda=3$ both rows say $-v_1+v_2=0$, so $v=(1,1)$. For $\lambda=1$ we get $v_1+v_2=0$, so $v=(1,-1)$. Multiplying confirms it: $M(1,1)=(3,3)$ and $M(1,-1)=(1,-1)$.
+
+The two rows always repeat each other like this, because in a singular $2\times2$ matrix one row is a multiple of the other. That's why we find only a direction, never a length.
+
+<Visual id="circle-to-ellipse" />
+
+Doing the same with a general $2\times2$ matrix and expanding the determinant gives
+
+$$
+\lambda^2-(a+d)\lambda+(ad-bc)=0 .
+$$
+
+The middle coefficient is the sum of the diagonal, called the **trace**. The last term is the determinant. The roots of a quadratic tell us that the eigenvalues add up to the trace and multiply to the determinant. For $M$, $3+1=4=2+2$ and $3\times1=3=4-1$. Both checks also hold for larger matrices, and the first will be useful soon.
+
+For a $d\times d$ matrix the characteristic equation has degree $d$. There's no general formula for the roots from degree 5 on, so numerical software uses iterative algorithms and doesn't solve this equation.
 
 ## A matrix made from the points
 
@@ -70,9 +117,36 @@ The upper right entry pairs *different* columns. A point above both means contri
 
 Swapping the columns in that product changes nothing. The entries on opposite sides of the diagonal match, so $C$ is symmetric, meaning $C^\top=C$. In `np.cov` I set `rowvar=False` because each variable occupies a column. The default would give a covariance for every pair of rows.
 
+Apply the $2\times2$ formula to $C$ and solve the quadratic:
+
+```python
+trace = C[0, 0] + C[1, 1]
+det = C[0, 0] * C[1, 1] - C[0, 1] * C[1, 0]
+root = np.sqrt(trace**2 - 4 * det)
+print(round((trace - root) / 2, 4), round((trace + root) / 2, 4))
+```
+
+```text
+0.0908 3.0706
+```
+
+One eigenvalue is much larger than the other. The rest of the post is about what that number measures.
+
 ## Reading the columns of the result
 
-A real symmetric matrix has real eigenvalues and a full set of mutually perpendicular unit eigenvectors. NumPy has a solver for this case, `np.linalg.eigh`. The more general `eig` also handles nonsymmetric matrices, whose eigenvalues can be complex. It doesn't promise the ordering we'll use here.
+The eigenvectors $(1,1)$ and $(1,-1)$ of $M$ are perpendicular. That's no accident. A real symmetric matrix always has real eigenvalues and a full set of mutually perpendicular unit eigenvectors.
+
+For the $2\times2$ case we can see right away why the eigenvalues are real. With $c=b$, the discriminant of the characteristic equation is $(a+d)^2-4(ad-b^2)=(a-d)^2+4b^2$. That's a sum of two squares, so it's never negative.
+
+Perpendicularity can be proved for any size. Take two eigenvectors $v_1,v_2$ with $\lambda_1\ne\lambda_2$ and compute $v_1^\top C v_2$ in two ways. Let $C$ act on $v_2$ and we get $\lambda_2\,v_1^\top v_2$. Because $C$ is symmetric, $v_1^\top C=(Cv_1)^\top$, so the same number equals $\lambda_1\,v_1^\top v_2$. Subtract:
+
+$$
+(\lambda_1-\lambda_2)\,v_1^\top v_2=0 .
+$$
+
+The eigenvalues differ, so the dot product must be zero. When they're equal, we can still choose two perpendicular vectors in the plane they span.
+
+NumPy has a solver for this case, `np.linalg.eigh`. The more general `eig` also handles nonsymmetric matrices, whose eigenvalues can be complex. It doesn't promise the ordering we'll use here.
 
 ```python
 values, V = np.linalg.eigh(C)
@@ -95,6 +169,14 @@ True
 NumPy sorts these eigenvalues from smallest to largest. For each index $j$, column $j$ of `V` belongs to entry $j$ of `values`. I flipped the sign of each column with a negative first coordinate so the directions in the printout point to the right. A different machine can legitimately give you the opposite sign before that step.
 
 The last column is approximately $(0.8863,0.4631)$. The next line checks the defining equation on that column. Multiplying by the covariance matrix gives the same pair as multiplying by 3.0706, to the precision shown. The final check takes all the column dot products at once. Getting the identity means each column has length one and the two columns are perpendicular.
+
+Both equations $Cv_j=\lambda_jv_j$ fit into one if we put the eigenvectors in the columns of $V$ and the eigenvalues on the diagonal of $\Lambda$: $CV=V\Lambda$. Since $V^\top V=I$, multiplying on the right by $V^\top$ gives
+
+$$
+C = V\Lambda V^\top .
+$$
+
+Read it from right to left: rotate into the eigenvector axes, stretch each axis by its $\lambda_j$, rotate back. In its own axes, all a symmetric matrix does is stretch.
 
 ```chart
 type: scatter
@@ -169,18 +251,26 @@ To get the variance of those distances, square them, sum and divide as before. U
 
 $$
 \frac{(Zu)^\top(Zu)}{n-1}
+= \frac{u^\top Z^\top Z\,u}{n-1}
+= u^\top\!\left(\frac{Z^\top Z}{n-1}\right)\!u
 = u^\top C u.
 $$
 
 When $u$ is an eigenvector, we can replace $Cu$ by $\lambda u$. That leaves $\lambda u^\top u = \lambda$. In particular the eigenvalues of a covariance matrix can't be negative in exact arithmetic. Each is a sum of squares divided by a positive number.
 
-Call the two unit eigenvectors $v_1$ and $v_2$, with eigenvalues $\lambda_1$ and $\lambda_2$ in increasing order. Any unit direction in this plane can be written $u=a v_1+b v_2$, where the squared lengths of its components satisfy $a^2+b^2=1$. Substituting in the variance formula, the mixed products disappear because the vectors are perpendicular.
+Call the two unit eigenvectors $v_1$ and $v_2$, with eigenvalues $\lambda_1$ and $\lambda_2$ in increasing order. Any unit direction in this plane can be written $u=a v_1+b v_2$, where the squared lengths of its components satisfy $a^2+b^2=1$. Substitute in the variance formula:
 
 $$
-u^\top C u = a^2\lambda_1 + b^2\lambda_2
+\begin{aligned}
+u^\top C u &= (a v_1+b v_2)^\top(a\lambda_1v_1+b\lambda_2v_2)\\
+&= a^2\lambda_1\,v_1^\top v_1 + ab(\lambda_1+\lambda_2)\,v_1^\top v_2 + b^2\lambda_2\,v_2^\top v_2\\
+&= a^2\lambda_1 + b^2\lambda_2 .
+\end{aligned}
 $$
 
-That's a weighted average. It can get as high as the larger eigenvalue by putting all the weight on that direction. If the eigenvalues tie, every direction in the plane works equally well.
+The middle term disappears because the vectors are perpendicular. The other two simplify because each vector has length one.
+
+What's left is a weighted average of the two eigenvalues. An average can't exceed its largest entry, so the highest possible variance is $\lambda_2$, reached when $a=0$ and $u$ lies along $v_2$. With more dimensions the argument is the same with more terms: $u^\top Cu=\sum_j a_j^2\lambda_j$ with $\sum_j a_j^2=1$. If the eigenvalues tie, every direction in the plane works equally well.
 
 ```python
 scores = Z @ V
@@ -199,7 +289,7 @@ print(ends.round(3))
  [7.265 4.646]]
 ```
 
-The horizontal coordinate alone had variance about 2.43. The projection onto the long axis has variance about 3.07 and accounts for 97.13% of the total variance. The last pair of rows gives the endpoints of the long segment in the plot.
+The horizontal coordinate alone had variance about 2.43. The projection onto the long axis has variance about 3.07 and accounts for 97.13% of the total variance. The denominator there is the sum of the eigenvalues. It equals the trace of $C$, which is the total variance of the two original coordinates. Rotating the axes redistributes variance among them and leaves the total alone. The last pair of rows gives the endpoints of the long segment in the plot.
 
 ## Turning the line by hand
 
@@ -292,7 +382,15 @@ The last line adds up the squared lengths of the reconstruction errors and divid
 
 ## The same directions from SVD
 
-There's another route to the same directions. A singular value decomposition (SVD) factors $Z$ directly. NumPy returns the left singular vectors `U`, the singular values `s` in decreasing order and the right singular vectors as **rows** of `Vt`.
+There's another route to the same directions. A singular value decomposition (SVD) factors $Z$ directly. NumPy returns the left singular vectors `U`, the singular values `s` in decreasing order and the right singular vectors as **rows** of `Vt`. As a formula, $Z=U\Sigma V^\top$. The columns of $U$ are perpendicular with length one, and so are the columns of $V$. The matrix $\Sigma$ has the numbers $s_j\ge0$ on its diagonal and nothing else.
+
+Substitute this into $Z^\top Z$ and $U$ drops out, because $U^\top U=I$:
+
+$$
+Z^\top Z = V\Sigma U^\top U\Sigma V^\top = V\Sigma^2V^\top .
+$$
+
+Divide by $n-1$ and compare with $C=V\Lambda V^\top$ above. The right singular vectors are the eigenvectors of the covariance matrix, and $\lambda_j=s_j^2/(n-1)$.
 
 ```python
 U, s, Vt = np.linalg.svd(Z, full_matrices=False)
@@ -305,8 +403,12 @@ print(np.abs(Vt @ v).round(4))
 [1. 0.]
 ```
 
-Squaring the singular values and dividing by $n-1$ recovers the variances in reverse order. The absolute dot products show which row agrees with our leading direction up to sign.
+These are the two variances from before, in reverse order. The absolute dot products show which row agrees with our leading direction up to sign.
 
 ## Limits
 
 Both coordinates here were on comparable scales. Measuring one of them in smaller units would give it more influence on the direction we chose. The PCA post in chapter IV will use SVD on handwritten digits and check what we lose when we reconstruct an image from only a few projections.
+
+## Further reading
+
+- [Mathematics for Machine Learning](https://mml-book.github.io/) by Deisenroth, Faisal and Ong, chapter 4 on determinants, eigenvectors and the SVD, and chapter 10 on PCA.
