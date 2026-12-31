@@ -1,5 +1,5 @@
 ---
-title: 'Making a Model Return Valid JSON'
+title: 'Structured Output and Constrained Decoding'
 description: 'Asked for JSON about 20 house listings, Qwen3-0.6B got the shape right once. Two examples or a constrained decoder both make it 20 out of 20, and some of the numbers inside are still wrong.'
 slug: structured-output
 lang: en
@@ -9,8 +9,8 @@ updated: 2026-12-31
 tags: [llm, python, evaluation]
 draft: false
 series: ml-den-agent
-chapter: 7
-order: 63
+chapter: 11
+order: 92
 translationOf: structured-output
 related:
   - choosing-the-next-token
@@ -275,7 +275,7 @@ That works because knowing which tokens can come next doesn't take the whole tex
 
 Whether the text says 12 or 98, it's in the "2 digits" row, and the same things can follow. The rows for 1, 2, and 3 digits look alike but have to stay separate, because one more digit moves to the next row, and at four the road ends. Each row is a *state*, and any regular expression can be turned into a finite table like this. There are few states, so the table is built once. JSON with arbitrary nesting needs more than that, because something has to remember how many braces are still open.
 
-The shape guarantees that a program can read the answer. It doesn't guarantee that the answer is right. For that the model needs something to go on. The [next post](/en/writing/retrieval-augmented-generation/) gives it the posts on this blog to read.
+The shape guarantees that a program can read the answer. It doesn't guarantee that the answer is right. For that the model needs something to go on. I want to give it the posts on this blog to read, and that starts with finding the right paragraph, which is what the [next post](/en/writing/semantic-search/) does.
 
 ## Further reading
 

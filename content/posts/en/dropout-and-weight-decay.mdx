@@ -1,6 +1,6 @@
 ---
-title: 'Dropout, Weight Decay, and Only a Thousand Images'
-description: 'A network memorizes 1,000 clothing images and gets more and more confidently wrong on new ones. Dropout, weight decay, and shifted images, and what each of them really helps with.'
+title: 'Dropout, Weight Decay, and AdamW'
+description: 'A network memorizes 1,000 clothing images and gets confidently wrong on new ones. What dropout, weight decay, and shifted images each help with, and why Adam needs its own penalty.'
 slug: dropout-and-weight-decay
 lang: en
 type: guide
@@ -10,7 +10,7 @@ tags: [deep-learning, ml, evaluation]
 draft: false
 series: ml-den-agent
 chapter: 5
-order: 41
+order: 48
 translationOf: dropout-and-weight-decay
 related:
   - regularization-ridge-lasso-elastic-net
@@ -34,6 +34,7 @@ visuals:
 The previous posts used 20,000 to 60,000 images. In practice, a thousand labeled images is already pretty good. This post trains a network on exactly 1,000 clothing images and tries three commonly recommended ways to fight overfitting.
 
 ```python title="dropout.py"
+import numpy as np
 import torch
 from torch import nn
 from torchvision.datasets import FashionMNIST
@@ -47,7 +48,7 @@ X_val = train_set.data[50000:].float() / 255
 y_val = train_set.targets[50000:]
 ```
 
-The `fit` function below has three switches, one for each way of fighting overfitting: `p` for dropout, `wd` for weight decay, and `augment` for changing the images. In the first run all three are off. `AdamW` with `wd=0` is the same as [Adam](/en/writing/momentum-and-adam/).
+The `fit` function below has three switches, one for each way of fighting overfitting: `p` for dropout, `wd` for weight decay, and `augment` for changing the images. In the first run all three are off. `AdamW` with `wd=0` is the same as [Adam](/en/writing/adagrad-rmsprop-adam/).
 
 ```python
 def build(p):
@@ -63,11 +64,11 @@ def score(m, X, y):
     return (nn.functional.cross_entropy(Z, y).item(),
             (Z.argmax(1) == y).float().mean().item())
 
-def fit(X, y, p=0.0, wd=0.0, augment=None, seed=0):
+def fit(X, y, p=0.0, wd=0.0, augment=None, seed=0,
+        cls=torch.optim.AdamW):
     torch.manual_seed(seed)
     m, log = build(p), []
-    optimizer = torch.optim.AdamW(m.parameters(), lr=1e-3,
-                               weight_decay=wd)
+    optimizer = cls(m.parameters(), lr=1e-3, weight_decay=wd)
     for epoch in range(40):
         m.train()
         for i in torch.randperm(len(y)).split(len(y) // 20):
@@ -193,7 +194,7 @@ $$
 
 Before following $g$, every weight shrinks a little, which is where the name comes from.
 
-With [Adam](/en/writing/momentum-and-adam/) the two ways of writing it are no longer the same. If $\lambda w$ is added to the gradient, it goes into both $m$ and $s$ and is then divided by $\sqrt{\hat s}$, so each weight is pulled back by a different amount, depending on the size of its gradient. `AdamW` separates the two: it multiplies $w$ by $1-\eta\lambda$ first and then takes the Adam step. I use $\eta=0.001$ and $\lambda=3$, which shrinks weights by 0.3% per step. Over 800 steps, a weight that no gradient holds in place is left with $0.997^{800}\approx9\%$.
+With Adam the two ways of writing it are no longer the same, which I work out in the [AdamW section](#adamw-a-separate-penalty) below. Here I use `AdamW`: it multiplies $w$ by $1-\eta\lambda$ first and then takes the Adam step. With $\eta=0.001$ and $\lambda=3$, weights shrink by 0.3% per step. Over 800 steps, a weight that no gradient holds in place is left with $0.997^{800}\approx9\%$.
 
 The third method is **data augmentation**, which shows the network slightly different versions of the images it already has. I only shift them by at most one pixel.
 
@@ -241,6 +242,73 @@ dropout + shift: train 87.7%, new 80.1%, loss 0.55, shifted 2 px 68.7%
 The "new" column is a bit disappointing. Everything is around 80%, and with two runs each I wouldn't read anything into a point or two. The other two columns are where things change. With dropout alone, the share of correct images hardly moves (81.1% and 80.7%), but the loss goes from 0.82 to 0.67. On just the images it gets wrong, the network gives its answer about 73% on average, instead of 80%. Together with shifting it goes down to 0.55. When the images are off-center, the plain network is down to 55.4%, the one that saw shifted images in training keeps 62.8%, and adding dropout brings it to 68.7%.
 
 So the choice depends on what you're worried about. If the probabilities feed into decisions, dropout and weight decay are useful (whether 80% from the network really means 80% has to be measured separately, as in the [metrics post](/en/writing/classification-metrics/)). If you know that real images will be shifted, rotated, or darker, put exactly those changes into training. The changes have to resemble something that can happen. Mirroring a photo of a cat is fine, mirroring a digit isn't.
+
+## AdamW: a separate penalty
+
+To penalize large weights while using Adam, the first idea is to add $\lambda w$ to the gradient, just like with SGD. That's what `torch.optim.Adam` does when you set `weight_decay`. But Adam [divides the gradient by its usual size](/en/writing/adagrad-rmsprop-adam/), so the penalty gets divided along with it.
+
+Take a weight whose gradient is pure noise, with mean 0 and size $\sigma$. The data part cancels itself out, and only the penalty pulls $w$ toward 0:
+
+- When $\sigma$ is much larger than $\lambda|w|$, $\sqrt{\hat s}\approx\sigma$, and $w$ shrinks by about $\eta\lambda w/\sigma$ per step. The noisier the gradient, the weaker the penalty.
+- When $\sigma$ is much smaller, $\sqrt{\hat s}\approx\lambda|w|$. The two $\lambda$s cancel, the step is always about $\eta$ long, and raising $\lambda$ doesn't penalize any harder.
+
+Neither is what I want when I set a number for $\lambda$. **AdamW** keeps the penalty out of the division:
+
+$$
+w\leftarrow(1-\eta\lambda)\,w-\eta\,\frac{\hat m}{\sqrt{\hat s}+\epsilon} .
+$$
+
+Here are three groups of weights that all start at 1, each with its own noise level, after 1,000 steps with $\lambda=0.1$:
+
+```python
+def what_is_left(cls, noise):
+    torch.manual_seed(0)
+    w = torch.ones(2000, requires_grad=True)
+    optimizer = cls([w], lr=1e-3, weight_decay=0.1)
+    for _ in range(1000):
+        w.grad = noise * torch.randn(2000)
+        optimizer.step()
+    return w.mean().item()
+
+for cls in [torch.optim.Adam, torch.optim.AdamW]:
+    print(f"{cls.__name__:5s}: " + ", ".join(
+        f"noise {n}: {what_is_left(cls, n):.2f} left"
+        for n in [0.01, 0.1, 10]))
+```
+
+```text
+Adam : noise 0.01: 0.26 left, noise 0.1: 0.46 left, noise 10: 0.99 left
+AdamW: noise 0.01: 0.91 left, noise 0.1: 0.91 left, noise 10: 0.91 left
+```
+
+With AdamW, all three groups are left with $0.9999^{1000}\approx0.905$, just as $\lambda$ asks for. With Adam it depends on the noise: the noisiest group is hardly penalized at all, and the quietest one loses almost three quarters.
+
+And on the 1,000 images? I try four penalties for each, about three times apart:
+
+```python
+for cls, decays in [
+        (torch.optim.Adam, [0.001, 0.003, 0.01, 0.03]),
+        (torch.optim.AdamW, [0.3, 1.0, 3.0, 10.0])]:
+    for wd in decays:
+        last = [fit(X, y, wd=wd, seed=h, cls=cls)[0][-1]
+                for h in range(2)]
+        _, _, lv, av = np.mean(last, axis=0)
+        print(f"{cls.__name__:5s} {wd:<5}: new {av:.1%}, "
+              f"loss {lv:.2f}")
+```
+
+```text
+Adam  0.001: new 79.7%, loss 0.77
+Adam  0.003: new 79.3%, loss 0.70
+Adam  0.01 : new 79.2%, loss 0.62
+Adam  0.03 : new 74.9%, loss 0.72
+AdamW 0.3  : new 80.7%, loss 0.75
+AdamW 1.0  : new 80.9%, loss 0.65
+AdamW 3.0  : new 80.3%, loss 0.58
+AdamW 10.0 : new 75.1%, loss 0.75
+```
+
+Taking the setting with the lowest loss for each, AdamW is slightly ahead: 80.3% and 0.58, against 79.2% and 0.62. With a gap that small and two runs, I wouldn't say AdamW is better at this task. What's clearer is the $\lambda$ column. For about the right penalty, one needs 0.01 and the other needs 3. Changing `Adam` to `AdamW` and leaving `weight_decay` alone changes the penalty by a factor of a few hundred.
 
 ## More data does better
 

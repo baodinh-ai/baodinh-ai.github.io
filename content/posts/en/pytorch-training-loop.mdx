@@ -1,5 +1,5 @@
 ---
-title: 'From NumPy to PyTorch: The Training Loop'
+title: 'The PyTorch Training Loop'
 description: 'The same neural network in PyTorch, trained on 60,000 clothing images: 86.2% correct against 83.3% for softmax regression. Plus one forgotten line that drops it to 16%.'
 slug: pytorch-training-loop
 lang: en
@@ -10,7 +10,7 @@ tags: [deep-learning, python, classification]
 draft: false
 series: ml-den-agent
 chapter: 5
-order: 37
+order: 41
 translationOf: pytorch-training-loop
 related:
   - backpropagation
@@ -68,7 +68,7 @@ L = 1.7483, dw1 = 1.6936, dw2 = -1.4202
 
 ## Slightly harder data
 
-8 by 8 digits are too easy to show what a hidden layer is good for. From here until near the end of the chapter, I use [Fashion-MNIST](https://github.com/zalandoresearch/fashion-mnist): 70,000 images of clothing at 28 by 28 pixels, in ten categories.
+8 by 8 digits are too easy to show what a hidden layer is good for. For the rest of the chapter, I use [Fashion-MNIST](https://github.com/zalandoresearch/fashion-mnist): 70,000 images of clothing at 28 by 28 pixels, in ten categories.
 
 ```python
 from torchvision.datasets import FashionMNIST
@@ -327,9 +327,9 @@ Only the weights are saved. To use them again, you build a network with the same
 
 ## Limits
 
-This network flattens an image into 784 numbers, and nothing tells it which pixels are next to each other. Shuffle all the pixels in the same way, train again from scratch, and it would do about as well. Later in the chapter, convolutional networks fix that.
+This network flattens an image into 784 numbers, and nothing tells it which pixels are next to each other. Shuffle all the pixels in the same way, train again from scratch, and it would do about as well. The convolutional networks in the next chapter fix that.
 
-The learning rate of 0.1 was also picked in advance. Ten times smaller and the network learns very slowly, ten times larger and it breaks. The [next post](/en/writing/momentum-and-adam/) looks at how much easier momentum and Adam make that choice.
+The learning rate of 0.1 was also picked in advance. Ten times smaller and the network learns very slowly, ten times larger and it breaks. The [next post](/en/writing/momentum-and-adam/) looks at losses where every choice is a bad one, and at how far momentum helps.
 
 ## Further reading
 

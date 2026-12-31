@@ -1,5 +1,5 @@
 ---
-title: 'Stochastic and Mini-Batch Gradient Descent'
+title: 'SGD and Mini-Batch Gradient Descent'
 description: 'With 10,000 houses, every gradient descent step reads all the data. Trying 1 or 32 houses per step, measuring the gradient noise, and decaying the learning rate.'
 slug: stochastic-and-mini-batch-gradient-descent
 lang: en
@@ -262,4 +262,4 @@ Mini-batch sits in between, which is why nearly every neural network training lo
 
 The MSE of linear regression is convex, so the noise here only makes the parameters wander around a single minimum. For neural networks, it's often argued that this same noise helps the model escape flat regions or shallow dips. A one-feature problem like this can't test that.
 
-I also tried only one learning rate schedule. Optimizers like momentum and Adam deal with the noise differently, by averaging gradients over several steps. They'll come up in the deep learning chapter.
+I also tried only one learning rate schedule. Optimizers like momentum and Adam deal with the noise differently, by averaging gradients over several steps. They'll come up in chapter V.

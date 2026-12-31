@@ -38,6 +38,8 @@
   "backpropagation": "The error travels back through the network, one step of the chain rule at a time.",
   "pytorch-training-loop": "The four lines of a training loop, repeated for every mini-batch.",
   "momentum-and-adam": "Plain SGD bounces between the walls of a valley. Momentum cancels the bouncing.",
+  "adagrad-rmsprop-adam": "The gradient suddenly gets smaller. AdaGrad stays slow, RMSProp picks up speed again.",
+  "learning-rate-schedules": "A constant learning rate keeps jumping around the goal. A decaying one settles down.",
   "vanishing-gradients-and-initialization": "The gradient on its way from the last layer back to the first. A better start keeps it alive.",
   "batch-and-layer-normalization": "The same table of numbers, normalized down a column (batch norm) or along a row (layer norm).",
   "dropout-and-weight-decay": "For one training step, three neurons are switched off and the rest have to manage.",

@@ -1,0 +1,444 @@
+---
+title: 'AdaGrad, RMSProp và Adam'
+description: 'Từ hiếm gặp học rất chậm khi mọi trọng số dùng chung một learning rate. Viết ba optimizer bằng NumPy, đo từng bước đi của chúng, và xem một bài toán khiến Adam đi ngược hướng.'
+englishTitle: 'AdaGrad, RMSProp, and Adam'
+englishDescription: 'Rare words learn slowly when every weight shares one learning rate. Three optimizers in NumPy, the size of every step they take, and a problem that sends Adam the wrong way.'
+slug: adagrad-rmsprop-adam
+lang: vi
+type: guide
+date: 2026-12-31
+tags:
+  - deep-learning
+  - optimization
+  - numpy
+draft: false
+series: ml-den-agent
+chapter: 5
+order: 43
+related:
+  - momentum-and-adam
+  - learning-rate-schedules
+  - dropout-and-weight-decay
+visuals:
+  - kind: image
+    id: tu-hiem
+    src: /images/posts/adagrad-rmsprop-adam/tu-hiem.svg
+    srcDark: /images/posts/adagrad-rmsprop-adam/tu-hiem-dark.svg
+    alt: 'Độ chính xác trên validation qua mười vòng. AdaGrad được 40% ngay sau vòng đầu. SGD bắt đầu từ 28%, tới vòng ba mới đuổi kịp. Từ đó cả hai đi ngang quanh 43%.'
+    caption: 'Hình 1. SGD với lr 3 và AdaGrad với lr 0,1, trung bình ba lần chạy.'
+  - kind: image
+    id: co-buoc
+    src: /images/posts/adagrad-rmsprop-adam/co-buoc.svg
+    srcDark: /images/posts/adagrad-rmsprop-adam/co-buoc-dark.svg
+    alt: 'Độ dài bước đi qua 400 bước, trục dọc chia theo lũy thừa của 10. Ở bước 100 gradient nhỏ đi 100 lần, bước của cả hai cách cùng tụt mạnh. RMSProp leo trở lại 0,1 sau khoảng một trăm bước. AdaGrad nằm im ở 0,0001 tới hết.'
+    caption: 'Hình 2. Độ dài mỗi bước khi gradient đột ngột nhỏ đi 100 lần ở bước 100, lr 0,1.'
+  - kind: image
+    id: quet-lr
+    src: /images/posts/adagrad-rmsprop-adam/quet-lr.svg
+    srcDark: /images/posts/adagrad-rmsprop-adam/quet-lr-dark.svg
+    alt: 'Độ chính xác trên validation theo learning rate từ 0,0003 đến 0,1. Adam từ 80% trở lên suốt tới 0,03, cao nhất 84%, rồi tụt xuống 62% ở 0,1. RMSProp quanh 80% ở phía nhỏ rồi tụt xuống 50%. AdaGrad cao nhất 82% ở 0,03. Momentum tăng đều từ 59% lên 83% ở 0,1.'
+    caption: 'Hình 3. Mỗi điểm là trung bình ba lần train, chấm trên tập validation.'
+---
+
+[Momentum](/vi/writing/momentum-and-adam/) làm đường đi đỡ giật, nhưng mọi trọng số vẫn dùng chung một learning rate. Với dữ liệu chữ thì chuyện đó thành vấn đề: có từ câu nào cũng gặp, có từ cả tập dữ liệu chỉ gặp một lần.
+
+## Từ hiếm học chậm
+
+Mình lấy [1.043 đoạn văn](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/semantic-search/blog.vi.tsv) của chính blog này, chụp lại hồi nó có 53 bài, và cho mô hình đoán mỗi đoạn nằm ở bài nào. Mỗi đoạn thành một hàng số 0 và 1, mỗi cột là một từ, 1 nghĩa là từ đó có mặt. Mô hình là [softmax regression](/vi/writing/softmax-regression/).
+
+```python title="tu_hiem.py"
+import re
+from collections import Counter
+
+import numpy as np
+import torch
+from torch.nn.functional import cross_entropy
+
+hang = [d.split("\t")
+        for d in open("blog.vi.tsv").read().splitlines()]
+bai = sorted({h[0] for h in hang})
+y = torch.tensor([bai.index(h[0]) for h in hang])
+tu = [set(re.findall(r"\w+", h[3].lower())) for h in hang]
+
+torch.manual_seed(0)
+thu_tu = torch.randperm(len(y))
+val, train = thu_tu[:200], thu_tu[200:]
+dem = Counter(w for i in train for w in tu[i])
+cot = {w: j for j, w in enumerate(dem)}
+X = torch.zeros(len(y), len(cot))
+for i, cac_tu in enumerate(tu):
+    X[i, [cot[w] for w in cac_tu if w in cot]] = 1
+
+so_lan = np.array(list(dem.values()))
+print(f"{len(cot)} từ, {np.mean(so_lan == 1):.0%} chỉ có "
+      f"trong một đoạn")
+print(dem.most_common(3))
+```
+
+```text
+2022 từ, 36% chỉ có trong một đoạn
+[('một', 522), ('là', 471), ('có', 421)]
+```
+
+Gradient theo trọng số của một từ chỉ khác 0 khi lô đang xét có từ đó. Với lô 32 đoạn, một vòng có 27 bước. Từ "là" được sửa gần như ở cả 27 bước, còn một từ hiếm thì đúng một lần. Learning rate đủ lớn cho từ hiếm thì quá lớn cho từ "là".
+
+```python
+def hoc(lop, vong=10, hat=0, **k):
+    torch.manual_seed(hat)
+    W = torch.zeros(len(cot), len(bai), requires_grad=True)
+    toi_uu, dung = lop([W], **k), []
+    for _ in range(vong):
+        for i in train[torch.randperm(len(train))].split(32):
+            loss = cross_entropy(X[i] @ W, y[i])
+            toi_uu.zero_grad()
+            loss.backward()
+            toi_uu.step()
+        with torch.no_grad():
+            doan = (X[val] @ W).argmax(1)
+        dung.append((doan == y[val]).float().mean().item())
+    return dung, W.detach()
+
+SGD = torch.optim.SGD
+for lr in [0.3, 1, 3, 10]:
+    d = np.mean([hoc(SGD, hat=h, lr=lr)[0]
+                 for h in range(3)], 0)
+    print(f"SGD lr {lr:<3}: sau 1 vòng {d[0]:.1%}, "
+          f"3 vòng {d[2]:.1%}, 10 vòng {d[9]:.1%}")
+```
+
+```text
+SGD lr 0.3: sau 1 vòng 13.5%, 3 vòng 26.8%, 10 vòng 39.8%
+SGD lr 1  : sau 1 vòng 23.2%, 3 vòng 40.7%, 10 vòng 43.2%
+SGD lr 3  : sau 1 vòng 28.2%, 3 vòng 43.2%, 10 vòng 42.7%
+SGD lr 10 : sau 1 vòng 17.0%, 3 vòng 38.0%, 10 vòng 39.5%
+```
+
+Với lr 3, SGD cần ba vòng mới chạm 43%. Nhỏ hơn thì chậm, lớn hơn thì loạng choạng rồi dừng ở chỗ thấp hơn.
+
+## AdaGrad: đi nhiều rồi thì bước ngắn lại
+
+Cách sửa tự nhiên là cho mỗi trọng số một cỡ bước riêng. **AdaGrad** cộng dồn bình phương gradient của từng trọng số vào $G$, rồi chia cho căn của nó:
+
+$$
+G\leftarrow G+g^2,\qquad w\leftarrow w-\text{lr}\,\frac{g}{\sqrt G+\epsilon} .
+$$
+
+Mọi phép tính ở đây làm riêng trên từng trọng số. $\epsilon$ rất nhỏ, chỉ để khỏi chia cho 0.
+
+Lấy hai trọng số mà lần nào có gradient thì gradient cũng bằng 1. Trọng số thứ nhất gặp ở mọi bước, trọng số thứ hai chỉ gặp ở bước 1 và bước 10:
+
+| Bước | $G$ của từ hay gặp | Bước đi | $G$ của từ hiếm | Bước đi |
+| --- | --- | --- | --- | --- |
+| 1 | 1 | lr | 1 | lr |
+| 2 | 2 | 0,71 lr | 1 | 0 |
+| 10 | 10 | 0,32 lr | 2 | 0,71 lr |
+
+Tới bước 10, cùng một gradient mà từ hiếm được đi dài hơn gấp đôi. Nó mới được nói lần thứ hai nên được nghe kỹ hơn.
+
+```python
+Adagrad = torch.optim.Adagrad
+for lr in [0.01, 0.03, 0.1, 0.3]:
+    d = np.mean([hoc(Adagrad, hat=h, lr=lr)[0]
+                 for h in range(3)], 0)
+    print(f"AdaGrad lr {lr:<4}: sau 1 vòng {d[0]:.1%}, "
+          f"3 vòng {d[2]:.1%}, 10 vòng {d[9]:.1%}")
+```
+
+```text
+AdaGrad lr 0.01: sau 1 vòng 19.8%, 3 vòng 28.8%, 10 vòng 36.2%
+AdaGrad lr 0.03: sau 1 vòng 31.8%, 3 vòng 39.7%, 10 vòng 42.8%
+AdaGrad lr 0.1 : sau 1 vòng 39.8%, 3 vòng 42.7%, 10 vòng 42.2%
+AdaGrad lr 0.3 : sau 1 vòng 40.8%, 3 vòng 40.5%, 10 vòng 39.8%
+```
+
+Với lr 0,1, AdaGrad qua vòng đầu đã được 39,8%, trong khi SGD ở mức lr tốt nhất mới 28,2%. Tới vòng mười thì hai bên ngang nhau, quanh 43%. AdaGrad không làm mô hình giỏi hơn, nó chỉ tới đó sớm hơn.
+
+<Visual id="tu-hiem" />
+
+Nhìn vào trọng số thì thấy lý do. Sau một vòng, mình lấy độ lớn trung bình của trọng số ở nhóm từ chỉ có trong một đoạn, và ở nhóm từ có trong ít nhất 100 đoạn:
+
+```python
+hiem = torch.tensor(so_lan == 1)
+hay = torch.tensor(so_lan >= 100)
+for ten, lop, lr in [("SGD", SGD, 3),
+                     ("AdaGrad", Adagrad, 0.1)]:
+    _, W = hoc(lop, vong=1, lr=lr)
+    a = W[hiem].abs().mean().item()
+    b = W[hay].abs().mean().item()
+    print(f"{ten:7s}: từ hiếm {a:.3f}, từ hay gặp {b:.3f}, "
+          f"gấp {b / a:.0f} lần")
+```
+
+```text
+SGD    : từ hiếm 0.003, từ hay gặp 0.118, gấp 36 lần
+AdaGrad: từ hiếm 0.100, từ hay gặp 0.265, gấp 3 lần
+```
+
+Từ hiếm chỉ có một lần để học. Với SGD, lần đó đi được bao xa là do gradient, mà gradient của một từ trong lô 32 đoạn thì bé. Với AdaGrad, lần đầu gặp thì $G=g^2$, nên bước đi dài đúng bằng lr, đúng con số 0,100 ở trên.
+
+## RMSProp: quên bớt đi
+
+$G$ của AdaGrad chỉ có tăng. Nếu gradient cứ là $g$ thì sau $t$ bước $G=tg^2$, và bước đi dài đúng $\text{lr}/\sqrt t$, ngắn dần mãi. Với bài toán lồi như ở trên thì tốt. Với mạng nơ-ron, chỗ xuất phát thường rất dốc, và những gradient khổng lồ lúc đó sẽ nằm trong $G$ tới cuối đời.
+
+**RMSProp** thay tổng bằng [EMA](/vi/writing/momentum-and-adam/#tổng-hay-trung-bình), để chuyện cũ mờ dần đi:
+
+$$
+s\leftarrow\beta s+(1-\beta)\,g^2,\qquad w\leftarrow w-\text{lr}\,\frac{g}{\sqrt s+\epsilon} .
+$$
+
+Thử một trọng số có gradient bằng 100 trong 100 bước đầu, rồi còn 1:
+
+```python
+def co_buoc(kieu, lr=0.1, beta=0.9):
+    tich, ra = 0.0, []
+    for t in range(1, 401):
+        g = 100.0 if t <= 100 else 1.0
+        if kieu == "AdaGrad":
+            tich = tich + g**2
+        else:
+            tich = beta * tich + (1 - beta) * g**2
+        ra.append(lr * g / np.sqrt(tich))
+    return ra
+
+xem = [1, 100, 101, 150, 400]
+print("bước   " + "".join(f"{t:8d}" for t in xem))
+for kieu in ["AdaGrad", "RMSProp"]:
+    b = co_buoc(kieu)
+    print(kieu + "".join(f"{b[t - 1]:8.4f}" for t in xem))
+```
+
+```text
+bước          1     100     101     150     400
+AdaGrad  0.1000  0.0100  0.0001  0.0001  0.0001
+RMSProp  0.3162  0.1000  0.0011  0.0138  0.1000
+```
+
+<Visual id="co-buoc" />
+
+Lúc gradient nhỏ đi 100 lần, cả hai cùng khựng lại. RMSProp quên dần những gradient cũ và sau khoảng một trăm bước thì đi lại bình thường. AdaGrad nhớ 100 gradient lớn kia mãi, nên bước 400 vẫn ngắn hơn lúc đầu một nghìn lần.
+
+Khi đã ổn định, RMSProp đi mỗi bước dài khoảng lr, bất kể gradient là 100 hay 1. Learning rate giờ có nghĩa mới: nó là độ dài bước đi. Có điều bước đầu tiên lại dài gấp ba lần thế, vì $s$ khởi đầu bằng 0 nên $\sqrt s$ còn quá nhỏ.
+
+## Adam: thêm momentum, sửa lúc khởi đầu
+
+**Adam** ghép hai ý lại. Với mỗi trọng số nó giữ hai cái EMA:
+
+- $m$ là trung bình của gradient, cho biết hướng đi, giống momentum.
+- $s$ là trung bình của bình phương gradient, giống RMSProp.
+
+$$
+\begin{aligned}
+m_t&=\beta_1m_{t-1}+(1-\beta_1)\,g_t, & s_t&=\beta_2s_{t-1}+(1-\beta_2)\,g_t^2,\\
+\hat m_t&=\frac{m_t}{1-\beta_1^t}, & \hat s_t&=\frac{s_t}{1-\beta_2^t},\\
+w&\leftarrow w-\text{lr}\,\frac{\hat m_t}{\sqrt{\hat s_t}+\epsilon}. &&
+\end{aligned}
+$$
+
+Viết cả ba bằng NumPy, trên cái khe hẹp của [bài trước](/vi/writing/momentum-and-adam/):
+
+```python title="ba_optimizer.py"
+def grad(w):  # loss = 0,5·(w₁² + 40·w₂²)
+    return np.array([1.0, 40.0]) * w
+
+def adagrad(w, lr, so_buoc, eps=1e-10):
+    G, duong = np.zeros(2), [w]
+    for _ in range(so_buoc):
+        g = grad(w)
+        G = G + g**2
+        w = w - lr * g / (np.sqrt(G) + eps)
+        duong.append(w)
+    return np.array(duong)
+
+def rmsprop(w, lr, so_buoc, beta=0.99, eps=1e-8):
+    s, duong = np.zeros(2), [w]
+    for _ in range(so_buoc):
+        g = grad(w)
+        s = beta * s + (1 - beta) * g**2
+        w = w - lr * g / (np.sqrt(s) + eps)
+        duong.append(w)
+    return np.array(duong)
+
+def adam(w, lr, so_buoc, b1=0.9, b2=0.999, eps=1e-8):
+    m, s, duong = np.zeros(2), np.zeros(2), [w]
+    for t in range(1, so_buoc + 1):
+        g = grad(w)
+        m = b1 * m + (1 - b1) * g     # hướng đi trung bình
+        s = b2 * s + (1 - b2) * g**2  # độ lớn trung bình
+        m_, s_ = m / (1 - b1**t), s / (1 - b2**t)
+        w = w - lr * m_ / (np.sqrt(s_) + eps)
+        duong.append(w)
+    return np.array(duong)
+
+dau = np.array([-9.0, 1.5])
+print("gradient ở điểm xuất phát:", grad(dau))
+for ham, lop in [(adagrad, torch.optim.Adagrad),
+                 (rmsprop, torch.optim.RMSprop),
+                 (adam, torch.optim.Adam)]:
+    d = ham(dau, 0.5, 50)
+    w = torch.tensor(dau, requires_grad=True)
+    toi_uu = lop([w], lr=0.5)
+    for _ in range(50):
+        toi_uu.zero_grad()
+        (0.5 * (w[0] ** 2 + 40 * w[1] ** 2)).backward()
+        toi_uu.step()
+    khop = np.allclose(w.detach().numpy(), d[-1])
+    print(f"{ham.__name__:7s}: bước đầu "
+          f"{(d[1] - d[0]).round(2)}, khớp PyTorch: {khop}")
+```
+
+```text
+gradient ở điểm xuất phát: [-9. 60.]
+adagrad: bước đầu [ 0.5 -0.5], khớp PyTorch: True
+rmsprop: bước đầu [ 5. -5.], khớp PyTorch: True
+adam   : bước đầu [ 0.5 -0.5], khớp PyTorch: True
+```
+
+Gradient ở điểm xuất phát là $-9$ và 60, lệch nhau gần bảy lần. Cả ba optimizer đều đi hai hướng một đoạn bằng nhau. AdaGrad và Adam đi đúng bằng lr, còn RMSProp với $\beta=0{,}99$ đi gấp mười lần, vì $\sqrt{s_1}=\sqrt{0{,}01}\,|g|=0{,}1\,|g|$.
+
+Hai phép chia cho $1-\beta^t$ của Adam sửa đúng chỗ đó. Mở công thức truy hồi ra:
+
+$$
+m_t=(1-\beta_1)\sum_{i=1}^{t}\beta_1^{t-i}g_i .
+$$
+
+Nếu gradient cứ là $g$ thì tổng cấp số nhân cho $m_t=(1-\beta_1^t)\,g$. Chia cho $1-\beta_1^t$ là ra lại đúng $g$, và càng về sau thì mẫu số càng gần 1. Với $s$ cũng vậy. Ở bước đầu, $\hat m_1=g$ và $\hat s_1=g^2$, nên bước đi là $\text{lr}\cdot g/|g|$.
+
+Về sau bước của Adam có thể ngắn hơn lr. Khi gradient đổi dấu liên tục, các số triệt tiêu nhau trong $m$ nhưng không triệt tiêu trong $s$, nên tỉ số nhỏ đi. Nói cách khác, Adam bước dài khi gradient nhất quán và bước ngắn khi nó phân vân.
+
+## Có lúc Adam đi sai hướng
+
+Đây là ví dụ trong bài báo của Reddi và các đồng tác giả, với một bộ số cụ thể. Có một trọng số $w$ bị giữ trong đoạn từ $-1$ tới 1. Cứ ba bước thì một bước có loss là $3w$, hai bước kia là $-w$. Cộng cả ba lại được $3w-w-w=w$, nên muốn loss nhỏ thì phải đi về $-1$.
+
+```python
+def adam_1d(b2, amsgrad=False, so_buoc=3000):
+    w = s = s_max = 0.0
+    for t in range(so_buoc):
+        g = 3.0 if t % 3 == 0 else -1.0
+        s = b2 * s + (1 - b2) * g**2
+        s_max = max(s, s_max)
+        mau = s_max if amsgrad else s
+        lr = 0.1 / np.sqrt(t + 1)
+        w = np.clip(w - lr * g / np.sqrt(mau), -1, 1)
+    return w
+
+for b2 in [0.1, 0.5, 0.99]:
+    print(f"beta2 {b2:<4}: Adam tới {adam_1d(b2):+.2f}, "
+          f"AMSGrad tới {adam_1d(b2, True):+.2f}")
+```
+
+```text
+beta2 0.1 : Adam tới +1.00, AMSGrad tới -1.00
+beta2 0.5 : Adam tới -0.22, AMSGrad tới -1.00
+beta2 0.99: Adam tới -1.00, AMSGrad tới -1.00
+```
+
+Mình bỏ $m$ và phần sửa lúc khởi đầu cho gọn ($\beta_1=0$), phần còn lại đúng là Adam. Với $\beta_2=0{,}1$, nó đi thẳng tới $+1$, chỗ tệ nhất.
+
+Tính tay một chu kỳ là thấy. Khi chu kỳ đã lặp đều, gặp $g=3$ thì $s$ vọt lên khoảng 8,2, và bước đi là $-3/\sqrt{8{,}2}\approx-1{,}05$ lần lr. Hai bước sau $s$ tụt nhanh còn 1,72 rồi 1,07, nên hai gradient nhỏ được đi $+0{,}76$ và $+0{,}97$. Cộng lại là $+0{,}68$: đi ngược. Gradient lớn hiếm khi xuất hiện, và mỗi lần xuất hiện nó lại tự làm mẫu số to lên đúng lúc đó, nên bị nói nhỏ đi.
+
+$\beta_2$ lớn thì $s$ nhớ lâu, mẫu số gần như bằng nhau ở cả ba bước, và tỉ lệ giữa các gradient được giữ lại. Đó là một lý do để mặc định $\beta_2=0{,}999$. **AMSGrad** sửa hẳn bằng cách không cho mẫu số nhỏ đi. Nó có sẵn trong PyTorch (`amsgrad=True`), dù người ta ít khi cần tới.
+
+## Trên ảnh quần áo
+
+Vẫn mạng 101.770 tham số và cách chấm của bài trước: thử nhiều learning rate, chọn trên validation, rồi mới mở tập test. Mình để cả SGD kèm momentum vào cho dễ so.
+
+```python
+from torch import nn
+from torchvision.datasets import FashionMNIST
+
+anh = FashionMNIST("data", train=True, download=True)
+thi = FashionMNIST("data", train=False)
+A, nhan = anh.data[:20000].float() / 255, anh.targets[:20000]
+A_val = anh.data[50000:].float() / 255
+nhan_val = anh.targets[50000:]
+
+def chay(lop, hat, **k):
+    torch.manual_seed(hat)
+    m = nn.Sequential(nn.Flatten(), nn.Linear(784, 128),
+                      nn.ReLU(), nn.Linear(128, 10))
+    toi_uu = lop(m.parameters(), **k)
+    for _ in range(2):
+        for i in torch.randperm(len(nhan)).split(128):
+            loss = cross_entropy(m(A[i]), nhan[i])
+            toi_uu.zero_grad()
+            loss.backward()
+            toi_uu.step()
+    return m
+
+def dung(m, A, nhan):
+    with torch.no_grad():
+        return (m(A).argmax(1) == nhan).float().mean().item()
+
+CACH = {"momentum": (SGD, dict(momentum=0.9)),
+        "AdaGrad": (torch.optim.Adagrad, {}),
+        "RMSProp": (torch.optim.RMSprop, {}),
+        "Adam": (torch.optim.Adam, {})}
+KQ = {}
+for lr in [0.0003, 0.001, 0.003, 0.01, 0.03, 0.1]:
+    for ten, (lop, k) in CACH.items():
+        KQ[ten, lr] = np.mean([
+            dung(chay(lop, h, lr=lr, **k), A_val, nhan_val)
+            for h in range(3)])
+    print(f"lr {lr:<6}: " + ", ".join(
+        f"{ten} {KQ[ten, lr]:.1%}" for ten in CACH))
+```
+
+```text
+lr 0.0003: momentum 59.0%, AdaGrad 67.1%, RMSProp 79.8%, Adam 79.8%
+lr 0.001 : momentum 66.5%, AdaGrad 74.0%, RMSProp 79.9%, Adam 82.8%
+lr 0.003 : momentum 73.4%, AdaGrad 79.6%, RMSProp 78.3%, Adam 84.1%
+lr 0.01  : momentum 80.8%, AdaGrad 81.3%, RMSProp 78.1%, Adam 84.2%
+lr 0.03  : momentum 82.5%, AdaGrad 81.6%, RMSProp 67.0%, Adam 83.3%
+lr 0.1   : momentum 83.2%, AdaGrad 79.9%, RMSProp 50.2%, Adam 62.0%
+```
+
+<Visual id="quet-lr" />
+
+```python
+A_test, nhan_test = thi.data.float() / 255, thi.targets
+for ten, (lop, k) in CACH.items():
+    lr = max([l for t, l in KQ if t == ten],
+             key=lambda l: KQ[ten, l])
+    d = np.mean([dung(chay(lop, h, lr=lr, **k),
+                      A_test, nhan_test) for h in range(3)])
+    print(f"{ten:8s}: lr {lr:<5}, test {d:.1%}")
+```
+
+```text
+momentum: lr 0.1  , test 82.6%
+AdaGrad : lr 0.03 , test 81.1%
+RMSProp : lr 0.001, test 79.2%
+Adam    : lr 0.01 , test 83.7%
+```
+
+Adam dễ tính nhất. Từ 0,0003 tới 0,03, tức là chênh nhau một trăm lần, nó đều được khoảng 80% trở lên, còn momentum chỉ được vậy từ 0,01 tới 0,1. Vì thế người ta hay lấy Adam với lr 0,001 để thử một mạng mới. Ở phía lớn thì nó hỏng sớm: lên 0,1 chỉ còn 62%.
+
+RMSProp thua Adam bốn năm điểm. Mình ngờ là do thiếu $m$, nên tắt $m$ của Adam đi xem sao:
+
+```python
+for b1 in [0.0, 0.9]:
+    d = np.mean([dung(chay(torch.optim.Adam, h, lr=0.003,
+                           betas=(b1, 0.999)),
+                      A_val, nhan_val) for h in range(3)])
+    print(f"Adam, beta1 = {b1}: {d:.1%}")
+```
+
+```text
+Adam, beta1 = 0.0: 77.7%
+Adam, beta1 = 0.9: 84.1%
+```
+
+Không có $m$ thì Adam cũng chỉ ngang RMSProp. Gradient của từng lô rất nhiễu, và khi chia cho $\sqrt s$ thì nhiễu cũng thành bước dài cỡ lr. Lấy trung bình qua mười bước, phần nhiễu triệt tiêu bớt.
+
+## Giới hạn
+
+Mình chỉ train hai vòng, tức là đo xem ai chạy nhanh lúc đầu. Có những bài toán, nhất là với ảnh, mà SGD kèm momentum train đủ lâu lại cho kết quả trên ảnh mới tốt hơn Adam. Adam cũng tốn chỗ hơn: mỗi trọng số phải nhớ thêm $m$ và $s$, nên một mô hình 1 tỉ tham số cần thêm chỗ cho 2 tỉ con số trong lúc train.
+
+Và dù mỗi trọng số đã có cỡ bước riêng, vẫn còn một learning rate chung nhân ở ngoài. Nó nên lớn lúc đầu và nhỏ lúc cuối. [Bài sau](/vi/writing/learning-rate-schedules/) nói về chuyện đó. Còn AdamW, bản Adam được dùng nhiều nhất hiện nay, chỉ khác ở cách phạt trọng số lớn, nên mình để ở [bài về weight decay](/vi/writing/dropout-and-weight-decay/).
+
+## Đọc thêm
+
+- [Bài báo AdaGrad](https://jmlr.org/papers/v12/duchi11a.html) của Duchi, Hazan và Singer (2011).
+- [Slide bài giảng số 6](https://www.cs.toronto.edu/~tijmen/csc321/slides/lecture_slides_lec6.pdf) của Geoffrey Hinton, nơi RMSProp xuất hiện lần đầu. Nó chưa bao giờ có bài báo riêng.
+- [Bài báo Adam](https://arxiv.org/abs/1412.6980) của Kingma và Ba (2014).
+- [On the Convergence of Adam and Beyond](https://arxiv.org/abs/1904.09237) của Reddi, Kale và Kumar (2018), về ví dụ đi sai hướng và AMSGrad.

@@ -631,6 +631,38 @@ def momentum():
          line([(X(a), Y(b)) for a, b in heavy], "f-key"), dots([(X(0), Y(0))], "f-key-dot", 9))
 
 
+def adaptive_steps():
+    # Gradient nhỏ đi 100 lần ở bước 100: AdaGrad chậm luôn, RMSProp hồi lại. Trục dọc theo log.
+    grads = np.where(np.arange(400) < 100, 100.0, 1.0)
+    total, mean, kept, faded = 0.0, 0.0, [], []
+    for g in grads:
+        total, mean = total + g**2, 0.9 * mean + 0.1 * g**2
+        kept.append(np.log10(0.1 * g / np.sqrt(total)))
+        faded.append(np.log10(0.1 * g / np.sqrt(mean)))
+    X, Y = scale(0, 399, 20, 460), scale(-4.2, -0.4, 280, 24)
+    at = np.arange(400)
+    save("adagrad-rmsprop-adam", "The gradient suddenly gets smaller. AdaGrad stays slow, RMSProp picks up speed again.",
+         line([(X(100), 14), (X(100), 286)]), line(zip(X(at), Y(kept))), line(zip(X(at), Y(faded)), "f-key"),
+         dots([(X(399), Y(kept[-1]))], r=6), dots([(X(399), Y(faded[-1]))], "f-key-dot", 9))
+
+
+def schedules():
+    # Cùng một dãy nhiễu: lr giữ nguyên thì nhảy mãi quanh đích, lr giảm dần thì đứng lại.
+    noise = np.random.default_rng(seed=3).normal(size=70)
+    paths = []
+    for decay in (False, True):
+        w, path = 6.0, [6.0]
+        for t, n in enumerate(noise):
+            w -= 0.45 * ((1 - t / 70) if decay else 1) * (w + n)
+            path.append(w)
+        paths.append(path)
+    X, Y = scale(0, 70, 16, 464), scale(-2.4, 6.2, 286, 18)
+    at = X(np.arange(71))
+    save("learning-rate-schedules", "A constant learning rate keeps jumping around the goal. A decaying one settles down.",
+         line([(12, Y(0)), (468, Y(0))]), line(zip(at, Y(paths[0]))), line(zip(at, Y(paths[1])), "f-key"),
+         dots([(at[-1], Y(paths[1][-1]))], "f-key-dot", 9))
+
+
 def vanishing():
     # Độ lớn gradient ở từng lớp của một mạng tanh 10 lớp, hai cách khởi tạo.
     rng = np.random.default_rng(seed=0)
@@ -1053,8 +1085,8 @@ if __name__ == "__main__":
                  matrices, eigenvectors, derivatives, statistics, bayes, distributions, likelihood, entropy,
                  regularization, logistic, cross_entropy, softmax, classification_metrics, neighbors, naive_bayes,
                  decision_tree, bagging, random_forest, adaboost, gradient_boosting, xgboost, lightgbm, shap,
-                 k_means, pca, mixture, tabular_project, first_network, backprop, training_loop, momentum, vanishing,
-                 normalization, dropout, convolution, cnn, residual, transfer, tokenization, word_vectors, language_model,
+                 k_means, pca, mixture, tabular_project, first_network, backprop, training_loop, momentum,
+                 adaptive_steps, schedules, vanishing, normalization, dropout, convolution, cnn, residual, transfer, tokenization, word_vectors, language_model,
                  recurrent, attention, transformer, tiny_gpt, contextual, search,
                  base_model, next_token, kv_cache, quantized, lora, assistant, rewards, prompts, json_shape, rag, two_ways,
                  tool_answer, agent_loop, agent_scores, tool_kits, plan_paths, wrong_note, messages, planted_line,

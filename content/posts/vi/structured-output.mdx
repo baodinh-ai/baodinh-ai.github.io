@@ -1,7 +1,7 @@
 ---
-title: 'Bắt mô hình trả về JSON đúng khuôn'
+title: 'Structured Output và Constrained Decoding'
 description: 'Hỏi Qwen3-0.6B về 20 tin rao nhà. Hai ví dụ trong prompt nâng số giá đúng từ 1 lên 8. Ép khuôn thì JSON không bao giờ hỏng, nhưng con số bên trong vẫn có thể sai.'
-englishTitle: 'Making a Model Return Valid JSON'
+englishTitle: 'Structured Output and Constrained Decoding'
 englishDescription: 'Asked for JSON about 20 house listings, Qwen3-0.6B got the shape right once. Two examples or a constrained decoder both make it 20 out of 20, and some of the numbers inside are still wrong.'
 slug: structured-output
 lang: vi
@@ -14,8 +14,8 @@ tags:
   - evaluation
 draft: false
 series: ml-den-agent
-chapter: 7
-order: 63
+chapter: 11
+order: 92
 related:
   - choosing-the-next-token
   - prompting
@@ -285,7 +285,7 @@ Làm được vậy vì muốn biết token nào đi tiếp được thì không
 
 Đã viết 12 hay 98 thì cũng đang ở hàng "2 chữ số", và việc được làm tiếp y như nhau. Ba hàng 1, 2, 3 chữ số nhìn giống nhau nhưng phải tách ra, vì thêm một chữ số là sang hàng kế tiếp, và tới bốn thì hết đường. Mỗi hàng là một *trạng thái*, và biểu thức chính quy nào cũng đổi được thành một bảng hữu hạn như vậy. Số trạng thái ít nên lập bảng một lần là xong. JSON lồng nhau tùy ý thì không đủ, vì còn phải nhớ bao nhiêu ngoặc chưa đóng.
 
-Khuôn bảo đảm chương trình đọc được câu trả lời, không bảo đảm câu trả lời đúng. Muốn đúng thì mô hình phải có chỗ để dựa vào. [Bài sau](/vi/writing/retrieval-augmented-generation/) đưa cho nó các bài blog này để đọc.
+Khuôn bảo đảm chương trình đọc được câu trả lời, không bảo đảm câu trả lời đúng. Muốn đúng thì mô hình phải có chỗ để dựa vào. Muốn đưa cho nó các bài blog này để đọc thì trước hết phải tìm ra đúng đoạn cần đọc, và đó là việc của [bài sau](/vi/writing/semantic-search/).
 
 ## Đọc thêm
 

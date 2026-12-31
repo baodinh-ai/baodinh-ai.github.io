@@ -1848,7 +1848,8 @@ main:has(> .home) {
   background: rgb(0 0 0 / 14%);
 }
 
-.shelf-slot:nth-child(4n + 2) {
+/* Chương I, III, IV, VI: tên dài phải ngắt hai dòng nên gáy dày hơn (phần tử đầu là <legend>). */
+.shelf-slot:is(:nth-child(2), :nth-child(4), :nth-child(5), :nth-child(7)) {
   flex-grow: 1.25;
 }
 
@@ -2671,7 +2672,11 @@ input:focus-visible + .book {
   .shelf:has(#book-5:checked) [data-chapter='5'],
   .shelf:has(#book-6:checked) [data-chapter='6'],
   .shelf:has(#book-7:checked) [data-chapter='7'],
-  .shelf:has(#book-8:checked) [data-chapter='8'] {
+  .shelf:has(#book-8:checked) [data-chapter='8'],
+  .shelf:has(#book-9:checked) [data-chapter='9'],
+  .shelf:has(#book-10:checked) [data-chapter='10'],
+  .shelf:has(#book-11:checked) [data-chapter='11'],
+  .shelf:has(#book-12:checked) [data-chapter='12'] {
     display: grid;
     margin-top: 0;
   }
@@ -2797,13 +2802,28 @@ input:focus-visible + .book {
     padding-block: 56px 48px;
   }
 
+  /* Mười hai cuốn trên một hàng thì gáy quá hẹp: xếp thành hai ngăn, sáu cuốn một ngăn. */
   .shelf-books {
-    gap: 3px;
-    height: 262px;
+    flex-wrap: wrap;
+    align-content: flex-end;
+    gap: 46px 3px;
+    height: 532px;
     padding-inline: 6px;
   }
 
+  /* Tấm ván của ngăn trên */
+  .shelf-books::before {
+    content: '';
+    position: absolute;
+    inset: auto 0 270px;
+    height: 16px;
+    border-bottom: 5px solid var(--lit-wood-edge);
+    border-radius: 2px;
+    background: var(--lit-wood);
+  }
+
   .shelf-slot {
+    flex-basis: 14%;
     height: 224px;
   }
 

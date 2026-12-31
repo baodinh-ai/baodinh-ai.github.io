@@ -1,0 +1,331 @@
+---
+title: 'Learning Rate Schedule'
+description: 'Learning rate giữ nguyên thì mạng cứ dao động quanh đích. Tính ra mức dao động đó, so bốn cách giảm learning rate trên ảnh quần áo, rồi xem warmup và OneCycle thêm được gì.'
+englishTitle: 'Learning Rate Schedules'
+englishDescription: 'With a fixed learning rate, a network keeps jittering around its goal. How large the jitter is, four ways to lower the rate, and what warmup and OneCycle add.'
+slug: learning-rate-schedules
+lang: vi
+type: guide
+date: 2026-12-31
+tags:
+  - deep-learning
+  - optimization
+draft: false
+series: ml-den-agent
+chapter: 5
+order: 44
+related:
+  - adagrad-rmsprop-adam
+  - momentum-and-adam
+  - stochastic-and-mini-batch-gradient-descent
+visuals:
+  - kind: image
+    id: hinh-dang
+    src: /images/posts/learning-rate-schedules/hinh-dang.svg
+    srcDark: /images/posts/learning-rate-schedules/hinh-dang-dark.svg
+    alt: 'Learning rate theo phần đã train, từ 0% tới 100%. Bậc thang giữ nguyên tới 50%, tụt còn một phần mười, tới 75% lại tụt lần nữa. Đường thẳng giảm đều về 0. Cosine giảm chậm lúc đầu và lúc cuối, nhanh ở giữa. OneCycle đi lên trong 30% đầu rồi giảm theo cosine.'
+    caption: 'Hình 1. Bốn lịch, tính theo phần trăm của learning rate cao nhất.'
+  - kind: image
+    id: lr-dinh
+    src: /images/posts/learning-rate-schedules/lr-dinh.svg
+    srcDark: /images/posts/learning-rate-schedules/lr-dinh-dark.svg
+    alt: 'Độ chính xác trên validation theo learning rate cao nhất, từ 0,01 đến 0,3. Giữ nguyên lr thì cao nhất 84% ở 0,1 rồi rơi xuống 72% ở 0,3. Cosine và OneCycle gần trùng nhau, cao nhất 86% ở 0,1 và vẫn còn 83% tới 84% ở 0,3.'
+    caption: 'Hình 2. SGD kèm momentum, năm vòng trên 20.000 ảnh. Mỗi điểm là trung bình ba lần train, chấm trên tập validation.'
+---
+
+[Adam](/vi/writing/adagrad-rmsprop-adam/) cho mỗi trọng số một cỡ bước, nhưng vẫn còn một learning rate chung nhân ở ngoài. Bước dài thì tới gần đích nhanh, rồi cứ nhảy quanh đích. Bước ngắn thì đứng yên được, nhưng đi lâu mới tới. Không ai bắt mình phải chọn một số cho cả quá trình train.
+
+## Nhảy quanh đích bao xa?
+
+Lấy bài toán nhỏ nhất có thể: một trọng số, loss $\frac12w^2$, đích ở 0. Gradient thật là $w$, nhưng vì chỉ nhìn một lô dữ liệu nên mình đo được $w+n$, với $n$ là nhiễu có trung bình 0 và phương sai 1. Mỗi bước
+
+$$
+w\leftarrow w-\text{lr}\,(w+n)=(1-\text{lr})\,w-\text{lr}\,n .
+$$
+
+Phần đầu kéo $w$ về 0, phần sau lại đẩy nó ra. Đi đủ lâu thì hai bên cân bằng, và phương sai $V$ của $w$ không đổi nữa. Nhiễu của bước này độc lập với $w$ nên phương sai cộng lại:
+
+$$
+V=(1-\text{lr})^2\,V+\text{lr}^2 .
+$$
+
+Chuyển vế, $1-(1-\text{lr})^2=\text{lr}\,(2-\text{lr})$, nên
+
+$$
+V=\frac{\text{lr}}{2-\text{lr}} .
+$$
+
+Với lr nhỏ thì $V\approx\text{lr}/2$. Muốn đứng gần đích hơn mười lần về phương sai thì lr phải nhỏ đi khoảng mười lần. Còn lúc chưa tới đích, mỗi bước khoảng cách nhân với $1-\text{lr}$, nên lr nhỏ đi mười lần cũng có nghĩa là đi lâu hơn khoảng mười lần.
+
+```python title="lich.py"
+import math
+
+import numpy as np
+
+rng = np.random.default_rng(seed=0)
+
+def dao_dong(lr, so_buoc=2000, so_lan=5000):
+    w = np.full(so_lan, 10.0)      # 5.000 lần chạy riêng
+    for _ in range(so_buoc):
+        w = w - lr * (w + rng.normal(size=so_lan))
+    return w.var()
+
+for lr in [0.5, 0.1, 0.01]:
+    buoc = math.log(0.01) / math.log(1 - lr)
+    print(f"lr {lr:<4}: phương sai đo {dao_dong(lr):.4f}, "
+          f"công thức {lr / (2 - lr):.4f}, "
+          f"đi 99% đường mất {buoc:.0f} bước")
+```
+
+```text
+lr 0.5 : phương sai đo 0.3341, công thức 0.3333, đi 99% đường mất 7 bước
+lr 0.1 : phương sai đo 0.0516, công thức 0.0526, đi 99% đường mất 44 bước
+lr 0.01: phương sai đo 0.0050, công thức 0.0050, đi 99% đường mất 458 bước
+```
+
+Bài [SGD](/vi/writing/stochastic-and-mini-batch-gradient-descent/) đã gặp chuyện này với giá nhà. Cách thoát ra cũng dễ đoán: lúc đầu đi bước dài, gần cuối thì rút ngắn lại.
+
+## Bốn cách giảm
+
+Gọi $p$ là phần đã train, từ 0 tới 1. Mỗi lịch là một hàm cho biết ở chỗ $p$ thì dùng bao nhiêu phần của learning rate ban đầu.
+
+- **Giữ nguyên**: luôn là 1.
+- **Bậc thang** (step decay): đi được nửa đường thì chia 10, đi được ba phần tư thì chia 10 lần nữa.
+- **Đường thẳng** (linear): $1-p$.
+- **Cosine**: $\frac12(1+\cos\pi p)$. Nó đi theo nửa chu kỳ của hàm cosine, từ 1 xuống 0, thoải ở hai đầu và dốc ở giữa.
+
+```python
+LICH = {
+    "giữ nguyên": lambda p: 1.0,
+    "bậc thang": lambda p: 0.1 ** ((p >= 0.5) + (p >= 0.75)),
+    "đường thẳng": lambda p: 1 - p,
+    "cosine": lambda p: (1 + math.cos(math.pi * p)) / 2,
+}
+print("p:          " + "  ".join(
+    f"{p:5.0%}" for p in [0, 0.25, 0.5, 0.75, 0.9]))
+for ten, f in LICH.items():
+    print(f"{ten:11s} " + "  ".join(
+        f"{f(p):5.2f}" for p in [0, 0.25, 0.5, 0.75, 0.9]))
+```
+
+```text
+p:             0%    25%    50%    75%    90%
+giữ nguyên   1.00   1.00   1.00   1.00   1.00
+bậc thang    1.00   1.00   0.10   0.01   0.01
+đường thẳng  1.00   0.75   0.50   0.25   0.10
+cosine       1.00   0.85   0.50   0.15   0.02
+```
+
+Thử trên mạng 101.770 tham số quen thuộc, SGD kèm [momentum](/vi/writing/momentum-and-adam/), lr ban đầu 0,1. `LambdaLR` của PyTorch nhân learning rate với giá trị của một hàm theo số bước. Mỗi lô gọi `lich.step()` một lần, sau `toi_uu.step()`.
+
+```python
+import torch
+from torch import nn
+from torchvision.datasets import FashionMNIST
+
+hoc = FashionMNIST("data", train=True, download=True)
+thi = FashionMNIST("data", train=False)
+X, y = hoc.data[:20000].float() / 255, hoc.targets[:20000]
+X_val = hoc.data[50000:].float() / 255
+y_val = hoc.targets[50000:]
+VONG = 5
+T = VONG * math.ceil(len(y) / 128)     # tổng số bước
+
+def mang(hat):
+    torch.manual_seed(hat)
+    return nn.Sequential(nn.Flatten(), nn.Linear(784, 128),
+                         nn.ReLU(), nn.Linear(128, 10))
+
+def chay(f, lr, hat):
+    m = mang(hat)
+    toi_uu = torch.optim.SGD(m.parameters(), lr=lr,
+                             momentum=0.9)
+    lich = torch.optim.lr_scheduler.LambdaLR(
+        toi_uu, lambda t: f(min(t / T, 1)))
+    for _ in range(VONG):
+        for i in torch.randperm(len(y)).split(128):
+            loss = nn.functional.cross_entropy(m(X[i]), y[i])
+            toi_uu.zero_grad()
+            loss.backward()
+            toi_uu.step()
+            lich.step()
+    return m
+
+def dung(m, X, y):
+    with torch.no_grad():
+        return (m(X).argmax(1) == y).float().mean().item()
+
+for ten, f in LICH.items():
+    d = [dung(chay(f, 0.1, h), X_val, y_val)
+         for h in range(4)]
+    print(f"{ten:11s}: {np.mean(d):.1%} "
+          f"(từ {min(d):.1%} tới {max(d):.1%})")
+```
+
+```text
+giữ nguyên : 83.8% (từ 82.1% tới 85.9%)
+bậc thang  : 85.8% (từ 85.7% tới 86.0%)
+đường thẳng: 86.5% (từ 86.3% tới 86.6%)
+cosine     : 86.3% (từ 86.0% tới 86.6%)
+```
+
+Cách nào có giảm cũng hơn giữ nguyên từ hai tới gần ba điểm. Đáng để ý hơn là phần trong ngoặc. Giữ nguyên lr thì bốn lần chạy cách nhau gần bốn điểm, tùy lúc dừng mạng đang nhảy tới đâu. Có giảm thì chúng cách nhau chưa tới một điểm.
+
+Còn giảm theo đường nào thì ở đây không thấy khác. Cosine rất phổ biến, nhưng đường thẳng tốt ngang nó và viết ngắn hơn.
+
+## Warmup: những bước đầu tiên
+
+Phía cuối thì nên đi ngắn. Phía đầu cũng có chuyện. Ở bước đầu tiên, Adam dời **mọi** trọng số một đoạn đúng bằng lr, vì $\hat m_1/\sqrt{\hat s_1}=\pm1$. Lúc đó nó mới nhìn đúng một lô, chưa biết gradient nào đáng tin. Đoạn đó dài hay ngắn thì phải so với chính các trọng số: PyTorch khởi tạo lớp đầu của mạng này trong khoảng $\pm1/\sqrt{784}\approx\pm0{,}036$. Với lr 0,1, chỉ một bước là mọi trọng số đã bị đẩy đi một quãng gần gấp ba lần khoảng đó.
+
+**Warmup** cho lr đi từ gần 0 lên mức đã định trong vài chục hay vài trăm bước đầu. Mình cố tình dùng lr quá lớn để nhìn cho rõ:
+
+```python
+def loss_dau(so_buoc_warmup, lr=0.1, so_buoc=60):
+    m, ra = mang(0), []
+    toi_uu = torch.optim.Adam(m.parameters(), lr=lr)
+    lich = torch.optim.lr_scheduler.LambdaLR(
+        toi_uu,
+        lambda t: min(1, (t + 1) / max(so_buoc_warmup, 1)))
+    for i in torch.randperm(len(y)).split(128)[:so_buoc]:
+        loss = nn.functional.cross_entropy(m(X[i]), y[i])
+        toi_uu.zero_grad()
+        loss.backward()
+        toi_uu.step()
+        lich.step()
+        ra.append(loss.item())
+    return ra
+
+for ten, k in [("không warmup", 0), ("warmup 100 bước", 100)]:
+    l = loss_dau(k)
+    print(f"{ten:15s}: loss ở bước 1, 2, 3, 10, 60 là "
+          + ", ".join(f"{l[t - 1]:.1f}"
+                      for t in [1, 2, 3, 10, 60]))
+```
+
+```text
+không warmup   : loss ở bước 1, 2, 3, 10, 60 là 2.3, 33.7, 35.1, 1.8, 1.2
+warmup 100 bước: loss ở bước 1, 2, 3, 10, 60 là 2.3, 2.2, 2.1, 0.9, 0.6
+```
+
+Không có warmup, loss nhảy từ 2,3 lên 34 chỉ sau một bước, và tới bước 60 vẫn gấp đôi bên kia. Có warmup thì nó xuống đều.
+
+Với lr vừa phải thì cú sốc này nhỏ hơn nhiều, và một mạng hai lớp tự hồi lại được. Mạng càng sâu thì càng khó hồi, và Transformer kiểu đầu tiên rất cần warmup.
+
+## OneCycle: lên rồi xuống
+
+Ghép warmup với cosine thì được **OneCycle**: lr đi lên trong 30% đầu, rồi xuống gần 0 ở phần còn lại. PyTorch có sẵn `OneCycleLR`, và nhiều bài sau trong series dùng nó. Hai nhánh đều đi theo nửa chu kỳ cosine, bắt đầu từ $1/25$ của lr đỉnh:
+
+```python
+def onecycle(p, len=0.3):
+    def noi(a, b, q):              # từ a tới b theo cosine
+        return b + (a - b) * (1 + math.cos(math.pi * q)) / 2
+    if p < len:
+        return noi(1 / 25, 1, p / len)
+    return noi(1, 1 / 25e4, (p - len) / (1 - len))
+
+toi_uu = torch.optim.SGD([torch.zeros(1)], lr=1, momentum=0.9)
+lich = torch.optim.lr_scheduler.OneCycleLR(
+    toi_uu, max_lr=1, total_steps=1000)
+lech = 0
+for t in range(1000):
+    n = toi_uu.param_groups[0]
+    lech = max(lech, abs(n["lr"] - onecycle(t / 1000)))
+    if t in (0, 299, 650, 999):
+        print(f"bước {t:3d}: lr {n['lr']:.4f}, "
+              f"momentum {n['momentum']:.2f}")
+    toi_uu.step()
+    lich.step()
+print(f"lệch nhiều nhất so với hàm tự viết: {lech:.4f}")
+```
+
+```text
+bước   0: lr 0.0400, momentum 0.95
+bước 299: lr 1.0000, momentum 0.85
+bước 650: lr 0.4978, momentum 0.90
+bước 999: lr 0.0000, momentum 0.95
+lệch nhiều nhất so với hàm tự viết: 0.0029
+```
+
+<Visual id="hinh-dang" />
+
+Hàm tự viết lệch chưa tới 0,3% lr đỉnh, vì PyTorch đếm bước hơi khác một chút. PyTorch còn làm thêm một việc: hạ momentum từ 0,95 xuống 0,85 lúc lr lên cao, rồi nâng trở lại. Với Adam thì nó làm vậy với $\beta_1$.
+
+## Learning rate đỉnh
+
+Lịch đổi thì learning rate tốt nhất cũng đổi. Mình thử năm mức cho ba lịch:
+
+```python
+LICH["OneCycle"] = onecycle
+KQ = {}
+for lr in [0.01, 0.03, 0.1, 0.2, 0.3]:
+    for ten in ["giữ nguyên", "cosine", "OneCycle"]:
+        KQ[ten, lr] = np.mean([
+            dung(chay(LICH[ten], lr, h), X_val, y_val)
+            for h in range(3)])
+    print(f"lr {lr:<4}: " + ", ".join(
+        f"{t} {d:.1%}" for (t, l), d in KQ.items() if l == lr))
+```
+
+```text
+lr 0.01: giữ nguyên 82.7%, cosine 82.0%, OneCycle 82.2%
+lr 0.03: giữ nguyên 83.9%, cosine 84.8%, OneCycle 84.9%
+lr 0.1 : giữ nguyên 84.3%, cosine 86.3%, OneCycle 86.3%
+lr 0.2 : giữ nguyên 81.2%, cosine 85.6%, OneCycle 85.6%
+lr 0.3 : giữ nguyên 71.8%, cosine 83.1%, OneCycle 84.1%
+```
+
+<Visual id="lr-dinh" />
+
+```python
+X_test, y_test = thi.data.float() / 255, thi.targets
+for ten in ["giữ nguyên", "cosine", "OneCycle"]:
+    lr = max([l for t, l in KQ if t == ten],
+             key=lambda l: KQ[ten, l])
+    d = np.mean([dung(chay(LICH[ten], lr, h), X_test, y_test)
+                 for h in range(3)])
+    print(f"{ten:10s}: lr {lr}, test {d:.1%}")
+```
+
+```text
+giữ nguyên: lr 0.1, test 83.4%
+cosine    : lr 0.1, test 85.5%
+OneCycle  : lr 0.1, test 85.5%
+```
+
+Ở lr 0,01 thì giữ nguyên lại hơn. Bước đã ngắn sẵn, rút ngắn nữa thì không kịp tới nơi. Từ 0,03 trở lên thì ngược lại, và càng lên cao càng rõ: ở 0,3, giữ nguyên chỉ còn 71,8%, có giảm thì vẫn được 83 tới 84%.
+
+Vậy giảm lr được lợi hai lần. Mạng dừng ở chỗ tốt hơn, và mình đỡ phải chọn lr đỉnh cho thật chuẩn. Còn warmup của OneCycle thì trên mạng này chỉ thấy ích ở mức 0,3, đúng chỗ những bước đầu dễ hỏng nhất.
+
+## Một lỗi hay gặp
+
+Lịch đếm theo số lần gọi `lich.step()`. Khai báo `total_steps` theo số lô mà lại gọi một lần mỗi vòng thì lịch gần như đứng yên:
+
+```python
+toi_uu = torch.optim.SGD([torch.zeros(1)], lr=1, momentum=0.9)
+lich = torch.optim.lr_scheduler.OneCycleLR(
+    toi_uu, max_lr=0.1, total_steps=T)
+for vong in range(VONG):
+    toi_uu.step()
+    lich.step()                    # gọi mỗi vòng một lần
+print(f"cần {T} lần gọi, mới gọi {VONG}: "
+      f"lr {toi_uu.param_groups[0]['lr']:.5f}, đỉnh là 0.1")
+```
+
+```text
+cần 785 lần gọi, mới gọi 5: lr 0.00411, đỉnh là 0.1
+```
+
+Chương trình vẫn chạy, loss vẫn giảm, chỉ là chậm một cách khó hiểu. Mỗi khi dùng lịch, mình in lr ở bước đầu, giữa và cuối ra xem trước.
+
+## Giới hạn
+
+Cả bốn cách giảm đều cần biết trước sẽ train bao nhiêu bước. Đang chạy mà muốn train thêm thì lr đã về 0, phải đặt lại từ đầu. Các con số ở trên là của một mạng nhỏ, năm vòng, nên hãy tin vào chiều hướng hơn là vào mức lr cụ thể.
+
+Tới đây thì bước đi đã ổn: có hướng, có độ dài riêng cho từng trọng số, và biết chậm lại lúc cuối. Nhưng bước đi nào cũng cần gradient. [Bài sau](/vi/writing/vanishing-gradients-and-initialization/) chồng mười lớp lên nhau, và gradient về tới lớp đầu nhỏ đi hàng trăm nghìn lần.
+
+## Đọc thêm
+
+- [SGDR](https://arxiv.org/abs/1608.03983) của Loshchilov và Hutter (2016), bài báo giới thiệu lịch cosine.
+- [Super-Convergence](https://arxiv.org/abs/1708.07120) của Smith và Topin (2017), về OneCycle và learning rate rất lớn.
+- [Accurate, Large Minibatch SGD](https://arxiv.org/abs/1706.02677) của Goyal và các đồng tác giả (2017), train ImageNet trong một giờ, trong đó warmup là một phần không bỏ được.
+- [On Layer Normalization in the Transformer Architecture](https://arxiv.org/abs/2002.04745) của Xiong và các đồng tác giả (2020), giải thích vì sao Transformer kiểu đầu tiên cần warmup, và đổi chỗ LayerNorm thì đỡ cần.

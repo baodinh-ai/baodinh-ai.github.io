@@ -1,5 +1,5 @@
 ---
-title: 'Residual Connections: Training a 42-Layer Network'
+title: 'Residual Connections'
 description: 'Adding layers makes even training accuracy worse, from 85.7% down to 23.0%. Adding each block’s input to its output, a single plus sign, gets a 42-layer network learning again.'
 slug: residual-connections
 lang: en
@@ -10,7 +10,7 @@ tags: [deep-learning, optimization]
 draft: false
 series: ml-den-agent
 chapter: 5
-order: 44
+order: 47
 translationOf: residual-connections
 related:
   - vanishing-gradients-and-initialization
@@ -48,7 +48,7 @@ X_test = (
 y, y_test = train_set.targets[:20000], test_set.targets
 ```
 
-To look at the shortcut alone, this post goes back to `Linear` layers, without convolution. The network is made of blocks. Each has two `Linear` layers, takes 64 numbers in and gives 64 numbers out, which is what makes it possible to add the input to the output. The only difference between the two networks is in `x + out`. I count depth in `Linear` layers: 20 blocks make $1+20\times2+1=42$ layers.
+To look at the shortcut alone, this post uses only `Linear` layers. The network is made of blocks. Each has two `Linear` layers, takes 64 numbers in and gives 64 numbers out, which is what makes it possible to add the input to the output. The only difference between the two networks is in `x + out`. I count depth in `Linear` layers: 20 blocks make $1+20\times2+1=42$ layers.
 
 ```python
 class Block(nn.Module):
@@ -229,7 +229,9 @@ The result barely changes and sometimes even goes up. Losing a block means losin
 
 Shortcuts make deep networks trainable. Whether deeper is better is a separate question. Here the 6-layer network is still the best. Small clothing images and 20,000 examples don't call for 42 layers, and three epochs are too few for a deep network. ResNet, which made this idea famous, was trained on more than a million images.
 
-This plus sign is in almost every large network today, including the Transformer in the next chapter. The [next post](/en/writing/transfer-learning/) uses a pretrained ResNet to recognize forests, rivers, and housing in satellite images.
+This plus sign is in almost every large network today, including the Transformer in chapter VIII. In chapter VI I'll use a [pretrained ResNet](/en/writing/transfer-learning/) to recognize forests, rivers, and housing in satellite images.
+
+All of these networks can now learn their training set. But training well on 20,000 images doesn't mean predicting well on new ones, especially with only a thousand images to learn from. That's the subject of the [next post](/en/writing/dropout-and-weight-decay/).
 
 ## Further reading
 

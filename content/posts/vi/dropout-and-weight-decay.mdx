@@ -1,8 +1,8 @@
 ---
-title: 'Dropout, weight decay và khi chỉ có một nghìn ảnh'
-description: 'Mạng thuộc lòng 1.000 ảnh quần áo rồi ngày càng tự tin sai trên ảnh mới. Thử dropout, weight decay và dịch ảnh, xem mỗi cách giúp được đúng chỗ nào.'
-englishTitle: 'Dropout, Weight Decay, and Only a Thousand Images'
-englishDescription: 'A network memorizes 1,000 clothing images and gets more and more confidently wrong on new ones. Dropout, weight decay, and shifted images, and what each of them really helps with.'
+title: 'Dropout, Weight Decay và AdamW'
+description: 'Mạng thuộc lòng 1.000 ảnh quần áo rồi ngày càng tự tin sai trên ảnh mới. Thử dropout, weight decay, dịch ảnh, và xem vì sao Adam cần một cách phạt riêng.'
+englishTitle: 'Dropout, Weight Decay, and AdamW'
+englishDescription: 'A network memorizes 1,000 clothing images and gets confidently wrong on new ones. What dropout, weight decay, and shifted images each help with, and why Adam needs its own penalty.'
 slug: dropout-and-weight-decay
 lang: vi
 type: guide
@@ -15,7 +15,7 @@ tags:
 draft: false
 series: ml-den-agent
 chapter: 5
-order: 41
+order: 48
 related:
   - regularization-ridge-lasso-elastic-net
   - pytorch-training-loop
@@ -38,6 +38,7 @@ visuals:
 Các bài trước dùng 20.000 tới 60.000 ảnh. Ngoài đời thì một nghìn ảnh có nhãn đã là khá. Bài này cho mạng học đúng 1.000 ảnh quần áo, rồi thử ba cách thường được khuyên dùng để chống overfit.
 
 ```python title="dropout.py"
+import numpy as np
 import torch
 from torch import nn
 from torchvision.datasets import FashionMNIST
@@ -48,7 +49,7 @@ X_val = hoc.data[50000:].float() / 255  # 10.000 ảnh để chấm
 y_val = hoc.targets[50000:]
 ```
 
-Hàm `huan_luyen` ở dưới có sẵn ba cái nút, mỗi nút bật một cách chống overfit: `p` cho dropout, `wd` cho weight decay, `bien` cho việc biến đổi ảnh. Lần chạy đầu cả ba đều tắt. `AdamW` với `wd=0` thì đúng là [Adam](/vi/writing/momentum-and-adam/).
+Hàm `huan_luyen` ở dưới có sẵn ba cái nút, mỗi nút bật một cách chống overfit: `p` cho dropout, `wd` cho weight decay, `bien` cho việc biến đổi ảnh. Lần chạy đầu cả ba đều tắt. `AdamW` với `wd=0` thì đúng là [Adam](/vi/writing/adagrad-rmsprop-adam/).
 
 ```python
 def dung(p):
@@ -64,11 +65,11 @@ def cham(m, X, y):
     return (nn.functional.cross_entropy(Z, y).item(),
             (Z.argmax(1) == y).float().mean().item())
 
-def huan_luyen(X, y, p=0.0, wd=0.0, bien=None, hat=0):
+def huan_luyen(X, y, p=0.0, wd=0.0, bien=None, hat=0,
+               lop=torch.optim.AdamW):
     torch.manual_seed(hat)
     m, nhat_ky = dung(p), []
-    toi_uu = torch.optim.AdamW(m.parameters(), lr=1e-3,
-                               weight_decay=wd)
+    toi_uu = lop(m.parameters(), lr=1e-3, weight_decay=wd)
     for vong in range(40):
         m.train()
         for i in torch.randperm(len(y)).split(len(y) // 20):
@@ -192,7 +193,7 @@ $$
 
 Trước khi đi theo $g$, mỗi trọng số bị co lại một chút, vì vậy mới có tên "weight decay".
 
-Với [Adam](/vi/writing/momentum-and-adam/) thì hai cách viết này không còn như nhau. Nếu cộng $\lambda w$ vào gradient, nó đi vào cả $m$ lẫn $s$ rồi bị chia cho $\sqrt{\hat s}$, nên mỗi trọng số bị kéo về một kiểu, tùy gradient của nó lớn hay nhỏ. `AdamW` tách riêng ra: nhân $w$ với $1-\eta\lambda$ trước, rồi mới đi bước Adam. Mình dùng $\eta=0{,}001$ và $\lambda=3$, mỗi bước co 0,3%. Qua 800 bước, một trọng số không được gradient nào giữ lại chỉ còn $0{,}997^{800}\approx9\%$.
+Với Adam thì hai cách viết này không còn như nhau, mình tính kỹ ở [phần AdamW](#adamw-phạt-riêng-đi-riêng) bên dưới. Ở đây mình dùng `AdamW`: nhân $w$ với $1-\eta\lambda$ trước, rồi mới đi bước Adam. Với $\eta=0{,}001$ và $\lambda=3$, mỗi bước co 0,3%. Qua 800 bước, một trọng số không được gradient nào giữ lại chỉ còn $0{,}997^{800}\approx9\%$.
 
 Cách thứ ba là **tăng cường dữ liệu** (data augmentation): cho mạng xem những bản hơi khác của chính các ảnh đang có. Mình chỉ dịch ảnh đi tối đa một điểm.
 
@@ -238,6 +239,73 @@ dropout + dịch: train 87.7%, ảnh mới 80.1%, loss 0.55, dịch 2 điểm 68
 Nhìn cột "ảnh mới" thì hơi thất vọng: cách nào cũng quanh 80%, và với hai lần chạy thì mình không kết luận gì từ một hai điểm chênh lệch. Hai cột sau mới thấy khác. Chỉ thêm dropout thì số ảnh đoán đúng gần như không đổi (81,1% và 80,7%), nhưng loss từ 0,82 xuống 0,67. Đo riêng trên những ảnh bị đoán sai thì mạng tin vào câu trả lời của nó khoảng 73%, thay vì 80%. Kết hợp với dịch ảnh thì xuống 0,55. Còn khi ảnh bị lệch, mạng thường chỉ còn 55,4%, mạng được xem ảnh dịch lúc train giữ được 62,8%, và thêm dropout nữa thì 68,7%.
 
 Vậy chọn cách nào là tùy thứ mình lo. Nếu xác suất được dùng để ra quyết định thì dropout và weight decay có ích (còn mạng nói 80% thì có đúng 80% không, phải đo riêng như ở [bài đo mô hình phân loại](/vi/writing/classification-metrics/)). Nếu biết trước ảnh thật sẽ bị lệch, xoay hay tối hơn thì đưa đúng những biến đổi đó vào lúc train. Biến đổi phải giống chuyện có thể xảy ra: lật ngang một tấm ảnh chụp mèo thì được, lật ngang một chữ số thì không.
+
+## AdamW: phạt riêng, đi riêng
+
+Muốn phạt trọng số lớn mà đang dùng Adam thì cách nghĩ đến đầu tiên là cộng $\lambda w$ vào gradient, y như với SGD. `torch.optim.Adam` làm đúng vậy khi mình đặt `weight_decay`. Nhưng Adam [chia gradient cho độ lớn thường gặp của nó](/vi/writing/adagrad-rmsprop-adam/), nên phần phạt cũng bị chia theo.
+
+Lấy một trọng số mà gradient chỉ toàn nhiễu, trung bình 0 và độ lớn $\sigma$. Phần dữ liệu tự triệt tiêu, chỉ còn phần phạt kéo $w$ về 0:
+
+- Khi $\sigma$ lớn hơn $\lambda|w|$ nhiều thì $\sqrt{\hat s}\approx\sigma$, và mỗi bước $w$ co lại khoảng $\eta\lambda w/\sigma$. Gradient càng nhiễu thì càng ít bị phạt.
+- Khi $\sigma$ nhỏ hơn nhiều thì $\sqrt{\hat s}\approx\lambda|w|$. Hai chữ $\lambda$ triệt tiêu nhau, bước đi luôn dài khoảng $\eta$, và tăng $\lambda$ lên cũng không phạt mạnh hơn.
+
+Cả hai đều không phải điều mình muốn khi đặt một con số $\lambda$. **AdamW** để phần phạt đứng ngoài phép chia:
+
+$$
+w\leftarrow(1-\eta\lambda)\,w-\eta\,\frac{\hat m}{\sqrt{\hat s}+\epsilon} .
+$$
+
+Thử với ba nhóm trọng số cùng bắt đầu từ 1, mỗi nhóm một mức nhiễu, $\lambda=0{,}1$, đi 1.000 bước:
+
+```python
+def con_lai(lop, nhieu):
+    torch.manual_seed(0)
+    w = torch.ones(2000, requires_grad=True)
+    toi_uu = lop([w], lr=1e-3, weight_decay=0.1)
+    for _ in range(1000):
+        w.grad = nhieu * torch.randn(2000)
+        toi_uu.step()
+    return w.mean().item()
+
+for lop in [torch.optim.Adam, torch.optim.AdamW]:
+    print(f"{lop.__name__:5s}: " + ", ".join(
+        f"nhiễu {n}: còn {con_lai(lop, n):.2f}"
+        for n in [0.01, 0.1, 10]))
+```
+
+```text
+Adam : nhiễu 0.01: còn 0.26, nhiễu 0.1: còn 0.46, nhiễu 10: còn 0.99
+AdamW: nhiễu 0.01: còn 0.91, nhiễu 0.1: còn 0.91, nhiễu 10: còn 0.91
+```
+
+Với AdamW, cả ba nhóm đều còn $0{,}9999^{1000}\approx0{,}905$, đúng như $\lambda$ yêu cầu. Với Adam thì tùy độ nhiễu: nhóm nhiễu nhất gần như không bị phạt, nhóm yên nhất mất gần ba phần tư.
+
+Còn trên 1.000 ảnh thì sao? Mỗi cách mình thử bốn mức phạt, cách nhau khoảng ba lần:
+
+```python
+for lop, cac_wd in [
+        (torch.optim.Adam, [0.001, 0.003, 0.01, 0.03]),
+        (torch.optim.AdamW, [0.3, 1.0, 3.0, 10.0])]:
+    for wd in cac_wd:
+        cuoi = [huan_luyen(X, y, wd=wd, hat=h, lop=lop)[0][-1]
+                for h in range(2)]
+        _, _, lv, dv = np.mean(cuoi, axis=0)
+        print(f"{lop.__name__:5s} {wd:<5}: ảnh mới {dv:.1%}, "
+              f"loss {lv:.2f}")
+```
+
+```text
+Adam  0.001: ảnh mới 79.7%, loss 0.77
+Adam  0.003: ảnh mới 79.3%, loss 0.70
+Adam  0.01 : ảnh mới 79.2%, loss 0.62
+Adam  0.03 : ảnh mới 74.9%, loss 0.72
+AdamW 0.3  : ảnh mới 80.7%, loss 0.75
+AdamW 1.0  : ảnh mới 80.9%, loss 0.65
+AdamW 3.0  : ảnh mới 80.3%, loss 0.58
+AdamW 10.0 : ảnh mới 75.1%, loss 0.75
+```
+
+Mỗi bên lấy mức có loss thấp nhất thì AdamW hơn một chút: 80,3% và 0,58, so với 79,2% và 0,62. Chênh ít như vậy với hai lần chạy thì mình chưa dám nói AdamW giỏi hơn trên bài này. Điều thấy rõ hơn nằm ở cột $\lambda$. Để phạt vừa đủ, một bên cần 0,01, bên kia cần 3. Đổi `Adam` thành `AdamW` mà giữ nguyên `weight_decay` là đổi luôn mức phạt đi vài trăm lần.
 
 ## Có thêm dữ liệu thì hơn
 

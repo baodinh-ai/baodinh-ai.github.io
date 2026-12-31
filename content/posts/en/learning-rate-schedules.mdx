@@ -1,0 +1,332 @@
+---
+title: 'Learning Rate Schedules'
+description: 'With a fixed learning rate, a network keeps jittering around its goal. How large the jitter is, four ways to lower the rate, and what warmup and OneCycle add.'
+slug: learning-rate-schedules
+lang: en
+type: guide
+date: 2026-12-31
+tags: [deep-learning, optimization]
+draft: false
+series: ml-den-agent
+chapter: 5
+order: 44
+translationOf: learning-rate-schedules
+related:
+  - adagrad-rmsprop-adam
+  - momentum-and-adam
+  - stochastic-and-mini-batch-gradient-descent
+visuals:
+  - kind: image
+    id: shapes
+    src: /images/posts/learning-rate-schedules/shapes.svg
+    srcDark: /images/posts/learning-rate-schedules/shapes-dark.svg
+    alt: 'Learning rate by share of training done, from 0% to 100%. Step decay stays level until 50%, drops to a tenth, and drops again at 75%. Linear goes down evenly to 0. Cosine falls slowly at both ends and fast in the middle. OneCycle rises for the first 30% and then falls along a cosine.'
+    caption: 'Figure 1. Four schedules, as a percentage of the peak learning rate.'
+  - kind: image
+    id: peak-lr
+    src: /images/posts/learning-rate-schedules/peak-lr.svg
+    srcDark: /images/posts/learning-rate-schedules/peak-lr-dark.svg
+    alt: 'Validation accuracy by peak learning rate, from 0.01 to 0.3. A constant rate peaks at 84% at 0.1 and falls to 72% at 0.3. Cosine and OneCycle nearly coincide, peaking at 86% at 0.1 and still at 83% to 84% at 0.3.'
+    caption: 'Figure 2. SGD with momentum, five epochs on 20,000 images. Each point is the average of three training runs, scored on the validation set.'
+---
+
+[Adam](/en/writing/adagrad-rmsprop-adam/) gives every weight its own step size, but there's still one shared learning rate in front. Long steps get close to the goal quickly and then keep jumping around it. Short steps can settle down, but take a long time to arrive. Nobody says it has to be the same number for the whole run.
+
+## How far does it jump?
+
+Take the smallest problem there is: one weight, a loss of $\frac12w^2$, the goal at 0. The true gradient is $w$, but looking at a single batch I measure $w+n$, where the noise $n$ has mean 0 and variance 1. Each step is
+
+$$
+w\leftarrow w-\text{lr}\,(w+n)=(1-\text{lr})\,w-\text{lr}\,n .
+$$
+
+The first part pulls $w$ toward 0 and the second pushes it away again. After long enough the two balance out, and the variance $V$ of $w$ stops changing. The noise in this step is independent of $w$, so the variances add up:
+
+$$
+V=(1-\text{lr})^2\,V+\text{lr}^2 .
+$$
+
+Move the first term over, use $1-(1-\text{lr})^2=\text{lr}\,(2-\text{lr})$, and
+
+$$
+V=\frac{\text{lr}}{2-\text{lr}} .
+$$
+
+For a small rate $V\approx\text{lr}/2$. To make the variance ten times smaller, the rate has to be about ten times smaller. And on the way there, each step multiplies the distance by $1-\text{lr}$, so a rate ten times smaller also means a trip about ten times longer.
+
+```python title="schedules.py"
+import math
+
+import numpy as np
+
+rng = np.random.default_rng(seed=0)
+
+def jitter(lr, steps=2000, runs=5000):
+    w = np.full(runs, 10.0)        # 5,000 separate runs
+    for _ in range(steps):
+        w = w - lr * (w + rng.normal(size=runs))
+    return w.var()
+
+for lr in [0.5, 0.1, 0.01]:
+    steps = math.log(0.01) / math.log(1 - lr)
+    print(f"lr {lr:<4}: variance {jitter(lr):.4f}, "
+          f"formula {lr / (2 - lr):.4f}, "
+          f"{steps:.0f} steps for 99% of the way")
+```
+
+```text
+lr 0.5 : variance 0.3341, formula 0.3333, 7 steps for 99% of the way
+lr 0.1 : variance 0.0516, formula 0.0526, 44 steps for 99% of the way
+lr 0.01: variance 0.0050, formula 0.0050, 458 steps for 99% of the way
+```
+
+The post on [SGD](/en/writing/stochastic-and-mini-batch-gradient-descent/) ran into this with house prices. The way out is easy to guess: take long steps at first and shorten them near the end.
+
+## Four ways down
+
+Let $p$ be the share of training done, from 0 to 1. A schedule is a function that says how much of the initial learning rate to use at $p$.
+
+- **Constant**: always 1.
+- **Step decay**: divide by 10 halfway through, and by 10 again at three quarters.
+- **Linear**: $1-p$.
+- **Cosine**: $\frac12(1+\cos\pi p)$. It follows half a period of the cosine, from 1 down to 0, gentle at both ends and steep in the middle.
+
+```python
+SCHEDULES = {
+    "constant": lambda p: 1.0,
+    "step": lambda p: 0.1 ** ((p >= 0.5) + (p >= 0.75)),
+    "linear": lambda p: 1 - p,
+    "cosine": lambda p: (1 + math.cos(math.pi * p)) / 2,
+}
+print("p:       " + "  ".join(
+    f"{p:5.0%}" for p in [0, 0.25, 0.5, 0.75, 0.9]))
+for name, f in SCHEDULES.items():
+    print(f"{name:8s} " + "  ".join(
+        f"{f(p):5.2f}" for p in [0, 0.25, 0.5, 0.75, 0.9]))
+```
+
+```text
+p:          0%    25%    50%    75%    90%
+constant  1.00   1.00   1.00   1.00   1.00
+step      1.00   1.00   0.10   0.01   0.01
+linear    1.00   0.75   0.50   0.25   0.10
+cosine    1.00   0.85   0.50   0.15   0.02
+```
+
+I try them on the usual 101,770-parameter network, using SGD with [momentum](/en/writing/momentum-and-adam/) and an initial rate of 0.1. PyTorch's `LambdaLR` multiplies the learning rate by the value of a function of the step number. `schedule.step()` is called once per batch, after `optimizer.step()`.
+
+```python
+import torch
+from torch import nn
+from torchvision.datasets import FashionMNIST
+
+train = FashionMNIST("data", train=True, download=True)
+test = FashionMNIST("data", train=False)
+X, y = (
+    train.data[:20000].float() / 255, train.targets[:20000])
+X_val = train.data[50000:].float() / 255
+y_val = train.targets[50000:]
+EPOCHS = 5
+T = EPOCHS * math.ceil(len(y) / 128)   # steps in total
+
+def network(seed):
+    torch.manual_seed(seed)
+    return nn.Sequential(nn.Flatten(), nn.Linear(784, 128),
+                         nn.ReLU(), nn.Linear(128, 10))
+
+def run(f, lr, seed):
+    m = network(seed)
+    optimizer = torch.optim.SGD(m.parameters(), lr=lr,
+                                momentum=0.9)
+    schedule = torch.optim.lr_scheduler.LambdaLR(
+        optimizer, lambda t: f(min(t / T, 1)))
+    for _ in range(EPOCHS):
+        for i in torch.randperm(len(y)).split(128):
+            loss = nn.functional.cross_entropy(m(X[i]), y[i])
+            optimizer.zero_grad()
+            loss.backward()
+            optimizer.step()
+            schedule.step()
+    return m
+
+def accuracy(m, X, y):
+    with torch.no_grad():
+        return (m(X).argmax(1) == y).float().mean().item()
+
+for name, f in SCHEDULES.items():
+    d = [accuracy(run(f, 0.1, h), X_val, y_val)
+         for h in range(4)]
+    print(f"{name:8s}: {np.mean(d):.1%} "
+          f"(from {min(d):.1%} to {max(d):.1%})")
+```
+
+```text
+constant: 83.8% (from 82.1% to 85.9%)
+step    : 85.8% (from 85.7% to 86.0%)
+linear  : 86.5% (from 86.3% to 86.6%)
+cosine  : 86.3% (from 86.0% to 86.6%)
+```
+
+Every way of lowering the rate beats the constant one, by two to nearly three points. The part in parentheses is more telling. With a constant rate, four runs end up almost four points apart, depending on where the network happens to be jumping when training stops. With a decaying one they're within one point of each other.
+
+Which path it takes on the way down makes no difference I can see here. Cosine is very popular, but the straight line does just as well and is shorter to write.
+
+## Warmup: the first few steps
+
+So the steps should be short at the end. The beginning has a problem too. In its very first step, Adam moves **every** weight by exactly lr, because $\hat m_1/\sqrt{\hat s_1}=\pm1$. It has seen a single batch at that point and can't know which gradients to trust. Whether that's a long way depends on the weights themselves: PyTorch starts the first layer of this network in the range $\pm1/\sqrt{784}\approx\pm0.036$. With a rate of 0.1, a single step moves every weight by almost three times that.
+
+**Warmup** raises the rate from near 0 to its intended value over the first few dozen or few hundred steps. I use a rate that's too large on purpose, so the effect is easy to see:
+
+```python
+def early_loss(warmup, lr=0.1, steps=60):
+    m, out = network(0), []
+    optimizer = torch.optim.Adam(m.parameters(), lr=lr)
+    schedule = torch.optim.lr_scheduler.LambdaLR(
+        optimizer, lambda t: min(1, (t + 1) / max(warmup, 1)))
+    for i in torch.randperm(len(y)).split(128)[:steps]:
+        loss = nn.functional.cross_entropy(m(X[i]), y[i])
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+        schedule.step()
+        out.append(loss.item())
+    return out
+
+for name, k in [("no warmup", 0), ("100-step warmup", 100)]:
+    l = early_loss(k)
+    print(f"{name:15s}: loss at steps 1, 2, 3, 10, 60: "
+          + ", ".join(f"{l[t - 1]:.1f}"
+                      for t in [1, 2, 3, 10, 60]))
+```
+
+```text
+no warmup      : loss at steps 1, 2, 3, 10, 60: 2.3, 33.7, 35.1, 1.8, 1.2
+100-step warmup: loss at steps 1, 2, 3, 10, 60: 2.3, 2.2, 2.1, 0.9, 0.6
+```
+
+Without warmup, the loss jumps from 2.3 to 34 after a single step, and at step 60 it's still twice as high as the other one. With warmup it goes down smoothly.
+
+At a moderate rate the shock is much smaller, and a two-layer network recovers by itself. Deeper networks have a harder time, and the original kind of Transformer really needs warmup.
+
+## OneCycle: up, then down
+
+Warmup and cosine together make **OneCycle**: the rate rises for the first 30% of training and falls to nearly 0 over the rest. PyTorch has it as `OneCycleLR`, and several later posts in this series use it. Both parts follow half a period of a cosine, starting from $1/25$ of the peak:
+
+```python
+def onecycle(p, up=0.3):
+    def blend(a, b, q):            # from a to b on a cosine
+        return b + (a - b) * (1 + math.cos(math.pi * q)) / 2
+    if p < up:
+        return blend(1 / 25, 1, p / up)
+    return blend(1, 1 / 25e4, (p - up) / (1 - up))
+
+optimizer = torch.optim.SGD([torch.zeros(1)], lr=1,
+                            momentum=0.9)
+schedule = torch.optim.lr_scheduler.OneCycleLR(
+    optimizer, max_lr=1, total_steps=1000)
+gap = 0
+for t in range(1000):
+    now = optimizer.param_groups[0]
+    gap = max(gap, abs(now["lr"] - onecycle(t / 1000)))
+    if t in (0, 299, 650, 999):
+        print(f"step {t:3d}: lr {now['lr']:.4f}, "
+              f"momentum {now['momentum']:.2f}")
+    optimizer.step()
+    schedule.step()
+print(f"largest gap to my function: {gap:.4f}")
+```
+
+```text
+step   0: lr 0.0400, momentum 0.95
+step 299: lr 1.0000, momentum 0.85
+step 650: lr 0.4978, momentum 0.90
+step 999: lr 0.0000, momentum 0.95
+largest gap to my function: 0.0029
+```
+
+<Visual id="shapes" />
+
+My function is off by less than 0.3% of the peak, because PyTorch counts the steps slightly differently. PyTorch also does one more thing: it lowers momentum from 0.95 to 0.85 while the rate goes up, then raises it again. With Adam it does the same to $\beta_1$.
+
+## The peak learning rate
+
+With a different schedule, the best learning rate changes too. Here are five rates for three schedules:
+
+```python
+SCHEDULES["OneCycle"] = onecycle
+RESULTS = {}
+for lr in [0.01, 0.03, 0.1, 0.2, 0.3]:
+    for name in ["constant", "cosine", "OneCycle"]:
+        RESULTS[name, lr] = np.mean([
+            accuracy(run(SCHEDULES[name], lr, h), X_val, y_val)
+            for h in range(3)])
+    print(f"lr {lr:<4}: " + ", ".join(
+        f"{n} {d:.1%}"
+        for (n, l), d in RESULTS.items() if l == lr))
+```
+
+```text
+lr 0.01: constant 82.7%, cosine 82.0%, OneCycle 82.2%
+lr 0.03: constant 83.9%, cosine 84.8%, OneCycle 84.9%
+lr 0.1 : constant 84.3%, cosine 86.3%, OneCycle 86.3%
+lr 0.2 : constant 81.2%, cosine 85.6%, OneCycle 85.6%
+lr 0.3 : constant 71.8%, cosine 83.1%, OneCycle 84.1%
+```
+
+<Visual id="peak-lr" />
+
+```python
+X_test, y_test = test.data.float() / 255, test.targets
+for name in ["constant", "cosine", "OneCycle"]:
+    lr = max([l for n, l in RESULTS if n == name],
+             key=lambda l: RESULTS[name, l])
+    d = np.mean([
+        accuracy(run(SCHEDULES[name], lr, h), X_test, y_test)
+        for h in range(3)])
+    print(f"{name:8s}: lr {lr}, test {d:.1%}")
+```
+
+```text
+constant: lr 0.1, test 83.4%
+cosine  : lr 0.1, test 85.5%
+OneCycle: lr 0.1, test 85.5%
+```
+
+At 0.01 the constant rate is ahead. The steps are short already, and shortening them further leaves no time to arrive. From 0.03 up it's the other way around, and the gap widens with the rate: at 0.3 the constant one is down to 71.8% while the decaying ones still get 83% to 84%.
+
+So lowering the rate pays off twice. The network stops in a better place, and the peak rate doesn't have to be chosen as carefully. The warmup part of OneCycle only seems to help this network at 0.3, right where the first steps are most likely to go wrong.
+
+## A common bug
+
+A schedule counts how many times `schedule.step()` is called. Set `total_steps` to the number of batches, then call it once per epoch, and the schedule hardly moves:
+
+```python
+optimizer = torch.optim.SGD([torch.zeros(1)], lr=1,
+                            momentum=0.9)
+schedule = torch.optim.lr_scheduler.OneCycleLR(
+    optimizer, max_lr=0.1, total_steps=T)
+for epoch in range(EPOCHS):
+    optimizer.step()
+    schedule.step()                # once per epoch
+print(f"needs {T} calls, got {EPOCHS}: "
+      f"lr {optimizer.param_groups[0]['lr']:.5f}, peak 0.1")
+```
+
+```text
+needs 785 calls, got 5: lr 0.00411, peak 0.1
+```
+
+The program still runs and the loss still goes down, just oddly slowly. Whenever I use a schedule, I print the rate at the start, the middle, and the end first.
+
+## Limits
+
+All four ways of lowering the rate need to know in advance how many steps there will be. If you decide to train longer halfway through, the rate has already gone to 0 and has to be set up again. The numbers above come from a small network and five epochs, so trust the direction more than the exact rates.
+
+By now the steps are in good shape: they have a direction, a length for each weight, and they slow down at the end. But every step needs a gradient. The [next post](/en/writing/vanishing-gradients-and-initialization/) stacks ten layers on top of each other, and by the time the gradient reaches the first one, it's hundreds of thousands of times smaller.
+
+## Further reading
+
+- [SGDR](https://arxiv.org/abs/1608.03983) by Loshchilov and Hutter (2016), the paper that introduced the cosine schedule.
+- [Super-Convergence](https://arxiv.org/abs/1708.07120) by Smith and Topin (2017), on OneCycle and very large learning rates.
+- [Accurate, Large Minibatch SGD](https://arxiv.org/abs/1706.02677) by Goyal and coauthors (2017), who trained on ImageNet in an hour, with warmup as an essential part.
+- [On Layer Normalization in the Transformer Architecture](https://arxiv.org/abs/2002.04745) by Xiong and coauthors (2020), on why the original Transformer needs warmup, and how moving LayerNorm makes it less necessary.

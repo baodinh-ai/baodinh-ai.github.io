@@ -1,5 +1,5 @@
 ---
-title: 'BatchNorm và LayerNorm: chuẩn hóa ngay trong mạng'
+title: 'BatchNorm và LayerNorm'
 description: 'Chuẩn hóa lại các giá trị sau mỗi lớp thì mạng mười lớp học được cả khi khởi tạo tệ hay learning rate gấp 20 lần. Đổi lại, quên một lệnh eval() có thể làm nó rớt từ 82,9% xuống 21,5%.'
 englishTitle: 'BatchNorm and LayerNorm'
 englishDescription: 'Normalize after every layer and a ten-layer network survives bad starting weights and a learning rate 20 times larger. Forget one eval() call and it can drop from 82.9% to 21.5%.'
@@ -14,7 +14,7 @@ tags:
 draft: false
 series: ml-den-agent
 chapter: 5
-order: 40
+order: 46
 related:
   - vanishing-gradients-and-initialization
   - descriptive-statistics
@@ -229,7 +229,7 @@ Với lr 0,2, mạng thường đã hỏng hẳn, còn mạng có BatchNorm vẫ
 
 ## Đừng quên eval()
 
-Lúc train, kết quả của một ảnh phụ thuộc vào những ảnh khác trong lô, vì chúng cùng góp vào trung bình. Lúc dùng thật thì không thể như vậy được, có khi chỉ có một ảnh. Nên BatchNorm giữ sẵn một trung bình cộng dồn, và `m.eval()` báo cho nó chuyển sang dùng số đó. Mỗi bước, $\bar\mu\leftarrow0{,}9\,\bar\mu+0{,}1\,\mu$, cùng kiểu trung bình quên dần như trong [Adam](/vi/writing/momentum-and-adam/).
+Lúc train, kết quả của một ảnh phụ thuộc vào những ảnh khác trong lô, vì chúng cùng góp vào trung bình. Lúc dùng thật thì không thể như vậy được, có khi chỉ có một ảnh. Nên BatchNorm giữ sẵn một trung bình cộng dồn, và `m.eval()` báo cho nó chuyển sang dùng số đó. Mỗi bước, $\bar\mu\leftarrow0{,}9\,\bar\mu+0{,}1\,\mu$, cùng kiểu [trung bình quên dần](/vi/writing/momentum-and-adam/#tổng-hay-trung-bình) như trong Adam.
 
 Ba lệnh sau hay đi cùng nhau nên dễ lẫn:
 
@@ -297,7 +297,7 @@ True
 mạng dùng LayerNorm: 82.0%
 ```
 
-Dòng `True` thứ hai là khác biệt quan trọng. Một ảnh đi một mình hay đi cùng 63 ảnh khác đều cho cùng kết quả, nên LayerNorm chạy giống nhau lúc train và lúc dùng, với lô bao nhiêu cũng được. Trong ví dụ này nó kém BatchNorm một chút, nhưng với văn bản, khi mỗi câu dài một kiểu, nó tiện hơn nhiều. Transformer ở chương sau dùng LayerNorm.
+Dòng `True` thứ hai là khác biệt quan trọng. Một ảnh đi một mình hay đi cùng 63 ảnh khác đều cho cùng kết quả, nên LayerNorm chạy giống nhau lúc train và lúc dùng, với lô bao nhiêu cũng được. Trong ví dụ này nó kém BatchNorm một chút, nhưng với văn bản, khi mỗi câu dài một kiểu, nó tiện hơn nhiều. Transformer ở chương VIII dùng LayerNorm.
 
 ## Hai phép tính để dành
 
@@ -388,7 +388,7 @@ $\eta$ càng lớn thì $w$ dài ra càng nhanh, và vector dài thì có gradie
 
 Lý do BatchNorm giúp được nhiều đến vậy vẫn còn được bàn. Bài báo gốc giải thích rằng nó giữ cho đầu vào của mỗi lớp ổn định, còn các nghiên cứu sau cho thấy có lẽ phần lớn là do nó làm loss trơn hơn. Trong thực hành thì chỗ cần cẩn thận là lô quá nhỏ, vì trung bình của vài ảnh rất nhiễu.
 
-Mạng giờ đã train được dễ hơn nhiều. Nhưng train tốt trên 20.000 ảnh không có nghĩa là đoán tốt trên ảnh mới, nhất là khi chỉ có một nghìn ảnh. Đó là chuyện của [bài sau](/vi/writing/dropout-and-weight-decay/).
+Mười lớp thì giờ đã train được. Chồng lên bốn mươi lớp thì chuẩn hóa thôi chưa đủ, và [bài sau](/vi/writing/residual-connections/) sửa chuyện đó bằng đúng một dấu cộng.
 
 ## Đọc thêm
 

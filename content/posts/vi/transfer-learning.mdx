@@ -1,7 +1,7 @@
 ---
-title: 'Mượn một mạng đã học sẵn để nhìn ảnh vệ tinh'
+title: 'Transfer Learning'
 description: 'ResNet-18 học từ ảnh chụp đời thường, vậy mà chỉ cần 5 ảnh mỗi loại là nhận đúng 71% ảnh vệ tinh. Với 100 ảnh mỗi loại và fine-tune, nó lên 94,1%, còn mạng học từ đầu được 84,7%.'
-englishTitle: 'Transfer Learning on Satellite Images'
+englishTitle: 'Transfer Learning'
 englishDescription: 'ResNet-18 learned from everyday photos, yet with 5 images per class it labels 71% of satellite images correctly. With 100 per class and fine-tuning it gets 94.1%, against 84.7% from scratch.'
 slug: transfer-learning
 lang: vi
@@ -14,8 +14,8 @@ tags:
   - remote-sensing
 draft: false
 series: ml-den-agent
-chapter: 5
-order: 45
+chapter: 6
+order: 54
 related:
   - convolutional-neural-networks
   - residual-connections
@@ -330,7 +330,7 @@ Các ảnh ở đây được chọn ngẫu nhiên từ cùng một bộ, nên �
 
 ResNet cũng chỉ nhận ba kênh đỏ, lục, lam, trong khi Sentinel-2 chụp 13 dải phổ. Dải cận hồng ngoại rất có ích để nhìn cây cối, và muốn dùng nó thì phải sửa lớp đầu của mạng.
 
-Chương này đi từ hai nơ-ron gập mặt phẳng tới một mạng nhìn được ảnh vệ tinh. Ảnh vốn đã là số. Chữ thì không, nên chương sau bắt đầu từ chuyện [cắt câu thành từng mảnh](/vi/writing/tokenization-and-bpe/).
+Từ chương V tới đây, mình đi từ hai nơ-ron gập mặt phẳng tới một mạng nhìn được ảnh vệ tinh. Ảnh vốn đã là số. Chữ thì không, nên chương sau bắt đầu từ chuyện [cắt câu thành từng mảnh](/vi/writing/tokenization-and-bpe/).
 
 ## Đọc thêm
 

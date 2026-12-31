@@ -1,7 +1,7 @@
 ---
-title: 'Đường tắt: train một mạng sâu 42 lớp'
+title: 'Residual Connection'
 description: 'Thêm lớp mà kết quả trên chính tập train lại tệ đi: từ 85,7% xuống 23,0%. Cộng đầu vào của mỗi khối vào đầu ra của nó, một dấu cộng, là mạng 42 lớp học được trở lại.'
-englishTitle: 'Residual Connections: Training a 42-Layer Network'
+englishTitle: 'Residual Connections'
 englishDescription: 'Adding layers makes even training accuracy worse, from 85.7% down to 23.0%. Adding each block’s input to its output, a single plus sign, gets a 42-layer network learning again.'
 slug: residual-connections
 lang: vi
@@ -14,7 +14,7 @@ tags:
 draft: false
 series: ml-den-agent
 chapter: 5
-order: 44
+order: 47
 related:
   - vanishing-gradients-and-initialization
   - batch-and-layer-normalization
@@ -49,7 +49,7 @@ X_test = (thi.data.flatten(1).float() / 255 - 0.286) / 0.353
 y, y_test = hoc.targets[:20000], thi.targets
 ```
 
-Để chỉ nhìn vào đường tắt, bài này quay về các lớp `Linear`, không dùng tích chập. Mạng gồm nhiều khối, mỗi khối có hai lớp `Linear`, nhận vào 64 số và trả ra 64 số, nhờ vậy mới cộng đầu vào với đầu ra được. Khác biệt duy nhất giữa hai mạng nằm ở chỗ `x + ra`. Mình đếm độ sâu theo số lớp `Linear`: 20 khối thì có $1+20\times2+1=42$ lớp.
+Để chỉ nhìn vào đường tắt, bài này chỉ dùng các lớp `Linear`. Mạng gồm nhiều khối, mỗi khối có hai lớp `Linear`, nhận vào 64 số và trả ra 64 số, nhờ vậy mới cộng đầu vào với đầu ra được. Khác biệt duy nhất giữa hai mạng nằm ở chỗ `x + ra`. Mình đếm độ sâu theo số lớp `Linear`: 20 khối thì có $1+20\times2+1=42$ lớp.
 
 ```python
 class Khoi(nn.Module):
@@ -229,7 +229,9 @@ Kết quả gần như không đổi, có lúc còn nhích lên. Mất một kh�
 
 Đường tắt giúp mạng sâu train được, còn sâu hơn có tốt hơn không lại là chuyện khác. Ở đây mạng 6 lớp vẫn là tốt nhất. Ảnh quần áo nhỏ và 20.000 ảnh thì không cần tới 42 lớp, và ba vòng train cũng là quá ít cho mạng sâu. ResNet, mạng làm cho ý tưởng này nổi tiếng, được train trên hơn một triệu ảnh.
 
-Dấu cộng này có mặt ở hầu hết mạng lớn ngày nay, gồm cả Transformer ở chương sau. [Bài sau](/vi/writing/transfer-learning/) dùng một ResNet đã train sẵn để nhận ra rừng, sông và khu dân cư từ ảnh vệ tinh.
+Dấu cộng này có mặt ở hầu hết mạng lớn ngày nay, gồm cả Transformer ở chương VIII. Ở chương VI mình sẽ dùng một [ResNet đã train sẵn](/vi/writing/transfer-learning/) để nhận ra rừng, sông và khu dân cư từ ảnh vệ tinh.
+
+Tới đây mạng nào cũng học được tập train. Nhưng học tốt trên 20.000 ảnh không có nghĩa là đoán tốt trên ảnh mới, nhất là khi chỉ có một nghìn ảnh. Đó là chuyện của [bài sau](/vi/writing/dropout-and-weight-decay/).
 
 ## Đọc thêm
 

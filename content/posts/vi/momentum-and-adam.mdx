@@ -1,8 +1,8 @@
 ---
-title: 'Momentum và Adam: đi nhanh hơn trong một cái khe hẹp'
-description: 'Viết momentum và Adam bằng NumPy, xem chúng đi 50 bước trong một khe hẹp, rồi thử năm learning rate từ 0,0001 đến 1 trên ảnh quần áo.'
-englishTitle: 'Momentum and Adam from Scratch'
-englishDescription: 'Momentum and Adam in NumPy, 50 steps each in a narrow ravine, then five learning rates from 0.0001 to 1 on clothing images.'
+title: 'Momentum và Nesterov'
+description: 'Trong một khe hẹp, SGD dội qua dội lại hai vách mà mãi không tới đích. Viết momentum và Nesterov bằng NumPy, tính ra mỗi cách nhanh hơn bao nhiêu, rồi thử trên ảnh quần áo.'
+englishTitle: 'Momentum and Nesterov'
+englishDescription: 'In a narrow ravine, SGD bounces between the walls and never quite arrives. Momentum and Nesterov in NumPy, how much faster each one is, and a test on clothing images.'
 slug: momentum-and-adam
 lang: vi
 type: guide
@@ -15,33 +15,35 @@ tags:
 draft: false
 series: ml-den-agent
 chapter: 5
-order: 38
+order: 42
 related:
-  - pytorch-training-loop
-  - tu-cai-dat-gradient-descent
+  - adagrad-rmsprop-adam
   - stochastic-and-mini-batch-gradient-descent
+  - pytorch-training-loop
 visuals:
   - kind: image
     id: ba-duong-di
     src: /images/posts/momentum-and-adam/ba-duong-di.svg
     srcDark: /images/posts/momentum-and-adam/ba-duong-di-dark.svg
-    alt: 'Ba khung cùng một loss hình khe dài và hẹp, xuất phát từ góc trên bên trái, đích ở giữa. SGD nhảy qua lại hai vách rồi bò rất chậm và chưa tới đích. Momentum lượn sóng, đi quá đích một chút rồi vòng lại. Adam đi một đường cong êm, cũng quá đích rồi vòng lại.'
-    caption: 'Hình 1. Mỗi chấm là một bước, dấu × là đáy của loss. Cả ba đều đi 50 bước.'
+    alt: 'Ba khung cùng một loss hình khe dài và hẹp, xuất phát từ góc trên bên trái, đích ở giữa. SGD về đáy khe ngay rồi bò rất chậm và chưa tới đích. Momentum lượn sóng qua lại hai vách, đi quá đích một chút rồi vòng lại. Nesterov đi cùng quãng đường nhưng gần như không lượn sóng.'
+    caption: 'Hình 1. Mỗi chấm là một bước, dấu × là đáy của loss. Cả ba đều đi 50 bước với learning rate 0,02.'
   - kind: image
     id: quet-lr
     src: /images/posts/momentum-and-adam/quet-lr.svg
     srcDark: /images/posts/momentum-and-adam/quet-lr-dark.svg
-    alt: 'Độ chính xác theo learning rate từ 0,0001 đến 1. SGD cao nhất 72% ở 0,1. Momentum cao nhất gần 83% ở 0,1. Adam đạt trên 70% ngay từ 0,0001, cao nhất gần 84% ở 0,01, rồi tụt xuống 60% ở 0,1.'
-    caption: 'Hình 2. Mỗi điểm là một lần train hai vòng trên 20.000 ảnh.'
+    alt: 'Độ chính xác trên validation theo learning rate từ 0,003 đến 1. SGD tăng dần từ 59% lên 76% ở 0,3 rồi rơi xuống 32%. Momentum và Nesterov gần như trùng nhau, từ 73% lên cao nhất 83% ở 0,1, còn 71% và 75% ở 0,3, và chỉ quanh 10% ở 1.'
+    caption: 'Hình 2. Mỗi điểm là trung bình ba lần train, mỗi lần hai vòng trên 20.000 ảnh, chấm trên tập validation.'
 ---
 
-Gradient descent có đúng một con số phải chọn là learning rate, và nó áp dụng cho mọi trọng số như nhau. Bài này xem chỗ nào khiến một con số đó không đủ, và hai cách sửa mà gần như ai train mạng nơ-ron cũng dùng.
+Gradient descent có đúng một con số phải chọn là learning rate, và nó áp dụng cho mọi trọng số như nhau. Có những kiểu loss mà chọn số nào cũng dở. Bài này xem một kiểu như vậy, rồi cho gradient descent thêm một chút trí nhớ.
+
+Bài này từng viết cả về Adam. Phần đó giờ là [bài sau](/vi/writing/adagrad-rmsprop-adam/), kỹ hơn và có thêm AdaGrad với RMSProp.
 
 ## Cái khe
 
 Mình lấy một loss đơn giản có hai trọng số, cong theo hướng $w_2$ gấp 40 lần hướng $w_1$. Vẽ ra thì nó giống một cái khe dài và hẹp.
 
-```python title="adam.py"
+```python title="momentum.py"
 import numpy as np
 
 def grad(w):  # loss = 0,5·(w₁² + 40·w₂²)
@@ -96,7 +98,7 @@ $$
 1-\frac{2\lambda_{\min}}{\lambda_{\min}+\lambda_{\max}}=\frac{\lambda_{\max}-\lambda_{\min}}{\lambda_{\max}+\lambda_{\min}}=\frac{\kappa-1}{\kappa+1},\qquad \kappa=\frac{\lambda_{\max}}{\lambda_{\min}} .
 $$
 
- Ở đây $\kappa=40$ và tỉ số đó là $39/41\approx0{,}95$. Khéo tới đâu thì hướng chậm nhất cũng chỉ gần thêm được 5% mỗi bước, và khe càng hẹp ($\kappa$ càng lớn) thì càng tệ.
+Ở đây $\kappa=40$ và tỉ số đó là $39/41\approx0{,}95$. Khéo tới đâu thì hướng chậm nhất cũng chỉ gần thêm được 5% mỗi bước, và khe càng hẹp ($\kappa$ càng lớn) thì càng tệ.
 
 Loss của mạng nơ-ron thật có rất nhiều khe kiểu này, vì các trọng số ảnh hưởng tới kết quả ở những mức rất khác nhau.
 
@@ -138,177 +140,118 @@ Tính tay ba bước đầu theo hướng $w_1$, nơi gradient bằng chính $w$
 | 2 | −8,82 | 0,9 · (−9) − 8,82 = −16,92 | −8,48 | −8,64 |
 | 3 | −8,48 | 0,9 · (−16,92) − 8,48 = −23,71 | −8,01 | −8,47 |
 
-Gradient cứ cùng chiều nên vận tốc tích dần, bước sau dài hơn bước trước. Nếu gradient giữ nguyên là $g$ mãi thì tổng là $g(1+\beta+\beta^2+\dots)$, tức vận tốc tối đa gấp $1/(1-\beta) = 10$ lần gradient. Ở hướng $w_2$ thì gradient hay đổi dấu, nên các bước tự triệt tiêu bớt. Với cùng lr 0,02, sau 50 bước SGD còn cách đích 3,3, momentum còn 0,7.
+Gradient cứ cùng chiều nên vận tốc tích dần, bước sau dài hơn bước trước. Nếu gradient giữ nguyên là $g$ mãi thì tổng là $g(1+\beta+\beta^2+\dots)$, tức vận tốc tối đa gấp $1/(1-\beta) = 10$ lần gradient. Ở hướng $w_2$ thì gradient hay đổi dấu, nên các bước tự triệt tiêu bớt. Với cùng lr 0,02, sau 50 bước SGD còn cách đích 3,3, momentum còn 0,7. Nhanh hơn chính xác bao nhiêu thì mình tính ở [phần sau](#momentum-nhanh-hơn-bao-nhiêu).
 
-Nhanh hơn chính xác bao nhiêu thì tính ra được, nhưng phải đi qua phương trình bậc hai và số phức. Mình để riêng ở [gần cuối bài](#momentum-nhanh-hơn-bao-nhiêu), bạn đọc Adam trước cũng không sao.
+### Tổng hay trung bình?
 
-## Adam: mỗi trọng số một cỡ bước
-
-Ở điểm xuất phát, gradient là $(-9,\ 60)$. Hai số này nói được chiều phải đi, nhưng độ lớn của chúng chỉ phản ánh chỗ đó dốc bao nhiêu, và một lr chung thì khó vừa cho cả hai. **Adam** chia mỗi gradient cho độ lớn thường gặp của chính nó:
+Có chỗ viết momentum hơi khác, với một thừa số $1-\beta$ trước gradient:
 
 $$
-\frac{-9}{\sqrt{(-9)^2}}=-1,\qquad \frac{60}{\sqrt{60^2}}=1 .
+m\leftarrow\beta m+(1-\beta)\,g .
 $$
 
-Giờ hai trọng số nhận bước dài như nhau. Khi train, gradient mỗi bước mỗi khác, nên Adam dùng trung bình. Với từng trọng số nó giữ hai con số:
+Mở ra thì $m_t=(1-\beta)\,(g_t+\beta g_{t-1}+\beta^2g_{t-2}+\dots)$, tức $m=(1-\beta)\,v$. Các hệ số $(1-\beta)\beta^k$ cộng lại bằng 1, nên $m$ là một trung bình có trọng số của các gradient, càng cũ càng nhẹ. Nó có tên là **trung bình trượt theo hàm mũ** (exponential moving average, EMA).
 
-- $m$ là trung bình của gradient, cho biết hướng đi, giống vận tốc của momentum.
-- $s$ là trung bình của bình phương gradient, cho biết gradient ở đây thường lớn cỡ nào.
-
-Cả hai đều quên dần quá khứ: mỗi bước giữ lại $\beta$ phần cũ và trộn thêm $1-\beta$ phần mới. Bước đi là $m$ chia cho $\sqrt s$. Dấu mũ trong công thức là một chỗ sửa nhỏ cho những bước đầu, mình giải thích ngay sau đoạn code.
-
-$$
-\begin{aligned}
-m_t&=\beta_1m_{t-1}+(1-\beta_1)\,g_t, & s_t&=\beta_2s_{t-1}+(1-\beta_2)\,g_t^2,\\
-\hat m_t&=\frac{m_t}{1-\beta_1^t}, & \hat s_t&=\frac{s_t}{1-\beta_2^t},\\
-w&\leftarrow w-\text{lr}\,\frac{\hat m_t}{\sqrt{\hat s_t}+\epsilon}. &&
-\end{aligned}
-$$
-
-Số $\epsilon$ rất nhỏ, chỉ để khỏi chia cho 0.
+Với $\beta=0{,}9$, mười gradient gần nhất chiếm $1-0{,}9^{10}\approx65\%$ tổng trọng số, nên người ta hay nói nó "nhớ khoảng mười bước". $\beta=0{,}99$ thì nhớ khoảng một trăm bước. Hai cách viết cho cùng một đường đi, miễn là learning rate của cách thứ hai lớn gấp mười:
 
 ```python
-def adam(w, lr, so_buoc, b1=0.9, b2=0.999, eps=1e-8):
-    m, s, duong = np.zeros(2), np.zeros(2), [w]
-    for t in range(1, so_buoc + 1):
-        g = grad(w)
-        m = b1 * m + (1 - b1) * g     # hướng đi trung bình
-        s = b2 * s + (1 - b2) * g**2  # độ lớn trung bình
-        m_, s_ = m / (1 - b1**t), s / (1 - b2**t)
-        w = w - lr * m_ / (np.sqrt(s_) + eps)
-        duong.append(w)
-    return np.array(duong)
+def momentum_ema(w, lr, so_buoc, beta=0.9):
+    m = np.zeros(2)
+    for _ in range(so_buoc):
+        m = beta * m + (1 - beta) * grad(w)
+        w = w - lr * m
+    return w
 
-d = adam(dau, 0.5, 50)
-print(d[1] - d[0])
-print(d[-1].round(3))
+print(np.allclose(momentum_ema(dau, 0.2, 50),
+                  momentum(dau, 0.02, 50)[-1]))
 ```
 
 ```text
-[ 0.5 -0.5]
-[0.031 0.014]
+True
 ```
 
-Bước đầu tiên là 0,5 ở cả hai hướng, bằng lr (bỏ qua $\epsilon$ rất nhỏ), dù gradient ở đó là −9 và 60. Với Adam, learning rate quy định cỡ của bước. Về sau bước có thể ngắn hơn: khi gradient đổi dấu liên tục, $m$ nhỏ đi vì các số triệt tiêu nhau, còn $s$ thì không.
+PyTorch dùng cách viết thứ nhất. Khi chép learning rate từ một bài báo hay thư viện khác thì nhớ xem họ viết kiểu nào. EMA cũng sẽ gặp lại nhiều lần: Adam giữ hai cái, và [BatchNorm](/vi/writing/batch-and-layer-normalization/) dùng nó để nhớ trung bình của dữ liệu.
 
-Hai phép chia cho $1-\beta^t$ là để sửa lúc khởi đầu. Vì $m$ và $s$ bắt đầu từ 0 nên vài bước đầu chúng thấp hơn thực tế nhiều. Thấp bao nhiêu thì tính được. Mở công thức truy hồi ra:
+## Nesterov: nhìn trước rồi mới rẽ
+
+Momentum có một tật: nó tính gradient ở chỗ đang đứng, rồi mới đi theo vận tốc tới một chỗ khác. Xem hai bước đầu theo hướng dốc $w_2$, gradient là $40w_2$, lr 0,02.
+
+Bước đầu vận tốc là $40\times1{,}5=60$, nên $w_2$ đi từ 1,5 xuống $1{,}5-0{,}02\times60=0{,}3$. Sang bước hai, gradient ở 0,3 là 12, vẫn bảo đi tiếp. Vận tốc thành $0{,}9\times60+12=66$, và $w_2$ lao xuống $0{,}3-1{,}32=-1{,}02$, vượt đích một quãng dài.
+
+Mà chuyện vượt đích thì biết trước được. Dù gradient mới là gì, phần vận tốc cũ $\beta v$ chắc chắn sẽ đẩy $w$ đi $\text{lr}\,\beta v$. **Nesterov** đi thử quãng đó trước, tính gradient ở chỗ sẽ tới, rồi mới quyết định:
 
 $$
-m_t=(1-\beta_1)\sum_{i=1}^{t}\beta_1^{t-i}g_i .
+v\leftarrow\beta v+\nabla L(w-\text{lr}\,\beta v),\qquad w\leftarrow w-\text{lr}\,v .
 $$
 
-Nếu gradient cứ là $g$ thì tổng cấp số nhân cho $m_t=(1-\beta_1^t)\,g$. Chia cho $1-\beta_1^t$ là ra lại đúng $g$, và càng về sau thì mẫu số càng gần 1.
+Làm lại bước hai. Quãng đi thử là $0{,}02\times0{,}9\times60=1{,}08$, đưa $w_2$ tới $-0{,}78$. Gradient ở đó là $-31{,}2$, đã đổi chiều. Vận tốc mới là $54-31{,}2=22{,}8$, và $w_2=0{,}3-0{,}02\times22{,}8=-0{,}156$. Vẫn vượt đích, nhưng chưa tới một phần sáu lúc nãy.
 
-Thử ở bước đầu tiên: $\hat m_1=g$ và $\hat s_1=g^2$, nên $w$ thay đổi $-\text{lr}\cdot g/|g|$: dài bằng lr và ngược chiều với $g$, như $0{,}5$ và $-0{,}5$ ở trên. Nếu không sửa thì $m_1=0{,}1g$ và $\sqrt{s_1}=\sqrt{0{,}001}\,|g|\approx0{,}032|g|$, bước đầu dài gấp khoảng 3,2 lần lr.
+```python
+def nesterov(w, lr, so_buoc, beta=0.9):
+    v, duong = np.zeros(2), [w]
+    for _ in range(so_buoc):
+        v = beta * v + grad(w - lr * beta * v)
+        w = w - lr * v
+        duong.append(w)
+    return np.array(duong)
+
+for ten, ham in [("momentum", momentum),
+                 ("Nesterov", nesterov)]:
+    d = ham(dau, 0.02, 50)
+    print(f"{ten}: w2 ba bước đầu {d[1:4, 1].round(3)}, "
+          f"sau 50 bước {d[-1].round(3)}")
+```
+
+```text
+momentum: w2 ba bước đầu [ 0.3   -1.02  -1.392], sau 50 bước [-0.665 -0.072]
+Nesterov: w2 ba bước đầu [ 0.3   -0.156 -0.113], sau 50 bước [-0.418  0.   ]
+```
 
 <Visual id="ba-duong-di" />
 
-Kiểm tra lại với PyTorch, cả hai khớp:
+Theo hướng dốc, Nesterov tắt dao động gần như ngay. Theo hướng thoải thì nó chỉ nhỉnh hơn momentum một chút.
+
+PyTorch có sẵn `nesterov=True`, nhưng mở mã nguồn ra thì thấy công thức trông khác hẳn: tính $g$ ngay tại $w$, cập nhật $v\leftarrow\beta v+g$, rồi đi một bước $g+\beta v$. Không có chỗ nào đi thử cả. Thật ra hai cách là một. PyTorch lưu luôn điểm đã đi thử, $\hat w=w-\text{lr}\,\beta v$, thay vì $w$. Gọi $v'$ là vận tốc mới, $v'=\beta v+g$. Theo định nghĩa, điểm đi thử tiếp theo là
+
+$$
+\hat w'=w'-\text{lr}\,\beta v'=w-\text{lr}\,v'-\text{lr}\,\beta v' .
+$$
+
+Thay $w=\hat w+\text{lr}\,\beta v$ vào, và để ý $\beta v-v'=-g$:
+
+$$
+\hat w'=\hat w+\text{lr}\,(\beta v-v')-\text{lr}\,\beta v'=\hat w-\text{lr}\,(g+\beta v') .
+$$
+
+Đúng là công thức của PyTorch. Gradient được tính ngay ở điểm đang lưu nên khỏi phải đi thử rồi quay lại.
 
 ```python
 import torch
 
-for ten, cua_minh, lop, k in [
-        ("momentum", momentum(dau, 0.02, 50),
-         torch.optim.SGD, dict(lr=0.02, momentum=0.9)),
-        ("Adam", adam(dau, 0.5, 50),
-         torch.optim.Adam, dict(lr=0.5))]:
+def torch_sgd(so_buoc, **k):
     w = torch.tensor(dau, requires_grad=True)
-    toi_uu = lop([w], **k)
-    for _ in range(50):
+    toi_uu = torch.optim.SGD([w], lr=0.02, momentum=0.9, **k)
+    for _ in range(so_buoc):
         toi_uu.zero_grad()
         (0.5 * (w[0] ** 2 + 40 * w[1] ** 2)).backward()
         toi_uu.step()
-    print(ten, np.allclose(w.detach().numpy(), cua_minh[-1]))
+    return w.detach().numpy()
+
+d = nesterov(dau, 0.02, 50)
+v = (d[-2] - d[-1]) / 0.02             # vận tốc bước cuối
+print(np.allclose(torch_sgd(50), momentum(dau, 0.02, 50)[-1]))
+print(np.allclose(torch_sgd(50, nesterov=True),
+                  d[-1] - 0.02 * 0.9 * v))
 ```
 
 ```text
-momentum True
-Adam True
+True
+True
 ```
-
-## Trên ảnh quần áo
-
-Hai trọng số thì dễ nhìn, nhưng mình muốn biết chuyện này có xảy ra với mạng thật không. Vẫn là mạng 101.770 tham số ở [bài trước](/vi/writing/pytorch-training-loop/), train nhanh trên 20.000 ảnh. Hàm `chay` nhận loại optimizer cùng các thiết lập của nó. `torch.randperm(...).split(128)` xáo trộn rồi chia lô, cùng việc với `DataLoader`. Chia 20.000 ảnh thành lô 128 thì mỗi vòng có $\lceil20{.}000/128\rceil=157$ bước. Phần `lich` để đổi lr trong lúc train, tới mục sau mới dùng, còn bây giờ `cuoi=1.0` nghĩa là giữ nguyên.
-
-```python
-from torch import nn
-from torchvision.datasets import FashionMNIST
-
-hoc = FashionMNIST("data", train=True, download=True)
-thi = FashionMNIST("data", train=False)
-X, y = hoc.data[:20000].float() / 255, hoc.targets[:20000]
-X_test, y_test = thi.data.float() / 255, thi.targets
-
-def chay(lop, so_vong=2, cuoi=1.0, **k):
-    torch.manual_seed(0)
-    m = nn.Sequential(nn.Flatten(), nn.Linear(784, 128),
-                      nn.ReLU(), nn.Linear(128, 10))
-    toi_uu = lop(m.parameters(), **k)
-    lich = torch.optim.lr_scheduler.LinearLR(
-        toi_uu, 1.0, cuoi, total_iters=157 * so_vong)
-    for _ in range(so_vong):
-        for i in torch.randperm(len(y)).split(128):
-            loss = nn.functional.cross_entropy(m(X[i]), y[i])
-            toi_uu.zero_grad()
-            loss.backward()
-            toi_uu.step()
-            lich.step()               # đổi lr theo lịch
-    with torch.no_grad():
-        dung = m(X_test).argmax(1) == y_test
-    return dung.float().mean().item()
-```
-
-```python
-SGD, Adam = torch.optim.SGD, torch.optim.Adam
-KQ = {}
-for lr in [0.0001, 0.001, 0.01, 0.1, 1]:
-    a = chay(SGD, lr=lr)
-    b = chay(SGD, lr=lr, momentum=0.9)
-    c = chay(Adam, lr=lr)
-    KQ[lr] = (a, b, c)
-    print(f"lr {lr:<6}: SGD {a:.1%}, momentum {b:.1%}, "
-          f"Adam {c:.1%}")
-```
-
-```text
-lr 0.0001: SGD 6.9%, momentum 36.4%, Adam 71.9%
-lr 0.001 : SGD 36.7%, momentum 65.0%, Adam 81.8%
-lr 0.01  : SGD 64.4%, momentum 80.0%, Adam 83.6%
-lr 0.1   : SGD 72.0%, momentum 82.8%, Adam 59.7%
-lr 1     : SGD 44.6%, momentum 10.0%, Adam 10.0%
-```
-
-<Visual id="quet-lr" />
-
-Nếu chọn lr khéo, momentum và Adam gần bằng nhau, đều hơn SGD thường khoảng mười điểm sau hai vòng. Khác nhau ở những chỗ chọn chưa khéo. Với lr 0,001, giá trị mặc định của Adam trong PyTorch, Adam đã được 81,8%, còn SGD mới 36,7%. Đó là lý do Adam hay được dùng để thử một mạng mới: nó chịu được những lựa chọn vụng về hơn ở phía nhỏ. Ở phía lớn thì không, và nó còn hỏng sớm hơn cả SGD.
-
-## Giảm dần learning rate
-
-Càng gần đáy thì bước dài càng dễ nhảy qua nhảy lại quanh đích. Cách thường làm là giảm lr dần về 0 trong lúc train.
-
-```python
-cach = {"SGD": (SGD, dict(lr=0.1)),
-        "momentum": (SGD, dict(lr=0.03, momentum=0.9)),
-        "Adam": (Adam, dict(lr=0.003))}
-for ten, (lop, k) in cach.items():
-    a = chay(lop, 8, **k)
-    b = chay(lop, 8, cuoi=0.0, **k)
-    print(f"{ten:8s}: giữ nguyên lr {a:.1%}, "
-          f"giảm dần {b:.1%}")
-```
-
-```text
-SGD     : giữ nguyên lr 78.5%, giảm dần 82.7%
-momentum: giữ nguyên lr 85.4%, giảm dần 85.0%
-Adam    : giữ nguyên lr 85.2%, giảm dần 86.2%
-```
-
-SGD được lợi nhiều nhất, hơn 4 điểm. Với momentum và Adam thì chênh lệch chỉ trong khoảng một điểm, ở mức này mình không dám kết luận gì. Khi train lâu và mạng lớn, việc giảm lr thường quan trọng hơn thế này.
 
 ## Momentum nhanh hơn bao nhiêu?
 
-Phần này quay lại cái khe hai trọng số, và nặng toán hơn phần còn lại của bài.
+Phần này nặng toán hơn phần còn lại của bài, bỏ qua cũng đọc tiếp được.
 
 **Bỏ vận tốc đi.** Theo một hướng có độ cong $\lambda$, gradient là $\lambda w_t$. Bước trước cho $\text{lr}\cdot v_t=w_{t-1}-w_t$. Thay vào bước sau thì $v$ biến mất:
 
@@ -417,14 +360,137 @@ momentum: cách đích 0.00002
 
 Với mạng thật thì không ai biết $\kappa$, nên người ta cứ để $\beta=0{,}9$ rồi dò lr.
 
+## Nesterov thì nhanh hơn bao nhiêu?
+
+Làm lại đúng cách trên. Viết $a=\text{lr}\,\lambda$ cho gọn. Gradient ở điểm đi thử là $\lambda(w_t-\text{lr}\,\beta v_t)$, và vẫn có $\text{lr}\,v_t=w_{t-1}-w_t$, nên
+
+$$
+\text{lr}\,v_{t+1}=\beta(w_{t-1}-w_t)+a\bigl(w_t-\beta(w_{t-1}-w_t)\bigr)=\beta(1-a)(w_{t-1}-w_t)+a\,w_t .
+$$
+
+Trừ khỏi $w_t$ rồi gom lại:
+
+$$
+w_{t+1}=(1-a)\bigl[(1+\beta)\,w_t-\beta\,w_{t-1}\bigr] .
+$$
+
+Thử $r^t$ thì được $r^2-(1-a)(1+\beta)\,r+(1-a)\beta=0$. Tích hai nghiệm giờ là $(1-a)\beta$ chứ không còn là $\beta$. Khi nghiệm là số phức, cái khung co mỗi bước $\sqrt{(1-a)\beta}$ lần:
+
+| Hướng | $a$ | Momentum | Nesterov |
+| --- | --- | --- | --- |
+| $w_1$, thoải | 0,02 | 0,949 | 0,939 |
+| $w_2$, dốc | 0,8 | 0,949 | 0,424 |
+
+Momentum hãm mọi hướng như nhau. Nesterov hãm hướng dốc mạnh hơn nhiều, đúng hướng hay dao động.
+
+Cái giá nằm ở phía learning rate lớn. Dãy còn về 0 chừng nào cả hai nghiệm còn nhỏ hơn 1 về độ lớn. Tăng $a$ lên thì chỗ hỏng đầu tiên là khi một nghiệm chạm $-1$. Thay $r=-1$ vào hai phương trình:
+
+- Momentum: $1+(1+\beta-a)+\beta=0$, nên $a=2(1+\beta)=3{,}8$.
+- Nesterov: $1+(1-a)(1+\beta)+(1-a)\beta=0$, nên $a=1+\frac1{1+2\beta}\approx1{,}36$.
+
+SGD thường thì ngưỡng là 2. Vậy với $\lambda=40$, lr lớn nhất của momentum là 0,095, của SGD là 0,05, còn của Nesterov chỉ 0,034.
+
+```python
+for ten, ham, cac_lr in [
+        ("momentum", momentum, [0.094, 0.096]),
+        ("Nesterov", nesterov, [0.033, 0.035])]:
+    for lr in cac_lr:
+        xa = abs(ham(dau, lr, 500)[-1, 1])
+        print(f"{ten}, lr {lr}: |w2| sau 500 bước = {xa:.1e}")
+```
+
+```text
+momentum, lr 0.094: |w2| sau 500 bước = 4.6e-11
+momentum, lr 0.096: |w2| sau 500 bước = 2.5e+35
+Nesterov, lr 0.033: |w2| sau 500 bước = 9.2e-19
+Nesterov, lr 0.035: |w2| sau 500 bước = 4.4e+18
+```
+
+Nhìn trước một bước chỉ có ích khi bước đó ngắn. Bước dài quá thì chỗ nhìn trước đã nằm tận bên kia khe, gradient ở đó lớn hơn cả ở đây, và mỗi lần sửa lại là một lần sửa quá tay.
+
+## Trên ảnh quần áo
+
+Hai trọng số thì dễ nhìn, nhưng mình muốn biết chuyện này có xảy ra với mạng thật không. Vẫn là mạng 101.770 tham số ở [bài trước](/vi/writing/pytorch-training-loop/), train nhanh hai vòng trên 20.000 ảnh. Mỗi cách cần một learning rate khác nhau, nên mình thử sáu mức cho cả ba. Chọn mức nào thì nhìn trên 10.000 ảnh validation, còn tập test để dành tới cuối.
+
+```python
+from torch import nn
+from torchvision.datasets import FashionMNIST
+
+hoc = FashionMNIST("data", train=True, download=True)
+thi = FashionMNIST("data", train=False)
+X, y = hoc.data[:20000].float() / 255, hoc.targets[:20000]
+X_val = hoc.data[50000:].float() / 255
+y_val = hoc.targets[50000:]
+
+def chay(hat, **k):
+    torch.manual_seed(hat)
+    m = nn.Sequential(nn.Flatten(), nn.Linear(784, 128),
+                      nn.ReLU(), nn.Linear(128, 10))
+    toi_uu = torch.optim.SGD(m.parameters(), **k)
+    for _ in range(2):
+        for i in torch.randperm(len(y)).split(128):
+            loss = nn.functional.cross_entropy(m(X[i]), y[i])
+            toi_uu.zero_grad()
+            loss.backward()
+            toi_uu.step()
+    return m
+
+def dung(m, X, y):
+    with torch.no_grad():
+        return (m(X).argmax(1) == y).float().mean().item()
+
+CACH = {"SGD": {}, "momentum": dict(momentum=0.9),
+        "Nesterov": dict(momentum=0.9, nesterov=True)}
+KQ = {}
+for lr in [0.003, 0.01, 0.03, 0.1, 0.3, 1]:
+    for ten, k in CACH.items():
+        KQ[ten, lr] = np.mean([dung(chay(h, lr=lr, **k),
+                                    X_val, y_val)
+                               for h in range(3)])
+    print(f"lr {lr:<5}: " + ", ".join(
+        f"{ten} {KQ[ten, lr]:.1%}" for ten in CACH))
+```
+
+```text
+lr 0.003: SGD 59.2%, momentum 73.4%, Nesterov 73.5%
+lr 0.01 : SGD 66.4%, momentum 80.8%, Nesterov 80.8%
+lr 0.03 : SGD 73.0%, momentum 82.5%, Nesterov 82.6%
+lr 0.1  : SGD 75.8%, momentum 83.2%, Nesterov 83.4%
+lr 0.3  : SGD 76.5%, momentum 71.4%, Nesterov 74.9%
+lr 1    : SGD 31.8%, momentum 12.7%, Nesterov 10.0%
+```
+
+<Visual id="quet-lr" />
+
+```python
+X_test, y_test = thi.data.float() / 255, thi.targets
+for ten, k in CACH.items():
+    lr = max([l for t, l in KQ if t == ten],
+             key=lambda l: KQ[ten, l])
+    d = [dung(chay(h, lr=lr, **k), X_test, y_test)
+         for h in range(3)]
+    print(f"{ten:8s}: lr {lr}, test {np.mean(d):.1%} "
+          f"(từ {min(d):.1%} tới {max(d):.1%})")
+```
+
+```text
+SGD     : lr 0.3, test 76.2% (từ 73.4% tới 81.3%)
+momentum: lr 0.1, test 82.6% (từ 81.9% tới 82.9%)
+Nesterov: lr 0.1, test 82.6% (từ 81.4% tới 84.2%)
+```
+
+Có momentum thì sau hai vòng mạng hơn SGD thường khoảng sáu điểm. Với SGD, ngay cả mức lr tốt nhất cũng cho ba lần chạy cách nhau tới tám điểm, tùy lúc dừng nó đang đứng ở vách nào của khe.
+
+Còn Nesterov với momentum thì mình không phân biệt nổi. Trên validation chúng chỉ tách nhau từ lr 0,3 trở lên, khi cả hai đều đã hỏng. Bật `nesterov=True` không mất gì, nhưng đừng mong nó cứu một learning rate chọn sai.
+
 ## Giới hạn
 
-Mình đo sau vài vòng, tức là đo xem ai chạy nhanh lúc đầu. Có những bài toán, nhất là với ảnh, mà SGD kèm momentum train đủ lâu lại cho kết quả trên tập test tốt hơn Adam. Nếu có thời gian thì nên thử cả hai, và lần nào cũng phải thử vài learning rate trước khi so sánh.
+Phân tích ở trên là cho loss bậc hai với gradient chính xác. Mạng thật thì gradient tính trên từng lô nên có nhiễu, và ở đó lợi thế của Nesterov trên lý thuyết phần lớn biến mất, như bảng vừa rồi cho thấy.
 
-Có những lỗi mà đổi optimizer không sửa được. [Bài sau](/vi/writing/vanishing-gradients-and-initialization/) chồng mười lớp lên nhau, và gradient về tới lớp đầu nhỏ đi hàng trăm nghìn lần.
+Momentum cũng chưa đụng tới chuyện mọi trọng số phải dùng chung một learning rate. Có những trọng số cả vòng chỉ nhận được gradient một lần, và chúng cần bước dài hơn hẳn. [Bài sau](/vi/writing/adagrad-rmsprop-adam/) cho mỗi trọng số một cỡ bước riêng.
 
 ## Đọc thêm
 
 - [Why Momentum Really Works](https://distill.pub/2017/momentum/) của Gabriel Goh, có hình tương tác và phân tích đầy đủ trên hàm bậc hai như ở đầu bài.
-- [Bài về momentum](https://machinelearningcoban.com/2017/01/16/gradientdescent2/) trên Machine Learning cơ bản, có thêm Nesterov.
-- [Bài báo Adam](https://arxiv.org/abs/1412.6980) của Kingma và Ba (2014).
+- [Bài về momentum](https://machinelearningcoban.com/2017/01/16/gradientdescent2/) trên Machine Learning cơ bản.
+- [On the importance of initialization and momentum in deep learning](https://proceedings.mlr.press/v28/sutskever13.html) của Sutskever và các đồng tác giả (2013), nơi có cách viết Nesterov bằng vận tốc như ở bài này.

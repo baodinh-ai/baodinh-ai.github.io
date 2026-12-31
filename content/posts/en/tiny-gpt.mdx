@@ -1,5 +1,5 @@
 ---
-title: 'Training a Tiny GPT on Vietnamese Verse'
+title: 'A Tiny GPT on The Tale of Kiều'
 description: 'An 842-thousand-parameter model, trained for 12 minutes on a CPU, picks up the rhythm of a Vietnamese epic but rarely its rhyme, even though one attention head knows where to look.'
 slug: tiny-gpt
 lang: en
@@ -9,8 +9,8 @@ updated: 2026-12-31
 tags: [llm, nlp, deep-learning]
 draft: false
 series: ml-den-agent
-chapter: 6
-order: 52
+chapter: 8
+order: 68
 translationOf: tiny-gpt
 related:
   - transformer
@@ -140,7 +140,7 @@ step 3000: train 3.46, test 4.89
 
 It takes about 12 minutes on a CPU. Between steps 2,000 and 3,000 the training perplexity keeps falling while the test one creeps up. The model is starting to memorize, as in the [overfitting post](/en/writing/overfitting-train-validation-test/). The poem has only 95 thousand characters, which is very little for 842 thousand parameters. Over 3,000 steps the model answers $3000\times32\times128\approx12.3$ million questions, so each character is asked about roughly 130 times.
 
-Here are all the models this chapter has tried on the same 300 lines:
+Here are all the models tried on the same 300 lines since chapter VII:
 
 ```chart
 type: bar
@@ -362,7 +362,7 @@ No line is copied whole. 97% of the syllables are real ones from the poem, even 
 
 Large models differ from this one in three places. Their tokens are [pieces of words](/en/writing/tokenization-and-bpe/) instead of characters, their data is trillions of tokens, and their parameters are counted in billions. The training loop is still guessing the next token.
 
-After that step, a model only knows how to continue a text. Give it a question and it may well write three more questions. Getting it to answer takes another stage, which belongs to chapter VII.
+After that step, a model only knows how to continue a text. Give it a question and it may well write three more questions. Getting it to answer takes another stage, which belongs to chapter XI.
 
 ## Limits
 

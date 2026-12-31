@@ -32,7 +32,7 @@ export const seriesList: SeriesDef[] = [
     chapters: [
       {
         number: 1,
-        title: { vi: 'Toán nền cho ML', en: 'Mathematics for machine learning' },
+        title: { vi: 'Toán cho Machine Learning', en: 'Mathematics for Machine Learning' },
         description: {
           vi: 'Vector, ma trận, đạo hàm, thống kê mô tả, xác suất và entropy: phần toán mà các mô hình phía sau thật sự dùng.',
           en: 'Vectors, matrices, derivatives, descriptive statistics, probability, and entropy: the math the later models actually use.',
@@ -40,15 +40,15 @@ export const seriesList: SeriesDef[] = [
       },
       {
         number: 2,
-        title: { vi: 'Học có giám sát', en: 'Supervised learning' },
+        title: { vi: 'Supervised Learning', en: 'Supervised Learning' },
         description: {
-          vi: 'Hồi quy tuyến tính, gradient descent, overfitting và cách đánh giá mô hình, rồi logistic regression, cross-entropy và softmax.',
+          vi: 'Linear regression, gradient descent, overfitting và cách đánh giá mô hình, rồi logistic regression, cross-entropy và softmax.',
           en: 'Linear regression, gradient descent, overfitting and evaluation, then logistic regression, cross-entropy, and softmax regression.',
         },
       },
       {
         number: 3,
-        title: { vi: 'Cây quyết định và ensemble', en: 'Decision trees and ensembles' },
+        title: { vi: 'Decision Tree và Ensemble', en: 'Decision Trees and Ensembles' },
         description: {
           vi: 'Decision tree, random forest, AdaBoost, gradient boosting, XGBoost, LightGBM, và giải thích mô hình bằng SHAP.',
           en: 'Decision trees, random forests, AdaBoost, gradient boosting, XGBoost, LightGBM, and explaining predictions with SHAP.',
@@ -56,38 +56,70 @@ export const seriesList: SeriesDef[] = [
       },
       {
         number: 4,
-        title: { vi: 'Học không giám sát', en: 'Unsupervised learning' },
+        title: { vi: 'Unsupervised Learning và Time Series', en: 'Unsupervised Learning and Time Series' },
         description: {
-          vi: 'K-means, PCA, và một dự án dữ liệu bảng làm từ đầu đến cuối.',
-          en: 'K-means, PCA, and an end-to-end project on tabular data.',
+          vi: 'K-means, PCA, Gaussian mixture, và một dự án dữ liệu bảng làm từ đầu đến cuối. Phần time series mình sẽ viết sau.',
+          en: 'K-means, PCA, Gaussian mixtures, and an end-to-end project on tabular data. The time series posts are still to come.',
         },
       },
       {
         number: 5,
-        title: { vi: 'Deep learning', en: 'Deep learning' },
+        title: { vi: 'Huấn luyện mạng nơ-ron', en: 'Training Neural Networks' },
         description: {
-          vi: 'Mạng nơ-ron, lan truyền ngược, các optimizer, và mạng tích chập để phân loại ảnh.',
-          en: 'Neural networks, backpropagation, optimizers, and convolutional networks.',
+          vi: 'Backpropagation, các optimizer, learning rate schedule, khởi tạo trọng số, normalization, residual connection và dropout: những thứ quyết định một mạng sâu có học được hay không.',
+          en: 'Backpropagation, optimizers, learning rate schedules, initialization, normalization, residual connections, and dropout: what decides whether a deep network learns at all.',
         },
       },
       {
         number: 6,
-        title: { vi: 'Biểu diễn ngôn ngữ', en: 'Representing language' },
+        title: { vi: 'Convolutional Neural Network', en: 'Convolutional Neural Networks' },
         description: {
-          vi: 'Cùng là chữ “đá”, sao “đá bóng” và “nước đá” lại khác nhau? Embedding, attention và Transformer.',
-          en: 'Embeddings, attention, and the Transformer.',
+          vi: 'Cho mạng biết điểm ảnh nào nằm cạnh nhau, rồi mượn một mạng đã học sẵn cho dữ liệu của mình.',
+          en: 'Telling a network which pixels are neighbors, then borrowing a pretrained one for new data.',
         },
       },
       {
         number: 7,
-        title: { vi: 'LLM', en: 'Large language models' },
+        title: { vi: 'Sequence Model', en: 'Sequence Models' },
         description: {
-          vi: 'Pretraining, fine-tuning, prompting, và trả lời dựa trên tài liệu (RAG).',
-          en: 'Pretraining, fine-tuning, prompting, and retrieval-augmented generation.',
+          vi: 'Cắt câu thành token, đổi từ thành vector, rồi đọc cả chuỗi bằng RNN và LSTM.',
+          en: 'Cutting text into tokens, turning words into vectors, and reading whole sequences with RNNs and LSTMs.',
         },
       },
       {
         number: 8,
+        title: { vi: 'Transformer', en: 'Transformers' },
+        description: {
+          vi: 'Cùng là chữ “đá”, sao “đá bóng” và “nước đá” lại khác nhau? Attention, Transformer, một GPT nhỏ và BERT.',
+          en: 'How does a word pick up meaning from its neighbors? Attention, the Transformer, a tiny GPT, and BERT.',
+        },
+      },
+      {
+        number: 9,
+        title: { vi: 'Vision Transformer', en: 'Vision Transformers' },
+        description: {
+          vi: 'Cắt ảnh thành từng mảnh rồi đọc như đọc câu: ViT, Swin Transformer, nhận diện và phân vùng vật thể.',
+          en: 'Cutting an image into patches and reading it like a sentence: ViT, Swin Transformer, detection, and segmentation.',
+        },
+      },
+      {
+        number: 10,
+        title: { vi: 'Reinforcement Learning', en: 'Reinforcement Learning' },
+        description: {
+          vi: 'Học từ phần thưởng thay vì từ đáp án: MDP, Q-learning, DQN, policy gradient và PPO.',
+          en: 'Learning from rewards instead of answers: MDPs, Q-learning, DQN, policy gradients, and PPO.',
+        },
+      },
+      {
+        number: 11,
+        title: { vi: 'Large Language Model', en: 'Large Language Models' },
+        description: {
+          vi: 'Bên trong một LLM, cách chạy nó cho nhanh và nhẹ, cách dạy thêm, và cách cho nó đọc tài liệu của mình (RAG).',
+          en: 'What is inside an LLM, how to run it fast and small, how to train it further, and how to let it read your documents (RAG).',
+        },
+      },
+      {
+        number: 12,
         title: { vi: 'AI Agent', en: 'AI Agents' },
         description: {
           vi: 'Cho mô hình gọi công cụ, lập kế hoạch, nhớ, và kiểm tra xem nó có làm đúng việc được giao không.',

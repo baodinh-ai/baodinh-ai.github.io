@@ -14,7 +14,7 @@ import { PostFigure, postKey } from './post-figure'
 import { postHeading, ReadMark } from './post-item-view'
 
 /** Chiều cao từng cuốn, theo % kệ. */
-const HEIGHTS = [92, 84, 89, 96, 82, 97, 100, 80]
+const HEIGHTS = [92, 84, 89, 97, 86, 95, 82, 80, 88, 93, 100, 81]
 
 /** "3 of 10 read", public/site.js đếm trong [data-read-group] gần nhất; chưa đọc bài nào thì ẩn. */
 export function ReadCount({ lang }: { lang: Lang }) {

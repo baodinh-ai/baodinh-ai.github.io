@@ -3,7 +3,7 @@
  * ngày hay đêm chỉ đổi nguồn sáng (.r-daylight, .r-beam, .r-lit) và phần thiếu sáng ở chỗ món đồ đứng
  * (.r-far, .r-mid, .r-near).
  *
- * Tám gáy sách là tám chương của series (chương chưa viết thì gáy để mộc), bấm vào thì mở cuốn đó trên kệ
+ * Mười hai gáy sách là mười hai chương của series (chương chưa viết thì gáy để mộc), bấm vào thì mở cuốn đó trên kệ
  * bên dưới. Ngoài ô kính là thung lũng thông dựng từ dữ liệu của các bài (tools/figures/scene.py). Bấm đèn
  * để đổi sáng/tối: ban ngày đèn tắt, ban đêm đèn sáng và có trăng. Mèo trong laptop nhìn theo con trỏ và
  * vuốt được; laptop, sổ, cà phê không dẫn đi đâu.
@@ -19,19 +19,23 @@ const valley = () => readFileSync(path.join(process.cwd(), 'content', 'figures',
 
 /** Rộng và cao của từng gáy sách, theo thứ tự chương. */
 const SPINES = [
-  { w: 48, h: 196 },
-  { w: 36, h: 182 },
-  { w: 48, h: 188 },
-  { w: 34, h: 202 },
-  { w: 38, h: 176 },
-  { w: 34, h: 206 },
-  { w: 36, h: 210 },
-  { w: 32, h: 172 },
+  { w: 35, h: 196 },
+  { w: 21, h: 178 },
+  { w: 35, h: 188 },
+  { w: 35, h: 204 },
+  { w: 21, h: 216 },
+  { w: 35, h: 194 },
+  { w: 21, h: 174 },
+  { w: 21, h: 182 },
+  { w: 21, h: 190 },
+  { w: 21, h: 206 },
+  { w: 21, h: 208 },
+  { w: 21, h: 172 },
 ]
 
-/** Tên chương dài thì ngắt thành hai dòng ở khoảng trắng gần giữa nhất. */
-function spineLines(title: string): string[] {
-  if (title.length < 24) return [title]
+/** Tên chương dài thì ngắt thành hai dòng ở khoảng trắng gần giữa nhất, nếu gáy đủ dày. */
+function spineLines(title: string, width: number): string[] {
+  if (title.length < 24 || width < 30) return [title]
   const middle = title.length / 2
   const cuts = [...title.matchAll(/ /g)].map((match) => match.index)
   const cut = cuts.reduce((best, at) => (Math.abs(at - middle) < Math.abs(best - middle) ? at : best), cuts[0])
@@ -42,7 +46,7 @@ function Books({ chapters, lang }: { chapters: SeriesChapter[]; lang: Lang }) {
   const spines = chapters.slice(0, SPINES.length).map((chapter, i) => ({
     ...SPINES[i],
     chapter,
-    x: 176 + SPINES.slice(0, i).reduce((sum, spine) => sum + spine.w + 2, 0),
+    x: 168 + SPINES.slice(0, i).reduce((sum, spine) => sum + spine.w + 2, 0),
   }))
   return (
     <g className="r-far">
@@ -56,7 +60,7 @@ function Books({ chapters, lang }: { chapters: SeriesChapter[]; lang: Lang }) {
             <rect className="r-book-band" x={x} y={628 - h + 12} width={w} height="4" />
             <rect className="r-book-band" x={x} y={628 - 18} width={w} height="4" />
             <text className={written ? 'r-spine' : 'r-spine r-spine-blank'} transform={`translate(${x + w / 2 + 4.5} ${628 - 27}) rotate(-90)`}>
-              {spineLines(chapter.title[lang]).map((part, i, all) => (
+              {spineLines(chapter.title[lang], w).map((part, i, all) => (
                 <tspan key={part} x="0" y={(i - (all.length - 1) / 2) * 16}>
                   {part}
                 </tspan>

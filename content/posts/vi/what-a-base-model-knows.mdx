@@ -1,7 +1,7 @@
 ---
-title: 'Một mô hình Base đã biết những gì?'
+title: 'Kiến trúc LLM: Qwen3'
 description: 'Mở Qwen3-0.6B ra xem: vẫn bộ khung của GPT nhỏ, to gấp 700 lần. Nó biết Tokyo là thủ đô Nhật Bản, nhưng hỏi một câu thì nó hỏi lại bốn câu.'
-englishTitle: 'What a Base Model Already Knows'
+englishTitle: 'LLM Architecture: Qwen3'
 englishDescription: 'Inside Qwen3-0.6B is the same frame as my tiny GPT, 700 times larger. It knows that Tokyo is the capital of Japan, yet when I ask it a question it answers with more questions.'
 slug: what-a-base-model-knows
 lang: vi
@@ -14,8 +14,8 @@ tags:
   - deep-learning
 draft: false
 series: ml-den-agent
-chapter: 7
-order: 55
+chapter: 11
+order: 82
 related:
   - tiny-gpt
   - transformer
@@ -26,10 +26,10 @@ visuals:
     src: /images/posts/what-a-base-model-knows/hai-mo-hinh.svg
     srcDark: /images/posts/what-a-base-model-knows/hai-mo-hinh-dark.svg
     alt: 'Hai hình vuông vẽ đúng tỉ lệ diện tích. Hình lớn là Qwen3-0.6B với 596 triệu tham số, chia thành embedding 26%, attention 30% và MLP 44%. Hình rất nhỏ bên cạnh là GPT nhỏ với 842 nghìn tham số.'
-    caption: 'Hình 1. Diện tích tỉ lệ với số tham số. Chấm nhỏ bên trái là GPT của bài trước.'
+    caption: 'Hình 1. Diện tích tỉ lệ với số tham số. Chấm nhỏ bên trái là GPT nhỏ ở chương VIII.'
 ---
 
-[GPT nhỏ](/vi/writing/tiny-gpt/) ở chương trước chỉ đọc đúng một cuốn Truyện Kiều. Các mô hình Qwen3 thì đọc [khoảng 36 nghìn tỉ token](https://arxiv.org/abs/2505.09388). Cách học thì vẫn vậy: đoán token tiếp theo, sai thì sửa trọng số.
+[GPT nhỏ](/vi/writing/tiny-gpt/) ở chương VIII chỉ đọc đúng một cuốn Truyện Kiều. Các mô hình Qwen3 thì đọc [khoảng 36 nghìn tỉ token](https://arxiv.org/abs/2505.09388). Cách học thì vẫn vậy: đoán token tiếp theo, sai thì sửa trọng số.
 
 Bước này gọi là **pretraining**. Một mô hình vừa xong bước này và chưa được dạy gì thêm thì gọi là mô hình **Base**. Bài này mở một mô hình như thế ra xem nó gồm những gì, và nó đã biết những gì.
 

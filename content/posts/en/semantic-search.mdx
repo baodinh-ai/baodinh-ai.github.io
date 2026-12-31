@@ -1,5 +1,5 @@
 ---
-title: 'Semantic Search Over This Blog'
+title: 'Semantic Search'
 description: 'Sentence embeddings over 1,075 paragraphs from this blog, compared with keyword search on 20 questions. They find the right post in the top three 13 times, against 8 for keywords.'
 slug: semantic-search
 lang: en
@@ -9,8 +9,8 @@ updated: 2026-12-31
 tags: [nlp, retrieval, evaluation]
 draft: false
 series: ml-den-agent
-chapter: 6
-order: 54
+chapter: 11
+order: 93
 translationOf: semantic-search
 related:
   - bert-and-contextual-embeddings
@@ -312,7 +312,7 @@ search("What is attention?", k=1)
 
 There's no post about soup here, yet the score is 0.812, not far below a real question. This model packs all its scores into a narrow range, which makes it hard to set a threshold for "nothing found".
 
-It also only returns the right paragraph. Reading it and working out the answer is still up to me. Handing the paragraphs to a language model and letting it answer is called RAG. Chapter VII gets there, after a look at how an LLM is trained.
+It also only returns the right paragraph. Reading it and working out the answer is still up to me. Handing the paragraphs to a language model and letting it answer is called RAG. The [next post](/en/writing/retrieval-augmented-generation/) does that.
 
 ## Further reading
 

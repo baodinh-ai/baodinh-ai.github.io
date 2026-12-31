@@ -1,5 +1,5 @@
 ---
-title: 'What a Base Model Already Knows'
+title: 'LLM Architecture: Qwen3'
 description: 'Inside Qwen3-0.6B is the same frame as my tiny GPT, 700 times larger. It knows that Tokyo is the capital of Japan, yet when I ask it a question it answers with more questions.'
 slug: what-a-base-model-knows
 lang: en
@@ -9,8 +9,8 @@ updated: 2026-12-31
 tags: [llm, nlp, deep-learning]
 draft: false
 series: ml-den-agent
-chapter: 7
-order: 55
+chapter: 11
+order: 82
 translationOf: what-a-base-model-knows
 related:
   - tiny-gpt
@@ -22,10 +22,10 @@ visuals:
     src: /images/posts/what-a-base-model-knows/two-models.svg
     srcDark: /images/posts/what-a-base-model-knows/two-models-dark.svg
     alt: 'Two squares drawn to scale by area. The large one is Qwen3-0.6B with 596 million parameters, split into embedding 26%, attention 30%, and MLP 44%. The tiny one next to it is the small GPT with 842 thousand parameters.'
-    caption: 'Figure 1. Area is proportional to the number of parameters. The small dot on the left is the GPT from last chapter.'
+    caption: 'Figure 1. Area is proportional to the number of parameters. The small dot on the left is the tiny GPT from chapter VIII.'
 ---
 
-The [tiny GPT](/en/writing/tiny-gpt/) from last chapter read a single book of verse. The Qwen3 models read [about 36 trillion tokens](https://arxiv.org/abs/2505.09388). The way they learn is the same: guess the next token, and adjust the weights when the guess is off.
+The [tiny GPT](/en/writing/tiny-gpt/) from chapter VIII read a single book of verse. The Qwen3 models read [about 36 trillion tokens](https://arxiv.org/abs/2505.09388). The way they learn is the same: guess the next token, and adjust the weights when the guess is off.
 
 This stage is called **pretraining**. A model that has just finished it and hasn't been taught anything else is called a **base model**. In this post I open one up to see what it's made of and what it already knows.
 

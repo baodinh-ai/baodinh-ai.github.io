@@ -71,18 +71,18 @@ If a sentence can be removed without losing information or personality, remove i
 
 ## Post titles
 
-Descriptive, specific, natural. Say what the post covers.
+The title is the name of the topic, the way a textbook would list it. Someone scanning the
+series should know what they'll learn from the title alone.
 
-Good:
-
-- Understanding Machine Learning through Linear Regression
-- How Gradient Descent Actually Works
-- Implementing Attention from Scratch
-- What Happens When an AI Agent Uses a Tool?
-- Notes on Quantization and On-Device Inference
-
-Avoid: "Demystifying…", "Unlocking the Power of…", "The Ultimate Guide to…", "Everything You
-Need to Know About…".
+- Name the technique and stop there: "Residual Connection", "Batch Normalization", "KV Cache". No
+  hook, no question, no result, no metaphor.
+- Technique names stay in English in Vietnamese posts too: "Gradient Descent", not "hạ gradient".
+  Maths terms every Vietnamese student already knows stay in Vietnamese: "Đạo hàm và Gradient",
+  "Ma trận và phép nhân ma trận", "định lý Bayes".
+- A post that covers several techniques names all of them: "AdaGrad, RMSProp và Adam".
+- Don't promise more than the post holds. If a post only covers BatchNorm and LayerNorm, the title
+  says so.
+- The story, the numbers and the dataset go in the description and the opening paragraph.
 
 Chapters use Roman numerals ("Chapter IV"), in the interface and in the text of a post. Posts are
 numbered 1, 2, 3 within their chapter; the site adds that number, so leave it out of the title. The one

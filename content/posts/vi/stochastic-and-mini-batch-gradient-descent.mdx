@@ -1,7 +1,7 @@
 ---
-title: 'Stochastic và mini-batch gradient descent'
+title: 'SGD và Mini-Batch Gradient Descent'
 description: 'Với 10.000 căn nhà, mỗi bước gradient descent phải xem hết dữ liệu. Thử lấy 1 hoặc 32 căn cho mỗi bước, đo độ nhiễu của gradient và giảm dần learning rate.'
-englishTitle: 'Stochastic and Mini-Batch Gradient Descent'
+englishTitle: 'SGD and Mini-Batch Gradient Descent'
 englishDescription: 'With 10,000 houses, every gradient descent step reads all the data. Trying 1 or 32 houses per step, measuring the gradient noise, and decaying the learning rate.'
 slug: stochastic-and-mini-batch-gradient-descent
 lang: vi
@@ -266,4 +266,4 @@ Mini-batch nằm giữa, và đó là lý do gần như mọi vòng lặp train 
 
 MSE của hồi quy tuyến tính là hàm lồi, nên nhiễu ở đây chỉ làm tham số lảng vảng quanh một đích duy nhất. Với mạng nơ-ron, người ta còn cho rằng chính nhiễu này giúp mô hình thoát khỏi những vùng phẳng hoặc những chỗ lõm nông. Bài toán một đặc trưng này không đủ để kiểm tra điều đó.
 
-Mình cũng chỉ thử một lịch giảm learning rate. Các optimizer như momentum và Adam xử lý nhiễu theo cách khác, bằng cách lấy trung bình gradient qua nhiều bước. Chúng sẽ có trong chương deep learning.
+Mình cũng chỉ thử một lịch giảm learning rate. Các optimizer như momentum và Adam xử lý nhiễu theo cách khác, bằng cách lấy trung bình gradient qua nhiều bước. Chúng sẽ có ở chương V.

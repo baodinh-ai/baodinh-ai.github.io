@@ -1,5 +1,5 @@
 ---
-title: 'LightGBM and CatBoost: Faster Trees on Large Data'
+title: 'LightGBM and CatBoost'
 description: 'Trying 254 cuts instead of 999,999 loses only 0.2% of the gain. Histograms by hand, trees that grow leaf by leaf, a meaningless code column with an AUC of 0.860, and three libraries compared.'
 slug: lightgbm-and-catboost
 lang: en
@@ -10,7 +10,7 @@ tags: [ml, ensemble, algorithms]
 draft: false
 series: ml-den-agent
 chapter: 3
-order: 29
+order: 30
 translationOf: lightgbm-and-catboost
 related:
   - xgboost
@@ -341,7 +341,7 @@ These timings come from one machine, four threads, and fewer than 30,000 rows. W
 
 Binning loses detail. If an important boundary falls inside one bin, such as a tax rate that starts at an exact amount, raise `max_bin` or add a column for that threshold.
 
-I now have a good model made of a few hundred trees that nobody can read. The last post in this chapter asks it something specific: for this person, why did you predict that?
+I now have a good model made of a few hundred trees that nobody can read. The [next post](/en/writing/shap/) asks it something specific: for this person, why did you predict that?
 
 ## Further reading
 

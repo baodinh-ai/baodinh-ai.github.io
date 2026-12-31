@@ -9,8 +9,8 @@ updated: 2026-12-31
 tags: [nlp, deep-learning, llm]
 draft: false
 series: ml-den-agent
-chapter: 6
-order: 53
+chapter: 8
+order: 69
 translationOf: bert-and-contextual-embeddings
 related:
   - attention
@@ -245,7 +245,7 @@ It works like the [ResNet in the transfer learning post](/en/writing/transfer-le
 
 BERT isn't made for writing, because it never learned to go from left to right. This version is also from 2018 and only knows English in lowercase. Newer encoders such as ModernBERT read longer texts and are faster.
 
-It also gives a vector per word, and often I need one for a whole sentence, to ask whether two sentences mean the same thing. Averaging BERT's word vectors, or taking `[CLS]` as it is, does this rather badly, because nobody taught it that sentences with the same meaning should have vectors close together. The [next post](/en/writing/semantic-search/) uses a model trained for exactly that and builds a search box for this blog.
+It also gives a vector per word, and often I need one for a whole sentence, to ask whether two sentences mean the same thing. Averaging BERT's word vectors, or taking `[CLS]` as it is, does this rather badly, because nobody taught it that sentences with the same meaning should have vectors close together. The [Semantic Search](/en/writing/semantic-search/) post in chapter XI uses a model trained for exactly that and builds a search box for this blog.
 
 ## Further reading
 

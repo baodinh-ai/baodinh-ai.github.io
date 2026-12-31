@@ -1,5 +1,5 @@
 ---
-title: 'Gaussian Mixture Models and the EM Algorithm'
+title: 'Gaussian Mixture Models and EM'
 description: 'EM in NumPy on 272 eruptions of the Old Faithful geyser: which group does an in-between eruption belong to? Then three stretched clusters that K-means cuts the wrong way.'
 slug: gaussian-mixture-models
 lang: en
@@ -10,7 +10,7 @@ tags: [ml, unsupervised, probability]
 draft: false
 series: ml-den-agent
 chapter: 4
-order: 33
+order: 35
 translationOf: gaussian-mixture-models
 related:
   - k-means-clustering
@@ -288,7 +288,7 @@ Like K-means, EM only climbs to the nearest peak, so it still needs several star
 
 The number of parameters grows quickly too. With 64 pixels, the covariance matrix of a single group already has 2,080 numbers to estimate. In that case it's better to compress with [PCA](/en/writing/principal-component-analysis/) first.
 
-That's enough tools. The last post of the chapter uses nearly everything from the series so far on a real dataset, and most of what I try there won't help.
+That's enough tools. The [next post](/en/writing/end-to-end-tabular-project/) uses nearly everything from the series so far on a real dataset, and most of what I try there won't help.
 
 ## Further reading
 

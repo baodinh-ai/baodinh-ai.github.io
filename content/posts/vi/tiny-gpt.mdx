@@ -1,7 +1,7 @@
 ---
-title: 'Train một GPT nhỏ làm thơ lục bát'
+title: 'Tiny GPT trên Truyện Kiều'
 description: 'Mô hình 842 nghìn tham số, train 12 phút trên CPU với Truyện Kiều. Nó nắm được nhịp 6–8, gieo vần thì còn kém, nhưng có một đầu attention đã biết nhìn về tiếng cần gieo vần.'
-englishTitle: 'Training a Tiny GPT on Vietnamese Verse'
+englishTitle: 'A Tiny GPT on The Tale of Kiều'
 englishDescription: 'An 842-thousand-parameter model, trained for 12 minutes on a CPU, picks up the rhythm of a Vietnamese epic but rarely its rhyme, even though one attention head knows where to look.'
 slug: tiny-gpt
 lang: vi
@@ -14,8 +14,8 @@ tags:
   - deep-learning
 draft: false
 series: ml-den-agent
-chapter: 6
-order: 52
+chapter: 8
+order: 68
 related:
   - transformer
   - neural-language-models
@@ -143,7 +143,7 @@ bước 3000: train 3.46, test 4.89
 
 Khoảng 12 phút trên CPU. Từ bước 2.000 tới 3.000, train vẫn giảm mà test nhích lên: nó bắt đầu học thuộc, y như [bài overfitting](/vi/writing/overfitting-train-validation-test/). Truyện Kiều chỉ có 95 nghìn ký tự, quá ít cho 842 nghìn tham số. Trong 3.000 bước, nó trả lời $3000\times32\times128\approx12{,}3$ triệu câu hỏi, tức là mỗi ký tự được hỏi đi hỏi lại chừng 130 lần.
 
-Gom lại các mô hình đã thử trên cùng 300 câu này từ đầu chương:
+Gom lại các mô hình đã thử trên cùng 300 câu này từ chương VII tới giờ:
 
 ```chart
 type: bar
@@ -360,7 +360,7 @@ Không câu nào chép nguyên. 97% số tiếng là tiếng có thật trong tr
 
 Các mô hình lớn khác bản này ở ba chỗ: token là [mẩu từ](/vi/writing/tokenization-and-bpe/) thay vì ký tự, dữ liệu là hàng nghìn tỉ token, và tham số tính bằng tỉ. Vòng lặp train thì vẫn là đoán token tiếp theo.
 
-Train xong bước đó, mô hình chỉ biết viết tiếp. Đưa cho nó một câu hỏi thì có khi nó viết thêm ba câu hỏi nữa. Để nó chịu trả lời cần một giai đoạn sau, và đó là chuyện của chương VII.
+Train xong bước đó, mô hình chỉ biết viết tiếp. Đưa cho nó một câu hỏi thì có khi nó viết thêm ba câu hỏi nữa. Để nó chịu trả lời cần một giai đoạn sau, và đó là chuyện của chương XI.
 
 ## Giới hạn
 

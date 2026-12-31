@@ -1,5 +1,5 @@
 ---
-title: 'Transfer Learning on Satellite Images'
+title: 'Transfer Learning'
 description: 'ResNet-18 learned from everyday photos, yet with 5 images per class it labels 71% of satellite images correctly. With 100 per class and fine-tuning it gets 94.1%, against 84.7% from scratch.'
 slug: transfer-learning
 lang: en
@@ -9,8 +9,8 @@ updated: 2026-12-31
 tags: [deep-learning, computer-vision, remote-sensing]
 draft: false
 series: ml-den-agent
-chapter: 5
-order: 45
+chapter: 6
+order: 54
 translationOf: transfer-learning
 related:
   - convolutional-neural-networks
@@ -330,7 +330,7 @@ The images here were picked at random from one dataset, so training and test ima
 
 ResNet also only takes red, green, and blue, while Sentinel-2 records 13 spectral bands. The near-infrared band is very useful for looking at plants, and using it would mean changing the network's first layer.
 
-This chapter went from two units folding a plane to a network that can read satellite images. Images are numbers to begin with. Text isn't, so the next chapter starts with [cutting a sentence into pieces](/en/writing/tokenization-and-bpe/).
+Since chapter V, the series has gone from two units folding a plane to a network that can read satellite images. Images are numbers to begin with. Text isn't, so the next chapter starts with [cutting a sentence into pieces](/en/writing/tokenization-and-bpe/).
 
 ## Further reading
 

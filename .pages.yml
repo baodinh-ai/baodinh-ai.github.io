@@ -188,14 +188,14 @@ content:
         type: number
         options:
           min: 1
-          max: 8
+          max: 12
         description: Bắt buộc nếu có chọn series.
       - name: order
         label: Thứ tự trong series
         type: number
         options:
           min: 0
-        description: "Thứ tự trong chương: 0, 1, 2… — bắt buộc nếu có chọn series."
+        description: Thứ tự trong cả series, số nhỏ đọc trước. Được phép nhảy số để chừa chỗ cho bài sẽ viết. Bắt buộc nếu có chọn series.
       - name: related
         label: Bài liên quan
         type: reference
@@ -609,14 +609,14 @@ content:
         type: number
         options:
           min: 1
-          max: 8
+          max: 12
         description: Bắt buộc nếu có chọn series.
       - name: order
         label: Thứ tự trong series
         type: number
         options:
           min: 0
-        description: "Thứ tự trong chương: 0, 1, 2… — bắt buộc nếu có chọn series."
+        description: Thứ tự trong cả series, số nhỏ đọc trước. Được phép nhảy số để chừa chỗ cho bài sẽ viết. Bắt buộc nếu có chọn series.
       - name: related
         label: Bài liên quan
         type: reference

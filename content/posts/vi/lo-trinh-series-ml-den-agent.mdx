@@ -1,13 +1,13 @@
 ---
-title: 'Bài 0. Tự học AI thì bắt đầu từ đâu?'
-description: 'Học hết toán rồi mới đụng đến code hay cứ mở Python lên làm thử? Đây là thứ tự mình chọn cho series này.'
-englishTitle: 'Part 0. Where to Start with AI: The Plan for This Series'
+title: 'Bài 0. Từ ML cơ bản đến AI Agent'
+description: 'Học hết toán rồi mới đụng đến code hay cứ mở Python lên làm thử? Đây là thứ tự mình chọn, và những chương có thể đọc riêng.'
+englishTitle: 'Part 0. From Machine Learning to AI Agents'
 englishDescription: 'Math first, or open Python and try something? The order I chose for this series, from predicting house prices to building an agent that uses tools.'
 slug: lo-trinh-series-ml-den-agent
 lang: vi
 type: article
 date: 2026-09-07
-updated: 2026-12-27
+updated: 2026-12-31
 tags:
   - roadmap
   - ml
@@ -47,36 +47,49 @@ Phần toán nằm ở chương I, nhưng bạn không cần đọc hết chươ
 | Nếu biết cả diện tích và số phòng thì lưu dữ liệu thế nào? | [Vector](/vi/writing/vectors-and-dot-products/) và [ma trận](/vi/writing/matrices-and-matrix-multiplication/) |
 | Giá các căn trong bảng thường chênh bao nhiêu so với giá trung bình? | [Trung bình và độ lệch chuẩn](/vi/writing/descriptive-statistics/) |
 
-## Tám chương của series
+## Mười hai chương của series
 
-Từ đoán giá nhà đến tự làm một AI Agent nghe hơi xa nhau. Mình định đi theo thứ tự này.
+Từ đoán giá nhà đến tự làm một AI Agent nghe hơi xa nhau. Nhìn sơ đồ thì thấy không phải chương nào cũng cần cho chương sau.
 
-```mermaid caption="Thứ tự mình dự định viết. Ví dụ giá nhà sẽ quay lại ở nhiều chương."
+```mermaid caption="Mũi tên chỉ chương nên đọc trước. Muốn đi thẳng tới agent thì theo I, II, V, VII, VIII, XI, XII."
 graph TD
-  C1[I · Toán nền cho ML] --> C2[II · Học có giám sát]
-  C2 --> C3[III · Cây quyết định và ensemble]
-  C3 --> C4[IV · Học không giám sát]
-  C4 --> C5[V · Deep learning]
-  C5 --> C6[VI · Biểu diễn ngôn ngữ]
-  C6 --> C7[VII · LLM]
-  C7 --> C8[VIII · AI Agent]
+  C1[I · Toán cho Machine Learning] --> C2[II · Supervised Learning]
+  C2 --> C3[III · Decision Tree và Ensemble]
+  C2 --> C4[IV · Unsupervised Learning]
+  C2 --> C5[V · Huấn luyện mạng nơ-ron]
+  C5 --> C6[VI · CNN]
+  C5 --> C7[VII · Sequence Model]
+  C5 --> C10[X · Reinforcement Learning]
+  C7 --> C8[VIII · Transformer]
+  C6 --> C9[IX · Vision Transformer]
+  C8 --> C9
+  C8 --> C11[XI · Large Language Model]
+  C11 --> C12[XII · AI Agent]
 ```
 
-**I. Toán nền cho ML**. Diện tích và số phòng của một căn nhà ghép lại thành một vector. Đạo hàm cho biết đổi $a$ một chút thì sai số tăng hay giảm. Còn mấy bài xác suất sẽ giúp mình chọn cách phạt khi mô hình đoán sai.
+**I. Toán cho Machine Learning**. Diện tích và số phòng của một căn nhà ghép lại thành một vector. Đạo hàm cho biết đổi $a$ một chút thì sai số tăng hay giảm. Còn mấy bài xác suất sẽ giúp mình chọn cách phạt khi mô hình đoán sai.
 
-**II. Học có giám sát**. Mình sẽ thử đoán giá nhà rồi kiểm tra trên mấy căn chưa dùng lúc huấn luyện. Nếu đổi câu hỏi thành “Căn này có vượt ngân sách không?” thì đáp án chỉ còn có hoặc không. Đấy là một bài toán phân loại.
+**II. Supervised Learning**. Mình sẽ thử đoán giá nhà rồi kiểm tra trên mấy căn chưa dùng lúc huấn luyện. Nếu đổi câu hỏi thành “Căn này có vượt ngân sách không?” thì đáp án chỉ còn có hoặc không. Đấy là một bài toán phân loại.
 
-**III. Cây quyết định và ensemble**. Một cái cây có thể chia các căn nhà làm hai nhóm theo diện tích, nhưng cắt ở bao nhiêu mét vuông? Mình sẽ xem nó chọn chỗ cắt ra sao, rồi ghép nhiều cây lại thành random forest và thử boosting. Sau đó dùng SHAP để xem yếu tố nào kéo một dự đoán lên hay xuống.
+**III. Decision Tree và Ensemble**. Một cái cây có thể chia các căn nhà làm hai nhóm theo diện tích, nhưng cắt ở bao nhiêu mét vuông? Mình sẽ xem nó chọn chỗ cắt ra sao, rồi ghép nhiều cây lại thành random forest và thử boosting. Sau đó dùng SHAP để xem yếu tố nào kéo một dự đoán lên hay xuống.
 
-**IV. Học không giám sát**. Ở đây dữ liệu không có sẵn đáp án. Mình sẽ gom các màu gần nhau trong một tấm ảnh bằng K-means, rồi dùng PCA để vẽ các chữ số viết tay lên mặt phẳng. Cuối chương là một dự án dữ liệu bảng dùng lại những thứ đã học từ đầu.
+**IV. Unsupervised Learning và Time Series**. Ở đây dữ liệu không có sẵn đáp án. Mình sẽ gom các màu gần nhau trong một tấm ảnh bằng K-means, rồi dùng PCA để vẽ các chữ số viết tay lên mặt phẳng. Cuối chương là một dự án dữ liệu bảng dùng lại những thứ đã học từ đầu.
 
-**V. Deep learning**. Khi một mạng nơ-ron đoán sai, làm sao biết mỗi lớp cần chỉnh bao nhiêu? Mình sẽ tìm hiểu cách tính đó, gọi là lan truyền ngược (backpropagation), rồi thử dùng mạng tích chập (CNN) để phân loại ảnh.
+**V. Huấn luyện mạng nơ-ron**. Khi một mạng nơ-ron đoán sai, làm sao biết mỗi lớp cần chỉnh bao nhiêu? Backpropagation trả lời câu đó. Nhưng chồng mười lớp lên nhau thì mạng không học được nữa, và phần lớn chương này đi tìm lý do: bước đi, trọng số ban đầu, normalization, residual connection.
 
-**VI. Biểu diễn ngôn ngữ**. Chữ “đá” trong “nước đá” và “đá bóng” có nghĩa khác nhau. Mình sẽ thử biểu diễn từ bằng các dãy số (embedding), rồi xem cơ chế attention trong Transformer giúp mô hình xét thêm những từ xung quanh ra sao.
+**VI. Convolutional Neural Network**. Mạng ở chương V không biết hai điểm ảnh nào nằm cạnh nhau. Một bộ lọc nhỏ trượt khắp tấm ảnh sửa được chuyện đó. Cuối chương mình mượn một mạng đã học sẵn để nhìn ảnh vệ tinh.
 
-**VII. LLM**. Giả sử mình muốn một mô hình ngôn ngữ lớn (LLM) trả lời câu hỏi về blog này. Có cần huấn luyện thêm (fine-tuning) không? Hay mỗi lần hỏi, mình tìm đoạn liên quan trong blog rồi đưa cho nó đọc (RAG)?
+**VII. Sequence Model**. Chữ thì phải đổi thành số trước đã. Mình cắt câu thành token, đổi mỗi từ thành một vector (embedding), rồi cho RNN và LSTM đọc từng chữ một.
 
-**VIII. AI Agent**. Mình muốn thử giao cho nó một việc cụ thể, chẳng hạn “Chạy lại ví dụ giá nhà với 500 căn xem giá dự đoán thay đổi bao nhiêu”. Nó sẽ phải tìm đúng bài, lấy code ra, sửa số căn rồi chạy thử, và còn phải nhớ kết quả gốc để so. Mình có thể tự chạy lại để kiểm tra.
+**VIII. Transformer**. Chữ “đá” trong “nước đá” và “đá bóng” có nghĩa khác nhau. Attention cho mỗi chữ nhìn sang những chữ xung quanh. Từ đó mình lắp thành Transformer, rồi train một GPT nhỏ làm thơ lục bát.
+
+**IX. Vision Transformer**. Cắt tấm ảnh thành nhiều mảnh rồi đọc chúng như đọc một câu.
+
+**X. Reinforcement Learning**. Không có đáp án để chép, chỉ có phần thưởng sau mỗi việc làm. Chương này đi từ những bài toán vẽ được lên một cái bảng nhỏ tới PPO.
+
+**XI. Large Language Model**. Giả sử mình muốn một mô hình ngôn ngữ lớn (LLM) trả lời câu hỏi về blog này. Có cần huấn luyện thêm (fine-tuning) không? Hay mỗi lần hỏi, mình tìm đoạn liên quan trong blog rồi đưa cho nó đọc (RAG)?
+
+**XII. AI Agent**. Mình muốn thử giao cho nó một việc cụ thể, chẳng hạn “Chạy lại ví dụ giá nhà với 500 căn xem giá dự đoán thay đổi bao nhiêu”. Nó sẽ phải tìm đúng bài, lấy code ra, sửa số căn rồi chạy thử, và còn phải nhớ kết quả gốc để so. Mình có thể tự chạy lại để kiểm tra.
 
 ## Mỗi bài được viết thế nào?
 
@@ -86,7 +99,7 @@ Vì vậy, chỗ nào có thể chạy thử được mình sẽ để cả code
 
 ## Đọc tiếp
 
-Cả tám chương đã có trên blog. Bài tiếp theo nói về [vector và tích vô hướng](/vi/writing/vectors-and-dot-products/), phép tính mình sẽ dùng để tính giá một căn nhà.
+Chương IX và X mình chưa viết, mười chương còn lại đều đã có bài. Bài tiếp theo nói về [vector và tích vô hướng](/vi/writing/vectors-and-dot-products/), phép tính mình sẽ dùng để tính giá một căn nhà.
 
 Bạn có thể theo dõi bài mới qua [RSS](/vi/rss.xml) hoặc [X](https://x.com/baodinh_ai).
 

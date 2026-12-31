@@ -1,6 +1,6 @@
 ---
-title: 'Momentum and Adam from Scratch'
-description: 'Momentum and Adam in NumPy, 50 steps each in a narrow ravine, then five learning rates from 0.0001 to 1 on clothing images.'
+title: 'Momentum and Nesterov'
+description: 'In a narrow ravine, SGD bounces between the walls and never quite arrives. Momentum and Nesterov in NumPy, how much faster each one is, and a test on clothing images.'
 slug: momentum-and-adam
 lang: en
 type: guide
@@ -10,34 +10,36 @@ tags: [deep-learning, optimization, numpy]
 draft: false
 series: ml-den-agent
 chapter: 5
-order: 38
+order: 42
 translationOf: momentum-and-adam
 related:
-  - pytorch-training-loop
-  - implementing-gradient-descent-from-scratch
+  - adagrad-rmsprop-adam
   - stochastic-and-mini-batch-gradient-descent
+  - pytorch-training-loop
 visuals:
   - kind: image
     id: three-paths
     src: /images/posts/momentum-and-adam/three-paths.svg
     srcDark: /images/posts/momentum-and-adam/three-paths-dark.svg
-    alt: 'Three panels of the same loss, a long narrow ravine, starting at the upper left with the target in the middle. SGD bounces between the walls, then crawls and does not arrive. Momentum swings in waves, overshoots a little, and comes back. Adam follows a smooth curve, also overshooting before it returns.'
-    caption: 'Figure 1. Each dot is one step and the × is the bottom of the loss. All three take 50 steps.'
+    alt: 'Three panels of the same loss, a long narrow ravine, starting at the upper left with the target in the middle. SGD drops to the floor of the ravine right away, then crawls and does not arrive. Momentum swings from wall to wall, overshoots a little, and comes back. Nesterov covers the same distance with almost no swinging.'
+    caption: 'Figure 1. Each dot is one step and the × is the bottom of the loss. All three take 50 steps with a learning rate of 0.02.'
   - kind: image
     id: lr-sweep
     src: /images/posts/momentum-and-adam/lr-sweep.svg
     srcDark: /images/posts/momentum-and-adam/lr-sweep-dark.svg
-    alt: 'Accuracy by learning rate from 0.0001 to 1. SGD peaks at 72% at 0.1. Momentum peaks near 83% at 0.1. Adam is above 70% already at 0.0001, peaks near 84% at 0.01, then drops to 60% at 0.1.'
-    caption: 'Figure 2. Each point is one training run of two epochs on 20,000 images.'
+    alt: 'Validation accuracy by learning rate from 0.003 to 1. SGD climbs from 59% to 76% at 0.3, then falls to 32%. Momentum and Nesterov nearly coincide, rising from 73% to a peak of 83% at 0.1, with 71% and 75% left at 0.3 and only about 10% at 1.'
+    caption: 'Figure 2. Each point is the average of three runs of two epochs on 20,000 images, scored on the validation set.'
 ---
 
-Gradient descent has exactly one number to choose, the learning rate, and it applies to every weight equally. This post looks at where that single number isn't enough, and at two fixes that almost everyone who trains neural networks uses.
+Gradient descent has exactly one number to choose, the learning rate, and it applies to every weight equally. For some losses, every choice of that number is a bad one. This post looks at a loss like that, then gives gradient descent a little memory.
+
+It used to cover Adam as well. That part is now the [next post](/en/writing/adagrad-rmsprop-adam/), in more depth and together with AdaGrad and RMSProp.
 
 ## The ravine
 
 I take a simple loss with two weights that curves 40 times more along $w_2$ than along $w_1$. Drawn out, it looks like a long, narrow ravine.
 
-```python title="adam.py"
+```python title="momentum.py"
 import numpy as np
 
 def grad(w):  # loss = 0.5·(w₁² + 40·w₂²)
@@ -136,176 +138,120 @@ Here are the first three steps by hand along $w_1$, where the gradient is $w$ it
 
 The gradient keeps pointing the same way, so the velocity builds up and each step is longer than the last. If the gradient stayed at $g$ forever, the sum would be $g(1+\beta+\beta^2+\dots)$, which makes the velocity at most $1/(1-\beta) = 10$ times the gradient. Along $w_2$ the gradient often changes sign, so the steps partly cancel out. With the same rate of 0.02, SGD is still 3.3 away after 50 steps and momentum is 0.7 away.
 
-Exactly how much faster it is can be worked out, but it takes a quadratic equation and complex numbers. I put that [near the end](#how-much-faster-is-momentum), and you can read about Adam first.
+I work out exactly how much faster it is in a [later section](#how-much-faster-is-momentum).
 
-## Adam: a step size for each weight
+### Sum or average?
 
-At the starting point the gradient is $(-9,\ 60)$. The two numbers say which way to go, but their sizes only reflect how steep that spot is, and a single rate hardly suits both. **Adam** divides each gradient by its own usual size:
-
-$$
-\frac{-9}{\sqrt{(-9)^2}}=-1,\qquad \frac{60}{\sqrt{60^2}}=1 .
-$$
-
-Now both weights get steps of the same length. During training the gradient changes at every step, so Adam uses averages. For each weight it keeps two numbers:
-
-- $m$ is the average gradient and gives the direction, like the velocity in momentum.
-- $s$ is the average squared gradient and says how large the gradient usually is here.
-
-Both slowly forget the past. Each step keeps a share $\beta$ of the old value and mixes in $1-\beta$ of the new one. The step is $m$ divided by $\sqrt s$. The hats in the formula are a small correction for the first few steps, which I explain right after the code.
+Some places write momentum a little differently, with a factor of $1-\beta$ in front of the gradient:
 
 $$
-\begin{aligned}
-m_t&=\beta_1m_{t-1}+(1-\beta_1)\,g_t, & s_t&=\beta_2s_{t-1}+(1-\beta_2)\,g_t^2,\\
-\hat m_t&=\frac{m_t}{1-\beta_1^t}, & \hat s_t&=\frac{s_t}{1-\beta_2^t},\\
-w&\leftarrow w-\text{lr}\,\frac{\hat m_t}{\sqrt{\hat s_t}+\epsilon}. &&
-\end{aligned}
+m\leftarrow\beta m+(1-\beta)\,g .
 $$
 
-The tiny $\epsilon$ is only there to avoid dividing by 0.
+Unrolled, $m_t=(1-\beta)\,(g_t+\beta g_{t-1}+\beta^2g_{t-2}+\dots)$, so $m=(1-\beta)\,v$. The coefficients $(1-\beta)\beta^k$ add up to 1, which makes $m$ a weighted average of the gradients, with older ones counting less. It's called an **exponential moving average** (EMA).
+
+With $\beta=0.9$, the ten most recent gradients hold $1-0.9^{10}\approx65\%$ of the total weight, so people say it "remembers about ten steps". With $\beta=0.99$ it remembers about a hundred. Both versions follow the same path, as long as the learning rate of the second one is ten times larger:
 
 ```python
-def adam(w, lr, steps, b1=0.9, b2=0.999, eps=1e-8):
-    m, s, path = np.zeros(2), np.zeros(2), [w]
-    for t in range(1, steps + 1):
-        g = grad(w)
-        m = b1 * m + (1 - b1) * g         # average direction
-        s = b2 * s + (1 - b2) * g**2      # average size
-        m_, s_ = m / (1 - b1**t), s / (1 - b2**t)
-        w = w - lr * m_ / (np.sqrt(s_) + eps)
-        path.append(w)
-    return np.array(path)
+def momentum_ema(w, lr, steps, beta=0.9):
+    m = np.zeros(2)
+    for _ in range(steps):
+        m = beta * m + (1 - beta) * grad(w)
+        w = w - lr * m
+    return w
 
-d = adam(start, 0.5, 50)
-print(d[1] - d[0])
-print(d[-1].round(3))
+print(np.allclose(momentum_ema(start, 0.2, 50),
+                  momentum(start, 0.02, 50)[-1]))
 ```
 
 ```text
-[ 0.5 -0.5]
-[0.031 0.014]
+True
 ```
 
-The first step is 0.5 in both directions, equal to the learning rate (ignoring the tiny $\epsilon$), even though the gradients there are −9 and 60. With Adam, the learning rate sets the scale of the steps. Later steps can be shorter: when the gradient keeps changing sign, its values cancel out in $m$ but not in $s$.
+PyTorch uses the first version. When you copy a learning rate from a paper or another library, check which one they use. The EMA will come back several times: Adam keeps two of them, and [BatchNorm](/en/writing/batch-and-layer-normalization/) uses one to remember the average of its data.
 
-The two divisions by $1-\beta^t$ correct the beginning. Since $m$ and $s$ start at 0, they are far too low for the first few steps. How low can be worked out by unrolling the recursion:
+## Nesterov: look ahead, then turn
+
+Momentum has a flaw. It computes the gradient where it's standing and then lets the velocity carry it somewhere else. Take the first two steps along the steep direction $w_2$, where the gradient is $40w_2$, with a rate of 0.02.
+
+After the first step the velocity is $40\times1.5=60$, so $w_2$ goes from 1.5 to $1.5-0.02\times60=0.3$. In the second step the gradient at 0.3 is 12, which still says to keep going. The velocity becomes $0.9\times60+12=66$, and $w_2$ shoots down to $0.3-1.32=-1.02$, well past the goal.
+
+That overshoot could have been seen coming. Whatever the new gradient is, the old velocity $\beta v$ is certain to move $w$ by $\text{lr}\,\beta v$. **Nesterov** tries out that move first, computes the gradient where it would land, and only then decides:
 
 $$
-m_t=(1-\beta_1)\sum_{i=1}^{t}\beta_1^{t-i}g_i .
+v\leftarrow\beta v+\nabla L(w-\text{lr}\,\beta v),\qquad w\leftarrow w-\text{lr}\,v .
 $$
 
-If the gradient were always $g$, the geometric sum gives $m_t=(1-\beta_1^t)\,g$. Dividing by $1-\beta_1^t$ gives back exactly $g$, and the divisor approaches 1 as training goes on.
+Here is the second step again. The trial move is $0.02\times0.9\times60=1.08$, which takes $w_2$ to $-0.78$. The gradient there is $-31.2$, already pointing back. The new velocity is $54-31.2=22.8$, and $w_2=0.3-0.02\times22.8=-0.156$. It still overshoots, but by less than a sixth of what it did before.
 
-In the very first step, $\hat m_1=g$ and $\hat s_1=g^2$, so $w$ changes by $-\text{lr}\cdot g/|g|$. The length is the learning rate and the direction is opposite to $g$, like the $0.5$ and $-0.5$ above. Without the correction, $m_1=0.1g$ and $\sqrt{s_1}=\sqrt{0.001}\,|g|\approx0.032|g|$, and the first step would be about 3.2 times too long.
+```python
+def nesterov(w, lr, steps, beta=0.9):
+    v, path = np.zeros(2), [w]
+    for _ in range(steps):
+        v = beta * v + grad(w - lr * beta * v)
+        w = w - lr * v
+        path.append(w)
+    return np.array(path)
+
+for name, f in [("momentum", momentum),
+                ("Nesterov", nesterov)]:
+    d = f(start, 0.02, 50)
+    print(f"{name}: w2 in steps 1-3 {d[1:4, 1].round(3)}, "
+          f"after 50 {d[-1].round(3)}")
+```
+
+```text
+momentum: w2 in steps 1-3 [ 0.3   -1.02  -1.392], after 50 [-0.665 -0.072]
+Nesterov: w2 in steps 1-3 [ 0.3   -0.156 -0.113], after 50 [-0.418  0.   ]
+```
 
 <Visual id="three-paths" />
 
-Checked against PyTorch, both match:
+Along the steep direction, Nesterov stops swinging almost at once. Along the gentle one it's only slightly ahead of momentum.
+
+PyTorch has `nesterov=True`, but the formula in its source code looks quite different: compute $g$ right at $w$, update $v\leftarrow\beta v+g$, then take a step of $g+\beta v$. Nothing is tried out anywhere. The two are in fact the same. PyTorch stores the point that has already been tried out, $\hat w=w-\text{lr}\,\beta v$, in place of $w$. Let $v'$ be the new velocity, $v'=\beta v+g$. By definition, the next trial point is
+
+$$
+\hat w'=w'-\text{lr}\,\beta v'=w-\text{lr}\,v'-\text{lr}\,\beta v' .
+$$
+
+Put in $w=\hat w+\text{lr}\,\beta v$ and notice that $\beta v-v'=-g$:
+
+$$
+\hat w'=\hat w+\text{lr}\,(\beta v-v')-\text{lr}\,\beta v'=\hat w-\text{lr}\,(g+\beta v') .
+$$
+
+That's PyTorch's formula. The gradient is computed at the stored point itself, so there's no need to step out and come back.
 
 ```python
 import torch
 
-for name, mine, cls, k in [
-        ("momentum", momentum(start, 0.02, 50),
-         torch.optim.SGD, dict(lr=0.02, momentum=0.9)),
-        ("Adam", adam(start, 0.5, 50),
-         torch.optim.Adam, dict(lr=0.5))]:
+def torch_sgd(steps, **k):
     w = torch.tensor(start, requires_grad=True)
-    optimizer = cls([w], **k)
-    for _ in range(50):
+    optimizer = torch.optim.SGD([w], lr=0.02, momentum=0.9,
+                                **k)
+    for _ in range(steps):
         optimizer.zero_grad()
         (0.5 * (w[0] ** 2 + 40 * w[1] ** 2)).backward()
         optimizer.step()
-    print(name, np.allclose(w.detach().numpy(), mine[-1]))
+    return w.detach().numpy()
+
+d = nesterov(start, 0.02, 50)
+v = (d[-2] - d[-1]) / 0.02             # last velocity
+print(np.allclose(torch_sgd(50),
+                  momentum(start, 0.02, 50)[-1]))
+print(np.allclose(torch_sgd(50, nesterov=True),
+                  d[-1] - 0.02 * 0.9 * v))
 ```
 
 ```text
-momentum True
-Adam True
+True
+True
 ```
-
-## On clothing images
-
-Two weights are easy to look at, but I want to know whether this happens in a real network. It's the same 101,770-parameter network from the [previous post](/en/writing/pytorch-training-loop/), trained quickly on 20,000 images. The `run` function takes a type of optimizer and its settings. `torch.randperm(...).split(128)` shuffles and cuts batches, the same job as `DataLoader`. Cutting 20,000 images into batches of 128 makes $\lceil20{,}000/128\rceil=157$ steps per epoch. The `schedule` changes the rate during training. It's for the next section, and for now `final=1.0` means the rate stays the same.
-
-```python
-from torch import nn
-from torchvision.datasets import FashionMNIST
-
-train = FashionMNIST("data", train=True, download=True)
-test = FashionMNIST("data", train=False)
-X, y = (
-    train.data[:20000].float() / 255, train.targets[:20000])
-X_test, y_test = test.data.float() / 255, test.targets
-
-def run(cls, epochs=2, final=1.0, **k):
-    torch.manual_seed(0)
-    m = nn.Sequential(nn.Flatten(), nn.Linear(784, 128),
-                      nn.ReLU(), nn.Linear(128, 10))
-    optimizer = cls(m.parameters(), **k)
-    schedule = torch.optim.lr_scheduler.LinearLR(
-        optimizer, 1.0, final, total_iters=157 * epochs)
-    for _ in range(epochs):
-        for i in torch.randperm(len(y)).split(128):
-            loss = nn.functional.cross_entropy(m(X[i]), y[i])
-            optimizer.zero_grad()
-            loss.backward()
-            optimizer.step()
-            schedule.step()  # change lr on schedule
-    with torch.no_grad():
-        correct = m(X_test).argmax(1) == y_test
-    return correct.float().mean().item()
-```
-
-```python
-SGD, Adam = torch.optim.SGD, torch.optim.Adam
-RESULTS = {}
-for lr in [0.0001, 0.001, 0.01, 0.1, 1]:
-    a = run(SGD, lr=lr)
-    b = run(SGD, lr=lr, momentum=0.9)
-    c = run(Adam, lr=lr)
-    RESULTS[lr] = (a, b, c)
-    print(f"lr {lr:<6}: SGD {a:.1%}, momentum {b:.1%}, "
-          f"Adam {c:.1%}")
-```
-
-```text
-lr 0.0001: SGD 6.9%, momentum 36.4%, Adam 71.9%
-lr 0.001 : SGD 36.7%, momentum 65.0%, Adam 81.8%
-lr 0.01  : SGD 64.4%, momentum 80.0%, Adam 83.6%
-lr 0.1   : SGD 72.0%, momentum 82.8%, Adam 59.7%
-lr 1     : SGD 44.6%, momentum 10.0%, Adam 10.0%
-```
-
-<Visual id="lr-sweep" />
-
-With a well-chosen rate, momentum and Adam are nearly even, and both are about ten points ahead of plain SGD after two epochs. They differ where the choice is worse. At 0.001, Adam's default in PyTorch, Adam already has 81.8% while SGD has 36.7%. That's why Adam is often the first thing to try on a new network: it tolerates clumsier choices on the small side. On the large side it doesn't, and it breaks even sooner than SGD.
-
-## Lowering the learning rate over time
-
-Close to the bottom, long steps tend to jump back and forth around the target. The usual approach is to lower the rate toward 0 during training.
-
-```python
-setups = {"SGD": (SGD, dict(lr=0.1)),
-        "momentum": (SGD, dict(lr=0.03, momentum=0.9)),
-        "Adam": (Adam, dict(lr=0.003))}
-for name, (cls, k) in setups.items():
-    a = run(cls, 8, **k)
-    b = run(cls, 8, final=0.0, **k)
-    print(f"{name:8s}: constant lr {a:.1%}, "
-          f"decaying {b:.1%}")
-```
-
-```text
-SGD     : constant lr 78.5%, decaying 82.7%
-momentum: constant lr 85.4%, decaying 85.0%
-Adam    : constant lr 85.2%, decaying 86.2%
-```
-
-SGD gains the most, more than 4 points. For momentum and Adam the difference is within about one point, and I wouldn't conclude anything from that. In longer runs with bigger networks, lowering the rate usually matters more than it does here.
 
 ## How much faster is momentum?
 
-This part goes back to the ravine with two weights and has more math than the rest of the post.
+This part has more math than the rest of the post, and you can skip it and still follow what comes after.
 
 **Removing the velocity.** Along a direction with curvature $\lambda$, the gradient is $\lambda w_t$. The previous step gives $\text{lr}\cdot v_t=w_{t-1}-w_t$. Substituting that into the next step makes $v$ disappear:
 
@@ -414,13 +360,137 @@ momentum: 0.00002 away
 
 Nobody knows $\kappa$ for a real network, so people usually keep $\beta=0.9$ and search over the rate.
 
+## And how much faster is Nesterov?
+
+The same method works here. Write $a=\text{lr}\,\lambda$ for short. The gradient at the trial point is $\lambda(w_t-\text{lr}\,\beta v_t)$, and $\text{lr}\,v_t=w_{t-1}-w_t$ still holds, so
+
+$$
+\text{lr}\,v_{t+1}=\beta(w_{t-1}-w_t)+a\bigl(w_t-\beta(w_{t-1}-w_t)\bigr)=\beta(1-a)(w_{t-1}-w_t)+a\,w_t .
+$$
+
+Subtract this from $w_t$ and collect terms:
+
+$$
+w_{t+1}=(1-a)\bigl[(1+\beta)\,w_t-\beta\,w_{t-1}\bigr] .
+$$
+
+Trying $r^t$ gives $r^2-(1-a)(1+\beta)\,r+(1-a)\beta=0$. The product of the roots is now $(1-a)\beta$ instead of $\beta$. When the roots are complex, the envelope shrinks by $\sqrt{(1-a)\beta}$ per step:
+
+| Direction | $a$ | Momentum | Nesterov |
+| --- | --- | --- | --- |
+| $w_1$, gentle | 0.02 | 0.949 | 0.939 |
+| $w_2$, steep | 0.8 | 0.949 | 0.424 |
+
+Momentum brakes every direction equally. Nesterov brakes the steep one much harder, and that's the one that tends to swing.
+
+The price shows up at large learning rates. The sequence goes to 0 as long as both roots are smaller than 1 in size. As $a$ grows, the first thing to break is a root reaching $-1$. Put $r=-1$ into the two equations:
+
+- Momentum: $1+(1+\beta-a)+\beta=0$, so $a=2(1+\beta)=3.8$.
+- Nesterov: $1+(1-a)(1+\beta)+(1-a)\beta=0$, so $a=1+\frac1{1+2\beta}\approx1.36$.
+
+For plain SGD the limit is 2. With $\lambda=40$, that makes the largest usable rate 0.095 for momentum, 0.05 for SGD, and only 0.034 for Nesterov.
+
+```python
+for name, f, rates in [
+        ("momentum", momentum, [0.094, 0.096]),
+        ("Nesterov", nesterov, [0.033, 0.035])]:
+    for lr in rates:
+        far = abs(f(start, lr, 500)[-1, 1])
+        print(f"{name}, lr {lr}: |w2| after 500 = {far:.1e}")
+```
+
+```text
+momentum, lr 0.094: |w2| after 500 = 4.6e-11
+momentum, lr 0.096: |w2| after 500 = 2.5e+35
+Nesterov, lr 0.033: |w2| after 500 = 9.2e-19
+Nesterov, lr 0.035: |w2| after 500 = 4.4e+18
+```
+
+Looking one step ahead only helps when the step is short. If it's too long, the point ahead is already on the far side of the ravine, the gradient there is larger than the one here, and every correction is an overcorrection.
+
+## On clothing images
+
+Two weights are easy to look at, but I want to know whether this happens in a real network. It's the same 101,770-parameter network from the [previous post](/en/writing/pytorch-training-loop/), trained quickly for two epochs on 20,000 images. Each method needs its own learning rate, so I try six for all three. I pick the rate on 10,000 validation images and keep the test set for the end.
+
+```python
+from torch import nn
+from torchvision.datasets import FashionMNIST
+
+train = FashionMNIST("data", train=True, download=True)
+test = FashionMNIST("data", train=False)
+X, y = (
+    train.data[:20000].float() / 255, train.targets[:20000])
+X_val = train.data[50000:].float() / 255
+y_val = train.targets[50000:]
+
+def run(seed, **k):
+    torch.manual_seed(seed)
+    m = nn.Sequential(nn.Flatten(), nn.Linear(784, 128),
+                      nn.ReLU(), nn.Linear(128, 10))
+    optimizer = torch.optim.SGD(m.parameters(), **k)
+    for _ in range(2):
+        for i in torch.randperm(len(y)).split(128):
+            loss = nn.functional.cross_entropy(m(X[i]), y[i])
+            optimizer.zero_grad()
+            loss.backward()
+            optimizer.step()
+    return m
+
+def accuracy(m, X, y):
+    with torch.no_grad():
+        return (m(X).argmax(1) == y).float().mean().item()
+
+SETUPS = {"SGD": {}, "momentum": dict(momentum=0.9),
+          "Nesterov": dict(momentum=0.9, nesterov=True)}
+RESULTS = {}
+for lr in [0.003, 0.01, 0.03, 0.1, 0.3, 1]:
+    for name, k in SETUPS.items():
+        RESULTS[name, lr] = np.mean([
+            accuracy(run(h, lr=lr, **k), X_val, y_val)
+            for h in range(3)])
+    print(f"lr {lr:<5}: " + ", ".join(
+        f"{name} {RESULTS[name, lr]:.1%}" for name in SETUPS))
+```
+
+```text
+lr 0.003: SGD 59.2%, momentum 73.4%, Nesterov 73.5%
+lr 0.01 : SGD 66.4%, momentum 80.8%, Nesterov 80.8%
+lr 0.03 : SGD 73.0%, momentum 82.5%, Nesterov 82.6%
+lr 0.1  : SGD 75.8%, momentum 83.2%, Nesterov 83.4%
+lr 0.3  : SGD 76.5%, momentum 71.4%, Nesterov 74.9%
+lr 1    : SGD 31.8%, momentum 12.7%, Nesterov 10.0%
+```
+
+<Visual id="lr-sweep" />
+
+```python
+X_test, y_test = test.data.float() / 255, test.targets
+for name, k in SETUPS.items():
+    lr = max([l for n, l in RESULTS if n == name],
+             key=lambda l: RESULTS[name, l])
+    d = [accuracy(run(h, lr=lr, **k), X_test, y_test)
+         for h in range(3)]
+    print(f"{name:8s}: lr {lr}, test {np.mean(d):.1%} "
+          f"(from {min(d):.1%} to {max(d):.1%})")
+```
+
+```text
+SGD     : lr 0.3, test 76.2% (from 73.4% to 81.3%)
+momentum: lr 0.1, test 82.6% (from 81.9% to 82.9%)
+Nesterov: lr 0.1, test 82.6% (from 81.4% to 84.2%)
+```
+
+With momentum, the network is about six points ahead of plain SGD after two epochs. Even at its best rate, three runs of SGD end up to eight points apart, depending on which wall of the ravine it's standing on when training stops.
+
+Nesterov and momentum I can't tell apart. On the validation set they only separate from a rate of 0.3 up, where both are already broken. Turning on `nesterov=True` costs nothing, but don't expect it to rescue a badly chosen learning rate.
+
 ## Limits
 
-I measured after a few epochs, which means I measured who is fast at the start. There are problems, especially with images, where SGD with momentum trained for long enough ends up better on the test set than Adam. If there's time, try both, and always try a few learning rates before comparing.
+The analysis above is for a quadratic loss with exact gradients. In a real network the gradient comes from one batch at a time and is noisy, and most of Nesterov's advantage on paper disappears there, as the last table shows.
 
-Some problems don't go away with another optimizer. The [next post](/en/writing/vanishing-gradients-and-initialization/) stacks ten layers on top of each other, and by the time the gradient reaches the first one, it's hundreds of thousands of times smaller.
+Momentum also doesn't touch the fact that all weights share one learning rate. Some weights get a gradient only once per epoch, and they need much longer steps. The [next post](/en/writing/adagrad-rmsprop-adam/) gives each weight a step size of its own.
 
 ## Further reading
 
 - [Why Momentum Really Works](https://distill.pub/2017/momentum/) by Gabriel Goh, with interactive figures and a full analysis on a quadratic like the one at the start of this post.
-- [The Adam paper](https://arxiv.org/abs/1412.6980) by Kingma and Ba (2014).
+- [On the importance of initialization and momentum in deep learning](https://proceedings.mlr.press/v28/sutskever13.html) by Sutskever and coauthors (2013), where the velocity form of Nesterov used here comes from.

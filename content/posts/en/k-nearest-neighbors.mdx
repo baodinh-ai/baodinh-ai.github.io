@@ -1,5 +1,5 @@
 ---
-title: 'k-Nearest Neighbors: A Model That Does Not Train'
+title: 'K-Nearest Neighbors'
 description: 'Pricing a California block by averaging its 10 nearest neighbors, from latitude and longitude alone: R² 0.806, better than linear regression on all 8 columns. Two junk columns bring it to 0.322.'
 slug: k-nearest-neighbors
 lang: en
@@ -10,7 +10,7 @@ tags: [ml, algorithms, python]
 draft: false
 series: ml-den-agent
 chapter: 2
-order: 21
+order: 22
 translationOf: k-nearest-neighbors
 related:
   - cross-validation-and-regression-metrics
@@ -285,7 +285,7 @@ With no training at all, it's on par with softmax regression (98.0%), even with 
 
 kNN is free to train and expensive to query, because every prediction has to be compared with the whole dataset: $n$ points with $d$ subtractions each, so on the order of $nd$ operations for one question. scikit-learn uses tree structures to skip many of those comparisons, which only helps in low dimensions. It can't extrapolate either: a prediction always lies between values it has already seen.
 
-The idea is still in heavy use, though. To find documents for a language model, people turn each passage into a vector and look up the few vectors closest to the question, which is kNN on a different kind of coordinates. Chapter VII comes back to this.
+The idea is still in heavy use, though. To find documents for a language model, people turn each passage into a vector and look up the few vectors closest to the question, which is kNN on a different kind of coordinates. Chapter XI comes back to this.
 
 The second side note hardly trains either. It only counts words, and it filters spam quite well.
 

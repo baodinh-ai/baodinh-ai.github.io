@@ -1,7 +1,7 @@
 ---
-title: 'Tìm kiếm theo nghĩa trên chính blog này'
+title: 'Semantic Search'
 description: 'Hỏi “máy đọc tới cuối câu thì quên mất đầu câu” và tìm ra bài RNN. So với tìm theo từ khóa trên 20 câu hỏi, gộp cả hai cách mới tốt nhất: đúng 18 câu trong năm kết quả đầu.'
-englishTitle: 'Semantic Search Over This Blog'
+englishTitle: 'Semantic Search'
 englishDescription: 'Sentence embeddings over 1,075 paragraphs from this blog, compared with keyword search on 20 questions. They find the right post in the top three 13 times, against 8 for keywords.'
 slug: semantic-search
 lang: vi
@@ -14,8 +14,8 @@ tags:
   - evaluation
 draft: false
 series: ml-den-agent
-chapter: 6
-order: 54
+chapter: 11
+order: 93
 related:
   - bert-and-contextual-embeddings
   - vectors-and-dot-products
@@ -314,7 +314,7 @@ tim("Attention là gì?", k=1)
 
 Blog này không có bài nào về phở, nhưng điểm vẫn được 0,821, không thấp hơn câu hỏi thật bao nhiêu. Điểm của mô hình này dồn hết vào một khoảng hẹp, nên khó đặt ra một ngưỡng để nó biết nói "không có".
 
-Và nó chỉ đưa đúng đoạn văn, còn đọc rồi rút ra câu trả lời vẫn là việc của mình. Đưa các đoạn tìm được cho một mô hình ngôn ngữ đọc rồi trả lời thì gọi là RAG. Chương VII sẽ làm việc đó, sau khi xem một LLM được train thế nào.
+Và nó chỉ đưa đúng đoạn văn, còn đọc rồi rút ra câu trả lời vẫn là việc của mình. Đưa các đoạn tìm được cho một mô hình ngôn ngữ đọc rồi trả lời thì gọi là RAG. [Bài sau](/vi/writing/retrieval-augmented-generation/) làm việc đó.
 
 ## Đọc thêm
 

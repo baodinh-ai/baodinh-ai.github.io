@@ -1,11 +1,11 @@
 ---
-title: 'Where to Start with AI'
+title: 'From Machine Learning to AI Agents'
 description: 'How I plan to get from predicting the price of a 75 m² house in Python to building an agent that can rerun the same experiment.'
 slug: where-to-start-with-ai
 lang: en
 type: article
 date: 2026-09-07
-updated: 2026-12-27
+updated: 2026-12-31
 tags: [roadmap, ml, ai-agent]
 draft: false
 series: ml-den-agent
@@ -26,34 +26,47 @@ I'm writing for people who can already write a little code and are curious about
 
 Chapter I covers the math. You can also keep the [series index](/en/series/ml-den-agent/) open and look things up as you need them. For instance, if you're comfortable fitting a line and want to change the code to take the number of rooms into account, start with the post on matrices. If you're wondering which way to adjust the slope when the predictions are off, see the one on gradients.
 
-## Eight chapters
+## Twelve chapters
 
-```mermaid caption="The order I plan to write in. The house price example comes back in several chapters."
+```mermaid caption="Arrows point from a chapter to the ones that build on it. The straight road to agents is I, II, V, VII, VIII, XI, XII."
 graph TD
-  A[I · Mathematics for machine learning] --> B[II · Supervised learning]
-  B --> C[III · Decision trees and ensembles]
-  C --> D[IV · Unsupervised learning]
-  D --> E[V · Deep learning]
-  E --> F[VI · Representing language]
-  F --> G[VII · Large language models]
-  G --> H[VIII · AI Agents]
+  C1[I · Mathematics for Machine Learning] --> C2[II · Supervised Learning]
+  C2 --> C3[III · Decision Trees and Ensembles]
+  C2 --> C4[IV · Unsupervised Learning]
+  C2 --> C5[V · Training Neural Networks]
+  C5 --> C6[VI · CNNs]
+  C5 --> C7[VII · Sequence Models]
+  C5 --> C10[X · Reinforcement Learning]
+  C7 --> C8[VIII · Transformers]
+  C6 --> C9[IX · Vision Transformers]
+  C8 --> C9
+  C8 --> C11[XI · Large Language Models]
+  C11 --> C12[XII · AI Agents]
 ```
 
-**I. Mathematics for machine learning.** A row of house data gives us a vector. We'll use derivatives to measure how a change in the slope affects prediction errors. The probability posts show how to decide how much to penalize a wrong prediction.
+**I. Mathematics for Machine Learning.** A row of house data gives us a vector. We'll use derivatives to measure how a change in the slope affects prediction errors. The probability posts show how to decide how much to penalize a wrong prediction.
 
-**II. Supervised learning.** We'll fit a line to the house prices and check it on houses we set aside. Predicting a price is regression. Change the question to “Is this house over budget?” and we have a classification problem. We'll use logistic regression to estimate the probability that the house is over budget.
+**II. Supervised Learning.** We'll fit a line to the house prices and check it on houses we set aside. Predicting a price is regression. Change the question to “Is this house over budget?” and we have a classification problem. We'll use logistic regression to estimate the probability that the house is over budget.
 
-**III. Decision trees and ensembles.** A tree can split the houses into two groups at a given floor area. We'll see how it picks that cutoff, then combine trees in a random forest and try boosting. I'll use SHAP to look at what contributed to one prediction.
+**III. Decision Trees and Ensembles.** A tree can split the houses into two groups at a given floor area. We'll see how it picks that cutoff, then combine trees in a random forest and try boosting. I'll use SHAP to look at what contributed to one prediction.
 
-**IV. Unsupervised learning.** We'll group similar colors in a photo with K-means and use principal component analysis (PCA) to plot handwritten digits on a plane. We can do both without labeling the groups in advance. A project on tabular data will bring the first few chapters together.
+**IV. Unsupervised Learning and Time Series.** We'll group similar colors in a photo with K-means and use principal component analysis (PCA) to plot handwritten digits on a plane. We can do both without labeling the groups in advance. A project on tabular data will bring the first few chapters together.
 
-**V. Deep learning.** Adding a hidden layer to the classifier from chapter II gives us a neural network. We'll work out how backpropagation calculates the effect of each hidden weight on the prediction error. Then we'll try a convolutional network on images.
+**V. Training Neural Networks.** Adding a hidden layer to the classifier from chapter II gives us a neural network. Backpropagation tells each weight which way to move. Stack ten layers, though, and the network stops learning. Most of the chapter is about why: the size of each step, the starting weights, normalization, and residual connections.
 
-**VI. Representing language.** In Vietnamese, *đá* means ice in *nước đá* and kick in *đá bóng*. I'll start by representing words as vectors called embeddings, then look at how attention in a Transformer lets nearby words affect the representation of *đá*.
+**VI. Convolutional Neural Networks.** The network from chapter V has no idea which pixels are next to each other. A small filter that slides over the image fixes that. At the end I borrow a pretrained network to read satellite photos.
 
-**VII. Large language models.** I'd like to ask a language model questions about this blog. One option is to train it further, or fine-tune it. Another is to find relevant paragraphs each time I ask a question and include them in the prompt. That's retrieval-augmented generation (RAG).
+**VII. Sequence Models.** Text has to become numbers first. We'll cut sentences into tokens, turn words into vectors called embeddings, and have an RNN and an LSTM read one character at a time.
 
-**VIII. AI Agents.** One task I'd like to give an agent is “Rerun the house price example with 500 houses and tell me how much the prediction changed.” The agent needs to find the code, plan the edits and use a tool to run it. It also needs to remember the original result. I can check the answer by running the code myself.
+**VIII. Transformers.** In Vietnamese, *đá* means ice in *nước đá* and kick in *đá bóng*. Attention lets nearby words change how *đá* is represented. From there we'll build a Transformer and train a tiny GPT on verse.
+
+**IX. Vision Transformers.** Cut an image into patches and read them the way you'd read a sentence.
+
+**X. Reinforcement Learning.** There are no answers to copy, only a reward after each action. The chapter goes from problems small enough to fit in a table to PPO.
+
+**XI. Large Language Models.** I'd like to ask a language model questions about this blog. One option is to train it further, or fine-tune it. Another is to find relevant paragraphs each time I ask a question and include them in the prompt. That's retrieval-augmented generation (RAG).
+
+**XII. AI Agents.** One task I'd like to give an agent is “Rerun the house price example with 500 houses and tell me how much the prediction changed.” The agent needs to find the code, plan the edits and use a tool to run it. It also needs to remember the original result. I can check the answer by running the code myself.
 
 ## Reading the code first
 
@@ -61,7 +74,7 @@ I usually read the code first, especially when a page has a lot of math. I recog
 
 Whenever I can run an example, I'll include the code and the output I got. Feel free to scroll past a formula, run the example and come back to it. At the end I'll say what I haven't tried.
 
-All eight chapters are on the blog now. Anything I write after them will show up in [RSS](/en/rss.xml) and on [X](https://x.com/baodinh_ai).
+Chapters IX and X aren't written yet. The other ten all have posts. New ones will show up in [RSS](/en/rss.xml) and on [X](https://x.com/baodinh_ai).
 
 ## Limits
 

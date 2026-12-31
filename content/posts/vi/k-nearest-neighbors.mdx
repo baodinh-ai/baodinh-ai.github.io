@@ -1,7 +1,7 @@
 ---
-title: 'k-nearest neighbors: mô hình không cần huấn luyện'
+title: 'K-Nearest Neighbors'
 description: 'Đoán giá một khu ở California bằng trung bình 10 khu gần nhất, chỉ dùng vĩ độ và kinh độ: R² 0,806, hơn hồi quy tuyến tính với đủ 8 cột. Thêm hai cột rác thì còn 0,322.'
-englishTitle: 'k-Nearest Neighbors: A Model That Does Not Train'
+englishTitle: 'K-Nearest Neighbors'
 englishDescription: 'Pricing a California block by averaging its 10 nearest neighbors, from latitude and longitude alone: R² 0.806, better than linear regression on all 8 columns. Two junk columns bring it to 0.322.'
 slug: k-nearest-neighbors
 lang: vi
@@ -15,7 +15,7 @@ tags:
 draft: false
 series: ml-den-agent
 chapter: 2
-order: 21
+order: 22
 related:
   - cross-validation-and-regression-metrics
   - overfitting-train-validation-test
@@ -289,7 +289,7 @@ Không train gì mà ngang ngửa softmax regression (98,0%), dù ở đây có 
 
 kNN không tốn công train nhưng tốn công trả lời, vì mỗi lần đoán phải so với cả kho dữ liệu: $n$ điểm, mỗi điểm $d$ phép trừ, tổng cộng cỡ $nd$ phép tính cho một câu hỏi. scikit-learn dùng cấu trúc cây để bỏ bớt phép so, và cách này chỉ hiệu quả khi ít chiều. Nó cũng không ngoại suy được: giá đoán luôn nằm giữa những giá đã thấy.
 
-Dù vậy ý tưởng này còn dùng rất nhiều. Khi tìm tài liệu cho một mô hình ngôn ngữ, người ta biến mỗi đoạn văn thành một vector rồi tìm vài vector gần câu hỏi nhất, tức là kNN trên một kiểu tọa độ khác. Chương VII sẽ quay lại chuyện đó.
+Dù vậy ý tưởng này còn dùng rất nhiều. Khi tìm tài liệu cho một mô hình ngôn ngữ, người ta biến mỗi đoạn văn thành một vector rồi tìm vài vector gần câu hỏi nhất, tức là kNN trên một kiểu tọa độ khác. Chương XI sẽ quay lại chuyện đó.
 
 Bài phụ thứ hai cũng gần như không train, chỉ đếm từ, và nó lọc tin rác khá tốt.
 

@@ -1,7 +1,7 @@
 ---
-title: 'LightGBM và CatBoost: cây nhanh hơn trên dữ liệu lớn'
+title: 'LightGBM và CatBoost'
 description: 'Thử 254 chỗ cắt thay vì 999.999 mà gain chỉ kém 0,2%. Tự viết histogram, xem cây mọc theo lá, một cột mã số vô nghĩa đạt AUC 0,860, rồi so ba thư viện trên cùng dữ liệu.'
-englishTitle: 'LightGBM and CatBoost: Faster Trees on Large Data'
+englishTitle: 'LightGBM and CatBoost'
 englishDescription: 'Trying 254 cuts instead of 999,999 loses only 0.2% of the gain. Histograms by hand, trees that grow leaf by leaf, a meaningless code column with an AUC of 0.860, and three libraries compared.'
 slug: lightgbm-and-catboost
 lang: vi
@@ -15,7 +15,7 @@ tags:
 draft: false
 series: ml-den-agent
 chapter: 3
-order: 29
+order: 30
 related:
   - xgboost
   - gradient-boosting
@@ -342,7 +342,7 @@ Thời gian ở trên đo trên một máy, bốn luồng, dữ liệu chưa t�
 
 Chia thùng thì mất chi tiết. Nếu ranh giới quan trọng nằm lọt trong một thùng, ví dụ một mức thuế áp dụng từ đúng một con số, phải tăng `max_bin` hoặc tự thêm cột cho mốc đó.
 
-Giờ mình có một mô hình tốt gồm vài trăm cây, và không ai đọc nổi. Bài cuối chương hỏi nó một câu cụ thể: với người này, vì sao lại đoán như vậy?
+Giờ mình có một mô hình tốt gồm vài trăm cây, và không ai đọc nổi. [Bài sau](/vi/writing/shap/) hỏi nó một câu cụ thể: với người này, vì sao lại đoán như vậy?
 
 ## Đọc thêm
 

@@ -10,7 +10,7 @@ tags: [deep-learning, statistics]
 draft: false
 series: ml-den-agent
 chapter: 5
-order: 40
+order: 46
 translationOf: batch-and-layer-normalization
 related:
   - vanishing-gradients-and-initialization
@@ -225,7 +225,7 @@ At 0.2 the plain network has broken down completely, while the one with BatchNor
 
 ## Don't forget eval()
 
-During training, the result for one image depends on the other images in the batch, because they all contribute to the mean. In actual use that can't work, since there may be only one image. So BatchNorm keeps a running average on the side, and `m.eval()` tells it to switch to that. At every step $\bar\mu\leftarrow0.9\,\bar\mu+0.1\,\mu$, the same kind of fading average as in [Adam](/en/writing/momentum-and-adam/).
+During training, the result for one image depends on the other images in the batch, because they all contribute to the mean. In actual use that can't work, since there may be only one image. So BatchNorm keeps a running average on the side, and `m.eval()` tells it to switch to that. At every step $\bar\mu\leftarrow0.9\,\bar\mu+0.1\,\mu$, the same kind of [fading average](/en/writing/momentum-and-adam/#sum-or-average) as in Adam.
 
 Three commands often appear together and are easy to mix up:
 
@@ -293,7 +293,7 @@ True
 network with LayerNorm: 82.0%
 ```
 
-The second `True` is the important difference. An image gives the same result alone or together with 63 others, so LayerNorm behaves the same in training and in use, at any batch size. In this example it's slightly behind BatchNorm, but for text, where every sentence has a different length, it's much more convenient. The Transformer in the next chapter uses LayerNorm.
+The second `True` is the important difference. An image gives the same result alone or together with 63 others, so LayerNorm behaves the same in training and in use, at any batch size. In this example it's slightly behind BatchNorm, but for text, where every sentence has a different length, it's much more convenient. The Transformer in chapter VIII uses LayerNorm.
 
 ## Two calculations for later
 
@@ -384,7 +384,7 @@ The larger $\eta$ is, the faster $w$ grows, and longer vectors have smaller grad
 
 Why BatchNorm helps as much as it does is still debated. The original paper argued that it keeps the input of each layer stable, while later studies suggest that most of the effect comes from a smoother loss. In practice, the thing to watch is very small batches, because the mean of a few images is noisy.
 
-The network is now much easier to train. But training well on 20,000 images doesn't mean predicting well on new ones, especially with only a thousand images to learn from. That's the subject of the [next post](/en/writing/dropout-and-weight-decay/).
+Ten layers now train without trouble. At forty layers normalization alone isn't enough, and the [next post](/en/writing/residual-connections/) fixes that with a single plus sign.
 
 ## Further reading
 

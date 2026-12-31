@@ -331,7 +331,7 @@ function postFields(lang: Lang): Field[] {
       name: 'chapter',
       label: 'Chương (khi thuộc series)',
       type: 'number',
-      options: { min: 1, max: 8 },
+      options: { min: 1, max: 12 },
       description: 'Bắt buộc nếu có chọn series.',
     },
     {
@@ -339,7 +339,7 @@ function postFields(lang: Lang): Field[] {
       label: 'Thứ tự trong series',
       type: 'number',
       options: { min: 0 },
-      description: 'Thứ tự trong chương: 0, 1, 2… — bắt buộc nếu có chọn series.',
+      description: 'Thứ tự trong cả series, số nhỏ đọc trước. Được phép nhảy số để chừa chỗ cho bài sẽ viết. Bắt buộc nếu có chọn series.',
     },
     relatedField(`posts-${lang}`),
   ]
