@@ -70,6 +70,8 @@ def bang_loi(viec, seed=0, ghi=None):   # kế hoạch bằng lời
 
 Cách thứ ba bỏ hẳn vòng lặp. Mô hình viết một chương trình làm từ đầu tới cuối, trong đó gọi thẳng được `tim_bai` và `doc_code`, rồi mình chạy nó một lần. Kế hoạch lúc này là code.
 
+Cách này nhìn giống bản "một công cụ" ở [bài trước](/vi/writing/designing-tools/), nhưng ở đó mô hình chạy một đoạn, đọc kết quả rồi mới viết đoạn tiếp theo. Ở đây nó phải viết xong cả chương trình khi chưa nhìn thấy gì. Hàm dưới đây đi bốn bước: xin một chương trình, tách code ra khỏi câu trả lời, chạy, rồi đưa những gì in ra cho mô hình viết dòng đáp án. `exec` trong lời dặn là hàm của Python để chạy một chuỗi như chạy code.
+
 ```python title="ke_hoach.py"
 def tach_code(tra):            # khối ```python cuối cùng
     khoi = re.findall(r"```(?:python)?\n(.*?)```",
@@ -98,7 +100,7 @@ def bang_code(viec, seed=0, ghi=None):  # kế hoạch là code
     return tin
 ```
 
-Cách thứ tư không có kế hoạch nào. Khi agent trả lời xong, một đoạn code dùng lại hàm `khong_nguon` của bài đánh giá để xem mọi con số có xuất hiện trong kết quả công cụ không. Thiếu số nào thì trả lại bảo làm tiếp, tối đa hai lần.
+Cách thứ tư không có kế hoạch nào. Khi agent trả lời xong, một đoạn code dùng lại hàm `khong_nguon` của bài đánh giá để xem mọi con số có xuất hiện trong kết quả công cụ không. Thiếu số nào thì trả lại bảo làm tiếp, tối đa hai lần. Trong `co_kiem`, ba nhánh `if` ứng với ba kiểu bị trả lại: chưa có dòng đáp án, có số không rõ nguồn, và chưa dùng công cụ nào.
 
 ```python title="ke_hoach.py"
 def co_kiem(viec, seed=0, ghi=None):    # code kiểm tra đáp án
@@ -127,6 +129,16 @@ def co_kiem(viec, seed=0, ghi=None):    # code kiểm tra đáp án
 ```
 
 Cuối cùng là mốc để so: [chuỗi bước cố định](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/vi/ke_hoach.py) do chính mình viết. Code tìm bài, mô hình chọn một bài, code lấy bài đó ra, mô hình viết chương trình, code chạy, mô hình trả lời. Mô hình không được tự quyết bước nào kế tiếp.
+
+| Cách | Ai quyết bước tiếp theo | Xem kết quả rồi đổi hướng được không |
+| --- | --- | --- |
+| từng bước | mô hình | được |
+| kế hoạch bằng lời | mô hình | được |
+| kế hoạch là code | chương trình viết từ trước | không |
+| có code kiểm tra | mô hình, và code trả bài lại | được |
+| bước cố định | mình | không |
+
+Các cách không ngang nhau hoàn toàn. Cách có code kiểm tra được thêm tối đa sáu bước mỗi lần bị trả lại, còn cách viết kế hoạch bằng code thì không có lời dặn chung `DAN` ở đầu.
 
 ## Kết quả
 
@@ -165,7 +177,7 @@ có code kiểm tra   31/36  31   5.6   1315  331333313332
 bước cố định       15/36  15   3.3   1940  220132201200
 ```
 
-Ở cột cuối, mỗi chữ số là một việc, từ việc 1 tới việc 12, và cho biết việc đó đúng mấy trên ba lượt.
+Ở cột cuối, mỗi chữ số là một việc, từ việc 1 tới việc 12, và cho biết việc đó đúng mấy trên ba lượt. Dòng đầu, `330…`, là việc 1 và 2 đúng cả ba lượt, việc 3 không đúng lượt nào. Cột "nguồn" đếm những lượt vừa đúng vừa có đủ nguồn cho mọi con số.
 
 Lập kế hoạch bằng lời không làm agent đúng hơn, chỉ làm nó viết thêm khoảng 30% token. Kết quả này giống với [một nghiên cứu hồi tháng Tám](https://arxiv.org/abs/2608.11386): nhóm này đưa cho agent một công cụ để ghi nháp suy nghĩ và thấy cách nó làm việc không đổi mấy. Họ thử với mô hình lớn đi sửa lỗi phần mềm, còn ở đây là mô hình 4B với việc nhỏ.
 
@@ -207,6 +219,8 @@ gọi chay_python …
 
 Hai số vốn đã đúng, giờ thêm nguồn. Lần thứ ba thì bắt được một con số bịa ở việc 8, nhưng agent chạy lại và ra một số sai khác.
 
+Đoạn kiểm tra này có một kẽ hở. `khong_nguon` coi cả tin của người dùng là nguồn, mà câu nhắc cũng là tin của người dùng và có chép lại các số bị nghi. Agent chỉ cần lặp lại y nguyên là lọt. Cả ba lượt ở đây nó đều chạy code thật, nên bỏ câu nhắc ra rồi đếm lại thì bảng vẫn thế, nhưng nếu dùng lâu dài thì phải bịt chỗ này.
+
 Nó ít việc như vậy là vì câu sai của agent hiếm khi bịa. Trong bảy lượt hỏng của vòng lặp cũ, bốn lượt không có câu trả lời, ba lượt còn lại có câu trả lời sai mà số nào cũng do công cụ in ra. Đọc nhầm dòng hay chạy nhầm thứ thì phép kiểm này đều cho qua. Ở cách viết kế hoạch bằng code, 17 câu trả lời sai cũng qua hết, vì chính chương trình bịa đã in ra những con số đó.
 
 ## Chuỗi bước do mình viết còn tệ hơn
@@ -215,13 +229,15 @@ Mình tưởng cách cuối sẽ thắng, vì mười hai việc này đều đi
 
 Chọn đúng bài thì nó làm đúng 15 trên 19 lượt. Chọn sai thì không cứu được lượt nào, vì sau bước đó code của mình không cho nó quay lại tìm tiếp. Trong vòng lặp, đọc nhầm bài chỉ mất thêm một bước.
 
-Phép nhân cho thấy vì sao. Khi không có đường quay lại, một việc chỉ xong nếu bước nào cũng đúng:
+Phép nhân cho thấy vì sao. Bỏ ba lượt hỏi về GAN, vì ở đó không có bài đúng để chọn, thì còn 33 lượt. Mô hình chọn đúng bài ở 19 lượt, và trong chính 19 lượt ấy thì làm đúng 15. Khi không có đường quay lại, muốn xong việc thì cả hai bước phải cùng đúng:
 
 $$
-P(\text{right})=\frac{19}{33}\times\frac{15}{19}\approx0{,}58\times0{,}79\approx0{,}45 .
+P(\text{right})=P(\text{pick})\,P(\text{right}\mid\text{pick})=\frac{19}{33}\times\frac{15}{19}\approx0{,}58\times0{,}79\approx0{,}45 .
 $$
 
-Giả sử được chọn bài thêm một lần nữa khi chọn sai, và lần hai cũng đúng với xác suất như lần đầu, thì bước chọn lên $1-(1-0{,}58)^2\approx0{,}82$ và cả việc lên 0,65, chừng 21 lượt trên 33 thay vì 15. Việc càng nhiều bước thì chênh lệch càng lớn. Mười bước, mỗi bước đúng 95%, chỉ còn $0{,}95^{10}\approx60\%$.
+Đó cũng là $\frac{15}{33}$. Giờ giả sử được chọn bài thêm một lần nữa khi chọn sai, và lần hai cũng đúng với xác suất 0,58. Muốn vậy thì mô hình phải nhận ra là mình chọn sai đã. Khi đó chỉ hỏng khi sai cả hai lần, xác suất $0{,}42^2\approx0{,}18$, nên bước chọn lên tới $1-0{,}18=0{,}82$. Cả việc lên $0{,}82\times0{,}79\approx0{,}65$, chừng 21 lượt trên 33 thay vì 15.
+
+Việc càng nhiều bước thì chênh lệch càng lớn. Một chuỗi mười bước, bước nào cũng có xác suất đúng 95% khi các bước trước đã đúng, thì chỉ còn $0{,}95^{10}\approx60\%$.
 
 ## Giới hạn
 

@@ -64,6 +64,8 @@ def in_words(task, seed=0, log=None):   # the plan is text
 
 The third way drops the loop. The model writes one program that does everything from start to finish and can call `find_posts` and `read_code` directly, and I run it once. Here the plan is code.
 
+This looks like the single tool from the [previous post](/en/writing/designing-tools/), but there the model could run a piece, read the output, and then write the next piece. Here it has to finish the whole program before seeing anything. The function below takes four steps: ask for a program, pull the code out of the reply, run it, and hand the output to the model to write the answer line. The `exec` in the instructions is Python's function for running a string as code.
+
 ```python title="plans.py"
 def last_block(reply):         # the last ```python block
     blocks = re.findall(r"```(?:python)?\n(.*?)```",
@@ -92,7 +94,7 @@ def in_code(task, seed=0, log=None):    # the plan is a program
     return m
 ```
 
-The fourth way has no plan at all. When the agent answers, a few lines of code use `unsourced` from the evaluation post to see whether every number appeared in some tool's output. If one didn't, the answer goes back with a note, at most twice.
+The fourth way has no plan at all. When the agent answers, a few lines of code use `unsourced` from the evaluation post to see whether every number appeared in some tool's output. If one didn't, the answer goes back with a note, at most twice. The three `if` branches in `checked` are the three reasons for sending it back: no answer line, a number without a source, and no tool used at all.
 
 ```python title="plans.py"
 def checked(task, seed=0, log=None):  # code checks the answer
@@ -121,6 +123,16 @@ def checked(task, seed=0, log=None):  # code checks the answer
 ```
 
 The last one is for comparison: a [fixed series of steps](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/en/plans.py) that I wrote. Code searches for posts, the model picks one, code fetches it, the model writes a program, code runs it, the model answers. The model never gets to decide what happens next.
+
+| Way | Who decides the next step | Can it change course after seeing a result? |
+| --- | --- | --- |
+| step by step | the model | yes |
+| plan in words | the model | yes |
+| plan as code | a program written beforehand | no |
+| with a check | the model, and code that sends it back | yes |
+| fixed steps | me | no |
+
+They aren't on perfectly equal terms. The way with a check gets up to six more steps each time an answer is sent back, and the plan written as code goes without the general instructions in `SYSTEM`.
 
 ## Results
 
@@ -162,7 +174,7 @@ checked by code    29/36       29    5.4     990  330333312323
 fixed steps        18/36       18    3.4    1558  201213311211
 ```
 
-In the last column each digit is one task, from 1 to 12, and says how many of its three runs were right.
+In the last column each digit is one task, from 1 to 12, and says how many of its three runs were right. A row that starts with `330` got all three runs of tasks 1 and 2 and none of task 3.
 
 The plan in words comes out three runs ahead, and I'd like to believe it. But when I ran the plain loop a second time for [the evaluation post](/en/writing/evaluating-agents/), changing nothing, it went from 29 to 32 as well. In Vietnamese the plan in words scored 29, the same as the loop. So I see no gain.
 
@@ -208,13 +220,15 @@ I expected the last way to win, since all these tasks follow the same find, read
 
 With the right post it got 17 of 22. With the wrong one it got none, because after that step my code has no way back to the search. In the loop, opening the wrong post costs one extra step.
 
-Multiplication shows why. With no way back, a task only succeeds if every step does:
+Multiplication shows why. Leaving out the three GAN runs, where there is no right post to pick, there are 33. The model picked the right post in 22 of them, and got 17 of those 22 right. With no way back, both steps have to work:
 
 $$
-P(\text{right})=\frac{22}{33}\times\frac{17}{22}\approx0.67\times0.77\approx0.52 .
+P(\text{right})=P(\text{pick})\,P(\text{right}\mid\text{pick})=\frac{22}{33}\times\frac{17}{22}\approx0.67\times0.77\approx0.52 .
 $$
 
-Suppose the model could pick a second time after a wrong pick, with the same chance of being right. The picking step would rise to $1-(1-0.67)^2\approx0.89$ and the whole task to 0.69, about 23 runs of 33 instead of 17. The more steps there are, the wider the gap. Ten steps that each work 95% of the time leave $0.95^{10}\approx60\%$.
+That's also just $\frac{17}{33}$. Now suppose the model could pick a second time after a wrong pick, again with probability 0.67 of being right. That takes noticing that the first pick was wrong. Then it only fails if both picks are wrong, probability $0.33^2\approx0.11$, so the picking step rises to $1-0.11=0.89$. The whole task rises to $0.89\times0.77\approx0.69$, about 23 runs of 33 instead of 17.
+
+The more steps there are, the wider the gap. A chain of ten steps, each with a 95% chance of working once the ones before it have worked, only gets through $0.95^{10}\approx60\%$ of the time.
 
 ## Limits
 

@@ -28,13 +28,50 @@ visuals:
     caption: 'Hình 1. Bên trái là những gì phải đi qua dây trước lần gọi công cụ đầu tiên theo bản cũ, bên phải là bản mới.'
 ---
 
-Ba công cụ của agent trong chương này là ba hàm Python nằm chung một chương trình. Muốn dùng chúng ở một ứng dụng khác thì phải chép code sang. **MCP** (Model Context Protocol) là quy ước chung để khỏi phải chép: công cụ nằm ở một chương trình riêng, ai nói đúng quy ước thì gọi được. Có $M$ ứng dụng và $N$ bộ công cụ mà nối thẳng từng đôi thì phải viết $M\times N$ đoạn nối. Có quy ước chung thì mỗi bên viết một lần, $M+N$. Với 5 và 20 là 25 thay vì 100.
+Ba công cụ của agent trong chương này là ba hàm Python nằm chung một chương trình. Muốn dùng chúng ở một ứng dụng khác thì phải chép code sang, hoặc đóng gói thành thư viện, mà thư viện Python thì chỉ chương trình Python dùng được. **MCP** (Model Context Protocol) là quy ước chung để khỏi phải chép: công cụ nằm ở một chương trình riêng, ai nói đúng quy ước thì gọi được. Có $M$ ứng dụng và $N$ bộ công cụ mà nối thẳng từng đôi thì phải viết $M\times N$ đoạn nối. Có quy ước chung thì mỗi bên viết một lần, $M+N$. Với 5 và 20 là 25 thay vì 100.
 
 Các hướng dẫn mình đọc đều bắt đầu bằng `pip install` một thư viện, và sau đó thì không thấy gì đi qua dây nữa. Mình viết tay một máy chủ để xem.
 
 ## Một lần gọi
 
-Trên cùng một máy, máy chủ MCP là một chương trình con. Máy khách ghi JSON vào đầu vào của nó, mỗi tin nhắn một dòng, rồi đọc câu trả lời ở đầu ra. Đây là một lần gọi `tim_bai`, dòng đi và dòng về:
+Có hai chương trình. **Máy chủ** giữ các công cụ và ngồi chờ yêu cầu. **Máy khách** là đoạn code nằm chung với agent, gửi yêu cầu sang rồi nhận kết quả về. Ở bài này cả hai chạy trên cùng một máy tính, và chính máy khách khởi động máy chủ.
+
+```text
+agent → máy khách → máy chủ → tim_bai("AdaBoost")
+agent ← máy khách ← máy chủ ← hai dòng kết quả
+```
+
+Ở [bài gọi công cụ](/vi/writing/tool-calling/), hai chương trình nói chuyện qua HTTP. Trên cùng một máy thì có đường gọn hơn. Chương trình nào cũng có sẵn một **đầu vào** (stdin), chỗ `input()` đọc chữ, và một **đầu ra** (stdout), chỗ `print()` ghi chữ. Bình thường chúng nối với bàn phím và màn hình. Máy khách khởi động máy chủ rồi nối cả hai đầu ấy về phía mình: nó ghi vào đầu vào của máy chủ, và đọc những gì máy chủ `print` ra. "Dây" trong tựa bài là hai đường ống này. Mỗi tin nhắn là một mẩu JSON nằm gọn trên một dòng.
+
+Muốn gọi `tim_bai`, phần cốt lõi của tin gửi đi chỉ có vậy:
+
+```json
+{"id": 3, "method": "tools/call",
+ "params": {"name": "tim_bai",
+            "arguments": {"tu_khoa": "AdaBoost"}}}
+```
+
+`id` để nhận ra yêu cầu, ở đây mình đánh số từ 1, `method` là việc muốn làm, `params` là tham số của việc đó. Trả lời thì mang lại đúng số 3, kèm phần chữ:
+
+```json
+{"id": 3, "result": {
+   "content": [{"type": "text", "text": "adaboost: …"}],
+   "isError": false}}
+```
+
+Giờ cho chạy thật và in ra nguyên văn. `Khach` là máy khách viết tay ở gần cuối bài, và `xem=True` bảo nó in mọi dòng đi qua:
+
+```python
+import sys
+from khach_mcp import Khach
+
+k = Khach([sys.executable, "may_mcp.py"], xem=True)
+k.gui("server/discover")
+bo = k.bo()                    # hỏi danh sách công cụ
+print(k.goi("tim_bai", tu_khoa="AdaBoost"))
+```
+
+Lần gọi cuối cho ra dòng đi và dòng về này:
 
 ```text
 → {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "tim_bai", "arguments": {"tu_khoa": "AdaBoost"}, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"name": "agent", "version": "1.0"}, "io.modelcontextprotocol/clientCapabilities": {}}}} 
@@ -44,11 +81,23 @@ adaboost: AdaBoost: học từ những chỗ đã sai
 gradient-boosting: Gradient boosting từ con số không
 ```
 
-Dòng đi là một yêu cầu theo [JSON-RPC 2.0](https://www.jsonrpc.org/specification): số thứ tự, tên việc, tham số. Dòng về mang cùng số thứ tự đó, nên gửi nhiều yêu cầu một lúc vẫn biết câu nào trả lời câu nào. Phần chữ mà mô hình sẽ đọc nằm trong `content`.
+Khuôn này là [JSON-RPC 2.0](https://www.jsonrpc.org/specification), một quy ước có từ trước MCP, nên tin nào cũng có `"jsonrpc": "2.0"`. Nhờ `id` mà gửi nhiều yêu cầu một lúc vẫn biết câu nào trả lời câu nào. Phần chữ mà mô hình sẽ đọc nằm trong `content`.
 
-Phần `_meta` dài nhất lại không liên quan tới tìm bài. Nó nói máy khách là ai, dùng bản đặc tả nào, và làm được thêm những gì. Tin nhắn nào cũng phải mang theo phần này.
+Phần `_meta` dài nhất lại không liên quan tới tìm bài. Ở chiều đi, nó nói máy khách là ai, dùng bản đặc tả nào, và làm được thêm những gì, và yêu cầu nào cũng phải kèm theo. Ở chiều về, nó chỉ nói tên và phiên bản của máy chủ.
+
+Vậy trong một dòng có ba lớp chồng lên nhau:
+
+| Lớp | Ví dụ | Để làm gì |
+| --- | --- | --- |
+| JSON-RPC | `id`, `method` | ghép câu trả lời với yêu cầu |
+| MCP | `tools/call`, `_meta` | thống nhất cách gọi công cụ |
+| công cụ | `tu_khoa` | dữ liệu cho riêng `tim_bai` |
 
 ## Máy chủ
+
+Nên đọc file này từ dưới lên. Vòng `for` ở cuối là cả đời của máy chủ: đọc một dòng ở đầu vào, đổi JSON thành `dict`, đưa cho `xu_ly`, rồi in câu trả lời ra. `flush=True` bắt Python đẩy dòng vừa in đi ngay. Không có nó, Python hay gom chữ lại cho đủ nhiều rồi mới đẩy, còn máy khách thì ngồi đợi một dòng chưa bao giờ tới.
+
+`xu_ly` trả về một `dict` khi yêu cầu hợp lệ, và một `tuple` gồm mã lỗi với lời giải thích khi không.
 
 ```python title="may_mcp.py"
 import json
@@ -107,7 +156,7 @@ for dong in sys.stdin:
     print(json.dumps(ra, ensure_ascii=False), flush=True)
 ```
 
-Có ba việc. `server/discover` nói máy chủ hiểu những bản nào. `tools/list` đưa ra danh sách công cụ, và phần `inputSchema` chính là mẩu JSON mà `mo_ta` đã viết cho mô hình ở [bài gọi công cụ](/vi/writing/tool-calling/). `tools/call` chạy một công cụ. Còn lại là đọc và ghi từng dòng.
+`xu_ly` biết làm ba việc. `server/discover` nói máy chủ hiểu những bản nào. `tools/list` đưa ra danh sách công cụ, và phần `inputSchema` chính là mẩu JSON mà `mo_ta` đã viết cho mô hình ở [bài gọi công cụ](/vi/writing/tool-calling/). `tools/call` chạy một công cụ.
 
 `ttlMs` cho máy khách biết danh sách này dùng lại được trong bao lâu, ở đây là một giờ. `cacheScope` là `public` vì danh sách giống nhau với mọi người.
 
@@ -127,7 +176,7 @@ Gọi đúng cách nhưng công cụ hỏng thì khác với gọi sai cách. Đ
 
 Đây vẫn là một `result` bình thường, có thêm `isError: true`. Dòng lỗi được đưa cho mô hình đọc, để nó thử tên bài khác, giống cách [vòng lặp agent](/vi/writing/agent-loop/) xử lý lỗi. Còn nếu bản thân yêu cầu sai quy ước thì máy chủ trả về `error`, và đó là việc của người viết máy khách.
 
-Có thể thử loại thứ hai bằng cách gửi đúng tin nhắn mở đầu trong các hướng dẫn cũ:
+Có thể thử loại thứ hai bằng cách gửi đúng tin nhắn mở đầu trong các hướng dẫn cũ. `k.p` là chương trình máy chủ đang chạy, nên mình ghi thẳng vào đầu vào của nó, không qua `gui`:
 
 ```python
 # máy khách theo bản cũ: bắt tay trước
@@ -156,7 +205,9 @@ Máy khách muốn nói chuyện được với cả hai đời thì gửi `serv
 
 ## Nối vào agent
 
-Máy khách cũng viết tay, thêm bốn mươi dòng nữa.
+Máy khách cũng viết tay, thêm bốn mươi dòng nữa. Đầu file, không in ở đây, là các dòng `import` và `META = "io.modelcontextprotocol/"`.
+
+`subprocess.Popen` khởi động máy chủ như một chương trình con, và hai chữ `PIPE` là chỗ nối đầu vào với đầu ra của nó về phía mình. Đi theo một yêu cầu trong `gui`: đánh số, thêm `_meta`, đổi thành một dòng JSON, ghi vào `self.p.stdin`, `flush` để dòng ấy đi ngay, rồi `readline` ngồi đợi tới khi máy chủ in ra một dòng trả lời.
 
 ```python title="khach_mcp.py"
 class Khach:
@@ -201,7 +252,18 @@ class Khach:
         return ra
 ```
 
-Hàm `bo` đổi danh sách từ máy chủ về đúng dạng mà vòng lặp của agent đang dùng. Vì vậy agent không cần sửa gì, và nó cũng không biết hai trong ba công cụ của mình đang nằm ở một chương trình khác.
+Hàm `bo` đổi danh sách từ máy chủ về đúng dạng mà vòng lặp của agent đang dùng: tên công cụ, rồi bộ ba gồm hàm, câu mô tả và danh sách tham số. Khác với trước, hàm ở đây không tự tìm bài. `bo["tim_bai"][0](tu_khoa="AdaBoost")` chỉ gọi `self.goi("tim_bai", tu_khoa="AdaBoost")`, tức là gửi yêu cầu sang máy chủ rồi đợi.
+
+Hai `lambda` lồng nhau là để mỗi hàm nhớ đúng tên của mình. Nếu chỉ viết `lambda **d: self.goi(t["name"], **d)` thì Python tới lúc gọi mới xem `t` là gì, mà khi đó vòng `for` đã chạy xong, nên công cụ nào cũng thành công cụ cuối danh sách. Lớp `lambda` bên ngoài nhận tên vào `ten` ngay trong vòng lặp và giữ luôn ở đó. Viết dài ra thì nó là:
+
+```python
+def tao_ham(ten):
+    def ham(**d):
+        return self.goi(ten, **d)
+    return ham
+```
+
+Vì vậy agent không cần sửa gì, và nó cũng không biết hai trong ba công cụ của mình đang nằm ở một chương trình khác.
 
 ```python
 from cong_cu import BO

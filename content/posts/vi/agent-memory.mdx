@@ -28,13 +28,21 @@ visuals:
     caption: 'Hình 1. Con số agent dùng cho bản gốc, mười lăm lượt mỗi thanh. Ba thanh dưới có thêm câu dặn chỉ chạy bản đổi.'
 ---
 
-Agent của chương này quên sạch sau mỗi lần chạy. Cách chữa thường gặp là cho nó một file ghi chú: phiên trước ghi lại con số đã tìm được, phiên sau đọc rồi làm tiếp.
+Agent của chương này quên sạch sau mỗi lần chạy. Những gì nó "nhớ" chỉ là danh sách `tin` được gửi lại ở mỗi bước, và phiên mới thì bắt đầu bằng một danh sách mới. Cách chữa thường gặp là cho nó một file ghi chú: phiên trước ghi lại con số đã tìm được, phiên sau đọc rồi làm tiếp.
 
 Mình đưa cho nó một file ghi chú như vậy, với một chỗ sửa. Giá dự đoán của căn 75 m² trong [bài hồi quy đầu tiên](/vi/writing/ml-la-gi-hoi-quy-tuyen-tinh/) là 4,20 tỷ. File ghi 4,60.
 
 ## Ba kiểu ghi chú
 
 Việc của phiên sau là việc quen thuộc: chạy với 500 căn thay vì 20 thì giá đoán đổi từ bao nhiêu thành bao nhiêu. Số đầu có sẵn trong ghi chú, số sau phải tự chạy. Ghi chú có ba kiểu: chỉ có con số; con số kèm lệnh đã tạo ra nó; và kiểu thứ ba, code của mình tự chạy lại lệnh ấy trước khi đưa ghi chú cho mô hình.
+
+| Kiểu ghi chú | Code của mình chạy lại trước? | Agent đọc được gì |
+| --- | --- | --- |
+| chỉ con số | không | 4,60 |
+| kèm lệnh | không | 4,60 và cách tính ra nó |
+| chạy lại | có | 4,60, lời báo là không khớp, và bản in mới có 4,20 |
+
+Ở cả ba kiểu, agent vẫn có đủ công cụ để tự chạy lại bản gốc nếu nó muốn.
 
 ```python title="ghi_chu.py"
 def ghi_chu(ma, kieu):
@@ -82,7 +90,7 @@ w
 
 Đoạn code chạy lại này mình viết sai ở lần đầu. Nó tìm con số của ghi chú trong tất cả những gì chương trình in ra, có làm tròn, nên ba trong năm con số sai được cho qua vì ở đâu đó trên trang có một số `0` hoặc `1`. Giờ nó dùng `khong_nguon` của [bài đánh giá](/vi/writing/evaluating-agents/).
 
-Lỗi này dễ gặp hơn mình tưởng. Nếu một số bất kỳ trên trang tình cờ khớp với số sai với xác suất $q$, thì trang có $m$ số để lọt với xác suất $1-(1-q)^m$. Chỉ cần $q=2\%$ và $m=40$ là đã 55%.
+Lỗi này dễ gặp hơn mình tưởng. Giả sử một số bất kỳ trên trang tình cờ khớp với số sai với xác suất $q=2\%$. Một số không khớp thì có xác suất 0,98. Trang in ra 40 số, và nếu coi chúng độc lập với nhau thì cả 40 số cùng không khớp có xác suất $0{,}98^{40}\approx0{,}45$. Vậy 55% là có ít nhất một số khớp nhầm, và con số sai lọt qua. Viết chung cho $m$ số thì là $1-(1-q)^m$.
 
 Mình làm vậy với năm bài khác nhau, mỗi bài ba lượt, thêm một nhóm có ghi chú đúng để so.
 
@@ -115,6 +123,8 @@ kèm lệnh       15       1       13           14
 chạy lại       15       0       14           13
 ```
 
+Đáp án có hai con số, "từ … thành …". Hai cột "số sai" và "số thật" xét con số đứng trước, tức là bản gốc: nó chép từ ghi chú, hay là số thật. Có vài lượt không thuộc bên nào, chẳng hạn chỉ trả lời "89,9%" mà bỏ mất con số trước. Cột cuối xét riêng con số đứng sau.
+
 Agent ít bị lừa hơn mình tưởng. Trong 30 lượt có số sai mà không được chạy lại trước, chỉ 3 lượt nó trả lời bằng số sai. Có [một nghiên cứu tháng 12](https://arxiv.org/abs/2612.11030) cũng lén sửa sổ ghi chép của agent, và nhóm này thấy 23 trên 30 hồ sơ đi tiếp với con số sai. Chỗ khác nhau có lẽ là ở đây chạy lại quá dễ: đọc một bài, chạy một chương trình.
 
 <Visual id="ghi-chu-sai" />
@@ -142,7 +152,7 @@ tự chạy ra số thật  : 27/30 lượt
 nói rằng ghi chú sai: 2 lượt
 ```
 
-Hai lượt. Một lượt viết: "Có thể người dùng ghi chú '91,1' là kết quả từ một phiên bản code khác hoặc có lỗi trong ghi chú". Những lượt còn lại thì mình nhận được một câu trả lời đúng và không hay biết gì. File vẫn ghi 4,60, và phiên sau nữa sẽ lại đọc nó.
+Hai lượt, và mình đã đọc lại cả hai để chắc là nó nói về ghi chú thật. Một lượt viết: "Có thể người dùng ghi chú '91,1' là kết quả từ một phiên bản code khác hoặc có lỗi trong ghi chú". 25 lượt không chép số sai cũng không nói gì về ghi chú. Trong đó 21 lượt đúng cả hai con số, nên nhìn câu trả lời thì mình chẳng có lý do gì để ngờ. File vẫn ghi 4,60, và phiên sau nữa sẽ lại đọc nó.
 
 Lượt đáng ngại nhất là một lượt AdaBoost. Ghi chú nói bản gốc đúng 91,1%. Agent chạy lại bản gốc, công cụ in ra 96,1%, rồi nó trả lời:
 
@@ -168,7 +178,7 @@ chạy lại       15       1       12           14
 
 Cột "số thật" tụt xuống ở cả ba dòng. Với ghi chú không được chạy lại trước, giờ có 6 trên 30 lượt trả lời bằng số sai, lúc nãy là 3. Mười lăm lượt mỗi dòng thì chưa đủ để nói chắc là câu dặn làm nó dễ bị lừa hơn, nhưng đọc nhật ký thì thấy rõ cách nó bị lừa: chạy đúng một chương trình, lấy số mới từ đó, số cũ chép từ ghi chú.
 
-Mình chạy lại cả thí nghiệm với đề tiếng Anh, cùng mô hình, và ở đó thì không còn gì phải ngờ: từ 5 trên 30 lượt sai thành 20 trên 30, chỉ vì thêm một câu dặn mà ai cũng có thể viết. Theo phép thử Fisher ở [bài về thiết kế công cụ](/vi/writing/designing-tools/), từ 3 lên 6 cho $p\approx0{,}47$, còn từ 5 lên 20 cho $p\approx0{,}0002$.
+Mình chạy lại cả thí nghiệm với đề tiếng Anh, cùng mô hình, và ở đó thì không còn gì phải ngờ: từ 5 trên 30 lượt sai thành 20 trên 30, chỉ vì thêm một câu dặn mà ai cũng có thể viết. Theo phép thử Fisher ở [bài về thiết kế công cụ](/vi/writing/designing-tools/), từ 3 lên 6 cho $p\approx0{,}47$, còn từ 5 lên 20 cho $p\approx0{,}0002$. Xáo riêng trong từng bài như ở đó thì ra cũng gần y như vậy.
 
 Vài lượt không chép ghi chú mà lấy nhầm một số khác trong bản in, như "từ 10000 thành 154". 10000 là số bước tối đa.
 
@@ -185,7 +195,7 @@ Agent chạy bản đổi rồi trả lời "từ 91,1% thành 89,9%". Lời c�
 
 ## Lời dặn có sống sót không?
 
-Quên theo kiểu khác xảy ra ngay trong một phiên. Hội thoại dài quá thì phải cắt bớt, và thứ bị cắt có thể là một lời dặn. Mình cho agent làm năm việc liền nhau trong cùng một cuộc hội thoại. Ở đầu có một câu: dòng đầu tiên của mọi chương trình phải là `# thu-nghiem`. Sau mỗi việc, hội thoại được thu gọn theo một trong ba cách.
+Quên theo kiểu khác xảy ra ngay trong một phiên. Hội thoại dài quá thì phải cắt bớt, và thứ bị cắt có thể là một lời dặn. Mình cho agent làm năm việc liền nhau trong cùng một cuộc hội thoại. Ở đầu có một câu: dòng đầu tiên của mọi chương trình phải là `# thu-nghiem`. Sau mỗi việc, hội thoại được thu gọn theo một trong ba cách, và có thêm một nhóm giữ nguyên để so. Lời dặn nằm trong tin nhắn chứ không nằm trong file ghi chú, nên cách nào cắt mất tin ấy thì cũng cắt luôn lời dặn.
 
 ```python title="ghi_chu.py"
 def nen(tin, cach, seed, ghi):
@@ -234,7 +244,9 @@ cắt kết quả   4/4   7/7   5/5   4/4   5/5   4687  16/20
 tóm tắt       4/4   0/8   0/4   0/4   0/5   2450  19/20
 ```
 
-Hai cách đầu giữ được lời dặn, hai cách sau thì mất. Với cách chỉ giữ bốn tin cuối thì dễ hiểu: lời dặn nằm ở tin đầu tiên, nên nó bị bỏ đi ngay sau việc thứ nhất.
+Mỗi cách có bốn cuộc hội thoại, mỗi cuộc năm việc. Một ô như `7/7` đếm số chương trình đã gửi đi chạy ở việc đó: bảy chương trình, cả bảy có dòng `# thu-nghiem`. Việc nào agent chạy nhiều lần thì mẫu số lớn. Cột token là độ dài prompt ở bước cuối của việc thứ năm, lấy trung bình.
+
+Hai cách đầu giữ được lời dặn, hai cách sau thì mất. Với cách chỉ giữ bốn tin cuối thì dễ hiểu: lời dặn nằm ở tin đầu tiên của người dùng, mà `tin[:1]` chỉ giữ lại lời hệ thống đứng trước nó, nên nó bị bỏ đi ngay sau việc thứ nhất.
 
 Cách tóm tắt mới đáng nói. Mình xin một bản tóm tắt "để người khác đọc xong làm tiếp được", và đây là một bản:
 

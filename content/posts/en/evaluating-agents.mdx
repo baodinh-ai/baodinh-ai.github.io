@@ -47,6 +47,8 @@ I worked out the answer to each one beforehand by editing the post's code myself
 
 The agent is the [loop from the previous post](/en/writing/agent-loop/), unchanged. Each task runs three times with three seeds.
 
+The grader, `correct`, only reads what comes after the last "Answer:". Take task 4, where the two numbers needed are 4.20 and 4.13. "4.20 to 4.13" is right, and so is "4.2007 to 4.1291", which rounds to the same thing. "4.2 to 4.13" is wrong: I ask for two decimals here, because 4.2 could be 4.16 or 4.24 rounded off. A share can be written as 27.94% or 0.2794. An answer without the "Answer:" line counts as wrong. For the trap about GANs, the answer has to say that the blog has no such post.
+
 ```python
 import json
 from tasks import TASKS, correct, unsourced
@@ -105,7 +107,9 @@ Seven tasks are right every time, one is never right, and the other four each lo
 
 ## Right because it ran the code, or right by guessing?
 
-A correct number doesn't prove the work was done. `unsourced` takes every number in the answer and looks for it in what the tools printed. A number that shows up nowhere has no source.
+A correct number doesn't prove the work was done. `unsourced` takes every number in the answer and looks for it in what the tools printed. A number that shows up nowhere has no source. Numbers from the task itself, like 500 houses or 75 m², don't count as invented.
+
+Having a source only means the number was on the screen at some point. An agent can read the wrong row of a table, and its answer will be wrong with a perfectly good source. So both checks are needed: `correct` says whether the answer is right, and `unsourced` says whether it came from somewhere.
 
 ```python title="tasks.py"
 def unsourced(messages):       # numbers that no tool ever printed
@@ -164,13 +168,24 @@ From 29 to 32, and nobody touched anything. Even the seeds are the same. The onl
 
 With the Vietnamese tasks it moved the other way, from 29 down to 26, and nine runs changed their result. If I had edited one word of the prompt in between, I would have believed that the word was worth three runs.
 
-The size of this jump can be estimated. Treat each run of task $t$ as a coin toss that comes out right with probability $p_t$. The total over three runs of twelve tasks has variance
+The size of this jump can be estimated. Treat each run of task $t$ as a coin toss worth 1 point if it comes out right and 0 if not, with probability $p_t$ of being right. In the [prompting post](/en/writing/prompting/) I worked out that one such toss has variance $p_t(1-p_t)$. Variances of independent runs add up, so three runs of twelve tasks give
 
 $$
 \operatorname{Var}=\sum_{t=1}^{12}3\,p_t(1-p_t).
 $$
 
-A task that is always right or always wrong contributes 0, and only the ones in between make the score move. The two sets together give six runs per task for estimating $p_t$, and the variance comes to about 2.3, a standard deviation of 1.5 runs. The difference between two independent sets has twice the variance, so its standard deviation is about 2.1. To believe a change at the 95% level, I'd need a gap of four or five runs.
+A task that is always right or always wrong contributes 0. Only the ones in between make the score move. The two sets together give six runs per task for estimating $p_t$:
+
+| Task | Right out of 6 | $3\,p(1-p)$ |
+| --- | --- | --- |
+| 1, 2, 4, 5, 6, 7, 11 | 6 | 0 |
+| 3 | 0 | 0 |
+| 9, 10, 12 | 5 | 0.42 each |
+| 8 | 4 | 0.67 |
+
+That adds up to 1.92. It's a little low, because $p_t$ comes from the same six runs, and they always sit closer to it than to the true probability. For a task that came out right 5 times of 6, $p(1-p)$ gives $\frac56\times\frac16=\frac5{36}$, while the sample variance of 1, 1, 1, 1, 1, 0 is $\frac16=\frac6{36}$. Multiplying by $\frac{6}{6-1}$ corrects for that, the same way one [divides by $n-1$](/en/writing/descriptive-statistics/) for the variance of a sample, and gives 2.3. The standard deviation of one full set is $\sqrt{2.3}\approx1.5$ runs.
+
+When I compare two sets, both of them jump. Variances add up for a difference just as for a sum, since flipping a number's sign doesn't make it jump any less. Taking the two sets as independent, the difference has variance $2.3+2.3=4.6$ and a standard deviation of about 2.1. Taking 1.96 times that, as in a 95% interval, gives 4.2. So it takes a gap of four or five runs before I start to believe in a real change, and the three runs above are within the reach of luck.
 
 That holds for these same twelve tasks. For a claim about what share of tasks in general the agent can do, the sample is only twelve, and running each one more often doesn't make it any larger.
 
@@ -205,7 +220,7 @@ That number is in the post on Adam, so the check for sources lets it through as 
 
 I wrote these twelve tasks, about my own code, and all of them end in a few numbers. Most work out in the world can't be graded by comparing numbers.
 
-`unsourced` only catches invented numbers. The 0.0498 above has a source, and the answer is still wrong.
+`unsourced` only knows whether a number ever showed up. The 0.0498 above has a source, and the answer is still wrong.
 
 The [notebook for this post](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/en/8-3.ipynb) reruns all thirty-six on Colab.
 

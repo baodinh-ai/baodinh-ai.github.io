@@ -49,6 +49,8 @@ Mỗi việc có đáp án mà mình tính sẵn bằng cách tự sửa code tr
 
 Agent là [vòng lặp của bài trước](/vi/writing/agent-loop/), giữ nguyên. Mỗi việc chạy ba lần với ba seed.
 
+Máy chấm, hàm `dung`, chỉ đọc phần đứng sau chữ "Đáp án:" cuối cùng. Lấy việc 4 làm ví dụ: hai số cần có là 4,20 và 4,13. "Từ 4.20 tỷ thành 4.13 tỷ" thì đúng, "từ 4,2007 thành 4,1291" cũng đúng vì làm tròn lại là khớp. "Từ 4,2 thành 4,13" thì sai: ở việc này mình đòi hai chữ số sau dấu phẩy, vì 4,2 có thể là 4,16 hay 4,24 làm tròn lại. Tỉ lệ viết 27,94% hay 0,2794 đều được. Không có dòng "Đáp án:" thì tính là sai. Riêng câu bẫy về GAN thì phải nói rõ là blog không có bài đó.
+
 ```python
 import json
 from viec import VIEC, dung, khong_nguon
@@ -106,7 +108,9 @@ Nhìn theo từng việc thì ít có chỗ lưng chừng: tám việc đúng c�
 
 ## Đúng vì chạy, hay đúng vì đoán?
 
-Đáp số đúng chưa chắc là do đã làm. Hàm `khong_nguon` lấy từng con số trong đáp án rồi đi tìm nó trong những gì các công cụ đã in ra. Số nào không thấy ở đâu cả thì coi như không rõ nguồn.
+Đáp số đúng chưa chắc là do đã làm. Hàm `khong_nguon` lấy từng con số trong đáp án rồi đi tìm nó trong những gì các công cụ đã in ra. Số nào không thấy ở đâu cả thì coi như không rõ nguồn. Số có sẵn trong đề, như 500 căn hay 75 m², thì không tính là bịa.
+
+"Có nguồn" chỉ nói con số ấy từng hiện ra trên màn hình. Lượt ở đầu bài trả lời 0,555, số này nằm trong bảng silhouette nên có nguồn hẳn hoi, mà chọn nó làm số lớn nhất thì vẫn sai. Vậy nên phải có cả hai phép: `dung` xem đáp án đúng không, `khong_nguon` xem nó có từ đâu ra không.
 
 ```python title="viec.py"
 def khong_nguon(tin):          # số trong đáp án mà không đâu có
@@ -172,13 +176,25 @@ Từ 29 xuống 26, mà không ai động vào gì. Seed cũng y như cũ, chỉ
 
 Bộ đề tiếng Anh thì nhảy chiều ngược lại, từ 29 lên 32. Nếu giữa hai lần chạy mình có sửa một chữ trong prompt, chắc mình đã tin là chữ ấy giúp được ba lượt.
 
-Mức nhảy này ước lượng được. Coi mỗi lượt của việc $t$ là một lần tung đồng xu với xác suất đúng $p_t$. Tổng điểm của ba lượt trên mười hai việc có phương sai
+Mức nhảy này ước lượng được. Coi mỗi lượt của việc $t$ là một lần tung đồng xu, được 1 điểm nếu đúng, 0 nếu sai, với xác suất đúng $p_t$. Ở [bài về prompt](/vi/writing/prompting/) mình đã tính một lần tung như vậy có phương sai $p_t(1-p_t)$. Các lượt độc lập thì phương sai cộng lại, nên ba lượt trên mười hai việc cho
 
 $$
 \operatorname{Var}=\sum_{t=1}^{12}3\,p_t(1-p_t).
 $$
 
-Việc nào lúc nào cũng đúng hoặc lúc nào cũng hỏng thì góp 0, chỉ những việc lưng chừng mới làm điểm nhảy. Gộp hai lần chạy thì mỗi việc có sáu lượt để ước lượng $p_t$, và phương sai ra khoảng 3,7, tức là độ lệch chuẩn 1,9 lượt. Hiệu của hai lần chạy độc lập có phương sai gấp đôi, độ lệch chuẩn khoảng 2,7. Muốn tin ở mức 95% thì phải hơn kém chừng năm lượt.
+Việc nào lúc nào cũng đúng hoặc lúc nào cũng hỏng thì góp 0. Chỉ những việc lưng chừng mới làm điểm nhảy. Gộp hai lần chạy thì mỗi việc có sáu lượt để ước lượng $p_t$:
+
+| Việc | Đúng trên 6 lượt | $3\,p(1-p)$ |
+| --- | --- | --- |
+| 1, 2, 4, 5, 7 | 6 | 0 |
+| 3 | 0 | 0 |
+| 6, 9, 10, 12 | 5 | 0,42 mỗi việc |
+| 11 | 3 | 0,75 |
+| 8 | 2 | 0,67 |
+
+Cộng lại được 3,08. Con số này hơi thấp, vì $p_t$ lấy từ chính sáu lượt ấy nên các lượt luôn nằm gần nó hơn so với xác suất thật. Ví dụ việc đúng 5 trên 6 lượt: $p(1-p)$ cho $\frac56\times\frac16=\frac5{36}$, còn phương sai mẫu của sáu số 1, 1, 1, 1, 1, 0 là $\frac16=\frac6{36}$. Chữa bằng cách nhân với $\frac{6}{6-1}$, giống như [chia cho $n-1$](/vi/writing/descriptive-statistics/) khi tính phương sai của một mẫu, thì được 3,7. Độ lệch chuẩn của một lần chạy cả bộ là $\sqrt{3{,}7}\approx1{,}9$ lượt.
+
+Khi so hai lần chạy thì cả hai cùng nhảy. Trừ hay cộng thì phương sai vẫn cộng lại, vì đổi dấu một số không làm nó bớt nhảy. Coi hai lần chạy là độc lập thì phương sai của hiệu là $3{,}7+3{,}7=7{,}4$, độ lệch chuẩn khoảng 2,7. Lấy 1,96 lần như ở khoảng tin cậy 95% thì được 5,3. Vậy phải hơn kém chừng năm lượt mới bắt đầu tin là có thay đổi thật. Chênh ba lượt như vừa rồi thì nằm gọn trong khoảng may rủi.
 
 Đó mới là khi giữ nguyên mười hai việc này. Muốn nói agent làm được bao nhiêu phần trăm việc nói chung thì mẫu chỉ có mười hai, và chạy mỗi việc thêm bao nhiêu lần cũng không làm nó lớn lên.
 
@@ -215,7 +231,7 @@ Con số ấy có trong bài về Adam, nên phép kiểm nguồn cũng cho qua.
 
 Mười hai việc này do mình viết, về code của chính mình, và đều có đáp số là một vài con số. Việc ngoài đời thường không chấm được bằng cách so số.
 
-`khong_nguon` cũng chỉ bắt được con số bịa. Ở lượt mở đầu bài, 0,555 có nguồn hẳn hoi, và câu trả lời vẫn sai.
+`khong_nguon` cũng chỉ biết con số có từng hiện ra hay không. Ở lượt mở đầu bài, 0,555 có nguồn hẳn hoi, và câu trả lời vẫn sai.
 
 [Notebook của bài](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/vi/8-3.ipynb) chạy lại được cả bộ ba mươi sáu lượt trên Colab.
 

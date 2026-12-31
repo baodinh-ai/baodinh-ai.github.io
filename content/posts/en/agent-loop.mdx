@@ -27,9 +27,19 @@ visuals:
 
 [The opening post](/en/writing/where-to-start-with-ai/) promised a job for an agent: rerun the house price example with 500 houses and see how much the prediction changes. That takes finding the right post, pulling out its code, changing one number, running it twice, and comparing. This post writes what's missing for a model with 4 billion parameters to do all that by itself.
 
-In the [previous post](/en/writing/tool-calling/) the model called one tool, got the result, and answered. What gets added here is a loop around those steps.
+In the [previous post](/en/writing/tool-calling/) the model called one tool, got the result, and answered. The function `with_tool` already had a loop in it, only it was always done after a single call. Now the model gets several tools and chooses for itself: which one to call, with what, and what to do next once it has seen the result. A program like this is called an **agent**.
+
+```text
+ask the model  ←─────────────┐
+     │                       │
+did it call a tool?          │
+     ├─ yes → run the tool → add the result to the conversation
+     └─ no  → stop, that is the answer
+```
 
 ## Three tools
+
+This is the main part of `tools.py`. The top of the file, not shown here, reads every post into `POSTS`, a `dict` from the post's name to its text. The name, or **slug**, is the last part of a page's address, such as `machine-learning-with-linear-regression`. `NAMES` is the list of slugs, `counter` is the TF-IDF vectorizer, `table` holds the TF-IDF rows of all posts, and `BOX` is the path to the `hop.sh` described below.
 
 ```python title="tools.py"
 def field(text, name):         # one field of the header
@@ -235,7 +245,7 @@ step  prompt  read new  written  read (s)  write (s)
    4    1423        39       44      0.10        1.2
 ```
 
-Reading costs very little. The model already read most of the prompt in the step before, and llama.cpp keeps the [KV cache](/en/writing/kv-cache/), so step four has 1,423 tokens and only 39 of them are new. With the cache turned off:
+Reading costs very little. The model already read most of the prompt in the step before, and llama.cpp keeps the [KV cache](/en/writing/kv-cache/), so step four has 1,423 tokens and only 39 of them are new. To turn the cache off, I swap the `ask` that the loop uses for one that always sends `cache_prompt=False`, and put the old one back afterwards:
 
 ```python
 import agent
@@ -259,13 +269,15 @@ step  prompt  read new  written  read (s)  write (s)
 
 The answer is the same, though the model took a different route and wrote two programs instead of one. Most likely the rounding comes out a little differently without the cache, and one changed word is enough to send it down another path.
 
-Look at the reading column. It grows with every step, from half a second to 1.25, and in a conversation of several dozen steps that would add up. If the opening is $s$ tokens long and every step adds $a$, step $k$ reads $s+(k-1)a$ tokens. Without a cache, $n$ steps read
+Look at the reading column. It grows with every step, from half a second to 1.25, and in a conversation of several dozen steps that would add up. How much can be worked out. Say the opening is $s$ tokens long and every step adds $a$. Step 1 reads $s$, step 2 reads $s+a$, step 3 reads $s+2a$, and step $k$ reads $s+(k-1)a$. Without a cache, $n$ steps read
 
 $$
-\sum_{k=1}^{n}\bigl(s+(k-1)a\bigr)=ns+a\,\frac{n(n-1)}2
+\sum_{k=1}^{n}\bigl(s+(k-1)a\bigr)=ns+a\bigl(0+1+\dots+(n-1)\bigr)=ns+a\,\frac{n(n-1)}2
 $$
 
-in total, which grows with the square of the number of steps. With a cache each token is read once, $s+(n-1)a$ in total. In this run $s=509$ and $a$ is about 290. Fifty steps like these would read about 380 thousand tokens without a cache and 15 thousand with one.
+in total, which grows with the square of the number of steps. With a cache each token is read once, $s+(n-1)a$ in total.
+
+In this run $s=509$ and $a$ is about 290. For five steps without a cache the formula gives $5\times509+290\times10=5{,}445$ tokens, and adding up the prompt column gives 5,104, a little less because the second step only adds 106. For fifty steps like these it's about 380 thousand tokens without a cache and 15 thousand with one.
 
 In a run this short it hardly matters: writing took 14 seconds with the cache and 18 without, against 1 and 4 for reading. Most of that writing is the model copying out the post's whole program, from the first `import` on, in order to change `n = 20` to `n = 500`.
 
@@ -275,13 +287,17 @@ Agents have a reputation for being slow because they keep rereading the conversa
 
 Copying is predictable. If the last few tokens match some earlier spot in the conversation, whatever came next there will probably come next here too. llama.cpp has an option that does exactly this: it takes the following stretch as a draft and has the model check all of it in one pass. From the first token the model disagrees with, the draft is thrown away. The model still decides every token, so this saves time without lowering the quality of what gets written.
 
-Checking the whole stretch in one pass works because of the mask. Feed in $k$ drafted tokens and the model returns probabilities at all $k$ positions, each of which only sees the tokens before it. At every position a token is drawn as usual and compared with the draft. If they match, go on. If not, keep the drawn token and drop the rest of the draft. If each drafted token matches with probability $\alpha$, one pass produces on average
+Checking the whole stretch in one pass works because of the mask. Feed in $k$ drafted tokens and the model returns probabilities at all $k$ positions, each of which only sees the tokens before it. At every position a token is drawn as usual and compared with the draft. If they match, go on. If not, keep the drawn token and drop the rest of the draft.
+
+How many tokens does one such pass produce? Take a draft of two tokens, each matching with probability 0.8. The first token always comes out, because even when the draft is wrong the model's own token is kept. A second one comes out if the first draft matches, probability 0.8. A third comes out if both match, probability $0.8^2=0.64$. Two drafted tokens can give three because the model also computes what follows the last one. With the draft "B C" it predicts what comes after A, after "A B", and after "A B C", and that last prediction gives D. On average that's $1+0.8+0.64=2.44$ tokens.
+
+With $k$ drafted tokens, each matching with probability $\alpha$ once the ones before it have matched, the sum goes the same way:
 
 $$
-1+\alpha+\alpha^2+\dots+\alpha^k=\frac{1-\alpha^{k+1}}{1-\alpha}
+1+\alpha+\alpha^2+\dots+\alpha^k=\frac{1-\alpha^{k+1}}{1-\alpha} .
 $$
 
-tokens. With $\alpha=0.95$ and $k=16$ that's almost 12 instead of 1.
+The right-hand side is the sum of a geometric series, for $\alpha<1$. With $\alpha=0.95$ and $k=16$ that's almost 12 tokens instead of 1. For copied code $\alpha$ is high. For a sentence nobody has written yet it's low, and then this trick hardly helps.
 
 I restarted the server with one more flag, `--spec-type ngram-simple`, and ran the same task.
 

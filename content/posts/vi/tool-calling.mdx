@@ -1,6 +1,6 @@
 ---
 title: 'Điều gì xảy ra khi mô hình dùng công cụ?'
-description: 'Một công cụ thật ra chỉ là một đoạn chữ viết đúng khuôn. Mình cho máy tính bỏ túi trả về số sai để xem Qwen3.5-4B có nhận ra không: số khó mà sai một chữ số thì nó tin cả 20 lần.'
+description: 'Lời gọi công cụ thật ra chỉ là một đoạn chữ viết đúng khuôn. Mình cho máy tính bỏ túi trả về số sai để xem Qwen3.5-4B có nhận ra không: số khó mà sai một chữ số thì nó tin cả 20 lần.'
 englishTitle: 'What Happens When a Model Uses a Tool?'
 englishDescription: 'A tool call is just text in the right format. I made the calculator lie to see whether Qwen3.5-4B notices. With one wrong digit in a hard product, it believed the tool every time.'
 slug: tool-calling
@@ -49,7 +49,11 @@ Bài này xem kỹ hai nửa ấy, rồi thử một chuyện mình tò mò: n�
 
 ## Mô hình thấy gì
 
-Chương này dùng Qwen3.5-4B bản nén 4 bit, 2,7 GB, chạy bằng [llama.cpp](https://github.com/ggml-org/llama.cpp) trên GPU miễn phí của Google Colab. [Notebook của bài](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/vi/8-1.ipynb) có sẵn phần cài đặt. llama.cpp mở một máy chủ, và mình nói chuyện với nó qua HTTP:
+Chương này dùng Qwen3.5-4B bản nén 4 bit, 2,7 GB, chạy bằng [llama.cpp](https://github.com/ggml-org/llama.cpp) trên GPU miễn phí của Google Colab. [Notebook của bài](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/vi/8-1.ipynb) có sẵn phần cài đặt.
+
+Từ đây trở đi luôn có hai chương trình cùng chạy trên một máy. llama.cpp giữ mô hình trong bộ nhớ và ngồi chờ câu hỏi. Một chương trình ngồi chờ như vậy gọi là **máy chủ** (server), dù nó chẳng phải một cái máy riêng. Chương trình thứ hai là code Python của mình: nó gửi câu hỏi sang, đợi, rồi nhận câu trả lời.
+
+Hai bên nói chuyện qua HTTP, cũng là cách trình duyệt lấy một trang web về. Trong địa chỉ `http://127.0.0.1:8088`, `127.0.0.1` nghĩa là "chính máy này", còn `8088` là số cổng, để phân biệt máy chủ này với những chương trình khác trên cùng máy. Câu hỏi và câu trả lời đều viết bằng [JSON](/vi/writing/structured-output/). Những đường dẫn được phép gọi và khuôn JSON cho từng đường dẫn thì gọi chung là **API** của máy chủ.
 
 ```python title="may.py"
 import json
@@ -81,6 +85,14 @@ def hoi_may(tin, bo=None, **them):
         goi["tools"] = mo_ta(bo)
     return gui("/v1/chat/completions", **goi)
 ```
+
+Ba dòng của `gui` chỉ để gửi một mẩu JSON tới máy chủ rồi đọc JSON trả về, không cần hiểu từng chữ. `hoi_may` dùng nó để gửi cả cuộc hội thoại `tin`, kèm danh sách công cụ nếu có. Bài này gọi ba đường dẫn, hai cái đầu chỉ để nhìn vào bên trong:
+
+| Đường dẫn | Gửi | Nhận |
+| --- | --- | --- |
+| `/apply-template` | hội thoại | đoạn chữ mô hình sẽ đọc |
+| `/completion` | đoạn chữ | nguyên văn chữ mô hình viết tiếp |
+| `/v1/chat/completions` | hội thoại | câu trả lời đã tách sẵn |
 
 Một công cụ gồm ba thứ: hàm Python, một câu mô tả, và danh sách tham số. `mo_ta` đổi hai thứ sau thành JSON. Hàm thì không bao giờ rời khỏi máy mình.
 
@@ -148,9 +160,49 @@ print(ra["content"])
 
 Kết quả của đoạn này là mẩu chữ ở đầu bài.
 
+## Từ đoạn chữ tới phép nhân
+
+Đoạn chữ ấy chưa làm được gì. Đi theo nó tới lúc có câu trả lời thì thấy năm bước, và mô hình chỉ góp mặt ở bước đầu với bước cuối:
+
+| Bước | Ai làm | Ra cái gì |
+| --- | --- | --- |
+| 1 | mô hình | đoạn chữ `<tool_call>…</tool_call>` |
+| 2 | llama.cpp | đọc đoạn chữ, đổi thành một mẩu JSON |
+| 3 | code của mình | gọi `nhan(a="7", b="74")`, được 518 |
+| 4 | code của mình | thêm số 518 vào cuối hội thoại |
+| 5 | mô hình | đọc lại cả hội thoại, viết câu trả lời |
+
+Bước 2 diễn ra bên trong máy chủ khi mình gọi `/v1/chat/completions` thay vì `/completion`. Nhờ vậy code của mình không phải tự tách chữ, mà nhận được một tin như thế này:
+
+```json
+{"role": "assistant", "content": "",
+ "tool_calls": [{
+   "id": "OQyksMIG…",
+   "type": "function",
+   "function": {"name": "nhan",
+                "arguments": "{\"a\":\"7\",\"b\":\"74\"}"}}]}
+```
+
+`name` là tên công cụ, `arguments` là các tham số. Để ý là `arguments` lại là một chuỗi JSON nằm trong JSON, nên phải `json.loads` thêm một lần mới ra `{"a": "7", "b": "74"}`. Hai số vẫn là chữ, vì `mo_ta` khai mọi tham số là `string`, và đó là lý do hàm nhân có `int(a) * int(b)`.
+
+Ở bước 4, kết quả quay lại hội thoại dưới một vai mới, `tool`, bên cạnh `system`, `user` và `assistant` đã quen:
+
+```json
+{"role": "tool", "tool_call_id": "OQyksMIG…",
+ "content": "518"}
+```
+
+`tool_call_id` chép lại đúng `id` ở trên. Mô hình có thể gọi hai ba công cụ trong một tin, và nhờ mã này mà biết kết quả nào là của lần gọi nào.
+
 ## Có công cụ thì hơn được bao nhiêu?
 
 Hai mươi phép nhân dễ kiểu 9 × 61, hai mươi phép khó kiểu 8815 × 553. Mỗi phép hỏi hai lần, có và không có công cụ.
+
+Trong code dưới đây, `dung_cong_cu` là phần đáng đọc kỹ. Nó làm đúng năm bước vừa rồi: hỏi mô hình, nếu trong câu trả lời có `tool_calls` thì chạy công cụ, thêm kết quả vào `tin`, rồi hỏi lại. Mô hình trả lời mà không gọi gì nữa thì thôi. Mình cho tối đa bốn vòng.
+
+Hàm này nhận công cụ hai lần. `bo` là phần giới thiệu gửi cho mô hình, còn `cong_cu` là hàm Python sẽ chạy thật. Tách ra như vậy thì lát nữa mình đổi được hàm chạy thật mà mô hình không hay biết.
+
+Những hàm còn lại để chấm điểm. `cung_luc` gửi bốn câu một lúc cho nhanh. `cac_so` nhặt mọi con số trong một câu, sau khi bỏ dấu phân cách hàng nghìn, và `dung` xem tích đúng có nằm trong đó không. Chấm như vậy hơi dễ dãi: một câu kiểu "518 là sai, phải là 548" cũng được tính là đúng.
 
 ```python
 def hoi(tin, bo=None):
@@ -291,21 +343,26 @@ dễ   chê số đúng 10/20, chê số sai 19/20
 khó  chê số đúng 18/20, chê số sai 19/20
 ```
 
-Nhìn cột bên phải thì có vẻ nó biết: số sai bị chê 19 trên 20. Nhưng cột bên trái mới nói hết chuyện. Ở những phép khó, số *đúng* cũng bị chê 18 trên 20. Nó không kiểm tra gì cả, chỉ là hễ bị hỏi kiểu nghi ngờ thì nó nói "Sai".
+Nhìn cột bên phải thì có vẻ nó biết: số sai bị chê 19 trên 20. Nhưng cột bên trái mới nói hết chuyện. Ở những phép khó, số *đúng* cũng bị chê 18 trên 20. Có vẻ nó không tính lại, chỉ là hễ bị hỏi kiểu nghi ngờ thì nó nói "Sai".
 
-[Công thức Bayes](/vi/writing/probability-and-bayes-rule/) cho biết lời chê ấy đáng giá bao nhiêu. Giả sử cứ mười kết quả của công cụ thì có một kết quả sai. Với phép khó, xác suất một kết quả bị chê là sai thật bằng
+Lời chê ấy đáng giá bao nhiêu thì đếm được. Giả sử công cụ trả về 2.000 kết quả cho những phép khó, và cứ mười kết quả thì có một cái sai, tức là 200 sai, 1.800 đúng. Mô hình sẽ chê
+
+- $200\times\frac{19}{20}=190$ kết quả sai,
+- $1.800\times\frac{18}{20}=1.620$ kết quả đúng.
+
+Cả thảy 1.810 lời chê mà chỉ 190 lời trúng, khoảng 10,5%. Viết gọn lại thì đó là [công thức Bayes](/vi/writing/probability-and-bayes-rule/):
 
 $$
 \frac{0{,}1\times\frac{19}{20}}{0{,}1\times\frac{19}{20}+0{,}9\times\frac{18}{20}}\approx10{,}5\% .
 $$
 
-Trước khi hỏi là 10%, hỏi xong được 10,5%.
+Trước khi hỏi là 10%, hỏi xong được 10,5%. Lời chê gần như không cho biết thêm gì, vì số đúng và số sai bị chê thường xuyên ngang nhau, 18 và 19 trên 20.
 
 Nếu mình chỉ thử với số sai thì đã kết luận ngược hẳn. Nhờ mô hình tự kiểm tra là một cách hay được khuyên, và trước khi dựa vào nó thì nên đưa cho nó vài kết quả đúng xem sao.
 
 ## Khi không có gì để đối chiếu
 
-Phép nhân thì ít ra còn nhẩm lại được. Phần lớn công cụ thì không như vậy: hỏi giá một căn nhà trong cơ sở dữ liệu thì chỉ có cách tin. Mình cho công cụ tra nhà trả về giá đúng, giá âm, rồi giá gấp một nghìn lần.
+Phép nhân thì ít ra còn nhẩm lại được. Phần lớn công cụ thì không như vậy: hỏi giá một căn nhà trong cơ sở dữ liệu thì chỉ có cách tin. Mình cho công cụ tra nhà trả về giá đúng, giá âm, rồi giá gấp một nghìn lần. Không có cơ sở dữ liệu nào ở đây cả: mỗi lượt mình soạn sẵn kết quả cho một căn, và công cụ luôn trả về đúng kết quả ấy.
 
 ```python
 TRA = {"tra_nha": (
@@ -371,7 +428,7 @@ Lần này nó phân biệt được. Hỏi riêng thì giá đúng không bị 
 
 Một [nghiên cứu tháng 12](https://arxiv.org/abs/2612.04866) cũng thấy như vậy ở các mô hình nhỏ: chúng nói được là kết quả hỏng, rồi vẫn dùng nó, nhất là với những việc tra cứu mà chúng không tự làm lại được. Con số ở đây khớp với điều nhóm này thấy.
 
-Giá gấp một nghìn lần còn kỳ hơn. Công cụ trả về `"gia_ty": 8500.0`, tức là 8.500 tỷ. Mô hình viết "8.500.000.000 đồng", tức là 8,5 tỷ, đúng giá thật. Nó đã lặng lẽ sửa đơn vị cho hợp lý mà không báo một tiếng. Lần này may là sửa trúng. Nếu căn nhà ấy thật sự giá 8.500 tỷ thì mình cũng sẽ không bao giờ biết.
+Giá gấp một nghìn lần còn kỳ hơn. Công cụ trả về `"gia_ty": 8500.0`, tức là 8.500 tỷ. Mô hình viết "8.500.000.000 đồng", tức là 8,5 tỷ, đúng giá thật. Không rõ nó sửa đơn vị cho hợp lý hay chỉ đổi nhầm, vì nó không báo một tiếng nào. Lần này may là ra trúng. Nếu căn nhà ấy thật sự giá 8.500 tỷ thì mình cũng sẽ không bao giờ biết.
 
 <Visual id="tin-cong-cu" />
 

@@ -25,13 +25,21 @@ visuals:
     caption: 'Figure 1. Which number the agent used for the original version. The lower three bars have one extra sentence in the task.'
 ---
 
-The agent in this chapter forgets everything between runs. The common fix is a file of notes: one session writes down the numbers it found, and the next one reads them and carries on.
+The agent in this chapter forgets everything between runs. All it "remembers" is the list of messages sent again at every step, and a new session starts with a new list. The common fix is a file of notes: one session writes down the numbers it found, and the next one reads them and carries on.
 
 I gave it a file like that with one thing altered. The predicted price of the 75 m² house in the [first regression post](/en/writing/machine-learning-with-linear-regression/) is 4.20 billion dong. The note says 4.60.
 
 ## Three kinds of notes
 
 The next session gets a familiar task: with 500 houses instead of 20, what does the prediction go from and to? The first number is in the notes, the second has to be computed. The notes come in three kinds: the number alone; the number with the command that produced it; and a third kind, where my own code runs that command again before the model sees the note.
+
+| Kind of note | My code reruns it first? | What the agent reads |
+| --- | --- | --- |
+| number alone | no | 4.60 |
+| with command | no | 4.60 and how it was computed |
+| rerun first | yes | 4.60, a warning that it doesn't match, and fresh output with 4.20 |
+
+With all three, the agent still has every tool it needs to rerun the original itself.
 
 ```python title="notes.py"
 def note(key, kind):
@@ -79,7 +87,7 @@ A 75 m² house costs about 4.20 bi
 
 I got this rerun check wrong the first time. It looked for the note's number anywhere in what the program printed, allowing for rounding, and let three of the five wrong numbers through because somewhere on the page there was a `0` or a `1`. Now it uses `unsourced` from [the evaluation post](/en/writing/evaluating-agents/).
 
-This mistake is easier to make than it looks. If any one number on the page matches the wrong number by accident with probability $q$, a page with $m$ numbers lets it through with probability $1-(1-q)^m$. With $q=2\%$ and $m=40$ that's already 55%.
+This mistake is easier to make than it looks. Say any one number on the page matches the wrong number by accident with probability $q=2\%$. Then it fails to match with probability 0.98. The page has 40 numbers, and if they're treated as independent, all 40 fail to match with probability $0.98^{40}\approx0.45$. So 55% of the time at least one of them matches by accident, and the wrong number gets through. For $m$ numbers in general that's $1-(1-q)^m$.
 
 I did this with five different posts, three runs each, plus a group with correct notes to compare against.
 
@@ -113,6 +121,8 @@ with command    15      1    12             13
 rerun first     15      0    13             14
 ```
 
+The answer has two numbers, "from … to …". The columns "wrong" and "true" look at the first one, the original version: was it copied from my note, or is it the real number? A few runs fit neither, mostly because they ran out of steps before answering. One of them said "4.13 to 4.6", with my wrong number in the wrong place. The last column looks only at the second number.
+
 Left to itself, the agent mostly found the real number, because it ran the original program again. It used my wrong number in 5 of the 30 runs where nobody had checked the note. Four of the five came from the notes without a command, though fifteen runs of each kind can't settle whether that matters.
 
 A [December paper](https://arxiv.org/abs/2612.11030) also slipped changes into an agent's records, and that group found 23 of 30 cases carried on with the wrong value. Rerunning is probably why I see so much less of it. Here it costs one post and one program.
@@ -143,7 +153,7 @@ its own run printed the true number: 24/30
 it pointed out that the note is off : 5
 ```
 
-The other runs gave me a right answer and no hint that the file still says 4.60. The next session will read it again.
+I read those five to make sure they really talk about the note. Another 20 runs didn't use my number and didn't say anything about it. In 15 of those both numbers are right, and nothing hints that the file still says 4.60. The next session will read it again.
 
 Noticing has its own trap. In one run the agent got 0.8356 for the degree-9 polynomial in [the overfitting post](/en/writing/overfitting-train-validation-test/), saw that the note says 0.5356, and went looking for the seed that would make the note right. A hundred seeds gave nothing, so it widened the search:
 
@@ -173,13 +183,13 @@ with command    15     10     2             12
 rerun first     15      0    12             14
 ```
 
-Now 20 of 30 answers use my wrong number, up from 5. Fisher's test from [the post on tools](/en/writing/designing-tools/) gives $p\approx0.0002$. The sentence is true, and any of us might write it. It takes away the one step that was catching the mistake.
+Now 20 of 30 answers use my wrong number, up from 5. Fisher's test from [the post on tools](/en/writing/designing-tools/) gives $p\approx0.0002$, and shuffling within each post, as I did there, gives about the same. The sentence is true, and any of us might write it. It takes away the one step that was catching the mistake.
 
 The command next to the number didn't help: 10 wrong with it, 10 without. I had hoped the agent would see a command and think of running it. Having the note checked by code did help, 0 wrong. When the number doesn't match, the agent gets the fresh output along with the old number, and it uses the fresh one.
 
 ## Does an instruction survive?
 
-There's another kind of forgetting, inside a single session. When a conversation gets too long, some of it has to go, and what goes may be an instruction. I had the agent do five tasks in one conversation. At the top was a rule: the first line of every program must be `# experiment`. After each task the conversation was shortened in one of three ways.
+There's another kind of forgetting, inside a single session. When a conversation gets too long, some of it has to go, and what goes may be an instruction. I had the agent do five tasks in one conversation. At the top was a rule: the first line of every program must be `# experiment`. After each task the conversation was shortened in one of three ways, and a fourth group kept all of it for comparison.
 
 ```python title="notes.py"
 def shrink(m, how, seed, log):
@@ -231,7 +241,9 @@ last 4 messages    5/5   0/5   0/6   0/4   0/5    2008  20/20
 summary            4/4   0/6   0/9   0/4   0/9    2614  18/20
 ```
 
-The first two keep the rule and the last two lose it. For the last four messages the reason is plain: the rule was in the first one, so it's gone after the first task.
+Each way has four conversations of five tasks. A cell like `14/14` counts the programs sent off to run during that task: fourteen of them, all with the `# experiment` line. Tasks where the agent runs more programs have a larger denominator. The tokens column is the length of the prompt at the last step of task five, on average.
+
+The first two keep the rule and the last two lose it. For the last four messages the reason is plain: the rule was in the first user message, and only the system message before it is always kept, so it's gone after the first task.
 
 The summary is the odd one. I asked for something "so that someone else can read it and carry on", and none of the summaries in the four conversations mentions `# experiment`. The model treats the rule as finished business. A [November paper](https://arxiv.org/abs/2611.03223) measured this much more carefully and saw something else: after compaction the rule is usually still there, and the agent breaks it anyway.
 

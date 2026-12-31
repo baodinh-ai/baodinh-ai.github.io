@@ -25,13 +25,50 @@ visuals:
     caption: 'Figure 1. On the left, everything that had to cross the wire before the first tool call in the old version. On the right, the new one.'
 ---
 
-The agent in this chapter has three tools, and they are three Python functions living in the same program. To use them from another app I'd have to copy the code over. **MCP** (Model Context Protocol) is a shared convention that saves the copying: the tools live in a program of their own, and anything that speaks the convention can call them. Connecting $M$ apps to $N$ sets of tools one pair at a time takes $M\times N$ pieces of glue. With a shared convention each side is written once, $M+N$. For 5 and 20 that's 25 instead of 100.
+The agent in this chapter has three tools, and they are three Python functions living in the same program. To use them from another app I'd have to copy the code over, or package it as a library that only Python programs can use. **MCP** (Model Context Protocol) is a shared convention that saves the copying: the tools live in a program of their own, and anything that speaks the convention can call them. Connecting $M$ apps to $N$ sets of tools one pair at a time takes $M\times N$ pieces of glue. With a shared convention each side is written once, $M+N$. For 5 and 20 that's 25 instead of 100.
 
 The tutorials I read all start by installing a library, and from then on nothing on the wire is visible. I wrote a server by hand to look at it.
 
 ## One call
 
-On a single machine, an MCP server is a child process. The client writes JSON to its standard input, one message per line, and reads the replies from its standard output. Here is one call to `find_posts`, the line out and the line back:
+There are two programs. The **server** holds the tools and waits for requests. The **client** is a piece of code that lives with the agent, sends requests over, and gets results back. In this post both run on the same computer, and it's the client that starts the server.
+
+```text
+agent → client → server → find_posts("AdaBoost")
+agent ← client ← server ← two lines of results
+```
+
+In the [tool calling post](/en/writing/tool-calling/) two programs talked over HTTP. On a single machine there's a shorter way. Every program already has a **standard input** (stdin), where `input()` reads from, and a **standard output** (stdout), where `print()` writes to. Normally these are connected to the keyboard and the screen. The client starts the server and connects both ends to itself: it writes to the server's input, and reads whatever the server prints. Those two pipes are the "wire" in the title. Every message is a piece of JSON that fits on one line.
+
+To call `find_posts`, the core of the outgoing message is only this:
+
+```json
+{"id": 3, "method": "tools/call",
+ "params": {"name": "find_posts",
+            "arguments": {"query": "AdaBoost"}}}
+```
+
+`id` identifies the request (I just count up from 1), `method` is what I want done, and `params` are its parameters. The reply carries the same 3, along with the text:
+
+```json
+{"id": 3, "result": {
+   "content": [{"type": "text", "text": "adaboost: …"}],
+   "isError": false}}
+```
+
+Now the real thing, printed in full. `Client` is the hand-written client from near the end of this post, and `show=True` makes it print every line that goes through:
+
+```python
+import sys
+from mcp_client import Client
+
+c = Client([sys.executable, "mcp_server.py"], show=True)
+c.send("server/discover")
+tools = c.tools()              # ask for the list of tools
+print(c.call("find_posts", query="AdaBoost"))
+```
+
+The last call gives this line out and this line back:
 
 ```text
 → {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "find_posts", "arguments": {"query": "AdaBoost"}, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"name": "agent", "version": "1.0"}, "io.modelcontextprotocol/clientCapabilities": {}}}} 
@@ -41,11 +78,23 @@ adaboost: AdaBoost: Learning from Mistakes
 gradient-boosting: Gradient Boosting from Scratch
 ```
 
-The line out is a [JSON-RPC 2.0](https://www.jsonrpc.org/specification) request: a number, a method name, and parameters. The line back carries the same number, so several requests can be in flight and each reply still finds its question. The text the model will read is in `content`.
+The format is [JSON-RPC 2.0](https://www.jsonrpc.org/specification), a convention older than MCP, which is why every message says `"jsonrpc": "2.0"`. Thanks to the `id`, several requests can be in flight and each reply still finds its question. The text the model will read is in `content`.
 
-The longest part, `_meta`, has nothing to do with finding posts. It says who the client is, which version of the spec it speaks, and what else it can handle. Every message has to carry it.
+The longest part, `_meta`, has nothing to do with finding posts. On the way out it says who the client is, which version of the spec it speaks, and what else it can handle, and every request has to carry it. On the way back it only gives the server's name and version.
+
+So one line has three layers in it:
+
+| Layer | Examples | What it's for |
+| --- | --- | --- |
+| JSON-RPC | `id`, `method` | matching a reply to its request |
+| MCP | `tools/call`, `_meta` | agreeing on how tools are called |
+| the tool | `query` | data for `find_posts` alone |
 
 ## The server
+
+This file reads best from the bottom up. The `for` loop at the end is the server's whole life: read a line from its input, turn the JSON into a `dict`, pass it to `handle`, and print the reply. `flush=True` makes Python send the printed line right away. Without it, Python likes to collect text until there's enough of it, and the client would sit waiting for a line that never came.
+
+`handle` returns a `dict` when the request is valid, and a `tuple` with an error code and an explanation when it isn't.
 
 ```python title="mcp_server.py"
 import json
@@ -105,7 +154,7 @@ for line in sys.stdin:
     print(json.dumps(reply, ensure_ascii=False), flush=True)
 ```
 
-It does three things. `server/discover` says which versions the server understands. `tools/list` hands out the list of tools, and `inputSchema` is the same piece of JSON that `describe` wrote for the model in the [tool calling post](/en/writing/tool-calling/). `tools/call` runs one. The rest is reading and writing lines.
+`handle` knows three things. `server/discover` says which versions the server understands. `tools/list` hands out the list of tools, and `inputSchema` is the same piece of JSON that `describe` wrote for the model in the [tool calling post](/en/writing/tool-calling/). `tools/call` runs one.
 
 `ttlMs` tells the client how long it may reuse the list, one hour here. `cacheScope` is `public` because the list is the same for everybody.
 
@@ -125,7 +174,7 @@ A proper call to a tool that fails is different from an improper call. This is w
 
 That's still an ordinary `result`, with `isError: true` added. The error text goes to the model, which can try another name, the same way the [agent loop](/en/writing/agent-loop/) treats errors. If the request itself breaks the rules, the server sends back an `error` instead, and that one is for whoever wrote the client.
 
-The second kind is easy to trigger. I sent the opening message from the older tutorials:
+The second kind is easy to trigger. I sent the opening message from the older tutorials. `c.p` is the running server program, so this writes straight to its input without going through `send`:
 
 ```python
 import json
@@ -153,7 +202,9 @@ A client that wants to talk to both generations sends `server/discover` first. A
 
 ## Plugging it into the agent
 
-The client is written by hand too, another forty lines.
+The client is written by hand too, another forty lines. The top of the file, not shown here, has the imports and `META = "io.modelcontextprotocol/"`.
+
+`subprocess.Popen` starts the server as a child process, and the two `PIPE`s connect its input and output to my side. Follow one request through `send`: number it, add `_meta`, turn it into a line of JSON, write that to `self.p.stdin`, `flush` so the line leaves right away, and then `readline` waits until the server prints one line in reply.
 
 ```python title="mcp_client.py"
 class Client:
@@ -199,7 +250,18 @@ class Client:
         return out
 ```
 
-Its `tools` method turns the server's list back into the shape the agent loop already uses. So the agent doesn't change at all, and it can't tell that two of its three tools now live in another program.
+Its `tools` method turns the server's list back into the shape the agent loop already uses: the tool's name, then a function, a description, and a list of parameters. This time the function doesn't search for anything itself. `tools["find_posts"][0](query="AdaBoost")` just calls `self.call("find_posts", query="AdaBoost")`, which sends a request to the server and waits.
+
+The two nested `lambda`s are there so that each function remembers its own name. With a plain `lambda **d: self.call(t["name"], **d)`, Python only looks up `t` when the function is called. By then the `for` loop has finished, and every tool would turn into the last one on the list. The outer `lambda` takes the name into `n` during the loop and keeps it there. Written out in full, it is:
+
+```python
+def make(n):
+    def use(**d):
+        return self.call(n, **d)
+    return use
+```
+
+So the agent doesn't change at all, and it can't tell that two of its three tools now live in another program.
 
 ```python
 from agent import run

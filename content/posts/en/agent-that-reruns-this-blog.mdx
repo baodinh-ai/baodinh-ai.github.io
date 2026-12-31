@@ -31,7 +31,11 @@ The last post of the series hands that job to the agent. To know whether the age
 
 ## Twelve claims
 
-I picked claims that code can check, from posts that run without downloading data. Each comes with the place where the seed is set and a test. [`claims.py`](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/en/claims.py) takes the post's code, changes that one seed, runs it, and sees whether the claim still holds. Every claim ran with 100 new seeds.
+I picked claims that code can check, from posts that run without downloading data. Each comes with the place where the seed is set and a test. [`claims.py`](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/en/claims.py) takes the post's code, changes that one seed, runs it, and sees whether the claim still holds. A new seed here means newly generated data. For the claim about flipped labels the data stays the same, and what changes is which labels get flipped. Every claim ran with 100 new seeds.
+
+Take the first claim: the predicted price of the 75 m² house is within 0.1 billion dong of 4.15 billion. The test is `abs(price - 4.15) <= 0.1`. With seed 101 the model predicts 4.199 billion, off by 0.049, so the claim holds. With seed 100 it predicts 4.0496, off by 0.1004, so the claim fails, if only just.
+
+A few names from the list, in case it's been a while. [Lasso and Ridge](/en/writing/regularization-ridge-lasso-elastic-net/) are two ways of penalizing large weights, and λ is the size of the penalty. [AdaBoost](/en/writing/adaboost/) adds up many weak models, one more in every round. The [silhouette score](/en/writing/k-means-clustering/) measures how clearly groups are separated, and the number of groups with the highest score is often the one picked.
 
 ```python
 import json
@@ -90,21 +94,39 @@ for name, (slug, _, claim, _) in CLAIMS.items():
 
 Eight claims hold for at least 80 of the 100 seeds. The other four don't.
 
-A hundred seeds are a sample too. By the [formula from the prompting post](/en/writing/prompting/), the 95% interval for 80 out of 100 is $0.8\pm1.96\sqrt{0.8\times0.2/100}$, or 72% to 88%. For 23 it's 15% to 31%, still entirely below one half. For 44 and 47 the interval contains 50%, so they can't be told apart from a coin toss. For 100 out of 100 the formula gives a width of 0 and I need another way: if the true rate were 97%, a hundred in a row would happen with probability $0.97^{100}\approx5\%$, so the rate is probably 97% or higher.
+A hundred seeds are a sample too. By the [formula from the prompting post](/en/writing/prompting/), the 95% interval for 80 out of 100 is $0.8\pm1.96\sqrt{0.8\times0.2/100}$, or 72% to 88%. For 23 it's 15% to 31%, still entirely below one half. For 44 and 47 the interval contains 50%, so a hundred seeds aren't enough to tell them apart from a coin toss.
+
+For 100 out of 100 the formula gives a width of 0, as if the true rate had to be 100%. It doesn't: at a true rate of 99%, a perfect hundred still happens with probability $0.99^{100}\approx37\%$. So I do it the way I did in the [previous post](/en/writing/prompt-injection/). If the true rate is $p$, a hundred in a row happens with probability $p^{100}$. Setting that to 5%:
+
+$$
+p^{100}=0.05\quad\Rightarrow\quad p=0.05^{1/100}\approx0.97 .
+$$
+
+With a true rate below 97%, a perfect hundred would be hard to come by. This interval has only one end: it says how high the rate is at least.
 
 ## Posts I had to correct
 
-**[AdaBoost](/en/writing/adaboost/)** shows the test score going from 95.1% to 96.1% between 50 and 200 rounds, and said that running on does no harm. Over 100 other seeds, 200 rounds came out ahead 23 times, and on average 50 rounds is slightly better. The same post said that with wrong labels the extra rounds don't help, and that one held for 44 seeds. I've corrected both places.
+**[AdaBoost](/en/writing/adaboost/)** shows the test score going from 95.1% to 96.1% between 50 and 200 rounds, and said that running on does no harm. Over 100 other seeds, 200 rounds came out ahead 23 times, tied 12 times, and fell behind 65 times. On average 50 rounds is slightly better, 95.5% against 95.3%. The same post said that with wrong labels the extra rounds don't help, and that one held for 44 seeds, 3 of them ties. I've corrected both places.
 
 **[K-means](/en/writing/k-means-clustering/)** shows silhouette peaking at 3 groups and then explains why that makes sense too. On 100 other datasets it picked 3 groups 35 times and 5 groups 64 times, and five is the number I had generated. My explanation was an explanation of an accident. The post now has a sentence about this.
 
 That post had something worse in it. The first time I ran the check, 32 of the 100 seeds crashed the code. When a group has no points left, it took the mean of an empty array and got `nan`. With the seed in the post no group is ever empty, so I had no idea. The code now keeps the old center.
 
-The last claim isn't something any post says, only something a reader could easily take from a table. In the [first neural network post](/en/writing/first-neural-network/), step 1,500 gets 96.5% and step 500 gets 96.8%, which makes it tempting to say that training too long hurts. With other seeds that happened 47 times out of 100, about as often as a coin lands heads.
+The last claim isn't something any post says, only something a reader could easily take from a table. In the [first neural network post](/en/writing/first-neural-network/), step 1,500 gets 96.5% and step 500 gets 96.8%, which makes it tempting to say that training too long hurts. With other seeds that happened 47 times out of 100, close to half.
 
 ## The agent's turn
 
 Each run gets the post, the claim, the place where the seed goes, and one question: does the claim still hold with the new seed? It's the same agent as in [the loop post](/en/writing/agent-loop/), with three tools and twelve steps. Twelve claims and three seeds make thirty-six runs.
+
+This is a different experiment from the one above:
+
+| | My script | The agent |
+| --- | --- | --- |
+| Seeds per claim | 100 | the first 3 of those |
+| Runs in total | 1,200 | 36 |
+| What it tells me | does the claim hold up | does the agent check it correctly |
+
+Each of the agent's runs is compared with what the script found for that same claim and that same seed.
 
 I didn't expect much. A [December paper](https://arxiv.org/abs/2612.03381) asked nine agent setups, on far larger models, to rerun published AI papers, and only 23.9% of the runs did the whole job. The job here is small, though. The code is there, and one number changes.
 
@@ -126,6 +148,8 @@ broken claims: 10 runs, the agent caught 6
 ```
 
 Twenty-nine runs agree with the script. Two never answered, because they were still fixing their own code at step twelve.
+
+The table below has one row per claim, in the same order as the list at the top, and one cell per seed: 100, 101, 102. Left of the slash is what the script found, and right of it is what the agent said. `False/False` means the claim fails with that seed and the agent noticed, so that counts as agreement. `None` means it gave no answer.
 
 ```python
 for name in CLAIMS:

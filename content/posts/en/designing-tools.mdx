@@ -70,7 +70,17 @@ def run_or_hint(code):
     return out
 ```
 
-**A single tool.** `find_posts` and `read_code` leave the list and become two functions that are ready to use inside Python. The model can find a post, fetch its code, edit it and run it in one program.
+**A single tool.** `find_posts` and `read_code` leave the list and become two functions that are ready to use inside Python. The model can find a post, fetch its code, edit it and run it in one program. Until now, to search the blog it called the tool directly:
+
+```text
+find_posts("regression")
+```
+
+Now the only tool it sees is `run_python`, so the same thing has to be written as a program:
+
+```text
+run_python('print(find_posts("regression"))')
+```
 
 **Add `edit_and_run`.** Instead of sending a whole program, the model only says which piece of text to replace with what.
 
@@ -88,7 +98,7 @@ def edit_and_run(slug, old, new):  # 4. change one spot
 
 ## Results
 
-Each set of tools does six of the tasks, three times each.
+Each set of tools does six of the twelve tasks, three times each: the GAN post that doesn't exist (3), the 500 houses (4), a prevalence of 2% (6), the stopping step with eta at 0.05 (7), two ways to improve a medical test (9), and AdaBoost with noise 0.3 (11).
 
 ```python
 import json
@@ -132,13 +142,59 @@ search says the end    14/18  [0, 3, 3, 3, 2, 3]   1270 tokens
 
 One row stands out. With everything folded into a single tool, the agent drops from 14 right to 3. I can't tell the others apart. A gap of one or two runs means very little at this size: in the row for errors with a fix, the new messages showed up in only two of the eighteen runs.
 
-Fisher's test puts a number on "stands out". Suppose the two sets of tools are equally good. There are 17 right runs among the 36, and if they were dealt at random into two groups of 18, the chance that the first group gets exactly $a$ of them is
+## Could 14 against 3 be luck?
+
+To find out, I assume the opposite: the two sets of tools are equally good, and which side gets more right is an accident. Then I ask how rare a gap of 14 against 3 would be.
+
+| | Right | Wrong |
+| --- | --- | --- |
+| Three tools | 14 | 4 |
+| A single tool | 3 | 15 |
+| Total | 17 | 19 |
+
+A small table first. Say each group has 3 runs and 2 runs came out right in total. If the groups are equally good, those two can land anywhere among the 6 runs, in $\binom62=15$ ways. Both land in the first group in $\binom32=3$ of them, so the probability is $\frac3{15}=0.2$.
+
+The real table works the same way. The 17 right runs are scattered at random over the 36. There are $\binom{36}{17}$ ways to do that. For the first group to get exactly $a$ of them, pick $a$ of its 18 runs and $17-a$ of the other group's 18. So
 
 $$
 P(a)=\frac{\binom{18}{a}\binom{18}{17-a}}{\binom{36}{17}} .
 $$
 
-Adding up every split at least as lopsided as 14 against 3 gives $p\approx0.0006$. For 14 against 12 it's 0.71, which is nothing unusual. Trying five changes at once also gives luck five chances, so the threshold should be tighter, $0.05/5=0.01$. The single tool still clears it.
+Adding this up for $a=14$ and above gives about 0.0003. A gap in the other direction, with the first group getting 3 or fewer, would be just as surprising and has the same probability. The two tails together give $p\approx0.0006$. This is Fisher's test, and $p$ is called the **p-value**: if the two sides were equal, about six experiments in ten thousand would come out this lopsided. For 14 against 12 it's 0.71, which is nothing unusual.
+
+A common threshold is 0.05. But I tried five changes, and each one is a chance to get lucky, so I tighten it to $0.05/5=0.01$. That keeps the chance of even one false alarm among the five tests at $5\times0.01=0.05$ or less. It's called the Bonferroni correction. The single tool still clears it.
+
+Fisher treats the 36 runs as alike, while these six tasks differ a lot in difficulty: the GAN task almost never comes out right, whatever the tools. There's a way that doesn't need this assumption, which is to shuffle only within each task. A task has six runs, three from each side. Mix those six, deal them into two random groups of three, do this for all six tasks, and see how far apart the two totals end up. Repeat a hundred thousand times.
+
+In the code, a task has $a+b$ right runs. After the shuffle, if the first group gets $k$ of them, the other gets $a+b-k$, and the gap is $k-(a+b-k)=2k-a-b$. That's the line `d += …`.
+
+```python
+import random
+
+def shuffle(x, y, times=100_000):  # only within each task
+    rng = random.Random(0)
+    gap, count = abs(sum(x) - sum(y)), 0
+    for _ in range(times):
+        d = 0
+        for a, b in zip(x, y):     # a + b right out of 6
+            bag = [1] * (a + b) + [0] * (6 - a - b)
+            d += 2 * sum(rng.sample(bag, 3)) - a - b
+        count += abs(d) >= gap     # at least the real gap
+    return count / times
+
+base = [0, 3, 3, 3, 2, 3]
+print("a single tool    :",
+      round(shuffle(base, [0, 0, 1, 1, 1, 0]), 4))
+print("plus edit_and_run:",
+      round(shuffle(base, [0, 3, 2, 3, 2, 2]), 4))
+```
+
+```text
+a single tool    : 0.0003
+plus edit_and_run: 0.5991
+```
+
+Both ways give the same answer.
 
 ## Why is one tool so much worse?
 
@@ -220,7 +276,7 @@ old: X, y = make_moons(n_samples=300, noise=0.2, random_state=0)
 new: X, y = make_moons(n_samples=300, noise=0.3, random_state=0)
 ```
 
-The line right after it makes the test set, also with noise 0.2, and that one stayed as it was. The agent read 95.5% and 95.8% off the output and concluded that 200 rounds still win. With both lines changed they don't: 90.2% against 89.9%. When it has to copy out the whole program, it at least passes the second line on the way.
+The line right after it makes the test set, also with noise 0.2, and that one stayed as it was. The agent read 95.5% and 95.8% off the output and concluded that 200 rounds still win. With both lines changed they don't: 90.2% against 89.9%. When it has to copy out the whole program, it at least passes the second line on the way. (The function would also replace every match, not just one. In these runs each text it found matched exactly once, but a tool meant to last should complain when there are more.)
 
 The sentence "if none of the above is on the topic, the blog has no such post" did nothing for the GAN task, still 0 of 3. In one run the agent received it after every search and went on to try "Gaussian" and "NICE".
 

@@ -30,9 +30,19 @@ visuals:
 
 [Bài 0](/vi/writing/lo-trinh-series-ml-den-agent/) hẹn một việc cho agent: chạy lại ví dụ giá nhà với 500 căn xem giá dự đoán đổi bao nhiêu. Muốn làm thì phải tìm đúng bài, lấy code ra, sửa một con số, chạy hai lần rồi so. Bài này viết phần còn thiếu để một mô hình 4 tỷ tham số tự làm được việc đó.
 
-Ở [bài trước](/vi/writing/tool-calling/), mô hình gọi một công cụ, nhận kết quả rồi trả lời. Phần thêm vào chỉ là một vòng lặp quanh những bước ấy.
+Ở [bài trước](/vi/writing/tool-calling/), mô hình gọi một công cụ, nhận kết quả rồi trả lời. Hàm `dung_cong_cu` ở đó thật ra đã có vòng lặp, chỉ là lần nào cũng xong sau một lần gọi. Giờ mình đưa cho mô hình nhiều công cụ và để nó tự chọn: gọi cái nào, với tham số gì, xem kết quả rồi mới quyết định bước kế tiếp. Người ta gọi một chương trình như vậy là **agent**.
+
+```text
+hỏi mô hình  ←───────────────┐
+     │                       │
+có gọi công cụ không?        │
+     ├─ có  → chạy công cụ → thêm kết quả vào hội thoại
+     └─ không → dừng, đó là câu trả lời
+```
 
 ## Ba công cụ
+
+Đây là phần chính của `cong_cu.py`. Đoạn đầu file, không in ở đây, đọc hết các bài vào `BAI`, một `dict` từ tên bài sang nội dung. Tên bài, hay **slug**, là phần cuối của địa chỉ trang, chẳng hạn `ml-la-gi-hoi-quy-tuyen-tinh`. `TEN` là danh sách các slug, `dem` là bộ TF-IDF, `bang` là bảng TF-IDF của mọi bài, còn `HOP` là đường dẫn tới file `hop.sh` nói ở dưới.
 
 ```python title="cong_cu.py"
 def muc(van, ten):             # đọc một mục ở đầu file .mdx
@@ -241,7 +251,7 @@ bước  prompt  đọc mới  viết ra  đọc (s)  viết (s)
    5    2133      160       81     0.19       2.2
 ```
 
-Phần đọc tốn rất ít. Mô hình đã đọc gần hết prompt ở bước trước, và llama.cpp giữ lại [KV cache](/vi/writing/kv-cache/), nên bước năm có 2.133 token mà chỉ phải đọc mới 160. Tắt cache đi thì khác:
+Phần đọc tốn rất ít. Mô hình đã đọc gần hết prompt ở bước trước, và llama.cpp giữ lại [KV cache](/vi/writing/kv-cache/), nên bước năm có 2.133 token mà chỉ phải đọc mới 160. Để tắt cache, mình tạm thay hàm `hoi_may` mà vòng lặp đang dùng bằng một bản luôn gửi kèm `cache_prompt=False`, chạy xong thì trả lại như cũ:
 
 ```python
 import tac_tu
@@ -266,13 +276,17 @@ bước  prompt  đọc mới  viết ra  đọc (s)  viết (s)
 
 Thời gian đọc tăng từ 1,3 lên 4,6 giây, và bước nào cũng lâu hơn bước trước. Hội thoại vài chục bước thì phần này sẽ đáng kể.
 
-Đáng kể cỡ nào thì tính được. Nếu câu mở đầu dài $s$ token và mỗi bước thêm $a$ token, bước $k$ phải đọc $s+(k-1)a$ token. Không có cache thì sau $n$ bước đã đọc
+Đáng kể cỡ nào thì tính được. Giả sử câu mở đầu dài $s$ token và mỗi bước thêm $a$ token. Bước 1 đọc $s$, bước 2 đọc $s+a$, bước 3 đọc $s+2a$, bước $k$ đọc $s+(k-1)a$. Không có cache thì sau $n$ bước đã đọc
 
 $$
-\sum_{k=1}^{n}\bigl(s+(k-1)a\bigr)=ns+a\,\frac{n(n-1)}2,
+\sum_{k=1}^{n}\bigl(s+(k-1)a\bigr)=ns+a\bigl(0+1+\dots+(n-1)\bigr)=ns+a\,\frac{n(n-1)}2,
 $$
 
-tăng theo bình phương số bước. Có cache thì mỗi token chỉ đọc một lần, tổng là $s+(n-1)a$. Ở đây $s=528$ và $a$ khoảng 400. Với năm bước là 5.984 so với chừng 2.100 token, ít hơn nữa trong bảng vì những gì mô hình tự viết ra thì đã nằm sẵn trong cache. Với năm mươi bước là hơn 500 nghìn so với 20 nghìn.
+tăng theo bình phương số bước. Có cache thì mỗi token chỉ đọc một lần, tổng là $s+(n-1)a$.
+
+Ở đây $s=528$ và $a$ khoảng 400. Năm bước không cache, công thức cho $5\times528+400\times10=6.640$ token. Cộng cột "prompt" trong bảng thì được 5.984, ít hơn một chút vì bước 2 chỉ thêm 133 token. Có cache thì công thức cho $528+4\times400=2.128$, còn cột "đọc mới" của bảng đầu cộng lại mới 1.314. Phần chênh là những gì mô hình tự viết ra: viết tới đâu chúng đã vào cache tới đó, nên bước sau khỏi phải đọc.
+
+Với năm bước thì chênh nhau vài nghìn token. Với năm mươi bước như vậy là hơn 516 nghìn so với 20 nghìn.
 
 Còn ở lượt chạy này, dù có cache hay không thì phần viết vẫn tốn 25 giây. Hai bước ba và bốn chiếm 21 giây trong số đó. Mỗi bước là một chương trình khoảng 375 token, và hai chương trình ấy gần như giống hệt nhau: để đổi `n = 20` thành `n = 500`, mô hình chép lại toàn bộ code từ dòng `import` đầu tiên.
 
@@ -280,15 +294,19 @@ Agent hay bị chê là chậm vì cứ phải đọc lại hội thoại. Với
 
 ## Đoán trước đoạn sắp chép
 
-Chép bài thì đoán trước được. Nếu mấy token vừa viết giống hệt một chỗ trong hội thoại, nhiều khả năng đoạn tiếp theo cũng giống. llama.cpp có sẵn một lựa chọn làm đúng việc đó: nó lấy luôn cả đoạn kế tiếp làm phương án nháp, rồi cho mô hình kiểm cả đoạn trong một lần tính. Token nào mô hình không chịu thì bỏ từ chỗ đó. Vì mô hình vẫn là bên quyết định, chữ viết ra không đổi, chỉ nhanh hơn.
+Chép bài thì đoán trước được. Nếu mấy token vừa viết giống hệt một chỗ trong hội thoại, nhiều khả năng đoạn tiếp theo cũng giống. llama.cpp có sẵn một lựa chọn làm đúng việc đó: nó lấy luôn cả đoạn kế tiếp làm phương án nháp, rồi cho mô hình kiểm cả đoạn trong một lần tính. Token nào mô hình không chịu thì bỏ từ chỗ đó. Mô hình vẫn là bên quyết định từng token, nên chữ viết ra không kém đi, chỉ nhanh hơn.
 
-Kiểm cả đoạn trong một lần tính được là nhờ mặt nạ: đưa vào $k$ token nháp thì mô hình trả về xác suất ở cả $k$ vị trí, vị trí nào cũng chỉ nhìn những token đứng trước nó. Ở mỗi vị trí, mình bốc token như bình thường rồi so với bản nháp. Giống thì đi tiếp, khác thì lấy token vừa bốc và bỏ phần nháp còn lại. Nếu mỗi token nháp trúng với xác suất $\alpha$, một lần tính cho ra trung bình
+Kiểm cả đoạn trong một lần tính được là nhờ mặt nạ: đưa vào $k$ token nháp thì mô hình trả về xác suất ở cả $k$ vị trí, vị trí nào cũng chỉ nhìn những token đứng trước nó. Ở mỗi vị trí, mình bốc token như bình thường rồi so với bản nháp. Giống thì đi tiếp, khác thì lấy token vừa bốc và bỏ phần nháp còn lại.
+
+Một lần tính như vậy được mấy token? Thử với bản nháp hai token, mỗi token trúng với xác suất 0,8. Token đầu thì lần nào cũng có, vì nháp sai thì vẫn giữ được token mô hình vừa bốc. Có thêm token thứ hai khi nháp đầu trúng, xác suất 0,8. Có thêm token thứ ba khi cả hai nháp cùng trúng, xác suất $0{,}8^2=0{,}64$. Nháp có hai mà ra được ba là vì sau token nháp cuối, mô hình cũng đã tính xác suất cho token kế tiếp. Chẳng hạn nháp là "B C" thì nó đoán sau A, sau "A B" và sau "A B C", và chỗ cuối cho ra D. Trung bình là $1+0{,}8+0{,}64=2{,}44$ token.
+
+Với $k$ token nháp, mỗi token trúng với xác suất $\alpha$ khi những token trước nó đã trúng, thì cũng cộng như vậy:
 
 $$
-1+\alpha+\alpha^2+\dots+\alpha^k=\frac{1-\alpha^{k+1}}{1-\alpha}
+1+\alpha+\alpha^2+\dots+\alpha^k=\frac{1-\alpha^{k+1}}{1-\alpha} .
 $$
 
-token. Với $\alpha=0{,}95$ và $k=16$ là gần 12 token thay vì 1.
+Vế phải là tổng của một cấp số nhân, dùng được khi $\alpha<1$. Với $\alpha=0{,}95$ và $k=16$ là gần 12 token thay vì 1. Chép code thì $\alpha$ cao, còn viết một câu mới thì thấp, và khi đó cách này gần như không giúp gì.
 
 Mình mở lại máy chủ với thêm một tham số, `--spec-type ngram-simple`, rồi chạy lại đúng việc cũ.
 
@@ -308,7 +326,7 @@ bước  prompt  đọc mới  viết ra  đọc (s)  viết (s)
    5    2133      159       81     0.21       2.0
 ```
 
-Vẫn năm bước ấy, vẫn từng ấy token. Hai bước viết code từ 21 giây còn chưa tới 3 giây, và cả lượt chạy từ 26 giây còn 8. Bước cuối là câu trả lời bằng lời, không có gì để chép nên vẫn vậy. Phần lớn thí nghiệm còn lại của chương này chạy với tham số đó.
+Vẫn năm bước ấy, vẫn từng ấy token. Hai bước viết code từ 21 giây còn chưa tới 3 giây, và tổng thời gian đọc với viết từ 26 giây còn 8. Bước cuối là câu trả lời bằng lời, không có gì để chép nên vẫn vậy. Phần lớn thí nghiệm còn lại của chương này chạy với tham số đó.
 
 <Visual id="doc-lai" />
 

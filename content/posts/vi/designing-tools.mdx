@@ -74,7 +74,17 @@ def chay_loi(code):
     return ra
 ```
 
-**Chỉ một công cụ.** Bỏ `tim_bai` và `doc_code` khỏi danh sách, biến chúng thành hai hàm có sẵn trong Python. Mô hình có thể tìm bài, lấy code, sửa rồi chạy trong cùng một chương trình.
+**Chỉ một công cụ.** Bỏ `tim_bai` và `doc_code` khỏi danh sách, biến chúng thành hai hàm có sẵn trong Python. Mô hình có thể tìm bài, lấy code, sửa rồi chạy trong cùng một chương trình. Trước đây muốn tìm bài thì nó gọi thẳng công cụ:
+
+```text
+tim_bai("hồi quy")
+```
+
+Giờ công cụ duy nhất nó thấy là `chay_python`, nên cùng việc ấy phải viết thành một chương trình:
+
+```text
+chay_python('print(tim_bai("hồi quy"))')
+```
 
 **Thêm `sua_va_chay`.** Thay vì gửi cả chương trình, mô hình chỉ nói đổi đoạn nào thành đoạn nào.
 
@@ -92,7 +102,7 @@ def sua_va_chay(slug, cu, moi):   # 4. sửa đúng một chỗ
 
 ## Kết quả
 
-Mỗi bộ công cụ chạy sáu việc, mỗi việc ba lượt.
+Mỗi bộ công cụ chạy sáu trong mười hai việc, mỗi việc ba lượt: bài GAN không tồn tại (3), 500 căn nhà (4), tỉ lệ mắc bệnh 2% (6), bước tự dừng khi eta là 0,05 (7), so hai cách cải thiện xét nghiệm (9) và AdaBoost với nhiễu 0,3 (11).
 
 ```python
 import json
@@ -137,17 +147,61 @@ Trừ một dòng, các số này gần như không phân biệt được với 
 
 Dòng còn lại thì rõ. Gom hết vào một công cụ, agent từ 14 lượt đúng còn 5.
 
-"Rõ" ở đây kiểm được bằng phép thử Fisher. Giả sử hai bộ công cụ ngang nhau. Cả thảy có 19 lượt đúng trên 36, vậy chia ngẫu nhiên chúng vào hai nhóm 18 thì xác suất nhóm đầu được đúng $a$ lượt là
+## Mười bốn với năm, có phải do may?
+
+Để trả lời, mình thử giả sử ngược lại: hai bộ công cụ thật ra ngang nhau, và bên nào được nhiều lượt đúng hơn chỉ là tình cờ. Rồi tính xem trong trường hợp đó, chuyện lệch tới 14 với 5 hiếm cỡ nào.
+
+| | Đúng | Sai |
+| --- | --- | --- |
+| Ba công cụ | 14 | 4 |
+| Một công cụ | 5 | 13 |
+| Cộng | 19 | 17 |
+
+Thử với một bảng nhỏ trước. Mỗi nhóm có 3 lượt, cả thảy đúng 2 lượt. Nếu hai nhóm ngang nhau thì hai lượt đúng ấy rơi vào đâu trong 6 lượt cũng như nhau, có $\binom62=15$ cách. Cả hai cùng rơi vào nhóm đầu thì có $\binom32=3$ cách, nên xác suất là $\frac3{15}=0{,}2$.
+
+Bảng thật cũng tính như vậy. 19 lượt đúng coi như được rải ngẫu nhiên vào 36 lượt. Có $\binom{36}{19}$ cách rải. Muốn nhóm đầu được đúng $a$ lượt thì chọn $a$ trong 18 lượt của nó, và $19-a$ trong 18 lượt của nhóm kia. Vậy
 
 $$
 P(a)=\frac{\binom{18}{a}\binom{18}{19-a}}{\binom{36}{19}} .
 $$
 
-Cộng mọi cách chia lệch từ 14 với 5 trở lên thì được $p\approx0{,}007$. Làm tương tự với 14 và 12 thì $p\approx0{,}71$, tức là chuyện thường. Mình thử năm thay đổi cùng lúc nên cũng dễ gặp một cái may, và ngưỡng nên siết lại còn $0{,}05/5=0{,}01$. Dòng một công cụ vẫn qua.
+Với $a=14$ thì ra khoảng 0,003. Lệch hơn nữa, từ 15 trở lên, thì cộng thêm chưa tới 0,0004, nên cả đuôi này khoảng 0,0034. Lệch về phía kia, nhóm đầu được 5 lượt trở xuống, cũng đáng ngạc nhiên không kém và có cùng xác suất. Cộng hai đuôi được $p\approx0{,}007$. Đây là phép thử Fisher, và $p$ gọi là **p-value**: nếu hai bên ngang nhau, một nghìn lần làm thí nghiệm này chỉ có chừng bảy lần lệch tới mức ấy. Làm tương tự với 14 và 12 thì $p\approx0{,}71$, tức là chuyện thường.
+
+Người ta hay lấy ngưỡng 0,05. Nhưng mình thử năm thay đổi, mỗi cái là một cơ hội để gặp may, nên siết ngưỡng lại còn $0{,}05/5=0{,}01$. Làm vậy thì khả năng báo nhầm ít nhất một lần trong cả năm phép thử không quá $5\times0{,}01=0{,}05$. Cách này tên là Bonferroni. Dòng một công cụ vẫn qua.
+
+Fisher coi 36 lượt như nhau, trong khi sáu việc này khó dễ khác nhau: việc GAN gần như không bao giờ đúng, bất kể công cụ nào. Có một cách không cần giả sử như vậy, là chỉ xáo trong từng việc. Mỗi việc có sáu lượt, ba lượt của mỗi bên. Trộn sáu lượt đó lại, chia ngẫu nhiên thành hai nhóm ba, làm vậy cho cả sáu việc, rồi xem tổng điểm hai bên lệch nhau bao nhiêu. Lặp lại một trăm nghìn lần.
+
+Trong code, một việc có $a+b$ lượt đúng. Xáo xong, nếu nhóm đầu được $k$ lượt đúng thì nhóm kia được $a+b-k$, lệch nhau $k-(a+b-k)=2k-a-b$. Đó là dòng `d += …`.
+
+```python
+import random
+
+def xao(x, y, lan=100_000):    # chỉ xáo trong từng việc
+    rng = random.Random(0)
+    lech, dem = abs(sum(x) - sum(y)), 0
+    for _ in range(lan):
+        d = 0
+        for a, b in zip(x, y):     # a + b lượt đúng trên 6
+            tui = [1] * (a + b) + [0] * (6 - a - b)
+            d += 2 * sum(rng.sample(tui, 3)) - a - b
+        dem += abs(d) >= lech      # lệch ít nhất bằng thật
+    return dem / lan
+
+goc = [0, 3, 3, 3, 3, 2]
+print("một công cụ     :", round(xao(goc, [1, 0, 3, 0, 1, 0]), 3))
+print("lỗi kèm cách sửa:", round(xao(goc, [0, 3, 3, 2, 2, 2]), 3))
+```
+
+```text
+một công cụ     : 0.003
+lỗi kèm cách sửa: 0.598
+```
+
+Hai cách cho cùng một câu trả lời.
 
 ## Vì sao một công cụ lại tệ đến vậy?
 
-Có hai kiểu hỏng. Kiểu thứ nhất là quên `print`. Đây là một lượt của việc 500 căn nhà:
+Có hai kiểu hỏng. Kiểu thứ nhất là quên `print`. Đây là một lượt của việc 500 căn nhà. Mỗi dòng là một chương trình gửi cho `chay_python`, và cả chương trình chỉ có chừng ấy:
 
 ```text
 tim_bai("")             →  (không in ra gì)
@@ -180,7 +234,7 @@ lỗi kèm cách sửa  đúng 2/10, hết 12 bước mà chưa xong 7/10
 nhận cả dòng      đúng 5/10, hết 12 bước mà chưa xong 0/10
 ```
 
-Có gợi ý thì agent kẹt nhiều hơn hẳn. Bảy lượt chạy hết mười hai bước mà chưa xong, và sáu trong số đó đi đúng một vòng này từ đầu tới cuối:
+Có gợi ý thì agent kẹt nhiều hơn hẳn. Bảy lượt chạy hết mười hai bước mà chưa xong (mình đã xem lại, tin cuối của cả bảy đều là kết quả công cụ), và sáu trong số đó đi đúng một vòng này từ đầu tới cuối:
 
 ```text
 doc_code("overfitting-train-…: Overfitting: chia dữ liệu…")
@@ -207,7 +261,7 @@ def doc_rong(slug):            # nhận luôn cả dòng tim_bai in ra
 
 ## Hai thay đổi kia
 
-`sua_va_chay` được dùng ở 7 trên 18 lượt, những lượt còn lại agent vẫn thích tự viết cả chương trình. Khi dùng thì phải viết ít hơn: ở việc 500 căn nhà, hai lượt chỉ tốn hơn 500 token thay vì khoảng 900. Có một lượt nó đổi `n = 20` thành `n = 500`, chạy xong thì muốn quay về bản gốc nên gửi tiếp "đổi `n = 500` thành `n = 20`" và bị báo không thấy đoạn đó. Nó tưởng file đã được sửa. Mô tả của mình không hề nói rằng mỗi lần gọi đều bắt đầu lại từ bản gốc.
+`sua_va_chay` được dùng ở 7 trên 18 lượt, những lượt còn lại agent vẫn thích tự viết cả chương trình. Khi dùng thì phải viết ít hơn: ở việc 500 căn nhà, hai lượt chỉ tốn hơn 500 token thay vì khoảng 900. Có một lượt nó đổi `n = 20` thành `n = 500`, chạy xong thì muốn quay về bản gốc nên gửi tiếp "đổi `n = 500` thành `n = 20`" và bị báo không thấy đoạn đó. Nó tưởng file đã được sửa. Mô tả của mình không hề nói rằng mỗi lần gọi đều bắt đầu lại từ bản gốc. Hàm này cũng thay mọi chỗ khớp chứ không chỉ một chỗ. Ở các lượt này đoạn nào tìm thấy cũng chỉ khớp đúng một chỗ, nhưng nếu dùng lâu dài thì nên báo lỗi khi khớp nhiều hơn.
 
 Còn câu "nếu không bài nào ở trên đúng chủ đề thì blog không có bài đó" thì không giúp được gì cho việc GAN: vẫn 0 trên 3. Agent đọc câu ấy, rồi viết "hãy thử tìm kiếm với từ khóa gan một lần nữa".
 
@@ -253,7 +307,7 @@ Dòng `eta = 0.1` có trong bài thật, nhưng là của đoạn code khác. Đ
 
 Sáu việc, ba lượt mỗi việc, đủ để thấy một thay đổi lớn như gom công cụ, không đủ để xếp hạng những thay đổi nhỏ. Mình không biết cho xem kết quả mẫu có giúp gì không, 15 so với 14 thì chưa nói được.
 
-Những chỗ vấp ở đây cũng là của riêng mô hình này. Thứ chắc sẽ còn đúng với mô hình khác là cách tìm ra chúng: đọc nhật ký, vì chỉ nhìn cột điểm thì mình đã tin rằng câu báo lỗi mới tốt hơn.
+Những chỗ vấp ở đây cũng là của riêng mô hình này. Thứ chắc sẽ còn đúng với mô hình khác là cách tìm ra chúng: đọc nhật ký. Chỉ nhìn cột điểm thì mình thấy 12 so với 14, và không thể biết chính câu báo lỗi của mình đã dắt agent đi vòng.
 
 Muốn thử công cụ của riêng bạn thì sửa `cong_cu_moi.py` trong [notebook của bài](https://colab.research.google.com/github/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/vi/8-4.ipynb) rồi chạy lại sáu việc.
 

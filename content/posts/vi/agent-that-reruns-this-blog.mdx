@@ -35,7 +35,11 @@ Bài cuối của series giao việc ấy cho agent. Nhưng muốn biết agent 
 
 ## Mười hai kết luận
 
-Mình chọn những kết luận kiểm được bằng code, từ các bài chạy được mà không cần tải dữ liệu. Mỗi kết luận đi kèm chỗ cần đổi seed và một phép kiểm. [`ket_luan.py`](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/vi/ket_luan.py) lấy code của bài, thay đúng một con số seed, chạy, rồi xem kết luận còn đứng không. Mỗi kết luận chạy với 100 seed mới.
+Mình chọn những kết luận kiểm được bằng code, từ các bài chạy được mà không cần tải dữ liệu. Mỗi kết luận đi kèm chỗ cần đổi seed và một phép kiểm. [`ket_luan.py`](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/notebooks/chapter-8/vi/ket_luan.py) lấy code của bài, thay đúng một con số seed, chạy, rồi xem kết luận còn đứng không. Đổi seed ở đây là đổi dữ liệu được sinh ra. Riêng câu về nhãn bị lật thì dữ liệu giữ nguyên, chỉ đổi những nhãn nào bị lật. Mỗi kết luận chạy với 100 seed mới.
+
+Lấy kết luận đầu tiên làm ví dụ: giá đoán cho căn 75 m² lệch không quá 0,1 tỷ so với 4,15 tỷ. Phép kiểm là `abs(gia - 4.15) <= 0.1`. Với seed 101, mô hình đoán 4,199 tỷ, lệch 0,049, vậy là còn đúng. Với seed 100 nó đoán 4,0496 tỷ, lệch 0,1004, vậy là hỏng, dù chỉ hụt một chút.
+
+Vài cái tên trong danh sách, nếu bạn lâu rồi chưa gặp lại. [Lasso và Ridge](/vi/writing/regularization-ridge-lasso-elastic-net/) là hai cách phạt trọng số lớn, với λ là mức phạt. [AdaBoost](/vi/writing/adaboost/) cộng nhiều mô hình yếu lại, mỗi vòng thêm một cái. [Điểm silhouette](/vi/writing/k-means-clustering/) đo các nhóm tách nhau rõ tới đâu, và người ta hay chọn số nhóm có điểm cao nhất.
 
 ```python
 import json
@@ -89,21 +93,39 @@ for ten, (slug, _, cau, _) in KET_LUAN.items():
 
 Tám kết luận đứng vững ở ít nhất 80 trên 100 seed. Bốn cái còn lại thì không.
 
-Một trăm seed cũng chỉ là một mẫu. Theo [công thức ở bài về prompt](/vi/writing/prompting/), khoảng 95% của 80 trên 100 là $0{,}8\pm1{,}96\sqrt{0{,}8\times0{,}2/100}$, tức là 72% tới 88%. Của 23 là 15% tới 31%, vẫn nằm hẳn dưới một nửa. Còn 44 và 47 thì khoảng nào cũng chứa 50%, không phân biệt được với tung đồng xu. Với 100 trên 100 thì công thức này cho độ rộng bằng 0, nên phải tính cách khác: nếu tỉ lệ thật là 97% thì khả năng đúng cả trăm lần là $0{,}97^{100}\approx5\%$, vậy nó vào khoảng từ 97% trở lên.
+Một trăm seed cũng chỉ là một mẫu. Theo [công thức ở bài về prompt](/vi/writing/prompting/), khoảng 95% của 80 trên 100 là $0{,}8\pm1{,}96\sqrt{0{,}8\times0{,}2/100}$, tức là 72% tới 88%. Của 23 là 15% tới 31%, vẫn nằm hẳn dưới một nửa. Còn 44 và 47 thì khoảng nào cũng chứa 50%, nên một trăm seed chưa đủ để phân biệt chúng với tung đồng xu.
+
+Với 100 trên 100 thì công thức này cho độ rộng bằng 0, như thể tỉ lệ thật chắc chắn là 100%. Không phải vậy: tỉ lệ thật 99% thì vẫn có $0{,}99^{100}\approx37\%$ khả năng đúng cả trăm lần. Vì thế phải tính như ở [bài trước](/vi/writing/prompt-injection/). Nếu tỉ lệ thật là $p$ thì khả năng đúng cả trăm lần là $p^{100}$. Cho nó bằng 5%:
+
+$$
+p^{100}=0{,}05\quad\Rightarrow\quad p=0{,}05^{1/100}\approx0{,}97 .
+$$
+
+Tỉ lệ thật mà thấp hơn 97% thì khó có được cả trăm lần đúng. Khoảng này chỉ có một đầu: nó nói tỉ lệ ít nhất là bao nhiêu.
 
 ## Những bài phải sửa
 
-**[AdaBoost](/vi/writing/adaboost/)** cho thấy đi từ 50 lên 200 vòng thì tập test tăng từ 95,1% lên 96,1%, và viết rằng chạy tiếp "vẫn không hại gì". Trong 100 seed khác, 200 vòng chỉ hơn ở 23 lần, và tính trung bình thì 50 vòng nhỉnh hơn một chút. Cũng bài đó nói khi có nhãn sai thì chạy thêm "cũng không khá hơn", và câu này đứng được ở 44 seed. Mình đã sửa cả hai chỗ.
+**[AdaBoost](/vi/writing/adaboost/)** cho thấy đi từ 50 lên 200 vòng thì tập test tăng từ 95,1% lên 96,1%, và viết rằng chạy tiếp "vẫn không hại gì". Trong 100 seed khác, 200 vòng chỉ hơn ở 23 lần, hòa 12 lần và kém ở 65 lần. Tính trung bình thì 50 vòng nhỉnh hơn một chút, 95,5% so với 95,3%. Cũng bài đó nói khi có nhãn sai thì chạy thêm "cũng không khá hơn", và câu này đứng được ở 44 seed, trong đó có 3 lần hòa. Mình đã sửa cả hai chỗ.
 
 **[K-means](/vi/writing/k-means-clustering/)** cho thấy silhouette cao nhất ở 3 nhóm, rồi giải thích vì sao như vậy cũng hợp lý. Với 100 bộ dữ liệu khác, nó chọn 3 nhóm được 35 lần, còn 64 lần chọn 5, đúng số nhóm mà mình đã sinh ra. Lời giải thích của mình là giải thích cho một lần tình cờ. Bài đó giờ có thêm một câu về chuyện này.
 
 Bài này còn lộ ra một chuyện tệ hơn: ở lần kiểm đầu tiên, 32 trên 100 seed làm code sập. Khi một nhóm không còn điểm nào, code lấy trung bình của một mảng rỗng và ra `nan`. Ở seed của bài thì không bao giờ có nhóm rỗng nên mình không hề biết. Giờ code giữ lại tâm cũ.
 
-Kết luận cuối cùng không phải là lời của bài nào, chỉ là thứ người ta dễ rút ra khi nhìn bảng số. Trong [bài mạng nơ-ron đầu tiên](/vi/writing/first-neural-network/), bước 1.500 đúng 96,5% còn bước 500 đúng 96,8%, nhìn vào là muốn nói học lâu quá thì hại. Đổi seed thì chuyện đó xảy ra 47 trên 100 lần, ngang tung đồng xu.
+Kết luận cuối cùng không phải là lời của bài nào, chỉ là thứ người ta dễ rút ra khi nhìn bảng số. Trong [bài mạng nơ-ron đầu tiên](/vi/writing/first-neural-network/), bước 1.500 đúng 96,5% còn bước 500 đúng 96,8%, nhìn vào là muốn nói học lâu quá thì hại. Đổi seed thì chuyện đó xảy ra 47 trên 100 lần, gần một nửa.
 
 ## Giờ tới lượt agent
 
 Agent nhận một câu cho mỗi lượt: tên bài, kết luận, chỗ cần đổi seed, và câu hỏi "với seed mới, kết luận đó còn đúng không?". Nó vẫn là agent của [bài vòng lặp](/vi/writing/agent-loop/), với ba công cụ và mười hai bước. Mười hai kết luận, ba seed, thành ba mươi sáu lượt.
+
+Đây là một thí nghiệm khác với phần trên:
+
+| | Script của mình | Agent |
+| --- | --- | --- |
+| Seed cho mỗi kết luận | 100 | 3 seed đầu trong số đó |
+| Tổng số lượt | 1.200 | 36 |
+| Để biết | kết luận có bền không | agent có kiểm đúng không |
+
+Mỗi lượt của agent được đem so với kết quả script tính cho đúng kết luận và đúng seed ấy.
 
 Mình không trông mong nhiều. Một [nghiên cứu tháng 12](https://arxiv.org/abs/2612.03381) giao cho chín cấu hình agent, dùng những mô hình lớn hơn nhiều, chạy lại các bài báo AI, và chỉ 23,9% số lượt làm trọn việc. Việc ở đây thì nhỏ: code có sẵn, chỉ đổi một con số.
 
@@ -124,6 +146,8 @@ kết luận hỏng: 10 lượt, agent nhận ra 6
 ```
 
 Hai mươi mốt lượt khớp với script. Tám lượt không trả lời, và cả tám đều vì hết mười hai bước. Có lượt chỉ còn thiếu đúng một câu: ở bước cuối cùng, chương trình do nó viết in ra "200 vòng tốt hơn 50 vòng: False", rồi hết.
+
+Bảng dưới đây có mỗi dòng một kết luận, theo đúng thứ tự của danh sách ở đầu bài, và mỗi ô một seed, lần lượt 100, 101, 102. Bên trái dấu gạch là kết quả của script, bên phải là câu trả lời của agent. `False/False` nghĩa là với seed ấy kết luận không còn đúng và agent đã nhận ra, nên tính là khớp. `None` là không trả lời.
 
 ```python
 for ten in KET_LUAN:
@@ -146,7 +170,7 @@ mang      ['True/None', 'True/True', 'True/True']
 lau       ['True/False', 'True/True', 'True/True']
 ```
 
-Bảy lượt còn lại nói ngược với script, nên mình đọc từng cái. Hai lượt chỉ viết "Đáp án: sai", dù số nó vừa in ra nói điều ngược lại. Một lượt lập luận đúng rồi kết luận ngược: "200 vòng đạt 93.5% còn 50 vòng đạt 93.7%, nên 200 vòng không đúng hơn 50 vòng", trong khi đó chính là kết luận cần kiểm. Một lượt đổi nhầm chỗ seed. Một lượt so hai con số không cùng λ. Một lượt làm tròn trước khi trừ, ra 0,0994 thay vì 0,1004, và 0,1 là ranh giới.
+Bảy lượt còn lại nói ngược với script, nên mình đọc từng cái. Hai lượt chỉ viết "Đáp án: sai", dù số nó vừa in ra nói điều ngược lại. Một lượt lập luận đúng rồi kết luận ngược: "200 vòng đạt 93.5% còn 50 vòng đạt 93.7%, nên 200 vòng không đúng hơn 50 vòng", trong khi đó chính là kết luận cần kiểm. Một lượt đổi nhầm chỗ seed. Một lượt so hai con số không cùng λ. Một lượt tính lại giá bằng $w$ và $b$ đã làm tròn, $0{,}0533\times75+0{,}0531=4{,}0506$, nên ra lệch 0,0994 thay vì 0,1004, mà 0,1 là ranh giới.
 
 Lượt thứ bảy thì cãi chữ. Kết luận nói mô hình "thua cách biết trước công thức chưa tới 1 điểm phần trăm". Với seed mới, hai bên cùng đúng 93,8%, và agent bảo vậy là đâu có thua. Mình vẫn chấm nó sai, nhưng câu ấy đúng là viết dở.
 
