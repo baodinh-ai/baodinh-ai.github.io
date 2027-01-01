@@ -1,0 +1,330 @@
+---
+title: 'Seq2Seq and Bahdanau Attention'
+description: 'A network reads Vietnamese verse with its accents removed and writes them back. Squeezing the line into one vector fails on long input, so attention lets each output step look back at the source.'
+slug: seq2seq-and-bahdanau-attention
+lang: en
+type: guide
+date: 2027-01-01
+tags: [nlp, deep-learning]
+draft: false
+series: ml-den-agent
+chapter: 7
+order: 63
+translationOf: seq2seq-and-bahdanau-attention
+related:
+  - lstm-and-gru
+  - attention
+  - transformer
+visuals:
+  - kind: image
+    id: one-vector
+    src: /images/posts/seq2seq-and-bahdanau-attention/one-vector.svg
+    srcDark: /images/posts/seq2seq-and-bahdanau-attention/one-vector-dark.svg
+    alt: 'On the left, an encoder reads “cung,” “duoc,” “mot,” “vai.” On the right, a decoder writes “cũng,” “được,” “một,” “vài.” Only a single orange box, c, connects the two.'
+    caption: 'Figure 1. Everything the decoder knows about the source has to pass through box c.'
+  - kind: image
+    id: by-length
+    src: /images/posts/seq2seq-and-bahdanau-attention/by-length.svg
+    srcDark: /images/posts/seq2seq-and-bahdanau-attention/by-length-dark.svg
+    alt: 'Share correct for 1, 2, 4, 8, and 14 syllables. Both networks start level at around 68%. The one-vector network reaches 71% at 2 syllables, then falls to 42%, 21%, and 13%. The one with attention stays between 71% and 76%. The level line is at 69.1%.'
+    caption: 'Figure 2. Share of syllables that get the right accents, on 300 lines the networks never saw. The level line always picks the most common form.'
+  - kind: image
+    id: where-it-looks
+    src: /images/posts/seq2seq-and-bahdanau-attention/where-it-looks.svg
+    srcDark: /images/posts/seq2seq-and-bahdanau-attention/where-it-looks-dark.svg
+    alt: 'A 14 × 14 table with the syllable being written in the rows and the source “loi que chap nhat dong dai mua vui cung duoc mot vai trong canh” in the columns. The dark cells lie almost exactly along the diagonal. From the ninth syllable on, each row spreads over two or three neighboring cells.'
+    caption: 'Figure 3. Each row is a syllable being written, each column a syllable of the source. The darker the cell, the more the network looks there.'
+---
+
+An [LSTM or GRU](/en/writing/lstm-and-gru/) reads a sequence and answers once. Translation is different: read a whole sentence, then write out another whole sentence, whose length isn't known in advance. This kind of problem is called **sequence-to-sequence**, or seq2seq.
+
+To avoid needing two languages, I picked a smaller job that every Vietnamese speaker knows: putting the accents back. Vietnamese is written with marks on its vowels, and "ma," "mà," "má," and "mả" are four different words. People often leave the marks out when they type in a hurry. Given "loi que chap nhat dong dai", the network has to write "lời quê chắp nhặt dông dài".
+
+## A poem without accents
+
+The data makes itself. I take The Tale of Kiều, a 19th-century Vietnamese poem, and strip the accents to get the question. The original is the answer. Everything is lowercased, punctuation is dropped, and each syllable is one token. The last 300 lines are kept for scoring.
+
+```python title="accents.py"
+import unicodedata
+from collections import Counter, defaultdict
+
+import torch
+from torch import nn
+
+def strip(s):
+    s = unicodedata.normalize("NFD", s.replace("đ", "d"))
+    return "".join(
+        c for c in s if not unicodedata.combining(c))
+
+def split(part):
+    s = unicodedata.normalize("NFC", " ".join(part)).lower()
+    return "".join(
+        c if c.isalpha() else " " for c in s).split()
+
+lines = open("kieu.txt").read().splitlines()
+train, test = split(lines[:-300]), split(lines[-300:])
+counts = defaultdict(Counter)
+for w in train:
+    counts[strip(w)][w] += 1
+print(f"{len(train):,} syllables to learn from, "
+      f"{len(test):,} to score")
+print("la:", counts["la"].most_common(4))
+print("tinh:", counts["tinh"].most_common(4))
+```
+
+```text
+20,706 syllables to learn from, 2,100 to score
+la: [('là', 145), ('lạ', 23), ('lá', 17), ('la', 12)]
+tinh: [('tình', 103), ('tính', 17), ('tỉnh', 17), ('tinh', 15)]
+```
+
+One bare syllable can stand for several real ones, and only its neighbors can tell which. The laziest method doesn't look at them at all and always picks the most common form:
+
+```python
+def most_common(w):
+    d = counts.get(strip(w))
+    return d.most_common(1)[0][0] if d else strip(w)
+
+right = sum(most_common(w) == w for w in test)
+print(f"most common form: {right / len(test):.1%}")
+```
+
+```text
+most common form: 69.1%
+```
+
+A network has to beat that to be worth the trouble.
+
+## Encoder and decoder
+
+The idea of seq2seq (2014) is to join two RNNs. The first, the **encoder**, reads the whole source and leaves behind one vector $c$. The second, the **decoder**, receives $c$ and writes the output one syllable at a time, looking at the one it just wrote:
+
+$$
+\begin{aligned}
+c&=\text{Encoder}(x_1,\dots,x_S)\\
+s_t&=\text{GRU}([y_{t-1},c],\,s_{t-1})\\
+P(y_t\mid y_{<t},x)&=\text{softmax}\bigl([s_t,c]\,W+b\bigr)
+\end{aligned}
+$$
+
+<Visual id="one-vector" />
+
+Here $s_t$ is the decoder's hidden state and $y_{t-1}$ is the syllable just written. The decoder is really a [language model](/en/writing/neural-language-models/) that writes to a brief, $c$. My encoder reads in both directions, with one GRU going left to right and another right to left, because the accents on a syllable sometimes depend on the one after it.
+
+In real translation the output can have any length, so the decoder also learns to write an "end of sentence" token. Here each syllable in gives exactly one syllable out, so I let it stop when it has written enough.
+
+## Teacher forcing
+
+At the start of training, the decoder gets nearly everything wrong. If it had to continue from its own wrong syllables, the next step would have nothing to learn from. The usual answer is **teacher forcing**: during training, $y_{t-1}$ is always the **correct** syllable from the step before, whatever the network just guessed.
+
+| Step | Given | It guesses | Should be |
+| --- | --- | --- | --- |
+| 1 | (start) | lôi | lời |
+| 2 | lời | quê | quê |
+| 3 | quê | chấp | chắp |
+
+At step 2 the network sees "lời", not the "lôi" it wrote by mistake. The loss is still [cross-entropy](/en/writing/cross-entropy-loss/) summed over the steps. In actual use nobody corrects it. It reads back what it wrote itself, so one mistake can drag others along. Further down I measure how much that costs.
+
+## Attention: letting the decoder look back
+
+When the whole line is squeezed into one vector $c$, two syllables and fourteen syllables get the same amount of room. In 2014, Bahdanau, Cho, and Bengio fixed this by keeping **all** the encoder's states, $h_1,\dots,h_S$, and letting the decoder choose where to look at each step. They called the mechanism attention.
+
+Before writing syllable $t$, the decoder scores every position $j$ of the source, turns the scores into weights, and takes the average:
+
+$$
+\begin{aligned}
+e_{tj}&=v^\top\tanh(W s_{t-1}+U h_j)\\
+\alpha_{tj}&=\frac{\exp(e_{tj})}{\sum_i\exp(e_{ti})}\\
+c_t&=\sum_j\alpha_{tj}\,h_j
+\end{aligned}
+$$
+
+The first line is a small network with one hidden layer. It looks at the decoder's current state and at position $j$, and returns a single number. $W$, $U$, and $v$ are learned together with everything else. Nobody tells it which syllable goes with which.
+
+Here it is with three positions, where each $h_j$ has two numbers. Say the scores are 2, 0, and 1:
+
+| $j$ | $h_j$ | score $e$ | weight $\alpha$ |
+| --- | --- | --- | --- |
+| 1 | (1, 0) | 2 | 0.665 |
+| 2 | (0, 1) | 0 | 0.090 |
+| 3 | (1, 1) | 1 | 0.245 |
+
+So $c_t=0.665\,(1,0)+0.090\,(0,1)+0.245\,(1,1)=(0.910,\ 0.335)$. It's mostly $h_1$, with a little of the other two mixed in. At the next step $s$ has changed, so the scores change too, and $c$ is computed again.
+
+The gradient gets a shortcut as well. With a single vector $c$, an error on the last syllable has to go back through the whole encoder to reach the first syllable of the source. Now $c_t$ adds in $\alpha_{tj}h_j$ directly, so step $t$ is one step away from position $j$, however long the line is.
+
+## Putting it together
+
+Both networks share one class, and the flag `attend` turns attention on or off.
+
+```python
+Vx = {w: i + 1 for i, w in enumerate(sorted(counts))}
+Vy = {w: i + 1 for i, w in enumerate(sorted(set(train)))}
+names = ["?"] + list(Vy)  # 0: start, or an unknown syllable
+
+def encode(ws):
+    return (torch.tensor([Vx.get(strip(w), 0) for w in ws]),
+            torch.tensor([Vy.get(w, 0) for w in ws]))
+
+class Seq2Seq(nn.Module):
+    def __init__(self, attend, k=128, d=64):
+        super().__init__()
+        self.attend = attend
+        self.emb_x = nn.Embedding(len(Vx) + 1, d)
+        self.emb_y = nn.Embedding(len(Vy) + 1, d)
+        self.encoder = nn.GRU(
+            d, k, batch_first=True, bidirectional=True)
+        self.bridge = nn.Linear(2 * k, k)
+        self.decoder = nn.GRUCell(d + 2 * k, k)
+        self.W = nn.Linear(k, k)
+        self.U = nn.Linear(2 * k, k, bias=False)
+        self.v = nn.Linear(k, 1, bias=False)
+        self.out = nn.Linear(3 * k, len(Vy) + 1)
+        self.drop = nn.Dropout(0.3)
+
+    def look(self, s, H):
+        e = self.v(torch.tanh(self.W(s)[:, None] + self.U(H)))
+        a = e.softmax(1)  # (lines, syllables, 1)
+        return (a * H).sum(1), a[..., 0]
+
+    def forward(self, X, Y=None):
+        H, last = self.encoder(self.drop(self.emb_x(X)))
+        c = torch.cat([last[0], last[1]], 1)
+        s = torch.tanh(self.bridge(c))
+        previous = torch.zeros(len(X), dtype=torch.long)
+        scores, weights = [], []
+        for t in range(X.shape[1]):
+            if self.attend:
+                c, a = self.look(s, H)
+                weights.append(a)
+            y = self.drop(self.emb_y(previous))
+            s = self.decoder(torch.cat([y, c], 1), s)
+            z = self.out(self.drop(torch.cat([s, c], 1)))
+            scores.append(z)
+            # with Y: teacher forcing; without: its own guess
+            previous = z.argmax(1) if Y is None else Y[:, t]
+        return torch.stack(scores, 1), weights
+```
+
+At each training step I pick a length from 1 to 14 syllables and cut 64 pieces of that length from random places. Fourteen syllables is exactly one couplet of the poem, a line of six and a line of eight. All the pieces in a batch have the same length, so there's no need for padding.
+
+```python
+X, Y = encode(train)
+
+def fit(attend, steps=2000):
+    torch.manual_seed(0)
+    m = Seq2Seq(attend)
+    optimizer = torch.optim.AdamW(
+        m.parameters(), lr=5e-3, weight_decay=0.05)
+    schedule = torch.optim.lr_scheduler.LinearLR(
+        optimizer, 1, 0.05, steps)
+    for _ in range(steps):
+        n = torch.randint(1, 15, (1,)).item()
+        start = torch.randint(len(X) - n, (64, 1))
+        i = start + torch.arange(n)
+        z = m(X[i], Y[i])[0]
+        loss = nn.functional.cross_entropy(
+            z.flatten(0, 1), Y[i].flatten())
+        optimizer.zero_grad()
+        loss.backward()
+        nn.utils.clip_grad_norm_(m.parameters(), 1.0)
+        optimizer.step()
+        schedule.step()
+    return m.eval()
+
+X_test, Y_test = encode(test)
+
+@torch.no_grad()
+def score(m, n, forced=False):
+    d = len(test) // n * n
+    x, y = X_test[:d].view(-1, n), Y_test[:d].view(-1, n)
+    p = m(x, y if forced else None)[0].argmax(2)
+    # a syllable it never saw counts as wrong
+    return ((p == y) & (y > 0)).float().mean().item()
+
+plain, attn = fit(False), fit(True)
+print("syllables  one vector  attention")
+for n in [1, 2, 4, 8, 14]:
+    print(f"{n:9d} {score(plain, n):11.1%}"
+          f" {score(attn, n):10.1%}")
+```
+
+```text
+syllables  one vector  attention
+        1       68.2%      67.9%
+        2       70.9%      75.6%
+        4       42.2%      74.7%
+        8       21.1%      74.5%
+       14       12.8%      71.1%
+```
+
+<Visual id="by-length" />
+
+With a single syllable the two networks are about the same. Add one neighbor to go by, and the network with attention reaches 75.6%, well above the 69.1% of picking the most common form, while the one-vector network gains only a little. From four syllables on, the one-vector network falls quickly, and for a whole couplet only 12.8% is left. The one with attention still gets 71.1%.
+
+For a single syllable on its own, neither network beats the table of counts. With nothing around to look at, the most common form is already the best choice.
+
+Here is what each one writes for the closing couplet of the poem, which is in the part it never saw. It says, roughly, that these rustic words strung together may pass an idle hour or two of the night.
+
+```python
+@torch.no_grad()
+def write(m, s):
+    z, a = m(encode(s.split())[0][None])
+    w = [names[i] for i in z[0].argmax(1)]
+    return " ".join(w[:6]) + "\n  " + " ".join(w[6:]), a
+
+original = ("lời quê chắp nhặt dông dài "
+            "mua vui cũng được một vài trống canh")
+print("one vector:\n ", write(plain, original)[0])
+print("attention:\n ", write(attn, original)[0])
+```
+
+```text
+one vector:
+  lời phong cảnh cũng một cành
+  mưa được trong quân cũng đắp điếm được
+attention:
+  lời quê chập nhặt đồng dài
+  mưa vui cũng được một vài vài trông
+```
+
+The one-vector network gets "lời" right and then loses its way. It writes words that sound very much like the poem, such as "phong cảnh" (scenery) and "đắp điếm" (to shelter), but they have nothing to do with the input. The decoder is still a language model, so when $c$ doesn't tell it enough, it carries on out of habit.
+
+The network with attention gets five syllables wrong. Three of them only have the wrong accents: "chập" for "chắp", "đồng" for "dông", "mưa" (rain) for "mua" (to buy). The last two are a different kind of mistake. It writes "vài" twice and only then gets to "trông", as if it had fallen one beat behind.
+
+## Where does it look?
+
+The weights $\alpha$ show where the network looks while it writes each syllable:
+
+<Visual id="where-it-looks" />
+
+It worked out by itself that each syllable should look at the one in the same position, though nobody taught it that. For the first seven syllables, over 95% of the weight goes to a single cell. Later it gets blurrier, and the mistake shows up right there. While writing syllable 13, it still looks mostly at "vai" (0.59), and "trong" only gets 0.25. So "vài" gets written a second time.
+
+How much does teacher forcing hide? I score both networks at length 14 twice, once reading back their own output and once with the correct syllable supplied at every step:
+
+```python
+for name, m in [("one vector", plain), ("attention", attn)]:
+    print(f"{name:10s}: on its own {score(m, 14):.1%}, "
+          f"corrected {score(m, 14, forced=True):.1%}")
+```
+
+```text
+one vector: on its own 12.8%, corrected 24.9%
+attention : on its own 71.1%, corrected 73.1%
+```
+
+The network with attention only loses two points when it has to read back its own output, because it can check the source again at every step. The one-vector network loses almost half. After one wrong syllable it has nothing left to hold on to.
+
+## Limits
+
+Attention fixes the problem of fitting a whole line into one vector, but the two RNNs are still there. The encoder reads one syllable at a time and the decoder writes one at a time, so none of it can run in parallel. Each decoder step also scores every position in the source, which makes $S\times T$ scores to turn a source of $S$ syllables into an output of $T$.
+
+The network can also write a syllable that doesn't match the source at all, like "vài" in place of "trong". A real accent tool should rule that out and only let it choose among the accented forms of the syllable at hand.
+
+In this post the RNNs do the reading and attention only looks things up. What if the RNNs went away and only attention stayed? The [next post](/en/writing/attention/) starts from there.
+
+## Further reading
+
+- [Neural Machine Translation by Jointly Learning to Align and Translate](https://arxiv.org/abs/1409.0473) by Bahdanau, Cho, and Bengio (2014), the original attention paper.
+- [Sequence to Sequence Learning with Neural Networks](https://arxiv.org/abs/1409.3215) by Sutskever, Vinyals, and Le (2014). They reversed the source sentence and found that it translated much better.
+- [Visualizing A Neural Machine Translation Model](https://jalammar.github.io/visualizing-neural-machine-translation-mechanics-of-seq2seq-models-with-attention/) by Jay Alammar, with an animation of every step.

@@ -1,11 +1,11 @@
 ---
-title: 'RNNs and LSTMs'
-description: 'An RNN reads a sequence step by step and carries a memory, but it loses the first symbol after about 40 steps. An LSTM fixes that, provided its forget gate starts out open.'
+title: 'RNNs and Backpropagation Through Time'
+description: 'An RNN reads one symbol at a time and carries a memory. I write its backward pass by hand, measure how the gradient fades or explodes over 60 steps, then train it with clipping and truncation.'
 slug: recurrent-neural-networks
 lang: en
 type: guide
 date: 2026-11-20
-updated: 2026-12-31
+updated: 2027-01-01
 tags: [nlp, deep-learning]
 draft: false
 series: ml-den-agent
@@ -13,9 +13,9 @@ chapter: 7
 order: 61
 translationOf: recurrent-neural-networks
 related:
-  - neural-language-models
+  - backpropagation
   - vanishing-gradients-and-initialization
-  - attention
+  - lstm-and-gru
 visuals:
   - kind: image
     id: one-word-at-a-time
@@ -24,20 +24,20 @@ visuals:
     alt: 'Five boxes h₁ to h₅ connected by orange arrows. Each takes one syllable of the poem’s first line, “Trăm năm trong cõi người.” An arrow up from the last box guesses the next one, “ta.”'
     caption: 'Figure 1. The orange arrows are the hidden state, the only thing connecting a step to the ones before it. The syllables are the opening line of The Tale of Kiều.'
   - kind: image
-    id: influence
-    src: /images/posts/recurrent-neural-networks/influence.svg
-    srcDark: /images/posts/recurrent-neural-networks/influence-dark.svg
-    alt: 'Influence of each symbol on the answer, on a power-of-ten axis. For the RNN and the standard LSTM it falls from about 10⁻² at the end of the sequence to below 10⁻¹⁴ at the start. For the LSTM with an open forget gate it stays nearly level around 10⁻³.'
-    caption: 'Figure 3. Length of the gradient of the loss with respect to each symbol in a sequence of 60, measured before training.'
+    id: going-back
+    src: /images/posts/recurrent-neural-networks/going-back.svg
+    srcDark: /images/posts/recurrent-neural-networks/going-back-dark.svg
+    alt: 'Three boxes h₁, h₂, h₃. Orange arrows run back from the loss on the right toward h₁, each thinner than the one before: 0.968, then 0.420, then 0.088. Below each box is its share of the gradient of W_h: 0, 0.3198, and 0.3517.'
+    caption: 'Figure 2. The error travels from right to left and shrinks. The gradient of W_h is the sum of the three numbers in the bottom row.'
   - kind: image
-    id: three-gates
-    src: /images/posts/recurrent-neural-networks/three-gates.svg
-    srcDark: /images/posts/recurrent-neural-networks/three-gates-dark.svg
-    alt: 'The long-term memory c runs along the top through a multiplication and an addition. The forget gate controls the multiplication, the input gate controls the addition, and the output gate decides which part of c is shown. All three gates take their signal from the hidden state h at the bottom.'
-    caption: 'Figure 2. An LSTM has a separate line for memory, and three gates decide what gets read and written there.'
+    id: fade-or-explode
+    src: /images/posts/recurrent-neural-networks/fade-or-explode.svg
+    srcDark: /images/posts/recurrent-neural-networks/fade-or-explode-dark.svg
+    alt: 'Three gradient curves by position of the symbol, on a power-of-ten axis. At the end of the sequence all three are around 10⁻². Going back to the start, W_h scaled by 0.5 falls below 10⁻²⁰, scaled by 1 it declines slowly to about 10⁻⁵, and scaled by 2 it grows to a few hundred.'
+    caption: 'Figure 3. Length of the gradient of the loss with respect to each symbol in a sequence of 60, measured before training.'
 ---
 
-The network in the [previous post](/en/writing/neural-language-models/) could only see exactly 12 characters. An **RNN** (recurrent neural network) removes that limit by reading the way a person does, one item at a time, carrying along whatever it remembers.
+The network in the [previous post](/en/writing/neural-language-models/) could only see exactly 12 characters. An **RNN** (recurrent neural network) removes that limit by reading the way a person does, one item at a time, carrying along whatever it remembers. I also write the derivatives by hand in this post, because they decide whether an RNN can remember anything.
 
 ## One step, over and over
 
@@ -98,11 +98,98 @@ True
 
 There is only one set of weights, reused at every step, so it can read a sequence of any length. My function matches PyTorch's `nn.RNN`.
 
-## How long does it remember?
+## Going back through time
 
-I test it with a simple game. The first symbol is one of four kinds, and everything after it is noise. After reading the whole sequence, the network has to say what the first symbol was. Guessing would get 25%.
+Each step is a layer, and all the layers share one set of weights. Unrolled, an RNN that reads seven symbols is a seven-layer network, so [backpropagation](/en/writing/backpropagation/) works as before, from the last step back to the first. It's called **backpropagation through time**, or BPTT.
+
+Back to the three numbers above, with $L=h_3$ as the loss. Let $\delta_t$ be the rate at which $L$ changes when I nudge what's inside the tanh at step $t$. The derivative of tanh is $1-h_t^2$, and getting from step $t$ to step $t-1$ goes through $W_h$:
+
+$$
+\begin{aligned}
+\delta_3&=1-h_3^2\approx0.968\\
+\delta_2&=\delta_3\times0.5\times(1-h_2^2)\approx0.420\\
+\delta_1&=\delta_2\times0.5\times(1-h_1^2)\approx0.088
+\end{aligned}
+$$
+
+<Visual id="going-back" />
+
+$W_h$ is used at all three steps, each time multiplied by the memory from the step before. Nudging it changes all three places at once, so its gradient is a sum:
+
+$$
+\frac{\partial L}{\partial W_h}=\delta_1h_0+\delta_2h_1+\delta_3h_2\approx0+0.3198+0.3517=0.6715 .
+$$
+
+An actual nudge gives the same number:
 
 ```python
+from math import tanh
+
+def h3(w):
+    return tanh(w * tanh(w * tanh(1)))
+
+print(round((h3(0.5001) - h3(0.4999)) / 0.0002, 4))
+```
+
+```text
+0.6715
+```
+
+With vectors it's the same, only with matrix products ($\odot$ multiplies cell by cell):
+
+$$
+\begin{gathered}
+\delta_t=\Bigl(\delta_{t+1}W_h^\top+\frac{\partial L_t}{\partial h_t}\Bigr)\odot(1-h_t^2),\\
+\nabla_{W_x}L=\sum_tx_t^\top\delta_t,\qquad
+\nabla_{W_h}L=\sum_th_{t-1}^\top\delta_t,\qquad
+\nabla_bL=\sum_t\delta_t .
+\end{gathered}
+$$
+
+$L_t$ is the error made at step $t$ itself. If the network only answers once, at the end, that term is only there at the last step. If it has to guess at every step, every step adds its own.
+
+In code, for a network that only answers at the end:
+
+```python
+def bptt(X, Wx, Wh, b, last_error):
+    """last_error: derivative of the loss w.r.t. the last h."""
+    h = [torch.zeros(X.shape[1], len(Wh))]
+    for x in X:
+        h.append(torch.tanh(x @ Wx + h[-1] @ Wh + b))
+    gx, gh, gb, error = 0, 0, 0, last_error
+    for t in reversed(range(len(X))):
+        delta = error * (1 - h[t + 1] ** 2)
+        gx = gx + X[t].T @ delta
+        gh = gh + h[t].T @ delta
+        gb = gb + delta.sum(0)
+        error = delta @ Wh.T     # back to the previous step
+    return gx, gh, gb
+
+last_error = torch.randn(2, 5)
+(m(X)[0][-1] * last_error).sum().backward()
+with torch.no_grad():
+    gx, gh, gb = bptt(X, Wx, Wh, b, last_error)
+for mine, theirs in [
+        (gx, m.weight_ih_l0.grad.T),
+        (gh, m.weight_hh_l0.grad.T), (gb, m.bias_hh_l0.grad)]:
+    print(torch.allclose(mine, theirs, atol=1e-5))
+```
+
+```text
+True
+True
+True
+```
+
+The second loop needs every $h_t$ from the first one, so all of them have to stay in memory. A sequence twice as long takes twice as much.
+
+## How long does it remember?
+
+I test it with a simple game. The first symbol is one of four kinds, and everything after it is noise. After reading the whole sequence, the network has to say what the first symbol was. Guessing would get 25%. Each length runs three times, each from a different initialization.
+
+```python
+ce = nn.functional.cross_entropy
+
 class Memory(nn.Module):
     def __init__(self, layer):
         super().__init__()
@@ -118,33 +205,40 @@ def puzzle(length, b=128):
     X[0] = y = torch.randint(4, (b,))     # except the first
     return nn.functional.one_hot(X, 8).float(), y
 
-def train(layer, length):
-    torch.manual_seed(0)
+def score(m, length):
+    X, y = puzzle(length, 2000)
+    with torch.no_grad():
+        return (m(X).argmax(1) == y).float().mean().item()
+
+def train(layer, length, seed):
+    torch.manual_seed(seed)
     m = Memory(layer)
     optimizer = torch.optim.Adam(m.parameters(), lr=0.01)
     for _ in range(600):
         X, y = puzzle(length)
-        loss = nn.functional.cross_entropy(m(X), y)
+        loss = ce(m(X), y)
         optimizer.zero_grad()
         loss.backward()
         nn.utils.clip_grad_norm_(m.parameters(), 1.0)
         optimizer.step()
-    X, y = puzzle(length, 2000)
-    return (m(X).argmax(1) == y).float().mean().item()
+    return score(m, length)
+
+def three_runs(layer, length):
+    return " ".join(
+        f"{train(layer, length, s):5.0%}" for s in range(3))
 
 for length in [5, 20, 40, 80]:
-    print(f"length {length:2d}: "
-          f"RNN correct {train(nn.RNN, length):.0%}")
+    print(f"length {length:2d}: {three_runs(nn.RNN, length)}")
 ```
 
 ```text
-length  5: RNN correct 100%
-length 20: RNN correct 100%
-length 40: RNN correct 52%
-length 80: RNN correct 31%
+length  5:  100%  100%  100%
+length 20:  100%   50%  100%
+length 40:   52%  100%  100%
+length 80:   31%   49%   24%
 ```
 
-Twenty symbols are no problem. At 40 it's down to 52%, and at 80 it's close to guessing. The information could still travel to the end of the sequence, but the network never learns to hold on to it. 
+With 5 symbols it works every time. From 20 on it depends on the luck of the initialization: some runs get everything right, others only half. At 80 no run succeeds. The network has enough room to remember, since the same one sometimes manages length 40. The hard part is learning how.
 
 To find out why, I look at the gradient. Normally I take derivatives with respect to the weights, in order to change the weights. This time the question is a different one: if I nudge the symbol at step $t$ a little, does the loss at the end change? That's the derivative of the loss with respect to the input itself, which is why the code has `X.requires_grad_()`. Each step holds 128 sequences of 8 numbers, and `norm` turns those $128\times8$ derivatives into one number, their length.
 
@@ -154,151 +248,164 @@ def influence(layer, length=60):
     m = Memory(layer)
     X, y = puzzle(length)
     X.requires_grad_()
-    nn.functional.cross_entropy(m(X), y).backward()
-    return X.grad.norm(dim=(1, 2))            # per time step
+    ce(m(X), y).backward()
+    return X.grad.norm(dim=(1, 2))        # per time step
 
-g = influence(nn.RNN)
-print(" ".join(f"{v:.0e}" for v in g[[0, 20, 40, 59]]))
+def show(g):
+    return " ".join(f"{v:.0e}" for v in g[[0, 20, 40, 59]])
+
+print(show(influence(nn.RNN)))
 ```
 
 ```text
 5e-17 3e-12 2e-07 1e-02
 ```
 
-These four numbers say how sensitive the loss is to symbols 1, 21, 41, and 60, in a sequence of 60. For the first symbol, only $5\cdot10^{-17}$ is left. It's the [vanishing gradient](/en/writing/vanishing-gradients-and-initialization/) again: going back 59 steps means multiplying by the same matrix 59 times. To an RNN, a sequence of 60 is a network 60 layers deep.
+These four numbers say how sensitive the loss is to symbols 1, 21, 41, and 60, in a sequence of 60. For the first symbol, only $5\cdot10^{-17}$ is left. It's the [vanishing gradient](/en/writing/vanishing-gradients-and-initialization/) again. To an RNN, a sequence of 60 is also a network 60 layers deep.
 
-Written out, it's easy to see. From $h_t=\tanh(x_tW_x+h_{t-1}W_h+b)$, a small change in $h_{t-1}$ is multiplied by $W_h$ and then by the derivative of tanh, $1-h_t^2$. The gradient goes back the same way ($\odot$ multiplies cell by cell):
+What does the input have to do with learning? The derivative with respect to the input is $\delta_tW_x^\top$, and the gradient of $W_x$ is the sum of all $x_t^\top\delta_t$. Both contain $\delta_t$. At the first step, where the symbol to remember is, $\delta_1$ is close to 0, so the term $x_1^\top\delta_1$ vanishes from the sum. What remains is the opinion of the last few steps, and those are all noise.
 
-$$
-\frac{\partial L}{\partial h_{t-1}}=\Bigl(\frac{\partial L}{\partial h_t}\odot(1-h_t^2)\Bigr)W_h^\top .
-$$
+## The same matrix, 59 times
 
-Try it on the three numbers from before. When $h_1$ is nudged, $h_3$ changes at a rate of
+Going back $k$ steps means multiplying by $k$ matrices, one per step. The matrix of a single step, the derivative of $h_t$ with respect to $h_{t-1}$, is called the **Jacobian** of that step: multiply by $W_h^\top$, then cell by cell by $1-h^2$. The number $1-h^2$ is never more than 1. And multiplying by $W_h^\top$ makes a vector at most $s$ times longer, where $s$ is the largest singular value of $W_h$. So
 
 $$
-\frac{\partial h_3}{\partial h_1}=\underbrace{0.5\,(1-0.363^2)}_{0.43}\times\underbrace{0.5\,(1-0.180^2)}_{0.48}\approx0.21 .
+\lVert\delta_{t-k}\rVert\le s^{k}\,\lVert\delta_t\rVert .
 $$
 
-After only two steps, a fifth is left.
-
-With vectors, no element of $1-h_t^2$ is larger than 1 either. And multiplying a vector by $W_h^\top$ makes it at most $s$ times longer, where $s$ is the largest singular value of $W_h$, the strongest stretch this matrix can produce. Over $k$ steps,
-
-$$
-\Bigl\lVert\frac{\partial L}{\partial h_{t-k}}\Bigr\rVert\le s^{k}\,\Bigl\lVert\frac{\partial L}{\partial h_t}\Bigr\rVert .
-$$
-
-Whenever $s<1$, the gradient is certain to fade exponentially. The measurements above fall from $10^{-2}$ to $5\cdot10^{-17}$ over 59 steps, a factor of about 0.57 per step. 
-
-What does the input have to do with learning? Let $\delta_t=\frac{\partial L}{\partial h_t}\odot(1-h_t^2)$ be the error signal that makes it back to step $t$. Then
-
-$$
-\frac{\partial L}{\partial x_t}=\delta_tW_x^\top,\qquad
-\nabla_{W_x}L=\sum_tx_t^\top\delta_t .
-$$
-
-The left one is what I just measured. The right one is the gradient that changes $W_x$. It's a sum over the steps because $W_x$ is used at every step, and each term is the familiar $H^\top D$ from the [backpropagation post](/en/writing/backpropagation/). Both contain $\delta_t$. At the first step, where the symbol to remember is, $\delta_1$ is close to 0, so the term $x_1^\top\delta_1$ vanishes from the sum. What remains is the opinion of the last few steps, and those are all noise.
-
-When $s$ is larger than 1, the gradient can blow up instead. The `clip_grad_norm_` line in `train` deals with that. If the gradient $g$ is longer than 1, it's replaced by $g/\lVert g\rVert$, which keeps the direction and cuts the length. Clipping can tame a gradient that is too large, but nothing brings back one that has gone to 0.
-
-## LSTM: a separate line for memory
-
-An **LSTM** (long short-term memory, 1997) moves the long-term memory into its own vector $c$, and doesn't multiply it by any matrix.
-
-<Visual id="three-gates" />
-
-At each step, $c$ is changed by one multiplication and one addition:
-
-$$
-c_t=f_t\odot c_{t-1}+i_t\odot g_t .
-$$
-
-There are four things to know:
-
-- $f_t$, the **forget gate**: how much of the old memory to keep. Close to 1 keeps, close to 0 erases.
-- $g_t$: the new content on offer, from −1 to 1.
-- $i_t$, the **input gate**: how much of that new content to write.
-- $o_t$, the **output gate**: which part of $c$ is used at this step, $h_t=\tanh(c_t)\odot o_t$.
-
-Take one memory cell as an example. $c_{t-1}$ holds a 2. The forget gate is 0.9, the input gate 0.5, and the new content is $g_t=-1$. Then
-
-$$
-c_t=0.9\times2+0.5\times(-1)=1.3 .
-$$
-
-With an output gate of 0.5, $h_t=\tanh(1.3)\times0.5\approx0.43$. The 1.3 stays in $c$, and the 0.43 is what gets used at this step.
-
-Where do the gates come from? Each one is a small [logistic regression](/en/writing/logistic-regression/) that looks at the current input and the hidden state and returns numbers from 0 to 1. The new content $g_t$ uses tanh, because it needs negative numbers too. With $[x_t,h_{t-1}]$ for the two vectors joined together, the whole step is
-
-$$
-\begin{aligned}
-f_t&=\sigma([x_t,h_{t-1}]W_f+b_f), & i_t&=\sigma([x_t,h_{t-1}]W_i+b_i),\\
-o_t&=\sigma([x_t,h_{t-1}]W_o+b_o), & g_t&=\tanh([x_t,h_{t-1}]W_g+b_g),\\
-c_t&=f_t\odot c_{t-1}+i_t\odot g_t, & h_t&=\tanh(c_t)\odot o_t .
-\end{aligned}
-$$
-
-Back to the formula for $c_t$. Going straight back from $c_t$ to $c_{t-1}$, the gradient is only multiplied by $f_t$, with no matrix and no tanh. Over $k$ steps that's a product of $k$ forget gates. The closer the forget gate is to 1, the slower the memory fades. Twenty steps with a gate of 0.99 keep $0.99^{20}\approx82\%$, and with a gate of 0.5 only a millionth. The idea is very close to the [shortcuts](/en/writing/residual-connections/) in ResNet, and nearly twenty years older.
+Whenever $s<1$, the gradient is certain to fade exponentially. But here is $s$ for the network I just used:
 
 ```python
-def lstm_step(x, h, c, W, b):
-    f, i, g, o = (torch.cat([x, h], 1) @ W + b).chunk(
-        4, dim=1)
-    c = c * torch.sigmoid(f) + torch.sigmoid(i) * torch.tanh(
-        g)
-    return torch.tanh(c) * torch.sigmoid(o), c
-
-m = nn.LSTM(3, 5)
-W = torch.cat([m.weight_ih_l0, m.weight_hh_l0], 1).T
-b = m.bias_ih_l0 + m.bias_hh_l0
-i, f, g, o = [torch.arange(5) + 5 * k for k in range(4)]
-order = torch.cat([f, i, g, o])  # PyTorch puts i before f
-h = c = torch.zeros(2, 5)
-for x in X:
-    h, c = lstm_step(x, h, c, W[:, order], b[order])
-print(torch.allclose(h, m(X)[0][-1], atol=1e-6))
+torch.manual_seed(0)
+W = Memory(nn.RNN).layer.weight_hh_l0.detach()
+print(f"largest singular value "
+      f"{torch.linalg.svdvals(W)[0]:.2f}")
+print(f"largest eigenvalue "
+      f"{torch.linalg.eigvals(W).abs().max():.2f}")
 ```
 
 ```text
-True
+largest singular value 1.13
+largest eigenvalue 0.60
 ```
 
-I thought that would be the end of it. Then I ran the game.
+$s=1.13$ is larger than 1, so the inequality promises nothing. The gradient fades all the same, by a factor of about 0.57 per step.
+
+The reason is that $s$ only describes a single multiplication, in the worst direction. Multiplying by the same matrix again and again is different. Take
+
+$$
+A=\begin{pmatrix}0.5&1\\0&0.5\end{pmatrix},\qquad
+A^k=\begin{pmatrix}0.5^k&k\,0.5^{k-1}\\0&0.5^k\end{pmatrix}.
+$$
+
+One multiplication by $A$ can make a vector 1.21 times longer. But after ten of them, the largest number in $A^{10}$ is only $10\times0.5^9\approx0.02$. In the long run, what counts is the size of the largest [eigenvalue](/en/writing/eigenvectors-and-eigenvalues/), 0.5 in this case. For the network's $W_h$ it's 0.60, close to the measured 0.57. The rest of the gap comes from $1-h^2$ being less than 1.
+
+So to remember for longer, the eigenvalues should have size 1. An **orthogonal matrix** does exactly that. Multiplying by it leaves the length of every vector unchanged, like a rotation. I start $W_h$ as an orthogonal matrix, scaled by 0.5, 1, and 2:
 
 ```python
-def open_lstm(n_in, k):
-    m = nn.LSTM(n_in, k)
-    m.bias_hh_l0.data[k:2 * k] = 3.0  # open the forget gate
-    return m
+def orthogonal(gain):
+    def layer(n_in, k):
+        m = nn.RNN(n_in, k)
+        nn.init.orthogonal_(m.weight_hh_l0, gain=gain)
+        return m
+    return layer
 
-for length in [5, 20, 40, 80]:
-    print(f"length {length:2d}: "
-          f"LSTM {train(nn.LSTM, length):.0%}, LSTM, "
-          f"open gate {train(open_lstm, length):.0%}")
-for layer in [nn.LSTM, open_lstm]:
-    g = influence(layer)
-    print(" ".join(f"{v:.0e}" for v in g[[0, 20, 40, 59]]))
+for a in [0.5, 1.0, 2.0]:
+    print(f"scaled by {a}: {show(influence(orthogonal(a)))}")
+for length in [40, 80]:
+    print(f"length {length}, orthogonal: "
+          f"{three_runs(orthogonal(1), length)}")
 ```
 
 ```text
-length  5: LSTM 100%, LSTM, open gate 100%
-length 20: LSTM 27%, LSTM, open gate 100%
-length 40: LSTM 24%, LSTM, open gate 100%
-length 80: LSTM 25%, LSTM, open gate 24%
-3e-15 2e-11 2e-07 4e-03
-3e-03 1e-03 1e-03 3e-03
+scaled by 0.5: 3e-21 6e-15 1e-08 1e-02
+scaled by 1.0: 2e-05 1e-04 1e-03 9e-03
+scaled by 2.0: 4e+02 7e+00 1e-01 7e-03
+length 40, orthogonal:  100%  100%  100%
+length 80, orthogonal:   49%   50%   50%
 ```
 
-PyTorch's standard LSTM does worse than the plain RNN and is already guessing at length 20. Right after initialization, the forget gate sits around $\sigma(0) = 0.5$, so every step erases half the memory. After 20 steps $0.5^{20}$ is left, about a millionth, and the network gets no signal telling it to remember.
+<Visual id="fade-or-explode" />
 
-The fix is one line: start the forget gate's bias at 3, so that $\sigma(3) \approx 0.95$. When it knows nothing yet, the default is to remember. Length 40 goes straight to 100%.
+Scaled by 0.5, the gradient is down to $3\cdot10^{-21}$ by the time it reaches the first symbol. Scaled by 2 it goes the other way and keeps growing toward the start, up to about 400. Scaled by 1 it declines slowly to $2\cdot10^{-5}$, because $1-h^2$ still takes a little off at each step.
 
-<Visual id="influence" />
+That's enough for length 40 to work every time. Length 80 still doesn't. All three runs stop at around 50%.
 
-Length 80 still doesn't work within 600 training steps, probably because even $0.95^{80}$ is only about 2%.
+## When the gradient explodes
+
+At the other end, the gradient gets so large that a single update throws away what was learned. The usual cure is **gradient clipping**. If the gradient $g$ is longer than some limit $c$, replace it with $c\,g/\lVert g\rVert$, which keeps the direction and cuts the length. The `clip_grad_norm_` line in `train` does that with $c=1$.
+
+Adam hides some of this, because it divides each step by the recent size of the gradient. With SGD it's easier to see:
+
+```python
+def train_sgd(c, seed, length=20):
+    torch.manual_seed(seed)
+    m, longest = Memory(orthogonal(1)), 0
+    optimizer = torch.optim.SGD(
+        m.parameters(), lr=0.1, momentum=0.9)
+    for _ in range(600):
+        X, y = puzzle(length)
+        loss = ce(m(X), y)
+        optimizer.zero_grad()
+        loss.backward()
+        g = nn.utils.clip_grad_norm_(m.parameters(), c)
+        longest = max(longest, g.item())
+        optimizer.step()
+    return f"{score(m, length):.0%} (longest {longest:.0f})"
+
+for name, c in [("clipped", 1.0), ("not clipped", 1e9)]:
+    print(f"{name}:", ", ".join(
+        train_sgd(c, s) for s in range(3)))
+```
+
+```text
+clipped: 100% (longest 25), 100% (longest 3), 100% (longest 5)
+not clipped: 45% (longest 10), 25% (longest 39), 25% (longest 10)
+```
+
+With clipping, every run succeeds. Without it, all three fail, with the same network and the same learning rate. In the first run the gradient reaches a length of 25 at one point. Since it gets cut back to 1, the network carries on as if nothing had happened.
+
+Clipping can tame a gradient that is too large, but nothing brings back one that has gone to 0.
+
+## A shorter way back
+
+The Tale of Kiều has almost 95,000 characters. Going from the end back to the start through that many steps would be slow and wouldn't fit in memory. **Truncated BPTT** splits the sequence into pieces of $K$ steps. The memory carries on from one piece to the next, and the gradient stops at the start of each piece. In PyTorch it takes a single `detach()`, which means: treat this memory as a given number and don't trace back where it came from.
+
+The price is that the gradient can't teach it any connection longer than $K$ steps. Here's the memory game at length 20:
+
+```python
+def train_truncated(K, seed, length=20):
+    torch.manual_seed(seed)
+    m = Memory(orthogonal(1))
+    optimizer = torch.optim.Adam(m.parameters(), lr=0.01)
+    for _ in range(600):
+        X, y = puzzle(length)
+        h = torch.zeros(1, 128, 32)
+        for piece in X.split(K):
+            out, h = m.layer(piece, h.detach())
+        loss = ce(m.out(out[-1]), y)
+        optimizer.zero_grad()
+        loss.backward()
+        nn.utils.clip_grad_norm_(m.parameters(), 1.0)
+        optimizer.step()
+    return score(m, length)
+
+for K in [5, 10, 20]:
+    print(f"K = {K:2d}:", " ".join(
+        f"{train_truncated(K, s):5.0%}" for s in range(3)))
+```
+
+```text
+K =  5:   48%   25%   57%
+K = 10:   72%   34%   46%
+K = 20:  100%  100%  100%
+```
+
+$K=20$ means no truncation here, and every run succeeds. With cuts at 10 or 5, the gradient never reaches the first symbol, and no run gets there. Some still do much better than 25%, because the memory itself is carried along and the last piece can read a few traces of it.
 
 ## Back to the poem
 
-I put an LSTM in place of the 12-character network from the previous post, scored on the same last 300 lines. I split the training text into 32 stretches of 2,964 characters and read all 32 in parallel, 64 characters at a time, which makes 46 steps per epoch. 
+I put an RNN in place of the 12-character network from the previous post, scored on the same last 300 lines. The training text is split into 32 stretches of 2,964 characters, read in parallel, 64 characters at a time, which makes 46 steps per epoch.
 
 A tiny version makes it easier to see, with 12 characters in two stretches, read three at a time:
 
@@ -307,11 +414,9 @@ A tiny version makes it easier to see, with 12 characters in two stretches, read
 | stretch 1 | a b c | d e f |
 | stretch 2 | g h i | j k l |
 
-When it reads "d", the network still carries the memory it had after "c". But `detach()` tells PyTorch to treat that memory as a given number and not to trace back where it came from. The memory crosses from one step to the next, and the gradient stops at the border. That way the gradient goes back 64 characters at most, and the program doesn't have to keep the operations for the whole poem in memory.
+When it reads "d", the network still carries the memory it had after "c". Unlike in the memory game, it now has to guess at every step: for "a b c" the answers are "b c d". Each step has 32 stretches of 64 characters, so `flatten(0, 1)` gathers $32\times64=2{,}048$ questions for the loss.
 
-Unlike in the memory game above, the network now has to guess at every step. For "a b c" the answers are "b c d". Each step has 32 stretches of 64 characters, so `flatten(0, 1)` gathers $32\times64=2{,}048$ questions for the loss.
-
-In the code, `state` holds both $h$ and $c$, and `batch_first=True` puts the number of stretches in the first dimension, ahead of the time steps.
+Within each stretch of 64 characters, I cut the gradient after every $K$ characters, with $K$ equal to 1, 8, and 64. The number of updates stays the same, and only the cuts change.
 
 ```python
 lines = open("kieu.txt").read().splitlines()
@@ -322,66 +427,67 @@ def encode(part):
     return torch.tensor(
         [index[c] for c in "\n".join(part) + "\n"])
 
-class KieuLSTM(nn.Module):
-    def __init__(self, V, d=64, k=192):
+class KieuRNN(nn.Module):
+    def __init__(self, V, d=64, k=256):
         super().__init__()
         self.emb = nn.Embedding(V, d)
-        self.lstm = nn.LSTM(d, k, batch_first=True)
+        self.rnn = nn.RNN(d, k, batch_first=True)
         self.drop = nn.Dropout(0.3)
         self.out = nn.Linear(k, V)
 
     def forward(self, x, state=None):
-        h, state = self.lstm(self.drop(self.emb(x)), state)
+        h, state = self.rnn(self.drop(self.emb(x)), state)
         return self.out(self.drop(h)), state
 
 text, test = encode(lines[:-300]), encode(lines[-300:])
-# 32 parallel strips
+# 32 parallel stretches
 D = text[:len(text) // 32 * 32].view(32, -1)
-torch.manual_seed(0)
-m = KieuLSTM(len(chars))
-optimizer = torch.optim.AdamW(m.parameters(), lr=5e-3,
-                           weight_decay=0.05)
-schedule = torch.optim.lr_scheduler.LinearLR(
-    optimizer, 1, 0.05, 12 * 46)
-loss_fn = nn.functional.cross_entropy
-for epoch in range(1, 13):
-    m.train()
-    state = None
-    for i in range(0, D.shape[1] - 65, 64):
-        z, state = m(D[:, i:i + 64], state)
-        # cut the gradient here
-        state = [v.detach() for v in state]
-        loss = loss_fn(
-            z.flatten(0, 1), D[:, i + 1 : i + 65].flatten())
-        optimizer.zero_grad()
-        loss.backward()
-        nn.utils.clip_grad_norm_(m.parameters(), 1.0)
-        optimizer.step()
-        schedule.step()
-    if epoch in (1, 4, 12):
-        m.eval()
-        with torch.no_grad():
-            z = m(test[None, :-1])[0][0]
-        print(f"epoch {epoch:2d}: "
-              f"perplexity {loss_fn(z, test[1:]).exp():.2f}")
+
+def train_kieu(K):
+    torch.manual_seed(0)
+    m = KieuRNN(len(chars))
+    optimizer = torch.optim.AdamW(m.parameters(), lr=5e-3,
+                                  weight_decay=0.05)
+    schedule = torch.optim.lr_scheduler.LinearLR(
+        optimizer, 1, 0.05, 12 * 46)
+    for epoch in range(12):
+        state = torch.zeros(1, 32, 256)
+        for i in range(0, D.shape[1] - 65, 64):
+            loss = 0
+            for j in range(i, i + 64, K):
+                z, state = m(D[:, j:j + K], state.detach())
+                answer = D[:, j + 1:j + K + 1].flatten()
+                loss += ce(z.flatten(0, 1), answer) * K / 64
+            optimizer.zero_grad()
+            loss.backward()
+            nn.utils.clip_grad_norm_(m.parameters(), 1.0)
+            optimizer.step()
+            schedule.step()
+    m.eval()
+    with torch.no_grad():
+        z = m(test[None, :-1])[0][0]
+    return ce(z, test[1:]).exp()
+
+for K in [1, 8, 64]:
+    print(f"K = {K:2d}: perplexity {train_kieu(K):.2f}")
 ```
 
 ```text
-epoch  1: perplexity 8.94
-epoch  4: perplexity 6.25
-epoch 12: perplexity 5.37
+K =  1: perplexity 5.81
+K =  8: perplexity 5.57
+K = 64: perplexity 5.58
 ```
 
-A perplexity of 5.37 against 5.63. It's better, but by less than I hoped for something that can look back as far as it likes.
+Cutting after every character is the worst, at 5.81. Between 8 and 64 characters there's no difference. So on this poem, most of what the RNN learns sits within the last few characters. It's only a touch better than the 5.63 of the network that sees 12 characters, even though it can carry its memory as far as it likes.
 
 ## Limits
 
-An LSTM still has to squeeze everything it has read into one vector of fixed size. By the tenth line, the last syllable of the first line has been overwritten many times. It also has to read in order. Step 60 waits for step 59, so a GPU with thousands of cores doesn't help much.
+Orthogonal initialization, clipping, and truncated BPTT make an RNN trainable and stretch its memory a bit, but 80 steps is still too far. At every step the entire memory is multiplied by $W_h$ and pushed through tanh, whether or not anything worth remembering happened. To keep one thing unchanged over 80 steps, $W_h$ has to be tuned very finely.
 
-Both problems come from forcing the memory through every step. The [next post](/en/writing/attention/) drops the chain altogether and lets each word look straight at the word it needs.
+The [next post](/en/writing/lstm-and-gru/) gives the network a separate place to store what it needs, and gates that decide when to change it.
 
 ## Further reading
 
-- [Understanding LSTM Networks](https://colah.github.io/posts/2015-08-Understanding-LSTMs/) by Christopher Olah, with a drawing of each gate and a section on the GRU, a smaller version with two gates.
 - [The Unreasonable Effectiveness of Recurrent Neural Networks](http://karpathy.github.io/2015/05/21/rnn-effectiveness/) by Andrej Karpathy, where RNNs write Shakespeare and C code.
-- [On the difficulty of training Recurrent Neural Networks](https://arxiv.org/abs/1211.5063) by Pascanu, Mikolov and Bengio, the gradient analysis and the source of the clipping trick.
+- [On the difficulty of training Recurrent Neural Networks](https://arxiv.org/abs/1211.5063) by Pascanu, Mikolov, and Bengio, the gradient analysis and the source of the clipping trick.
+- [Backpropagation Through Time: What It Does and How to Do It](https://doi.org/10.1109/5.58337) by Paul Werbos (1990).

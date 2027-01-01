@@ -817,6 +817,25 @@ def recurrent():
          *[dots([(x, 130)], "f-key-dot", r) for x, r in zip(xs, left)])
 
 
+def gates():
+    # Đường trí nhớ dài chạy thẳng, ba cổng đóng mở trên đó: mở hết, mở nửa, đóng.
+    y, xs, parts = 96, [110, 240, 370], []
+    for x, opened in zip(xs, (1.0, 0.5, 0.15)):
+        parts += [block(x - 30, 176, 60, 60), block(x - 30, 236 - 60 * opened, 60, 60 * opened, "f-area"), line([(x, 176), (x, y + 24)]), ring(x, y, 20, "f-key")]
+    ends = [20] + [v for x in xs for v in (x - 20, x + 20)] + [430]
+    save("lstm-and-gru", "A memory line that runs straight through, with gates that decide how much stays.",
+         *[line([(a, y), (b, y)], "f-key") for a, b in zip(ends[::2], ends[1::2])], arrow((430, y), (464, y), "f-key"),
+         line([(20, 276), (464, 276)]), *[line([(x, 276), (x, 236)]) for x in xs], *parts)
+
+
+def seq2seq():
+    # Mỗi chữ viết ra (hàng trên) nhìn lại câu gốc (hàng dưới), nhiều nhất vào chữ cùng chỗ.
+    xs = [44 + 65 * i for i in range(7)]
+    links = [line([(xs[i], 74), (xs[j], 226)]) for i in range(7) for j in range(7) if abs(i - j) == 1]
+    save("seq2seq-and-bahdanau-attention", "Every word written on top looks back at the line below, mostly at the word it came from.",
+         *links, *[line([(x, 74), (x, 226)], "f-key") for x in xs], dots([(x, 240) for x in xs], r=12), dots([(x, 60) for x in xs], "f-key-dot", 12))
+
+
 def attention():
     xs = [38 + 58 * i for i in range(8)]
     asks = 5
@@ -1102,7 +1121,7 @@ if __name__ == "__main__":
                  decision_tree, bagging, random_forest, adaboost, gradient_boosting, xgboost, lightgbm, shap,
                  k_means, pca, mixture, tabular_project, first_network, backprop, training_loop, momentum,
                  adaptive_steps, schedules, vanishing, batch_normalization, dropout, convolution, cnn, normalization_axes, residual, transfer, tokenization, word_vectors, language_model,
-                 recurrent, attention, transformer, tiny_gpt, contextual, search,
+                 recurrent, gates, seq2seq, attention, transformer, tiny_gpt, contextual, search,
                  base_model, next_token, kv_cache, quantized, lora, assistant, rewards, prompts, json_shape, rag, two_ways,
                  tool_answer, agent_loop, agent_scores, tool_kits, plan_paths, wrong_note, messages, planted_line,
                  claims_held):

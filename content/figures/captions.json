@@ -52,6 +52,8 @@
   "word-embeddings": "From each country to its capital, the arrow is nearly the same.",
   "neural-language-models": "Counting gets worse once the context is too long. The flat line is a small network that sees 12 characters.",
   "recurrent-neural-networks": "One memory handed from step to step. What is left of the first word shrinks on the way.",
+  "lstm-and-gru": "A memory line that runs straight through, with gates that decide how much stays.",
+  "seq2seq-and-bahdanau-attention": "Every word written on top looks back at the line below, mostly at the word it came from.",
   "attention": "Every word looks at all the others and takes most from the one it needs.",
   "transformer": "One block: attention mixes the words, a small network processes each one, and both only add to what was there.",
   "tiny-gpt": "Lines of six and eight syllables, and the rhymes that tie them together.",

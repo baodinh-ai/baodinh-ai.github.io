@@ -156,10 +156,14 @@ data: |
   1 chữ; 8.9
   2 chữ; 6.6
   MLP; 5.63
-  LSTM; 5.37
+  RNN; 5.16
+  LSTM; 4.92
+  GRU; 4.70
   GPT; 4.89
 caption: 'Hình 1. Càng thấp càng tốt. Hai cột đầu là bảng đếm, nhìn lại một và hai chữ. Không nhìn gì thì được 36,1.'
 ```
+
+GPT không thắng được [GRU ở chương trước](/vi/writing/lstm-and-gru/#so-trên-truyện-kiều), dù có gấp gần bốn lần tham số. Một phần là do cách chấm: GRU được đọc liền một mạch cả 300 câu, còn GPT thì cứ 128 ký tự lại bắt đầu lại. Cắt khúc y như vậy thì GRU được 4,95, ngang với GPT. Với 95 nghìn ký tự, Transformer chưa có gì để khoe.
 
 4,89 nghĩa là ở mỗi bước mô hình phân vân như đang chọn đều giữa chừng năm chữ. Nhưng lúc chấm, phần đứng trước luôn là thơ thật. Tự viết từ đầu là một bài kiểm tra khác hẳn.
 

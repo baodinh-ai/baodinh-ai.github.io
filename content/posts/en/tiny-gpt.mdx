@@ -153,10 +153,14 @@ data: |
   1 char; 8.9
   2 chars; 6.6
   MLP; 5.63
-  LSTM; 5.37
+  RNN; 5.16
+  LSTM; 4.92
+  GRU; 4.70
   GPT; 4.89
 caption: 'Figure 1. Lower is better. The first two bars are tables of counts that look back one and two characters. Looking at nothing gives 36.1.'
 ```
+
+The GPT doesn't beat the [GRU from the previous chapter](/en/writing/lstm-and-gru/#back-to-the-poem), even with almost four times as many parameters. Part of that is the scoring: the GRU reads all 300 lines in one go, while the GPT starts over every 128 characters. Cut up the same way, the GRU gets 4.95, level with the GPT. With 95 thousand characters, a Transformer doesn't have much to show for itself yet.
 
 A score of 4.89 means that at each step the model is as unsure as if it were choosing evenly among about five characters. But while it's being scored, what comes before is always the real poem. Writing from scratch is a very different test.
 

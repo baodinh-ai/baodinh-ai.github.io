@@ -82,8 +82,8 @@ export const seriesList: SeriesDef[] = [
         number: 7,
         title: { vi: 'Sequence Model', en: 'Sequence Models' },
         description: {
-          vi: 'Cắt câu thành token, đổi từ thành vector, rồi đọc cả chuỗi bằng RNN và LSTM.',
-          en: 'Cutting text into tokens, turning words into vectors, and reading whole sequences with RNNs and LSTMs.',
+          vi: 'Cắt câu thành token, đổi từ thành vector, rồi đọc cả chuỗi bằng RNN, LSTM, GRU và viết lại nó bằng seq2seq.',
+          en: 'Cutting text into tokens, turning words into vectors, and reading whole sequences with RNNs, LSTMs, GRUs, and seq2seq.',
         },
       },
       {

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 262" width="600" height="262" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Hai cổng của GRU</title>
+<defs><marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#cc4f1c"/></marker><marker id="x" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#35423c"/></marker><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#1f6ac4"/></marker></defs>
+<line x1="20" y1="74" x2="580" y2="74" stroke="#cc4f1c" stroke-width="4" stroke-linecap="round" marker-end="url(#c)"/>
+<text x="20" y="58" font-size="17" fill="#1b2622" text-anchor="start" font-weight="600">h: trí nhớ duy nhất</text>
+<circle cx="300" cy="74" r="17" fill="#dad8ca" stroke="#cc4f1c" stroke-width="3"/>
+<text x="300" y="82" font-size="24" fill="#1b2622" text-anchor="middle">×</text>
+<circle cx="470" cy="74" r="17" fill="#dad8ca" stroke="#cc4f1c" stroke-width="3"/>
+<text x="470" y="82" font-size="24" fill="#1b2622" text-anchor="middle">+</text>
+<rect x="30" y="128" width="150" height="40" rx="6" fill="#c6d2c3"/>
+<text x="105" y="154" font-size="17" fill="#1b2622" text-anchor="middle" font-weight="600">cổng reset r</text>
+<text x="105" y="190" font-size="15.5" fill="#35423c" text-anchor="middle">dùng lại cái cũ?</text>
+<rect x="214" y="128" width="172" height="40" rx="6" fill="#c6d2c3"/>
+<text x="300" y="154" font-size="17" fill="#1b2622" text-anchor="middle" font-weight="600">cổng cập nhật z</text>
+<text x="300" y="190" font-size="15.5" fill="#35423c" text-anchor="middle">giữ bao nhiêu?</text>
+<rect x="405" y="128" width="130" height="40" rx="6" fill="#c6d2c3"/>
+<text x="470" y="154" font-size="17" fill="#1b2622" text-anchor="middle" font-weight="600">nội dung n</text>
+<text x="470" y="190" font-size="15.5" fill="#35423c" text-anchor="middle">ghi phần 1 − z</text>
+<line x1="300" y1="126" x2="300" y2="95" stroke="#35423c" stroke-width="1.8" stroke-linecap="round" marker-end="url(#x)"/>
+<line x1="470" y1="126" x2="470" y2="95" stroke="#35423c" stroke-width="1.8" stroke-linecap="round" marker-end="url(#x)"/>
+<line x1="388" y1="148" x2="402" y2="148" stroke="#35423c" stroke-width="1.8" stroke-linecap="round" marker-end="url(#x)"/>
+<path d="M180 148H200V112H440V124" fill="none" stroke="#35423c" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#x)"/>
+<line x1="20" y1="226" x2="580" y2="226" stroke="#1f6ac4" stroke-width="4" stroke-linecap="round" marker-end="url(#b)"/>
+<text x="20" y="250" font-size="17" fill="#1b2622" text-anchor="start" font-weight="600">trí nhớ cũ h, và chữ vừa đọc</text>
+<line x1="105" y1="222" x2="105" y2="199" stroke="#1f6ac4" stroke-width="1.8" stroke-linecap="round" marker-end="url(#b)"/>
+<line x1="300" y1="222" x2="300" y2="199" stroke="#1f6ac4" stroke-width="1.8" stroke-linecap="round" marker-end="url(#b)"/>
+<line x1="470" y1="222" x2="470" y2="199" stroke="#1f6ac4" stroke-width="1.8" stroke-linecap="round" marker-end="url(#b)"/>
+</svg>

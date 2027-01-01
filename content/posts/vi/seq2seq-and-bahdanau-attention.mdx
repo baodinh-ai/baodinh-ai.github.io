@@ -1,0 +1,332 @@
+---
+title: 'Seq2Seq và Bahdanau Attention'
+description: 'Cho máy đọc Truyện Kiều đã bị bỏ dấu rồi viết lại cho đủ dấu. Encoder–decoder nén cả câu vào một vector nên câu dài là hỏng. Thêm attention để mỗi bước được nhìn lại câu gốc.'
+englishTitle: 'Seq2Seq and Bahdanau Attention'
+englishDescription: 'A network reads Vietnamese verse with its accents removed and writes them back. Squeezing the line into one vector fails on long input, so attention lets each output step look back at the source.'
+slug: seq2seq-and-bahdanau-attention
+lang: vi
+type: guide
+date: 2027-01-01
+tags:
+  - nlp
+  - deep-learning
+draft: false
+series: ml-den-agent
+chapter: 7
+order: 63
+related:
+  - lstm-and-gru
+  - attention
+  - transformer
+visuals:
+  - kind: image
+    id: mot-vector
+    src: /images/posts/seq2seq-and-bahdanau-attention/mot-vector.svg
+    srcDark: /images/posts/seq2seq-and-bahdanau-attention/mot-vector-dark.svg
+    alt: 'Bên trái là encoder đọc “cung”, “duoc”, “mot”, “vai”. Bên phải là decoder viết “cũng”, “được”, “một”, “vài”. Giữa hai bên chỉ có một ô c màu cam nối lại.'
+    caption: 'Hình 1. Mọi thứ decoder biết về câu gốc đều phải đi qua ô c.'
+  - kind: image
+    id: theo-do-dai
+    src: /images/posts/seq2seq-and-bahdanau-attention/theo-do-dai.svg
+    srcDark: /images/posts/seq2seq-and-bahdanau-attention/theo-do-dai-dark.svg
+    alt: 'Tỉ lệ đúng theo số tiếng 1, 2, 4, 8 và 14. Hai mạng ngang nhau ở 1 tiếng, quanh 68%. Mạng một vector lên 71% ở 2 tiếng rồi rơi còn 42%, 21% và 13%. Mạng có attention giữ từ 71% tới 76%. Đường ngang ở 69,1%.'
+    caption: 'Hình 2. Tỉ lệ tiếng được thêm dấu đúng trên 300 câu chưa học. Đường ngang là cách luôn chọn dạng hay gặp nhất.'
+  - kind: image
+    id: nhin-dau
+    src: /images/posts/seq2seq-and-bahdanau-attention/nhin-dau.svg
+    srcDark: /images/posts/seq2seq-and-bahdanau-attention/nhin-dau-dark.svg
+    alt: 'Bảng 14 × 14, hàng là tiếng đang viết, cột là tiếng trong câu gốc “loi que chap nhat dong dai mua vui cung duoc mot vai trong canh”. Các ô đậm nằm gần như dọc theo đường chéo. Từ tiếng thứ chín trở đi, mỗi hàng loang ra hai ba ô cạnh nhau.'
+    caption: 'Hình 3. Mỗi hàng là một tiếng đang viết, mỗi cột là một tiếng trong câu gốc. Ô càng đậm thì nhìn vào đó càng nhiều.'
+---
+
+[LSTM và GRU](/vi/writing/lstm-and-gru/) đọc một chuỗi rồi trả lời một lần. Dịch máy thì khác: đọc hết một câu, rồi viết ra cả một câu khác, dài ngắn không biết trước. Kiểu bài toán này gọi là **sequence-to-sequence**, hay seq2seq.
+
+Để khỏi cần tới hai thứ tiếng, mình chọn một việc gần gũi hơn: thêm dấu. Đưa vào "loi que chap nhat dong dai", máy phải viết ra "lời quê chắp nhặt dông dài".
+
+## Truyện Kiều không dấu
+
+Dữ liệu tự làm được: lấy Truyện Kiều, bỏ dấu đi là có câu hỏi, bản gốc là đáp án. Mình đổi hết ra chữ thường, bỏ dấu câu, và coi mỗi tiếng là một token. 300 câu cuối để dành chấm.
+
+```python title="them_dau.py"
+import unicodedata
+from collections import Counter, defaultdict
+
+import torch
+from torch import nn
+
+def bo_dau(s):
+    s = unicodedata.normalize("NFD", s.replace("đ", "d"))
+    return "".join(
+        c for c in s if not unicodedata.combining(c))
+
+def tach(ds):
+    s = unicodedata.normalize("NFC", " ".join(ds)).lower()
+    return "".join(
+        c if c.isalpha() else " " for c in s).split()
+
+cau = open("kieu.txt").read().splitlines()
+hoc, thi = tach(cau[:-300]), tach(cau[-300:])
+dem = defaultdict(Counter)
+for w in hoc:
+    dem[bo_dau(w)][w] += 1
+print(f"{len(hoc):,} tiếng để học, {len(thi):,} để chấm")
+print("la:", dem["la"].most_common(4))
+print("tinh:", dem["tinh"].most_common(4))
+```
+
+```text
+20,706 tiếng để học, 2,100 để chấm
+la: [('là', 145), ('lạ', 23), ('lá', 17), ('la', 12)]
+tinh: [('tình', 103), ('tính', 17), ('tỉnh', 17), ('tinh', 15)]
+```
+
+Một tiếng không dấu có thể là nhiều tiếng khác nhau, muốn biết là tiếng nào thì phải nhìn mấy tiếng bên cạnh. Cách lười nhất là không nhìn gì cả, cứ chọn dạng hay gặp nhất:
+
+```python
+def hay_gap(w):
+    d = dem.get(bo_dau(w))
+    return d.most_common(1)[0][0] if d else bo_dau(w)
+
+dung = sum(hay_gap(w) == w for w in thi)
+print(f"chọn dạng hay gặp nhất: {dung / len(thi):.1%}")
+```
+
+```text
+chọn dạng hay gặp nhất: 69.1%
+```
+
+Mạng phải hơn được mức này thì mới đáng công.
+
+## Encoder và decoder
+
+Ý tưởng của seq2seq (2014) là ghép hai RNN. Mạng thứ nhất, **encoder**, đọc hết câu gốc rồi để lại một vector $c$. Mạng thứ hai, **decoder**, nhận $c$ rồi viết ra từng tiếng, mỗi bước nhìn lại tiếng nó vừa viết:
+
+$$
+\begin{aligned}
+c&=\text{Encoder}(x_1,\dots,x_S)\\
+s_t&=\text{GRU}([y_{t-1},c],\,s_{t-1})\\
+P(y_t\mid y_{<t},x)&=\text{softmax}\bigl([s_t,c]\,W+b\bigr)
+\end{aligned}
+$$
+
+<Visual id="mot-vector" />
+
+$s_t$ là trạng thái ẩn của decoder, còn $y_{t-1}$ là tiếng vừa viết. Decoder thật ra là một [mô hình ngôn ngữ](/vi/writing/neural-language-models/), chỉ khác là nó viết theo đề bài $c$. Encoder mình cho đọc cả hai chiều, một GRU từ trái sang và một GRU từ phải sang, vì dấu của một tiếng có khi do tiếng đứng sau quyết định.
+
+Trong dịch máy thật, câu ra dài ngắn tùy ý, nên decoder phải học viết thêm một token "hết câu". Ở đây mỗi tiếng vào ra đúng một tiếng, nên mình cho nó dừng khi đủ số tiếng.
+
+## Teacher forcing
+
+Lúc mới học, decoder viết sai gần hết. Nếu bắt nó viết tiếp dựa trên chính những tiếng sai đó thì sang bước sau chẳng học được gì. Cách quen thuộc là **teacher forcing**: lúc train, $y_{t-1}$ luôn là tiếng **đúng** ở bước trước, dù nó vừa đoán gì.
+
+| Bước | Đưa vào | Nó đoán | Phải ra |
+| --- | --- | --- | --- |
+| 1 | (bắt đầu) | lôi | lời |
+| 2 | lời | quê | quê |
+| 3 | quê | chấp | chắp |
+
+Ở bước 2, mạng được nhìn "lời" chứ không phải "lôi" mà nó vừa viết nhầm. Loss thì vẫn là [cross-entropy](/vi/writing/cross-entropy-loss/) cộng qua các bước. Tới lúc dùng thật thì không còn ai nhắc nữa, nó phải đọc lại chính những gì mình viết, nên sai một tiếng có thể kéo theo các tiếng sau. Lát nữa mình đo xem chuyện này tốn bao nhiêu điểm.
+
+## Attention: cho decoder nhìn lại
+
+Ép cả câu vào một vector $c$ thì câu hai tiếng hay mười bốn tiếng cũng chỉ có ngần ấy chỗ. Năm 2014, Bahdanau, Cho và Bengio sửa bằng cách giữ lại **mọi** trạng thái của encoder, $h_1,\dots,h_S$, và cho decoder tự chọn nhìn vào đâu ở mỗi bước. Họ gọi cơ chế này là attention.
+
+Trước khi viết tiếng thứ $t$, decoder chấm điểm từng vị trí $j$ của câu gốc, đổi điểm thành trọng số, rồi lấy trung bình:
+
+$$
+\begin{aligned}
+e_{tj}&=v^\top\tanh(W s_{t-1}+U h_j)\\
+\alpha_{tj}&=\frac{\exp(e_{tj})}{\sum_i\exp(e_{ti})}\\
+c_t&=\sum_j\alpha_{tj}\,h_j
+\end{aligned}
+$$
+
+Dòng đầu là một mạng nhỏ một lớp ẩn: nhìn trạng thái hiện tại của decoder và vị trí $j$, cho ra một con số. $W$, $U$, $v$ được học cùng lúc với phần còn lại. Không ai bảo nó tiếng nào ứng với tiếng nào.
+
+Thử với ba vị trí, mỗi $h_j$ hai số. Giả sử điểm là 2, 0 và 1:
+
+| $j$ | $h_j$ | điểm $e$ | trọng số $\alpha$ |
+| --- | --- | --- | --- |
+| 1 | (1, 0) | 2 | 0,665 |
+| 2 | (0, 1) | 0 | 0,090 |
+| 3 | (1, 1) | 1 | 0,245 |
+
+Vậy $c_t=0{,}665\,(1,0)+0{,}090\,(0,1)+0{,}245\,(1,1)=(0{,}910;\ 0{,}335)$. Phần lớn là $h_1$, pha thêm một ít hai vị trí kia. Bước sau $s$ khác đi thì điểm cũng khác đi, và $c$ được tính lại.
+
+Gradient cũng có đường tắt. Nếu chỉ có một vector $c$, lỗi ở tiếng cuối muốn về tới tiếng đầu của câu gốc phải đi ngược qua cả encoder. Giờ thì $c_t$ cộng thẳng $\alpha_{tj}h_j$, nên từ bước $t$ về vị trí $j$ chỉ có một bước, dù câu dài bao nhiêu.
+
+## Ghép lại
+
+Hai mạng dùng chung một class, cờ `chu_y` bật hay tắt attention.
+
+```python
+Vx = {w: i + 1 for i, w in enumerate(sorted(dem))}
+Vy = {w: i + 1 for i, w in enumerate(sorted(set(hoc)))}
+ten = ["?"] + list(Vy)  # số 0: bắt đầu câu, hoặc tiếng lạ
+
+def so(ds):
+    return (torch.tensor([Vx.get(bo_dau(w), 0) for w in ds]),
+            torch.tensor([Vy.get(w, 0) for w in ds]))
+
+class Seq2Seq(nn.Module):
+    def __init__(self, chu_y, k=128, d=64):
+        super().__init__()
+        self.chu_y = chu_y
+        self.emb_x = nn.Embedding(len(Vx) + 1, d)
+        self.emb_y = nn.Embedding(len(Vy) + 1, d)
+        self.encoder = nn.GRU(
+            d, k, batch_first=True, bidirectional=True)
+        self.cau_noi = nn.Linear(2 * k, k)
+        self.decoder = nn.GRUCell(d + 2 * k, k)
+        self.W = nn.Linear(k, k)
+        self.U = nn.Linear(2 * k, k, bias=False)
+        self.v = nn.Linear(k, 1, bias=False)
+        self.ra = nn.Linear(3 * k, len(Vy) + 1)
+        self.drop = nn.Dropout(0.3)
+
+    def nhin(self, s, H):
+        e = self.v(torch.tanh(self.W(s)[:, None] + self.U(H)))
+        a = e.softmax(1)  # (số câu, số tiếng, 1)
+        return (a * H).sum(1), a[..., 0]
+
+    def forward(self, X, Y=None):
+        H, cuoi = self.encoder(self.drop(self.emb_x(X)))
+        c = torch.cat([cuoi[0], cuoi[1]], 1)
+        s = torch.tanh(self.cau_noi(c))
+        truoc = torch.zeros(len(X), dtype=torch.long)
+        diem, trong_so = [], []
+        for t in range(X.shape[1]):
+            if self.chu_y:
+                c, a = self.nhin(s, H)
+                trong_so.append(a)
+            y = self.drop(self.emb_y(truoc))
+            s = self.decoder(torch.cat([y, c], 1), s)
+            z = self.ra(self.drop(torch.cat([s, c], 1)))
+            diem.append(z)
+            # có Y thì nhắc đáp án, không thì tự đọc lại
+            truoc = z.argmax(1) if Y is None else Y[:, t]
+        return torch.stack(diem, 1), trong_so
+```
+
+Mỗi bước train, mình chọn một độ dài từ 1 tới 14 tiếng rồi cắt 64 đoạn dài như vậy ở những chỗ bất kỳ. Mười bốn tiếng là vừa một cặp lục bát. Cả lô cùng độ dài nên khỏi phải chêm chỗ trống.
+
+```python
+X, Y = so(hoc)
+
+def huan_luyen(chu_y, so_buoc=2000):
+    torch.manual_seed(0)
+    m = Seq2Seq(chu_y)
+    toi_uu = torch.optim.AdamW(
+        m.parameters(), lr=5e-3, weight_decay=0.05)
+    lich = torch.optim.lr_scheduler.LinearLR(
+        toi_uu, 1, 0.05, so_buoc)
+    for _ in range(so_buoc):
+        n = torch.randint(1, 15, (1,)).item()
+        dau = torch.randint(len(X) - n, (64, 1))
+        i = dau + torch.arange(n)
+        z = m(X[i], Y[i])[0]
+        loss = nn.functional.cross_entropy(
+            z.flatten(0, 1), Y[i].flatten())
+        toi_uu.zero_grad()
+        loss.backward()
+        nn.utils.clip_grad_norm_(m.parameters(), 1.0)
+        toi_uu.step()
+        lich.step()
+    return m.eval()
+
+X_thi, Y_thi = so(thi)
+
+@torch.no_grad()
+def cham(m, n, nhac=False):
+    d = len(thi) // n * n
+    x, y = X_thi[:d].view(-1, n), Y_thi[:d].view(-1, n)
+    p = m(x, y if nhac else None)[0].argmax(2)
+    # tiếng chưa từng học thì tính là sai
+    return ((p == y) & (y > 0)).float().mean().item()
+
+khong, co = huan_luyen(False), huan_luyen(True)
+print("số tiếng   một vector   attention")
+for n in [1, 2, 4, 8, 14]:
+    print(f"{n:8d} {cham(khong, n):12.1%}"
+          f" {cham(co, n):11.1%}")
+```
+
+```text
+số tiếng   một vector   attention
+       1        68.2%       67.9%
+       2        70.9%       75.6%
+       4        42.2%       74.7%
+       8        21.1%       74.5%
+      14        12.8%       71.1%
+```
+
+<Visual id="theo-do-dai" />
+
+Với một tiếng thì hai mạng như nhau. Thêm một tiếng bên cạnh để dựa vào, mạng có attention lên 75,6%, hơn hẳn mức 69,1% của cách chọn dạng hay gặp nhất, còn mạng một vector chỉ nhích lên một chút. Từ bốn tiếng trở lên, mạng một vector rơi rất nhanh, tới cả cặp lục bát thì chỉ còn đúng 12,8%. Mạng có attention thì vẫn được 71,1%.
+
+Với một tiếng đứng riêng thì không mạng nào hơn được bảng đếm. Không có gì xung quanh để nhìn, chọn dạng hay gặp nhất đã là cách tốt nhất rồi.
+
+Xem nó viết gì với hai câu kết của Truyện Kiều, nằm trong phần chưa học:
+
+```python
+@torch.no_grad()
+def viet(m, s):
+    z, a = m(so(s.split())[0][None])
+    w = [ten[i] for i in z[0].argmax(1)]
+    return " ".join(w[:6]) + "\n  " + " ".join(w[6:]), a
+
+goc = ("lời quê chắp nhặt dông dài "
+       "mua vui cũng được một vài trống canh")
+print("một vector:\n ", viet(khong, goc)[0])
+print("attention:\n ", viet(co, goc)[0])
+```
+
+```text
+một vector:
+  lời phong cảnh cũng một cành
+  mưa được trong quân cũng đắp điếm được
+attention:
+  lời quê chập nhặt đồng dài
+  mưa vui cũng được một vài vài trông
+```
+
+Mạng một vector bắt đầu đúng chữ "lời" rồi lạc hẳn. Nó viết ra những tiếng nghe rất Kiều, như "phong cảnh" hay "đắp điếm", nhưng chẳng liên quan gì tới đầu vào. Decoder vẫn là một mô hình ngôn ngữ, nên khi $c$ không đủ thông tin, nó cứ theo thói quen mà viết tiếp.
+
+Mạng có attention sai năm tiếng. Ba tiếng chỉ sai dấu: "chập" thay vì "chắp", "đồng" thay vì "dông", "mưa" thay vì "mua". Hai tiếng cuối thì sai kiểu khác, "vài" bị viết hai lần rồi mới tới "trông", như thể nó bị chậm lại một nhịp.
+
+## Nó nhìn vào đâu?
+
+Các trọng số $\alpha$ cho thấy lúc viết mỗi tiếng, mạng nhìn vào đâu:
+
+<Visual id="nhin-dau" />
+
+Nó tự tìm ra rằng tiếng thứ mấy thì nhìn vào tiếng thứ mấy, dù không ai dạy điều đó. Ở bảy tiếng đầu, hơn 95% trọng số dồn vào đúng một ô. Càng về sau càng nhòe, và lỗi cũng hiện ra ở đó: lúc viết tiếng thứ 13, nó vẫn nhìn "vai" nhiều nhất (0,59), còn "trong" chỉ được 0,25. Thế là "vài" bị viết thêm lần nữa.
+
+Teacher forcing tốn bao nhiêu điểm? Chấm lại hai mạng ở độ dài 14, một lần để chúng tự đọc lại chữ của mình, một lần nhắc đáp án ở mỗi bước:
+
+```python
+for ten_mang, m in [("một vector", khong), ("attention", co)]:
+    print(f"{ten_mang:10s}: tự đọc {cham(m, 14):.1%}, "
+          f"được nhắc {cham(m, 14, nhac=True):.1%}")
+```
+
+```text
+một vector: tự đọc 12.8%, được nhắc 24.9%
+attention : tự đọc 71.1%, được nhắc 73.1%
+```
+
+Mạng có attention chỉ mất hai điểm khi phải tự đọc lại chữ của mình, vì ở bước nào nó cũng nhìn lại được câu gốc. Mạng một vector thì mất gần một nửa: viết sai một tiếng là mất luôn chỗ bám.
+
+## Giới hạn
+
+Attention sửa được chuyện một vector chứa không nổi cả câu, nhưng hai RNN thì vẫn còn đó. Encoder đọc từng tiếng, decoder viết từng tiếng, không làm song song được. Mỗi bước decoder lại chấm điểm mọi vị trí của câu gốc, nên dịch câu $S$ tiếng thành câu $T$ tiếng thì phải chấm $S\times T$ lần.
+
+Mạng ở đây cũng có lúc viết ra một tiếng không khớp với tiếng gốc, như "vài" ở chỗ "trong". Nếu làm công cụ thêm dấu thật thì nên cấm hẳn chuyện đó, chỉ cho nó chọn trong các dạng có dấu của đúng tiếng đang xét.
+
+Ở đây RNN lo việc đọc, attention chỉ giúp tra lại. Vậy nếu bỏ RNN đi, chỉ giữ attention thì sao? [Bài sau](/vi/writing/attention/) bắt đầu từ đó.
+
+## Đọc thêm
+
+- [Neural Machine Translation by Jointly Learning to Align and Translate](https://arxiv.org/abs/1409.0473) của Bahdanau, Cho và Bengio (2014), bài báo gốc của attention.
+- [Sequence to Sequence Learning with Neural Networks](https://arxiv.org/abs/1409.3215) của Sutskever, Vinyals và Le (2014). Họ đảo ngược câu gốc và thấy dịch tốt hơn hẳn.
+- [Visualizing A Neural Machine Translation Model](https://jalammar.github.io/visualizing-neural-machine-translation-mechanics-of-seq2seq-models-with-attention/) của Jay Alammar, có hình động cho từng bước.

@@ -1,0 +1,382 @@
+---
+title: 'LSTM and GRU'
+description: 'An LSTM keeps a separate memory line with three gates, and a GRU makes do with two. I write both, test how far back they remember, then compare them with an RNN on a poem at equal parameter counts.'
+slug: lstm-and-gru
+lang: en
+type: guide
+date: 2027-01-01
+tags: [nlp, deep-learning]
+draft: false
+series: ml-den-agent
+chapter: 7
+order: 62
+translationOf: lstm-and-gru
+related:
+  - recurrent-neural-networks
+  - residual-connections
+  - seq2seq-and-bahdanau-attention
+visuals:
+  - kind: image
+    id: three-gates
+    src: /images/posts/lstm-and-gru/three-gates.svg
+    srcDark: /images/posts/lstm-and-gru/three-gates-dark.svg
+    alt: 'The long-term memory c runs along the top through a multiplication and an addition. The forget gate controls the multiplication, the input gate controls the addition, and the output gate decides which part of c is shown. All three gates take their signal from the hidden state h at the bottom.'
+    caption: 'Figure 1. An LSTM has a separate line for memory, and three gates decide what gets read and written there.'
+  - kind: image
+    id: two-gates
+    src: /images/posts/lstm-and-gru/two-gates.svg
+    srcDark: /images/posts/lstm-and-gru/two-gates-dark.svg
+    alt: 'A single memory line h runs across, through a multiplication by z and then an addition. The update gate z controls both: it keeps z of the old and adds 1 − z of the new. The reset gate r decides how much the old memory contributes to the new content.'
+    caption: 'Figure 2. A GRU has only one memory line. A single gate z handles both keeping and writing.'
+  - kind: image
+    id: influence
+    src: /images/posts/lstm-and-gru/influence.svg
+    srcDark: /images/posts/lstm-and-gru/influence-dark.svg
+    alt: 'Four gradient curves by position of the symbol, on a power-of-ten axis. The RNN and the standard LSTM fall from about 10⁻² at the end of the sequence to below 10⁻¹⁴ at the start. The LSTM and GRU with open gates stay nearly level, around 10⁻³ and 10⁻⁴.'
+    caption: 'Figure 3. Length of the gradient of the loss with respect to each symbol in a sequence of 60, measured before training.'
+---
+
+An [RNN](/en/writing/recurrent-neural-networks/) has trouble remembering far back, because its memory is multiplied by a matrix at every step. **LSTM** and **GRU** fix that with gates: the network decides for itself what to keep, what to erase, and what to write.
+
+## LSTM: a separate line for memory
+
+An LSTM (long short-term memory, 1997) moves the long-term memory into its own vector $c$, and doesn't multiply it by any matrix. The first version had no forget gate. It was added a few years later, and today "LSTM" means the one with all three gates.
+
+<Visual id="three-gates" />
+
+At each step, $c$ is changed by one multiplication and one addition:
+
+$$
+c_t=f_t\odot c_{t-1}+i_t\odot g_t .
+$$
+
+There are four things to know:
+
+- $f_t$, the **forget gate**: how much of the old memory to keep. Close to 1 keeps, close to 0 erases.
+- $g_t$: the new content on offer, from −1 to 1.
+- $i_t$, the **input gate**: how much of that new content to write.
+- $o_t$, the **output gate**: which part of $c$ is used at this step, $h_t=\tanh(c_t)\odot o_t$.
+
+Take one memory cell as an example. $c_{t-1}$ holds a 2. The forget gate is 0.9, the input gate 0.5, and the new content is $g_t=-1$. Then
+
+$$
+c_t=0.9\times2+0.5\times(-1)=1.3 .
+$$
+
+With an output gate of 0.5, $h_t=\tanh(1.3)\times0.5\approx0.43$. The 1.3 stays in $c$, and the 0.43 is what gets used at this step.
+
+Where do the gates come from? Each one is a small [logistic regression](/en/writing/logistic-regression/) that looks at the current input and the hidden state and returns numbers from 0 to 1. The new content $g_t$ uses tanh, because it needs negative numbers too. With $[x_t,h_{t-1}]$ for the two vectors joined together, the whole step is
+
+$$
+\begin{aligned}
+f_t&=\sigma([x_t,h_{t-1}]W_f+b_f)\\
+i_t&=\sigma([x_t,h_{t-1}]W_i+b_i)\\
+o_t&=\sigma([x_t,h_{t-1}]W_o+b_o)\\
+g_t&=\tanh([x_t,h_{t-1}]W_g+b_g)\\
+c_t&=f_t\odot c_{t-1}+i_t\odot g_t\\
+h_t&=\tanh(c_t)\odot o_t
+\end{aligned}
+$$
+
+Going straight back from $c_t$ to $c_{t-1}$, the gradient is only multiplied by $f_t$, with no matrix and no tanh. Over $k$ steps that's a product of $k$ forget gates. The closer the forget gate is to 1, the slower the memory fades. Twenty steps with a gate of 0.99 keep $0.99^{20}\approx82\%$, and with a gate of 0.5 only a millionth. The idea is very close to the [shortcuts](/en/writing/residual-connections/) in ResNet, and nearly twenty years older.
+
+```python title="gates.py"
+import time
+
+import torch
+from torch import nn
+
+def lstm_step(x, h, c, W, b):
+    z = torch.cat([x, h], 1) @ W + b
+    i, f, g, o = z.chunk(4, dim=1)  # PyTorch's order
+    c = f.sigmoid() * c + i.sigmoid() * g.tanh()
+    return c.tanh() * o.sigmoid(), c
+
+torch.manual_seed(0)
+X = torch.randn(7, 2, 3)  # 7 steps, 2 sequences, 3 columns
+m = nn.LSTM(3, 5)
+W = torch.cat([m.weight_ih_l0, m.weight_hh_l0], 1).T
+b = m.bias_ih_l0 + m.bias_hh_l0
+h = c = torch.zeros(2, 5)
+for x in X:
+    h, c = lstm_step(x, h, c, W, b)
+print(torch.allclose(h, m(X)[0][-1], atol=1e-6))
+```
+
+```text
+True
+```
+
+All four calculations look at the same input, so it's faster to join their matrices into one and cut the result into four.
+
+## GRU: are two gates enough?
+
+A **GRU** (gated recurrent unit, 2014) drops the separate line $c$ and keeps only $h$. It also merges forgetting and writing into one gate.
+
+<Visual id="two-gates" />
+
+$$
+\begin{aligned}
+z_t&=\sigma([x_t,h_{t-1}]W_z+b_z)\\
+r_t&=\sigma([x_t,h_{t-1}]W_r+b_r)\\
+n_t&=\tanh\bigl(x_tW_x+r_t\odot(h_{t-1}W_h)+b_n\bigr)\\
+h_t&=z_t\odot h_{t-1}+(1-z_t)\odot n_t
+\end{aligned}
+$$
+
+- $z_t$, the **update gate**: how much of the old memory to keep. The rest, $1-z_t$, goes to the new content.
+- $r_t$, the **reset gate**: how much the old memory contributes to the new content. At 0, $n_t$ only sees the current input, as if starting over.
+
+Take one memory cell holding $h_{t-1}=0.8$, with new content $n_t=-0.5$ and a gate of $z_t=0.9$. Then
+
+$$
+h_t=0.9\times0.8+0.1\times(-0.5)=0.67 .
+$$
+
+There are two differences from an LSTM. First, an LSTM can keep all of the old and still add something new, with $f=1$ and $i=1$, so $c$ can grow as large as it likes. In a GRU, whatever gets written has to push out the same share of the old. $h_t$ is a weighted average of two numbers between −1 and 1, so it never leaves that range. Second, a GRU has three blocks of weights instead of four, which makes it a quarter lighter at the same memory size.
+
+The gradient's direct path from $h_t$ to $h_{t-1}$ is again a single multiplication, by $z_t$, which plays the part of the forget gate.
+
+```python
+def gru_step(x, h, m):
+    a = x @ m.weight_ih_l0.T + m.bias_ih_l0
+    b = h @ m.weight_hh_l0.T + m.bias_hh_l0
+    (ar, az, an), (br, bz, bn) = a.chunk(3, 1), b.chunk(3, 1)
+    r, z = (ar + br).sigmoid(), (az + bz).sigmoid()
+    return z * h + (1 - z) * (an + r * bn).tanh()
+
+m = nn.GRU(3, 5)
+h = torch.zeros(2, 5)
+for x in X:
+    h = gru_step(x, h, m)
+print(torch.allclose(h, m(X)[0][-1], atol=1e-6))
+```
+
+```text
+True
+```
+
+Some texts write $z$ the other way around, with $1-z$ for the old part. It's the same cell.
+
+## The memory game again
+
+This is the game from the previous post. The first symbol is one of four kinds, the rest is noise, and after reading everything the network has to name the first symbol. Each kind of network runs three times from three initializations. I count the runs that learned it, meaning more than 95% correct.
+
+```python
+ce = nn.functional.cross_entropy
+
+class Memory(nn.Module):
+    def __init__(self, layer):
+        super().__init__()
+        self.layer = layer(8, 32)
+        self.out = nn.Linear(32, 4)
+
+    def forward(self, X):
+        return self.out(self.layer(X)[0][-1])
+
+def puzzle(length, b=128):
+    X = torch.randint(4, 8, (length, b))
+    X[0] = y = torch.randint(4, (b,))
+    return nn.functional.one_hot(X, 8).float(), y
+
+def train(layer, length, seed):
+    torch.manual_seed(seed)
+    m = Memory(layer)
+    optimizer = torch.optim.Adam(m.parameters(), lr=0.01)
+    for _ in range(600):
+        X, y = puzzle(length)
+        loss = ce(m(X), y)
+        optimizer.zero_grad()
+        loss.backward()
+        nn.utils.clip_grad_norm_(m.parameters(), 1.0)
+        optimizer.step()
+    X, y = puzzle(length, 2000)
+    with torch.no_grad():
+        return (m(X).argmax(1) == y).float().mean().item()
+
+def play(name, layer):
+    counts = []
+    for n in [20, 40, 80]:
+        d = sum(train(layer, n, s) > 0.95 for s in range(3))
+        counts.append(f"length {n}: {d}/3")
+    print(f"{name:10s}", ", ".join(counts))
+
+play("RNN", nn.RNN)
+play("LSTM", nn.LSTM)
+play("GRU", nn.GRU)
+```
+
+```text
+RNN        length 20: 2/3, length 40: 2/3, length 80: 0/3
+LSTM       length 20: 0/3, length 40: 0/3, length 80: 0/3
+GRU        length 20: 3/3, length 40: 0/3, length 80: 0/3
+```
+
+PyTorch's standard LSTM does worse than the plain RNN. At length 20 it already fails every time. The reason lies in the initialization. The forget gate starts around $\sigma(0)=0.5$, so every step erases half the memory. After 20 steps $0.5^{20}$ is left, about a millionth, and the network gets no signal telling it to remember.
+
+The fix is one line: start the forget gate's bias at 3, so that $\sigma(3)\approx0.95$. When it knows nothing yet, the default is to remember. In a GRU the same goes for the gate $z$, and conveniently PyTorch stores both of them in second place.
+
+```python
+def open_gate(kind):
+    def layer(n_in, k):
+        m = kind(n_in, k)
+        m.bias_hh_l0.data[k:2 * k] = 3.0
+        return m
+    return layer
+
+play("LSTM, open", open_gate(nn.LSTM))
+play("GRU, open", open_gate(nn.GRU))
+```
+
+```text
+LSTM, open length 20: 3/3, length 40: 3/3, length 80: 0/3
+GRU, open  length 20: 3/3, length 40: 3/3, length 80: 3/3
+```
+
+One line of code takes the LSTM from no successful runs to six. The GRU even remembers across 80 symbols, every time. The LSTM still doesn't manage length 80. When I opened the gate further, with a bias of 5, two of its three runs did.
+
+Here is the gradient for each symbol, measured as in the previous post:
+
+```python
+def influence(layer, length=60):
+    torch.manual_seed(0)
+    m = Memory(layer)
+    X, y = puzzle(length)
+    X.requires_grad_()
+    ce(m(X), y).backward()
+    return X.grad.norm(dim=(1, 2))
+
+for name, layer in [
+        ("RNN", nn.RNN), ("LSTM", nn.LSTM), ("GRU", nn.GRU),
+        ("LSTM, open", open_gate(nn.LSTM)),
+        ("GRU, open", open_gate(nn.GRU))]:
+    g = influence(layer)[[0, 20, 40, 59]]
+    print(f"{name:10s}", " ".join(f"{v:.0e}" for v in g))
+```
+
+```text
+RNN        5e-17 3e-12 2e-07 1e-02
+LSTM       3e-15 2e-11 2e-07 4e-03
+GRU        5e-15 5e-11 6e-07 7e-03
+LSTM, open 3e-03 1e-03 1e-03 3e-03
+GRU, open  7e-05 1e-04 3e-04 6e-04
+```
+
+<Visual id="influence" />
+
+With the gates open, the gradient makes it back to the first symbol almost intact. But this figure doesn't explain everything. The GRU's gradient is smaller than the LSTM's, and yet the GRU is the one that handles length 80. A measurement before training only shows whether the signal arrives. It doesn't say how fast the network will learn.
+
+## Back to the poem
+
+The memory game was built to be hard for an RNN. What about real text? I let all three read The Tale of Kiều and guess the next character, with the same stretches and the gradient cut every 64 characters, as in the previous post.
+
+Two things have to be adjusted to make it fair. The first is the number of parameters. With memory size $k$ and input size $d$, one block of weights has $dk+k^2+2k$ numbers. An RNN has one block, a GRU three, an LSTM four. I pick $k$ equal to 385, 224, and 192, so each network has around 231 thousand parameters in total. The second is the learning rate. I tried several beforehand and kept the best one for each: 0.005 for the RNN, 0.01 for the GRU, 0.02 for the LSTM.
+
+```python
+lines = open("kieu.txt").read().splitlines()
+chars = sorted(set("\n".join(lines)))
+index = {c: i for i, c in enumerate(chars)}
+
+def encode(part):
+    return torch.tensor(
+        [index[c] for c in "\n".join(part) + "\n"])
+
+text, test = encode(lines[:-300]), encode(lines[-300:])
+D = text[:len(text) // 32 * 32].view(32, -1)
+
+class Kieu(nn.Module):
+    def __init__(self, layer, k, d=64):
+        super().__init__()
+        self.emb = nn.Embedding(len(chars), d)
+        self.layer = layer(d, k, batch_first=True)
+        self.drop = nn.Dropout(0.3)
+        self.out = nn.Linear(k, len(chars))
+
+    def forward(self, x, state=None):
+        h, state = self.layer(self.drop(self.emb(x)), state)
+        return self.out(self.drop(h)), state
+
+def cut(state):  # an LSTM carries both h and c
+    if isinstance(state, tuple):
+        return tuple(v.detach() for v in state)
+    return state.detach()
+
+def train_kieu(layer, k, lr, seed):
+    torch.manual_seed(seed)
+    m = Kieu(layer, k)
+    optimizer = torch.optim.AdamW(
+        m.parameters(), lr=lr, weight_decay=0.05)
+    schedule = torch.optim.lr_scheduler.LinearLR(
+        optimizer, 1, 0.05, 12 * 46)
+    for epoch in range(12):
+        state = None
+        for i in range(0, D.shape[1] - 65, 64):
+            z, state = m(D[:, i:i + 64], state)
+            state = cut(state)
+            answer = D[:, i + 1:i + 65].flatten()
+            loss = ce(z.flatten(0, 1), answer)
+            optimizer.zero_grad()
+            loss.backward()
+            nn.utils.clip_grad_norm_(m.parameters(), 1.0)
+            optimizer.step()
+            schedule.step()
+    m.eval()
+    with torch.no_grad():
+        z = m(test[None, :-1])[0][0]
+    return ce(z, test[1:]).exp().item()
+
+for name, layer, k, lr in [("RNN", nn.RNN, 385, 0.005),
+                           ("LSTM", nn.LSTM, 192, 0.02),
+                           ("GRU", nn.GRU, 224, 0.01)]:
+    n = sum(p.numel() for p in Kieu(layer, k).parameters())
+    a, b = [train_kieu(layer, k, lr, s) for s in range(2)]
+    print(f"{name:4s}: {n:,} parameters, "
+          f"perplexity {a:.2f} and {b:.2f}")
+```
+
+```text
+RNN : 230,785 parameters, perplexity 5.16 and 5.33
+LSTM: 230,783 parameters, perplexity 4.92 and 5.08
+GRU : 231,583 parameters, perplexity 4.70 and 4.74
+```
+
+At the same number of parameters, the GRU does best, then the LSTM, then the RNN. The gaps are much smaller than in the memory game, though. In the previous post, cutting the gradient after 8 or 64 characters made no difference, so this poem doesn't give a long memory much to do.
+
+This doesn't mean a GRU always beats an LSTM. Chung and coauthors compared the two on music and speech and found them about equal.
+
+What about time? A GRU does less arithmetic than an LSTM, so it should be faster. I time one pass forward and back:
+
+```python
+def timing(layer, k):
+    m = layer(64, k, batch_first=True)
+    x = torch.randn(32, 64, 64)
+    m(x)[0].sum().backward()  # one pass to warm up
+    t = time.perf_counter()
+    for _ in range(20):
+        m(x)[0].sum().backward()
+    return (time.perf_counter() - t) / 20 * 1000
+
+for name, layer, k in [("LSTM", nn.LSTM, 192),
+                       ("GRU", nn.GRU, 224)]:
+    print(f"{name:4s}: {timing(layer, k):.0f} ms")
+```
+
+```text
+LSTM: 22 ms
+GRU : 53 ms
+```
+
+The GRU turns out to be much slower. The formulas aren't to blame. PyTorch ships an LSTM written specifically for CPUs, using the oneDNN library, and has nothing like it for the GRU. With that switched off through `torch.backends.mkldnn.flags(enabled=False)`, the LSTM is as slow as the GRU.
+
+## Limits
+
+Both still have to squeeze everything they've read into one vector of fixed size. By the tenth line, the last syllable of the first line has been overwritten many times. They also have to read in order. Step 60 waits for step 59, so a GPU with thousands of cores doesn't help much.
+
+The trouble with fitting a whole sentence into one vector shows up clearly in the [next post](/en/writing/seq2seq-and-bahdanau-attention/), where a network reads an entire line and then writes out another one.
+
+## Further reading
+
+- [Understanding LSTM Networks](https://colah.github.io/posts/2015-08-Understanding-LSTMs/) by Christopher Olah, with a drawing of each gate and a section on the GRU at the end.
+- [Long Short-Term Memory](https://doi.org/10.1162/neco.1997.9.8.1735) by Hochreiter and Schmidhuber (1997).
+- [Learning Phrase Representations using RNN Encoder–Decoder](https://arxiv.org/abs/1406.1078) by Cho and coauthors (2014), where the GRU first appeared.
+- [Empirical Evaluation of Gated Recurrent Neural Networks](https://arxiv.org/abs/1412.3555) by Chung and coauthors (2014), comparing LSTM and GRU on music and speech.

@@ -2,5 +2,7 @@
   "adagrad-rmsprop-adam": "Gradient đột ngột nhỏ đi. AdaGrad chậm luôn, RMSProp lấy lại được tốc độ.",
   "learning-rate-schedules": "Learning rate giữ nguyên thì nhảy mãi quanh đích. Giảm dần thì đứng lại được.",
   "layernorm-instancenorm-groupnorm": "Hàng là ảnh, cột là kênh. Mỗi cách chuẩn hóa lấy trung bình trên một phần khác nhau của bảng.",
+  "lstm-and-gru": "Đường trí nhớ chạy thẳng, các cổng quyết định giữ lại bao nhiêu.",
+  "seq2seq-and-bahdanau-attention": "Mỗi tiếng viết ra ở trên đều nhìn lại câu gốc ở dưới, nhiều nhất là tiếng nó bắt nguồn.",
   "agent-that-reruns-this-blog": "Mười hai kết luận trên blog này, và số lần mỗi kết luận còn đúng khi đổi seed."
 }

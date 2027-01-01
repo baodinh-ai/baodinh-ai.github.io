@@ -37,7 +37,7 @@ visuals:
     caption: 'Figure 3. The match score between every query and every key after training. The diagonal is each name matching itself.'
 ---
 
-In the [word embedding post](/en/writing/word-embeddings/), "bank" had a single vector, and it was all about money. An [RNN](/en/writing/recurrent-neural-networks/) pushes information through one step at a time and loses it along the way. **Attention** handles both with one simple idea: let each word look straight at the other words and take what's relevant.
+In the [word embedding post](/en/writing/word-embeddings/), "bank" had a single vector, and it was all about money. An [RNN](/en/writing/recurrent-neural-networks/) pushes information through one step at a time and loses it along the way. In the [previous post](/en/writing/seq2seq-and-bahdanau-attention/), attention let a decoder look back at the source, but it still sat on top of two RNNs. Here the RNNs are gone. **Attention** now works alone, and the idea is still simple: let each word look straight at the other words and take what's relevant.
 
 ## Two dimensions by hand
 

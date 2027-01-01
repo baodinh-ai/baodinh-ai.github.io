@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 210" width="600" height="210" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Encoder và decoder nối nhau qua một vector</title>
+<defs><marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#d95926"/></marker><marker id="x" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#c1ccc3"/></marker></defs>
+<text x="128" y="32" font-size="17" fill="#e6ece4" text-anchor="middle" font-weight="600">encoder</text>
+<text x="472" y="32" font-size="17" fill="#e6ece4" text-anchor="middle" font-weight="600">decoder</text>
+<rect x="14" y="88" width="44" height="44" rx="6" fill="#2f4238" stroke="#82967b" stroke-width="1.6"/><text x="36" y="116.1" font-size="17" fill="#e6ece4" text-anchor="middle" font-weight="600">h₁</text>
+<line x1="36" y1="172" x2="36" y2="136" stroke="#c1ccc3" stroke-width="1.8" stroke-linecap="round" marker-end="url(#x)"/>
+<text x="36" y="194" font-size="16" fill="#e6ece4" text-anchor="middle">cung</text>
+<line x1="60" y1="110" x2="72" y2="110" stroke="#c1ccc3" stroke-width="1.8" stroke-linecap="round" marker-end="url(#x)"/>
+<rect x="362" y="88" width="44" height="44" rx="6" fill="#2f4238" stroke="#82967b" stroke-width="1.6"/><text x="384" y="116.1" font-size="17" fill="#e6ece4" text-anchor="middle" font-weight="600">s₁</text>
+<line x1="384" y1="86" x2="384" y2="64" stroke="#c1ccc3" stroke-width="1.8" stroke-linecap="round" marker-end="url(#x)"/>
+<text x="384" y="56" font-size="16" fill="#e6ece4" text-anchor="middle">cũng</text>
+<line x1="408" y1="110" x2="420" y2="110" stroke="#c1ccc3" stroke-width="1.8" stroke-linecap="round" marker-end="url(#x)"/>
+<rect x="74" y="88" width="44" height="44" rx="6" fill="#2f4238" stroke="#82967b" stroke-width="1.6"/><text x="96" y="116.1" font-size="17" fill="#e6ece4" text-anchor="middle" font-weight="600">h₂</text>
+<line x1="96" y1="172" x2="96" y2="136" stroke="#c1ccc3" stroke-width="1.8" stroke-linecap="round" marker-end="url(#x)"/>
+<text x="96" y="194" font-size="16" fill="#e6ece4" text-anchor="middle">duoc</text>
+<line x1="120" y1="110" x2="132" y2="110" stroke="#c1ccc3" stroke-width="1.8" stroke-linecap="round" marker-end="url(#x)"/>
+<rect x="422" y="88" width="44" height="44" rx="6" fill="#2f4238" stroke="#82967b" stroke-width="1.6"/><text x="444" y="116.1" font-size="17" fill="#e6ece4" text-anchor="middle" font-weight="600">s₂</text>
+<line x1="444" y1="86" x2="444" y2="64" stroke="#c1ccc3" stroke-width="1.8" stroke-linecap="round" marker-end="url(#x)"/>
+<text x="444" y="56" font-size="16" fill="#e6ece4" text-anchor="middle">được</text>
+<line x1="468" y1="110" x2="480" y2="110" stroke="#c1ccc3" stroke-width="1.8" stroke-linecap="round" marker-end="url(#x)"/>
+<rect x="134" y="88" width="44" height="44" rx="6" fill="#2f4238" stroke="#82967b" stroke-width="1.6"/><text x="156" y="116.1" font-size="17" fill="#e6ece4" text-anchor="middle" font-weight="600">h₃</text>
+<line x1="156" y1="172" x2="156" y2="136" stroke="#c1ccc3" stroke-width="1.8" stroke-linecap="round" marker-end="url(#x)"/>
+<text x="156" y="194" font-size="16" fill="#e6ece4" text-anchor="middle">mot</text>
+<line x1="180" y1="110" x2="192" y2="110" stroke="#c1ccc3" stroke-width="1.8" stroke-linecap="round" marker-end="url(#x)"/>
+<rect x="482" y="88" width="44" height="44" rx="6" fill="#2f4238" stroke="#82967b" stroke-width="1.6"/><text x="504" y="116.1" font-size="17" fill="#e6ece4" text-anchor="middle" font-weight="600">s₃</text>
+<line x1="504" y1="86" x2="504" y2="64" stroke="#c1ccc3" stroke-width="1.8" stroke-linecap="round" marker-end="url(#x)"/>
+<text x="504" y="56" font-size="16" fill="#e6ece4" text-anchor="middle">một</text>
+<line x1="528" y1="110" x2="540" y2="110" stroke="#c1ccc3" stroke-width="1.8" stroke-linecap="round" marker-end="url(#x)"/>
+<rect x="194" y="88" width="44" height="44" rx="6" fill="#2f4238" stroke="#82967b" stroke-width="1.6"/><text x="216" y="116.1" font-size="17" fill="#e6ece4" text-anchor="middle" font-weight="600">h₄</text>
+<line x1="216" y1="172" x2="216" y2="136" stroke="#c1ccc3" stroke-width="1.8" stroke-linecap="round" marker-end="url(#x)"/>
+<text x="216" y="194" font-size="16" fill="#e6ece4" text-anchor="middle">vai</text>
+<rect x="542" y="88" width="44" height="44" rx="6" fill="#2f4238" stroke="#82967b" stroke-width="1.6"/><text x="564" y="116.1" font-size="17" fill="#e6ece4" text-anchor="middle" font-weight="600">s₄</text>
+<line x1="564" y1="86" x2="564" y2="64" stroke="#c1ccc3" stroke-width="1.8" stroke-linecap="round" marker-end="url(#x)"/>
+<text x="564" y="56" font-size="16" fill="#e6ece4" text-anchor="middle">vài</text>
+<line x1="240" y1="110" x2="270" y2="110" stroke="#d95926" stroke-width="3" stroke-linecap="round" marker-end="url(#c)"/>
+<rect x="273" y="84" width="54" height="52" rx="6" fill="#d95926"/>
+<text x="300" y="117" font-size="22" fill="#fff" text-anchor="middle" font-weight="600">c</text>
+<line x1="329" y1="110" x2="358" y2="110" stroke="#d95926" stroke-width="3" stroke-linecap="round" marker-end="url(#c)"/>
+<text x="300" y="162" font-size="15" fill="#c1ccc3" text-anchor="middle">một vector</text>
+</svg>

@@ -1,13 +1,13 @@
 ---
-title: 'RNN và LSTM'
-description: 'RNN đọc chuỗi từng bước và mang theo một trí nhớ, nhưng quên mất ký hiệu đầu tiên sau khoảng 40 bước. LSTM sửa được, với điều kiện mở sẵn cổng quên.'
-englishTitle: 'RNNs and LSTMs'
-englishDescription: 'An RNN reads a sequence step by step and carries a memory, but it loses the first symbol after about 40 steps. An LSTM fixes that, provided its forget gate starts out open.'
+title: 'RNN và Backpropagation Through Time'
+description: 'RNN đọc từng chữ và mang theo một trí nhớ. Tự viết đường gradient đi ngược qua thời gian, đo xem nó tắt hay nổ sau 60 bước, rồi dùng clipping và truncated BPTT để train trên Truyện Kiều.'
+englishTitle: 'RNNs and Backpropagation Through Time'
+englishDescription: 'An RNN reads one symbol at a time and carries a memory. I write its backward pass by hand, measure how the gradient fades or explodes over 60 steps, then train it with clipping and truncation.'
 slug: recurrent-neural-networks
 lang: vi
 type: guide
 date: 2026-11-20
-updated: 2026-12-31
+updated: 2027-01-01
 tags:
   - nlp
   - deep-learning
@@ -16,9 +16,9 @@ series: ml-den-agent
 chapter: 7
 order: 61
 related:
-  - neural-language-models
+  - backpropagation
   - vanishing-gradients-and-initialization
-  - attention
+  - lstm-and-gru
 visuals:
   - kind: image
     id: doc-tung-tu
@@ -27,21 +27,20 @@ visuals:
     alt: 'Năm ô h₁ tới h₅ nối nhau bằng mũi tên cam. Mỗi ô nhận một từ của câu “Trăm năm trong cõi người”. Từ ô cuối có mũi tên đi lên, đoán từ “ta”.'
     caption: 'Hình 1. Mũi tên cam là trạng thái ẩn, thứ duy nhất nối một bước với các bước trước.'
   - kind: image
-    id: anh-huong
-    src: /images/posts/recurrent-neural-networks/anh-huong.svg
-    srcDark: /images/posts/recurrent-neural-networks/anh-huong-dark.svg
-    alt: 'Ảnh hưởng của mỗi ký hiệu tới đáp án, trục dọc là lũy thừa của 10. RNN và LSTM thường giảm từ khoảng 10⁻² ở cuối chuỗi xuống dưới 10⁻¹⁴ ở đầu chuỗi. LSTM mở cổng quên gần như đi ngang quanh 10⁻³.'
-    caption: 'Hình 3. Độ dài gradient của loss theo từng ký hiệu trong chuỗi dài 60, đo lúc chưa train.'
+    id: di-nguoc
+    src: /images/posts/recurrent-neural-networks/di-nguoc.svg
+    srcDark: /images/posts/recurrent-neural-networks/di-nguoc-dark.svg
+    alt: 'Ba ô h₁, h₂, h₃. Mũi tên cam đi ngược từ loss ở bên phải về h₁, mỗi đoạn mảnh hơn đoạn trước: 0,968 rồi 0,420 rồi 0,088. Dưới mỗi ô là phần đóng góp vào gradient của W_h: 0, 0,3198 và 0,3517.'
+    caption: 'Hình 2. Lỗi đi ngược từ phải sang trái và nhỏ dần. Gradient của W_h là tổng ba số ở hàng dưới.'
   - kind: image
-    id: ba-cong
-    src: /images/posts/recurrent-neural-networks/ba-cong.svg
-    srcDark: /images/posts/recurrent-neural-networks/ba-cong-dark.svg
-    alt: 'Đường trí nhớ dài c chạy ngang phía trên, đi qua một dấu nhân và một dấu cộng. Cổng quên điều khiển dấu nhân, cổng vào điều khiển dấu cộng, cổng ra quyết định phần nào của c được đưa ra ngoài. Cả ba cổng nhận tín hiệu từ trạng thái ẩn h phía dưới.'
-    caption: 'Hình 2. LSTM có thêm một đường trí nhớ riêng, và ba cổng quyết định đọc ghi trên đó.'
+    id: tat-hay-no
+    src: /images/posts/recurrent-neural-networks/tat-hay-no.svg
+    srcDark: /images/posts/recurrent-neural-networks/tat-hay-no-dark.svg
+    alt: 'Ba đường gradient theo vị trí ký hiệu, trục dọc là lũy thừa của 10. Ở cuối chuỗi cả ba đều quanh 10⁻². Đi ngược về đầu chuỗi, W_h nhân 0,5 rơi xuống dưới 10⁻²⁰, nhân 1 giảm chậm còn khoảng 10⁻⁵, nhân 2 tăng lên vài trăm.'
+    caption: 'Hình 3. Độ dài gradient của loss theo từng ký hiệu trong chuỗi dài 60, đo lúc chưa train.'
 ---
 
-Mạng ở [bài trước](/vi/writing/neural-language-models/) chỉ nhìn được đúng 12 ký tự. **RNN** (recurrent neural network) bỏ giới hạn đó bằng cách đọc như người đọc: từng chữ một, và mang theo những gì còn nhớ.
-
+Mạng ở [bài trước](/vi/writing/neural-language-models/) chỉ nhìn được đúng 12 ký tự. **RNN** (recurrent neural network) bỏ giới hạn đó bằng cách đọc như người đọc: từng chữ một, và mang theo những gì còn nhớ. Bài này viết luôn cả phần đạo hàm bằng tay, vì chuyện RNN nhớ được hay không đều nằm ở đó.
 ## Một bước, lặp lại mãi
 
 Trí nhớ là một vector $h$, gọi là **trạng thái ẩn**. Mỗi bước, mạng trộn chữ mới $x_t$ với trí nhớ cũ để ra trí nhớ mới:
@@ -101,11 +100,98 @@ True
 
 Bộ trọng số chỉ có một, dùng lại ở mọi bước, nên câu dài bao nhiêu cũng đọc được. Hàm tự viết khớp với `nn.RNN` của PyTorch.
 
-## Nó nhớ được bao lâu?
+## Đi ngược qua thời gian
 
-Mình thử bằng một trò đơn giản. Ký hiệu đầu tiên là một trong bốn loại, sau đó toàn là ký hiệu nhiễu. Đọc hết chuỗi, mạng phải nói ký hiệu đầu tiên là gì. Đoán bừa thì được 25%.
+Mỗi bước là một lớp, và mọi lớp dùng chung một bộ trọng số. Trải ra thì RNN đọc bảy chữ là một mạng bảy lớp, nên [backpropagation](/vi/writing/backpropagation/) chạy được như cũ: đi từ bước cuối về bước đầu. Người ta gọi nó là **backpropagation through time**, viết tắt BPTT.
+
+Quay lại ba con số ở trên, coi luôn $L=h_3$ là loss. Gọi $\delta_t$ là tốc độ đổi của $L$ khi nhích phần nằm trong tanh ở bước $t$. Đạo hàm của tanh là $1-h_t^2$, và từ bước $t$ về bước $t-1$ phải đi qua $W_h$:
+
+$$
+\begin{aligned}
+\delta_3&=1-h_3^2\approx0{,}968\\
+\delta_2&=\delta_3\times0{,}5\times(1-h_2^2)\approx0{,}420\\
+\delta_1&=\delta_2\times0{,}5\times(1-h_1^2)\approx0{,}088
+\end{aligned}
+$$
+
+<Visual id="di-nguoc" />
+
+$W_h$ được dùng ở cả ba bước, mỗi lần nhân với trí nhớ của bước trước. Nhích nó một chút thì cả ba chỗ cùng đổi, nên gradient của nó là tổng:
+
+$$
+\frac{\partial L}{\partial W_h}=\delta_1h_0+\delta_2h_1+\delta_3h_2\approx0+0{,}3198+0{,}3517=0{,}6715 .
+$$
+
+Kiểm tra lại bằng cách nhích thật:
 
 ```python
+from math import tanh
+
+def h3(w):
+    return tanh(w * tanh(w * tanh(1)))
+
+print(round((h3(0.5001) - h3(0.4999)) / 0.0002, 4))
+```
+
+```text
+0.6715
+```
+
+Với vector thì cũng vậy, chỉ là nhân ma trận ($\odot$ là nhân từng ô với nhau):
+
+$$
+\begin{gathered}
+\delta_t=\Bigl(\delta_{t+1}W_h^\top+\frac{\partial L_t}{\partial h_t}\Bigr)\odot(1-h_t^2),\\
+\nabla_{W_x}L=\sum_tx_t^\top\delta_t,\qquad
+\nabla_{W_h}L=\sum_th_{t-1}^\top\delta_t,\qquad
+\nabla_bL=\sum_t\delta_t .
+\end{gathered}
+$$
+
+$L_t$ là lỗi của riêng bước $t$. Mạng chỉ trả lời một lần ở cuối thì số hạng đó chỉ có ở bước cuối, còn mạng phải đoán ở mọi bước thì bước nào cũng cộng thêm vào.
+
+Viết ra code, cho trường hợp chỉ trả lời ở cuối:
+
+```python
+def bptt(X, Wx, Wh, b, loi_cuoi):
+    """loi_cuoi: đạo hàm của loss theo h ở bước cuối."""
+    h = [torch.zeros(X.shape[1], len(Wh))]
+    for x in X:
+        h.append(torch.tanh(x @ Wx + h[-1] @ Wh + b))
+    gx, gh, gb, loi = 0, 0, 0, loi_cuoi
+    for t in reversed(range(len(X))):
+        delta = loi * (1 - h[t + 1] ** 2)
+        gx = gx + X[t].T @ delta
+        gh = gh + h[t].T @ delta
+        gb = gb + delta.sum(0)
+        loi = delta @ Wh.T       # đi về bước trước
+    return gx, gh, gb
+
+loi_cuoi = torch.randn(2, 5)
+(m(X)[0][-1] * loi_cuoi).sum().backward()
+with torch.no_grad():
+    gx, gh, gb = bptt(X, Wx, Wh, b, loi_cuoi)
+for cua_minh, cua_torch in [
+        (gx, m.weight_ih_l0.grad.T),
+        (gh, m.weight_hh_l0.grad.T), (gb, m.bias_hh_l0.grad)]:
+    print(torch.allclose(cua_minh, cua_torch, atol=1e-5))
+```
+
+```text
+True
+True
+True
+```
+
+Vòng lặp thứ hai cần lại mọi $h_t$ của vòng đầu, nên phải giữ hết chúng trong bộ nhớ. Chuỗi dài gấp đôi thì tốn gấp đôi.
+
+## Nó nhớ được bao lâu?
+
+Mình thử bằng một trò đơn giản. Ký hiệu đầu tiên là một trong bốn loại, sau đó toàn là ký hiệu nhiễu. Đọc hết chuỗi, mạng phải nói ký hiệu đầu tiên là gì. Đoán bừa thì được 25%. Mỗi độ dài chạy ba lần, mỗi lần khởi tạo một kiểu.
+
+```python
+ce = nn.functional.cross_entropy
+
 class Nho(nn.Module):
     def __init__(self, lop):
         super().__init__()
@@ -121,32 +207,40 @@ def de(dai, b=128):
     X[0] = y = torch.randint(4, (b,))  # trừ ký hiệu đầu
     return nn.functional.one_hot(X, 8).float(), y
 
-def hoc(lop, dai):
-    torch.manual_seed(0)
+def cham(m, dai):
+    X, y = de(dai, 2000)
+    with torch.no_grad():
+        return (m(X).argmax(1) == y).float().mean().item()
+
+def hoc(lop, dai, hat):
+    torch.manual_seed(hat)
     m = Nho(lop)
     toi_uu = torch.optim.Adam(m.parameters(), lr=0.01)
     for _ in range(600):
         X, y = de(dai)
-        loss = nn.functional.cross_entropy(m(X), y)
+        loss = ce(m(X), y)
         toi_uu.zero_grad()
         loss.backward()
         nn.utils.clip_grad_norm_(m.parameters(), 1.0)
         toi_uu.step()
-    X, y = de(dai, 2000)
-    return (m(X).argmax(1) == y).float().mean().item()
+    return cham(m, dai)
+
+def ba_lan(lop, dai):
+    return " ".join(
+        f"{hoc(lop, dai, h):5.0%}" for h in range(3))
 
 for dai in [5, 20, 40, 80]:
-    print(f"dài {dai:2d}: RNN đúng {hoc(nn.RNN, dai):.0%}")
+    print(f"dài {dai:2d}: {ba_lan(nn.RNN, dai)}")
 ```
 
 ```text
-dài  5: RNN đúng 100%
-dài 20: RNN đúng 100%
-dài 40: RNN đúng 52%
-dài 80: RNN đúng 31%
+dài  5:  100%  100%  100%
+dài 20:  100%   50%  100%
+dài 40:   52%  100%  100%
+dài 80:   31%   49%   24%
 ```
 
-Chuỗi 20 ký hiệu thì không sao. Tới 40 thì chỉ còn 52%, tới 80 thì gần như đoán bừa. Thông tin vẫn đi được tới cuối chuỗi, nhưng mạng không học được cách giữ nó lại. 
+Chuỗi 5 ký hiệu thì lần nào cũng được. Từ 20 trở đi bắt đầu tùy vào may rủi lúc khởi tạo: có lần đúng hết, có lần chỉ được một nửa. Tới 80 thì không lần nào xong. Mạng này đủ chỗ để nhớ, vì cũng nó có lúc làm được ở độ dài 40. Cái khó là học ra cách nhớ.
 
 Muốn biết vì sao thì phải nhìn gradient. Bình thường mình lấy đạo hàm theo trọng số để sửa trọng số. Lần này mình hỏi một câu khác: nhích ký hiệu ở bước $t$ một chút thì loss ở cuối chuỗi có đổi không? Đó là đạo hàm của loss theo chính đầu vào, nên trong code có `X.requires_grad_()`. Mỗi bước có 128 câu, mỗi câu 8 số, và `norm` gom $128\times8$ đạo hàm đó thành một con số, là độ dài của chúng.
 
@@ -156,150 +250,163 @@ def anh_huong(lop, dai=60):
     m = Nho(lop)
     X, y = de(dai)
     X.requires_grad_()
-    nn.functional.cross_entropy(m(X), y).backward()
+    ce(m(X), y).backward()
     return X.grad.norm(dim=(1, 2))  # theo từng bước
 
-g = anh_huong(nn.RNN)
-print(" ".join(f"{v:.0e}" for v in g[[0, 20, 40, 59]]))
+def in_ra(g):
+    return " ".join(f"{v:.0e}" for v in g[[0, 20, 40, 59]])
+
+print(in_ra(anh_huong(nn.RNN)))
 ```
 
 ```text
 5e-17 3e-12 2e-07 1e-02
 ```
 
-Bốn số này cho biết loss nhạy với ký hiệu thứ 1, 21, 41 và 60 tới đâu, trong chuỗi dài 60. Ký hiệu đầu tiên chỉ còn $5\cdot10^{-17}$. Đây lại là [gradient tiêu biến](/vi/writing/vanishing-gradients-and-initialization/): đi ngược 59 bước là nhân 59 lần với cùng một ma trận. Một câu dài 60 chữ, với RNN, cũng là một mạng sâu 60 lớp.
+Bốn số này cho biết loss nhạy với ký hiệu thứ 1, 21, 41 và 60 tới đâu, trong chuỗi dài 60. Ký hiệu đầu tiên chỉ còn $5\cdot10^{-17}$. Đây lại là [gradient tiêu biến](/vi/writing/vanishing-gradients-and-initialization/): với RNN, một câu dài 60 chữ cũng là một mạng sâu 60 lớp.
 
-Viết ra thì thấy rõ. Từ $h_t=\tanh(x_tW_x+h_{t-1}W_h+b)$, một thay đổi nhỏ ở $h_{t-1}$ được nhân với $W_h$ rồi với đạo hàm của tanh là $1-h_t^2$. Gradient đi ngược cũng vậy ($\odot$ là nhân từng ô với nhau):
+Đầu vào thì liên quan gì tới việc học? Đạo hàm theo đầu vào là $\delta_tW_x^\top$, còn gradient của $W_x$ là tổng của các $x_t^\top\delta_t$. Cả hai đều chứa $\delta_t$. Ở bước đầu, nơi có ký hiệu cần nhớ, $\delta_1$ gần như bằng 0, nên số hạng $x_1^\top\delta_1$ biến mất khỏi tổng. Tổng chỉ còn lại ý kiến của mấy bước cuối, mà mấy bước đó toàn là nhiễu.
 
-$$
-\frac{\partial L}{\partial h_{t-1}}=\Bigl(\frac{\partial L}{\partial h_t}\odot(1-h_t^2)\Bigr)W_h^\top .
-$$
+## Nhân cùng một ma trận 59 lần
 
-Thử với ba con số vừa tính. Nhích $h_1$ thì $h_3$ đổi theo tốc độ
+Đi ngược $k$ bước là nhân với $k$ ma trận, mỗi bước một cái. Ma trận của một bước, tức là đạo hàm của $h_t$ theo $h_{t-1}$, gọi là **Jacobian** của bước đó: nhân với $W_h^\top$ rồi nhân từng ô với $1-h^2$. Số $1-h^2$ không bao giờ quá 1. Còn nhân với $W_h^\top$ thì độ dài của vector tăng nhiều nhất $s$ lần, với $s$ là giá trị suy biến lớn nhất của $W_h$. Vậy
 
 $$
-\frac{\partial h_3}{\partial h_1}=\underbrace{0{,}5\,(1-0{,}363^2)}_{0{,}43}\times\underbrace{0{,}5\,(1-0{,}180^2)}_{0{,}48}\approx0{,}21 .
+\lVert\delta_{t-k}\rVert\le s^{k}\,\lVert\delta_t\rVert .
 $$
 
-Mới hai bước mà còn một phần năm.
-
-Với vector thì mỗi phần tử của $1-h_t^2$ cũng không quá 1. Còn nhân một vector với $W_h^\top$ thì độ dài của nó tăng nhiều nhất $s$ lần, với $s$ là giá trị suy biến lớn nhất của $W_h$, tức là mức kéo dài mạnh nhất mà ma trận này làm được. Qua $k$ bước,
-
-$$
-\Bigl\lVert\frac{\partial L}{\partial h_{t-k}}\Bigr\rVert\le s^{k}\,\Bigl\lVert\frac{\partial L}{\partial h_t}\Bigr\rVert .
-$$
-
-Hễ $s<1$ thì gradient chắc chắn tắt theo cấp số nhân. Số đo ở trên giảm từ $10^{-2}$ xuống $5\cdot10^{-17}$ qua 59 bước, trung bình mỗi bước còn chừng 0,57. 
-
-Đầu vào thì liên quan gì tới việc học? Đặt $\delta_t=\frac{\partial L}{\partial h_t}\odot(1-h_t^2)$ là tín hiệu lỗi về tới bước $t$. Khi đó
-
-$$
-\frac{\partial L}{\partial x_t}=\delta_tW_x^\top,\qquad
-\nabla_{W_x}L=\sum_tx_t^\top\delta_t .
-$$
-
-Vế trái là thứ mình vừa đo. Vế phải là gradient dùng để sửa $W_x$, một tổng qua các bước vì $W_x$ được dùng ở mọi bước, và mỗi số hạng là $H^\top D$ quen thuộc ở [bài lan truyền ngược](/vi/writing/backpropagation/). Cả hai đều chứa $\delta_t$. Ở bước đầu, nơi có ký hiệu cần nhớ, $\delta_1$ gần như bằng 0, nên số hạng $x_1^\top\delta_1$ biến mất khỏi tổng. Tổng chỉ còn lại ý kiến của mấy bước cuối, mà mấy bước đó toàn là nhiễu.
-
-Còn khi $s$ lớn hơn 1, gradient có thể phình ra. Dòng `clip_grad_norm_` trong hàm `hoc` lo chuyện đó: nếu gradient $g$ dài hơn 1 thì thay bằng $g/\lVert g\rVert$, giữ hướng và cắt độ dài. Cắt được cái quá lớn, nhưng không cách nào dựng lại cái đã về 0.
-
-## LSTM: thêm một đường riêng cho trí nhớ
-
-**LSTM** (long short-term memory, 1997) tách trí nhớ dài thành một vector $c$ riêng, và không nhân nó với ma trận nào cả.
-
-<Visual id="ba-cong" />
-
-Mỗi bước, $c$ được sửa bằng một phép nhân và một phép cộng:
-
-$$
-c_t=f_t\odot c_{t-1}+i_t\odot g_t .
-$$
-
-Có bốn thứ cần biết:
-
-- $f_t$, **cổng quên**: giữ lại bao nhiêu của trí nhớ cũ. Gần 1 là giữ, gần 0 là xóa.
-- $g_t$: nội dung mới muốn ghi, từ −1 tới 1.
-- $i_t$, **cổng vào**: ghi bao nhiêu phần của nội dung mới đó.
-- $o_t$, **cổng ra**: phần nào của $c$ được đem ra dùng ở bước này, $h_t=\tanh(c_t)\odot o_t$.
-
-Lấy một ô nhớ làm ví dụ. Trong $c_{t-1}$ đang có số 2. Cổng quên bằng 0,9, cổng vào bằng 0,5, và nội dung mới là $g_t=-1$. Khi đó
-
-$$
-c_t=0{,}9\times2+0{,}5\times(-1)=1{,}3 .
-$$
-
-Cổng ra bằng 0,5 thì $h_t=\tanh(1{,}3)\times0{,}5\approx0{,}43$. Số 1,3 ở lại trong $c$, còn 0,43 là phần đem ra dùng ở bước này.
-
-Các cổng lấy ở đâu ra? Mỗi cổng là một [logistic regression](/vi/writing/logistic-regression/) nhỏ, nhìn chữ vừa đọc và trạng thái ẩn, rồi cho ra các số từ 0 đến 1. Nội dung mới $g_t$ thì dùng tanh, vì nó cần cả số âm. Viết $[x_t,h_{t-1}]$ là hai vector nối lại, thì cả bước là
-
-$$
-\begin{aligned}
-f_t&=\sigma([x_t,h_{t-1}]W_f+b_f), & i_t&=\sigma([x_t,h_{t-1}]W_i+b_i),\\
-o_t&=\sigma([x_t,h_{t-1}]W_o+b_o), & g_t&=\tanh([x_t,h_{t-1}]W_g+b_g),\\
-c_t&=f_t\odot c_{t-1}+i_t\odot g_t, & h_t&=\tanh(c_t)\odot o_t .
-\end{aligned}
-$$
-
-Quay lại công thức của $c_t$. Đi thẳng từ $c_t$ về $c_{t-1}$, gradient chỉ nhân với $f_t$, không có ma trận nào và không có tanh nào. Qua $k$ bước là tích của $k$ cổng quên. Cổng quên càng gần 1 thì trí nhớ phai càng chậm: 20 bước với cổng 0,99 còn giữ được $0{,}99^{20}\approx82\%$, với cổng 0,5 thì chỉ còn một phần triệu. Ý tưởng này rất gần với [đường tắt](/vi/writing/residual-connections/) của ResNet, mà ra đời trước gần hai mươi năm.
+Hễ $s<1$ thì gradient chắc chắn tắt theo cấp số nhân. Nhưng thử đo $s$ của mạng vừa rồi:
 
 ```python
-def buoc_lstm(x, h, c, W, b):
-    f, i, g, o = (torch.cat([x, h], 1) @ W + b).chunk(
-        4, dim=1)
-    c = c * torch.sigmoid(f) + torch.sigmoid(i) * torch.tanh(
-        g)
-    return torch.tanh(c) * torch.sigmoid(o), c
-
-m = nn.LSTM(3, 5)
-W = torch.cat([m.weight_ih_l0, m.weight_hh_l0], 1).T
-b = m.bias_ih_l0 + m.bias_hh_l0
-i, f, g, o = [torch.arange(5) + 5 * k for k in range(4)]
-thu_tu = torch.cat([f, i, g, o])  # PyTorch xếp i trước f
-h = c = torch.zeros(2, 5)
-for x in X:
-    h, c = buoc_lstm(x, h, c, W[:, thu_tu], b[thu_tu])
-print(torch.allclose(h, m(X)[0][-1], atol=1e-6))
+torch.manual_seed(0)
+W = Nho(nn.RNN).lop.weight_hh_l0.detach()
+print(f"giá trị suy biến lớn nhất "
+      f"{torch.linalg.svdvals(W)[0]:.2f}")
+print(f"trị riêng lớn nhất "
+      f"{torch.linalg.eigvals(W).abs().max():.2f}")
 ```
 
 ```text
-True
+giá trị suy biến lớn nhất 1.13
+trị riêng lớn nhất 0.60
 ```
 
-Mình tưởng tới đây là xong, rồi chạy thử.
+$s=1{,}13$, lớn hơn 1, nên bất đẳng thức trên không hứa hẹn gì cả. Vậy mà gradient vẫn tắt, trung bình mỗi bước còn chừng 0,57.
+
+Lý do là $s$ chỉ nói về một lần nhân, với hướng xui nhất. Nhân đi nhân lại cùng một ma trận thì khác. Thử với
+
+$$
+A=\begin{pmatrix}0{,}5&1\\0&0{,}5\end{pmatrix},\qquad
+A^k=\begin{pmatrix}0{,}5^k&k\,0{,}5^{k-1}\\0&0{,}5^k\end{pmatrix}.
+$$
+
+Một lần nhân với $A$ có thể kéo vector dài ra 1,21 lần. Nhưng nhân mười lần thì số lớn nhất trong $A^{10}$ chỉ còn $10\times0{,}5^9\approx0{,}02$. Về lâu dài, thứ quyết định là độ lớn của [trị riêng](/vi/writing/eigenvectors-and-eigenvalues/) lớn nhất, ở đây là 0,5. Với $W_h$ của mạng, số đó là 0,60, gần với mức 0,57 đo được. Phần chênh là do $1-h^2$ nhỏ hơn 1.
+
+Vậy muốn nhớ lâu thì nên cho trị riêng bằng 1. **Ma trận trực giao** có đúng tính chất đó: nhân với nó thì mọi vector giữ nguyên độ dài, như một phép xoay. Mình khởi tạo $W_h$ trực giao, rồi nhân thêm 0,5, 1 và 2:
 
 ```python
-def lstm_mo(vao, k):
-    m = nn.LSTM(vao, k)
-    m.bias_hh_l0.data[k:2 * k] = 3.0  # mở sẵn cổng quên
-    return m
+def truc_giao(he_so):
+    def lop(vao, k):
+        m = nn.RNN(vao, k)
+        nn.init.orthogonal_(m.weight_hh_l0, gain=he_so)
+        return m
+    return lop
 
-for dai in [5, 20, 40, 80]:
-    print(f"dài {dai:2d}: LSTM {hoc(nn.LSTM, dai):.0%}, "
-          f"LSTM mở cổng quên {hoc(lstm_mo, dai):.0%}")
-for lop in [nn.LSTM, lstm_mo]:
-    g = anh_huong(lop)
-    print(" ".join(f"{v:.0e}" for v in g[[0, 20, 40, 59]]))
+for a in [0.5, 1.0, 2.0]:
+    print(f"nhân {a}: {in_ra(anh_huong(truc_giao(a)))}")
+for dai in [40, 80]:
+    print(f"dài {dai}, trực giao: {ba_lan(truc_giao(1), dai)}")
 ```
 
 ```text
-dài  5: LSTM 100%, LSTM mở cổng quên 100%
-dài 20: LSTM 27%, LSTM mở cổng quên 100%
-dài 40: LSTM 24%, LSTM mở cổng quên 100%
-dài 80: LSTM 25%, LSTM mở cổng quên 24%
-3e-15 2e-11 2e-07 4e-03
-3e-03 1e-03 1e-03 3e-03
+nhân 0.5: 3e-21 6e-15 1e-08 1e-02
+nhân 1.0: 2e-05 1e-04 1e-03 9e-03
+nhân 2.0: 4e+02 7e+00 1e-01 7e-03
+dài 40, trực giao:  100%  100%  100%
+dài 80, trực giao:   49%   50%   50%
 ```
 
-LSTM có sẵn của PyTorch lại tệ hơn cả RNN: chuỗi 20 đã đoán bừa. Lý do là lúc mới khởi tạo, cổng quên ở quanh $\sigma(0) = 0{,}5$, tức là mỗi bước xóa đi một nửa trí nhớ. Sau 20 bước còn lại $0{,}5^{20}$, chừng một phần triệu, và mạng không nhận được tín hiệu nào để biết rằng nó nên nhớ.
+<Visual id="tat-hay-no" />
 
-Cách sửa chỉ có một dòng: cho độ lệch của cổng quên bắt đầu ở 3, để $\sigma(3) \approx 0{,}95$. Khi chưa biết gì thì mặc định là nhớ. Chuỗi 40 lên thẳng 100%.
+Nhân 0,5 thì tới ký hiệu đầu tiên gradient chỉ còn $3\cdot10^{-21}$. Nhân 2 thì ngược lại, càng về đầu chuỗi càng lớn, lên tới khoảng 400. Nhân 1 thì giảm chậm, còn $2\cdot10^{-5}$, vì $1-h^2$ vẫn bớt đi một chút ở mỗi bước.
 
-<Visual id="anh-huong" />
+Chừng đó đủ để chuỗi 40 lần nào cũng học được. Chuỗi 80 thì vẫn chưa, cả ba lần đều dừng ở khoảng 50%.
 
-Chuỗi 80 thì vẫn chưa được trong 600 bước train. Có lẽ vì ngay cả $0{,}95^{80}$ cũng chỉ còn khoảng 2%.
+## Khi gradient nổ
+
+Ở đầu kia, gradient lớn tới mức một bước cập nhật là văng mất những gì đã học. Cách chữa quen thuộc là **gradient clipping**: nếu gradient $g$ dài hơn một mức $c$ thì thay bằng $c\,g/\lVert g\rVert$, giữ hướng và cắt độ dài. Dòng `clip_grad_norm_` trong hàm `hoc` làm việc đó với $c=1$.
+
+Adam che bớt chuyện này, vì nó chia bước đi cho độ lớn gần đây của gradient. Mình đổi sang SGD cho dễ thấy:
+
+```python
+def hoc_sgd(c, hat, dai=20):
+    torch.manual_seed(hat)
+    m, lon_nhat = Nho(truc_giao(1)), 0
+    toi_uu = torch.optim.SGD(
+        m.parameters(), lr=0.1, momentum=0.9)
+    for _ in range(600):
+        X, y = de(dai)
+        loss = ce(m(X), y)
+        toi_uu.zero_grad()
+        loss.backward()
+        g = nn.utils.clip_grad_norm_(m.parameters(), c)
+        lon_nhat = max(lon_nhat, g.item())
+        toi_uu.step()
+    return f"{cham(m, dai):.0%} (dài nhất {lon_nhat:.0f})"
+
+for ten, c in [("có cắt", 1.0), ("không cắt", 1e9)]:
+    print(f"{ten}:", ", ".join(
+        hoc_sgd(c, h) for h in range(3)))
+```
+
+```text
+có cắt: 100% (dài nhất 25), 100% (dài nhất 3), 100% (dài nhất 5)
+không cắt: 45% (dài nhất 10), 25% (dài nhất 39), 25% (dài nhất 10)
+```
+
+Có cắt thì lần nào cũng học được. Không cắt thì cả ba lần đều hỏng, dù cùng mạng và cùng learning rate. Ở lần chạy đầu tiên, gradient có lúc dài tới 25. Nhờ bị cắt về 1 nên mạng đi tiếp được như không có gì.
+
+Cắt được cái quá lớn, nhưng không cách nào dựng lại cái đã về 0.
+
+## Cắt ngắn đường về
+
+Truyện Kiều dài gần 95.000 ký tự. Đi ngược từ cuối về đầu qua ngần ấy bước thì vừa chậm vừa không đủ bộ nhớ. **Truncated BPTT** chia chuỗi thành từng khúc $K$ bước: trí nhớ vẫn đi tiếp từ khúc này sang khúc sau, còn gradient thì dừng ở đầu khúc. Trong PyTorch chỉ cần một chữ `detach()`, nghĩa là coi trí nhớ đó như một con số cho sẵn, đừng lần ngược xem nó từ đâu ra.
+
+Cái giá là gradient không dạy được mối liên hệ nào dài hơn $K$ bước. Thử với trò nhớ ký hiệu, chuỗi dài 20:
+
+```python
+def hoc_cat_ngan(K, hat, dai=20):
+    torch.manual_seed(hat)
+    m = Nho(truc_giao(1))
+    toi_uu = torch.optim.Adam(m.parameters(), lr=0.01)
+    for _ in range(600):
+        X, y = de(dai)
+        h = torch.zeros(1, 128, 32)
+        for khuc in X.split(K):
+            ra, h = m.lop(khuc, h.detach())
+        loss = ce(m.ra(ra[-1]), y)
+        toi_uu.zero_grad()
+        loss.backward()
+        nn.utils.clip_grad_norm_(m.parameters(), 1.0)
+        toi_uu.step()
+    return cham(m, dai)
+
+for K in [5, 10, 20]:
+    print(f"K = {K:2d}:", " ".join(
+        f"{hoc_cat_ngan(K, h):5.0%}" for h in range(3)))
+```
+
+```text
+K =  5:   48%   25%   57%
+K = 10:   72%   34%   46%
+K = 20:  100%  100%  100%
+```
+
+Với $K=20$ thì coi như không cắt, và lần nào cũng đúng. Cắt ở 10 hay 5 thì gradient không bao giờ về tới ký hiệu đầu tiên, và không lần nào học xong. Có lần vẫn hơn hẳn 25%, vì trí nhớ được mang theo nên khúc cuối còn đọc được chút dấu vết.
 
 ## Truyện Kiều, lần nữa
 
-Mình đặt LSTM vào chỗ của mạng 12 ký tự ở bài trước, cùng 300 câu cuối để chấm. Mình chia tập học thành 32 khúc, mỗi khúc 2.964 ký tự, và đọc cả 32 khúc song song, mỗi lượt 64 ký tự. Một vòng vì vậy có 46 lượt. 
+Mình đặt RNN vào chỗ của mạng 12 ký tự ở bài trước, cùng 300 câu cuối để chấm. Tập học chia thành 32 khúc, mỗi khúc 2.964 ký tự, và đọc cả 32 khúc song song, mỗi lượt 64 ký tự. Một vòng vì vậy có 46 lượt.
 
 Lấy bản thu nhỏ cho dễ thấy, 12 ký tự chia thành hai khúc, mỗi lượt đọc ba:
 
@@ -308,11 +415,9 @@ Lấy bản thu nhỏ cho dễ thấy, 12 ký tự chia thành hai khúc, mỗi 
 | khúc 1 | a b c | d e f |
 | khúc 2 | g h i | j k l |
 
-Lúc đọc "d", mạng vẫn mang theo trí nhớ có được sau "c". Nhưng `detach()` bảo PyTorch coi trí nhớ đó như một con số cho sẵn, đừng lần ngược xem nó từ đâu ra. Trí nhớ đi qua các lượt, gradient thì dừng ở đầu lượt. Nhờ vậy gradient chỉ đi ngược nhiều nhất 64 bước, và không phải giữ các phép tính của cả tập thơ trong bộ nhớ.
+Lúc đọc "d", mạng vẫn mang theo trí nhớ có được sau "c". Khác với trò nhớ ký hiệu, lần này mạng phải đoán ở mọi bước: đọc "a b c" thì đáp án là "b c d". Mỗi lượt có 32 khúc, mỗi khúc 64 ký tự, nên `flatten(0, 1)` gom được $32\times64=2{.}048$ câu hỏi để tính loss.
 
-Khác với trò nhớ ký hiệu ở trên, lần này mạng phải đoán ở mọi bước. Đọc "a b c" thì đáp án là "b c d". Mỗi lượt có 32 khúc, mỗi khúc 64 ký tự, nên `flatten(0, 1)` gom được $32\times64=2{.}048$ câu hỏi để tính loss.
-
-Trong code, `nho` gồm cả $h$ lẫn $c$, còn `batch_first=True` đưa số khúc lên chiều đầu tiên, trước số bước.
+Trong mỗi lượt 64 ký tự, mình cắt gradient sau mỗi $K$ ký tự, với $K$ bằng 1, 8 và 64. Số lần cập nhật giữ nguyên, chỉ có chỗ cắt là khác.
 
 ```python
 cau = open("kieu.txt").read().splitlines()
@@ -323,65 +428,67 @@ def ma(ds):
     return torch.tensor(
         [so[c] for c in "\n".join(ds) + "\n"])
 
-class KieuLSTM(nn.Module):
-    def __init__(self, V, d=64, k=192):
+class KieuRNN(nn.Module):
+    def __init__(self, V, d=64, k=256):
         super().__init__()
         self.chu = nn.Embedding(V, d)
-        self.lstm = nn.LSTM(d, k, batch_first=True)
+        self.rnn = nn.RNN(d, k, batch_first=True)
         self.drop = nn.Dropout(0.3)
         self.ra = nn.Linear(k, V)
 
     def forward(self, x, nho=None):
-        h, nho = self.lstm(self.drop(self.chu(x)), nho)
+        h, nho = self.rnn(self.drop(self.chu(x)), nho)
         return self.ra(self.drop(h)), nho
 
 van, thi = ma(cau[:-300]), ma(cau[-300:])
-# 32 đoạn song song
+# 32 khúc song song
 D = van[:len(van) // 32 * 32].view(32, -1)
-torch.manual_seed(0)
-m = KieuLSTM(len(chu))
-toi_uu = torch.optim.AdamW(m.parameters(), lr=5e-3,
-                           weight_decay=0.05)
-lich = torch.optim.lr_scheduler.LinearLR(
-    toi_uu, 1, 0.05, 12 * 46)
-mat = nn.functional.cross_entropy
-for vong in range(1, 13):
-    m.train()
-    nho = None
-    for i in range(0, D.shape[1] - 65, 64):
-        z, nho = m(D[:, i:i + 64], nho)
-        nho = [v.detach() for v in nho]  # cắt gradient ở đây
-        loss = mat(
-            z.flatten(0, 1), D[:, i + 1 : i + 65].flatten())
-        toi_uu.zero_grad()
-        loss.backward()
-        nn.utils.clip_grad_norm_(m.parameters(), 1.0)
-        toi_uu.step()
-        lich.step()
-    if vong in (1, 4, 12):
-        m.eval()
-        with torch.no_grad():
-            z = m(thi[None, :-1])[0][0]
-        print(f"vòng {vong:2d}: "
-              f"perplexity {mat(z, thi[1:]).exp():.2f}")
+
+def hoc_kieu(K):
+    torch.manual_seed(0)
+    m = KieuRNN(len(chu))
+    toi_uu = torch.optim.AdamW(m.parameters(), lr=5e-3,
+                               weight_decay=0.05)
+    lich = torch.optim.lr_scheduler.LinearLR(
+        toi_uu, 1, 0.05, 12 * 46)
+    for vong in range(12):
+        nho = torch.zeros(1, 32, 256)
+        for i in range(0, D.shape[1] - 65, 64):
+            loss = 0
+            for j in range(i, i + 64, K):
+                z, nho = m(D[:, j:j + K], nho.detach())
+                dung = D[:, j + 1:j + K + 1].flatten()
+                loss += ce(z.flatten(0, 1), dung) * K / 64
+            toi_uu.zero_grad()
+            loss.backward()
+            nn.utils.clip_grad_norm_(m.parameters(), 1.0)
+            toi_uu.step()
+            lich.step()
+    m.eval()
+    with torch.no_grad():
+        z = m(thi[None, :-1])[0][0]
+    return ce(z, thi[1:]).exp()
+
+for K in [1, 8, 64]:
+    print(f"K = {K:2d}: perplexity {hoc_kieu(K):.2f}")
 ```
 
 ```text
-vòng  1: perplexity 8.94
-vòng  4: perplexity 6.25
-vòng 12: perplexity 5.37
+K =  1: perplexity 5.81
+K =  8: perplexity 5.57
+K = 64: perplexity 5.58
 ```
 
-Perplexity 5,37 so với 5,63. Tốt hơn, nhưng không nhiều như mình mong khi nó có thể nhìn lại xa bao nhiêu tùy ý.
+Cắt sau từng ký tự thì tệ nhất, 5,81. Còn 8 với 64 ký tự thì như nhau. Vậy trên bài thơ này, phần lớn những gì RNN học được nằm trong vài ký tự gần nhất. So với 5,63 của mạng nhìn 12 ký tự, nó chỉ nhỉnh hơn chút xíu, dù được mang trí nhớ đi bao xa tùy ý.
 
 ## Giới hạn
 
-LSTM vẫn phải nhét mọi thứ đã đọc vào một vector có kích thước cố định. Đọc tới câu thứ mười thì tiếng cuối của câu thứ nhất đã bị ghi đè nhiều lần. Nó cũng phải đọc tuần tự: bước 60 phải chờ xong bước 59, nên GPU có hàng nghìn nhân cũng không giúp được bao nhiêu.
+Khởi tạo trực giao, clipping và truncated BPTT giúp RNN train được và nhớ xa hơn một đoạn, nhưng chuỗi 80 thì vẫn chịu. Ở mỗi bước, toàn bộ trí nhớ đều bị nhân với $W_h$ rồi ép qua tanh, dù bước đó có gì đáng nhớ hay không. Muốn giữ nguyên một thứ qua 80 bước thì $W_h$ phải được chỉnh thật khéo.
 
-Cả hai chuyện đều đến từ việc bắt trí nhớ đi qua từng bước một. [Bài sau](/vi/writing/attention/) bỏ luôn chuỗi đó, và cho mỗi chữ nhìn thẳng tới chữ nó cần.
+[Bài sau](/vi/writing/lstm-and-gru/) cho mạng một chỗ riêng để cất những gì cần nhớ, và mấy cái cổng để quyết định khi nào thì sửa.
 
 ## Đọc thêm
 
-- [Understanding LSTM Networks](https://colah.github.io/posts/2015-08-Understanding-LSTMs/) của Christopher Olah, hình vẽ từng cổng, nói thêm về GRU là bản gọn hơn chỉ có hai cổng.
 - [The Unreasonable Effectiveness of Recurrent Neural Networks](http://karpathy.github.io/2015/05/21/rnn-effectiveness/) của Andrej Karpathy, cho RNN viết Shakespeare và mã nguồn C.
 - [On the difficulty of training Recurrent Neural Networks](https://arxiv.org/abs/1211.5063) của Pascanu, Mikolov và Bengio, phân tích gradient và nguồn của mẹo cắt độ dài.
+- [Backpropagation Through Time: What It Does and How to Do It](https://doi.org/10.1109/5.58337) của Paul Werbos (1990).

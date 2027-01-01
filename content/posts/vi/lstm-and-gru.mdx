@@ -1,0 +1,384 @@
+---
+title: 'LSTM và GRU'
+description: 'LSTM có một đường trí nhớ riêng với ba cổng, GRU rút còn hai cổng. Tự viết cả hai, thử xem chúng nhớ được bao xa, rồi so với RNN trên Truyện Kiều khi số tham số bằng nhau.'
+englishTitle: 'LSTM and GRU'
+englishDescription: 'An LSTM keeps a separate memory line with three gates, and a GRU makes do with two. I write both, test how far back they remember, then compare them with an RNN on a poem at equal parameter counts.'
+slug: lstm-and-gru
+lang: vi
+type: guide
+date: 2027-01-01
+tags:
+  - nlp
+  - deep-learning
+draft: false
+series: ml-den-agent
+chapter: 7
+order: 62
+related:
+  - recurrent-neural-networks
+  - residual-connections
+  - seq2seq-and-bahdanau-attention
+visuals:
+  - kind: image
+    id: ba-cong
+    src: /images/posts/lstm-and-gru/ba-cong.svg
+    srcDark: /images/posts/lstm-and-gru/ba-cong-dark.svg
+    alt: 'Đường trí nhớ dài c chạy ngang phía trên, đi qua một dấu nhân và một dấu cộng. Cổng quên điều khiển dấu nhân, cổng vào điều khiển dấu cộng, cổng ra quyết định phần nào của c được đưa ra ngoài. Cả ba cổng nhận tín hiệu từ trạng thái ẩn h phía dưới.'
+    caption: 'Hình 1. LSTM có thêm một đường trí nhớ riêng, và ba cổng quyết định đọc ghi trên đó.'
+  - kind: image
+    id: hai-cong
+    src: /images/posts/lstm-and-gru/hai-cong.svg
+    srcDark: /images/posts/lstm-and-gru/hai-cong-dark.svg
+    alt: 'Chỉ có một đường trí nhớ h chạy ngang, đi qua dấu nhân z rồi dấu cộng. Cổng cập nhật z điều khiển cả hai: giữ z phần cũ và thêm 1 − z phần mới. Cổng reset r quyết định trí nhớ cũ được góp bao nhiêu vào nội dung mới.'
+    caption: 'Hình 2. GRU chỉ có một đường trí nhớ. Một cổng z lo cả việc giữ lẫn việc ghi.'
+  - kind: image
+    id: anh-huong
+    src: /images/posts/lstm-and-gru/anh-huong.svg
+    srcDark: /images/posts/lstm-and-gru/anh-huong-dark.svg
+    alt: 'Bốn đường gradient theo vị trí ký hiệu, trục dọc là lũy thừa của 10. RNN và LSTM thường rơi từ khoảng 10⁻² ở cuối chuỗi xuống dưới 10⁻¹⁴ ở đầu chuỗi. LSTM mở cổng và GRU mở cổng gần như đi ngang, quanh 10⁻³ và 10⁻⁴.'
+    caption: 'Hình 3. Độ dài gradient của loss theo từng ký hiệu trong chuỗi dài 60, đo lúc chưa train.'
+---
+
+[RNN](/vi/writing/recurrent-neural-networks/) khó nhớ xa, vì mỗi bước trí nhớ lại bị nhân với một ma trận. **LSTM** và **GRU** chữa chuyện đó bằng các cổng: mạng tự quyết định giữ gì, xóa gì và ghi thêm gì.
+
+## LSTM: một đường riêng cho trí nhớ
+
+LSTM (long short-term memory, 1997) tách trí nhớ dài thành một vector $c$ riêng, và không nhân nó với ma trận nào cả. Bản đầu tiên chưa có cổng quên, mấy năm sau mới được thêm vào. Bây giờ nói LSTM là nói bản có đủ ba cổng.
+
+<Visual id="ba-cong" />
+
+Mỗi bước, $c$ được sửa bằng một phép nhân và một phép cộng:
+
+$$
+c_t=f_t\odot c_{t-1}+i_t\odot g_t .
+$$
+
+Có bốn thứ cần biết:
+
+- $f_t$, **cổng quên**: giữ lại bao nhiêu của trí nhớ cũ. Gần 1 là giữ, gần 0 là xóa.
+- $g_t$: nội dung mới muốn ghi, từ −1 tới 1.
+- $i_t$, **cổng vào**: ghi bao nhiêu phần của nội dung mới đó.
+- $o_t$, **cổng ra**: phần nào của $c$ được đem ra dùng ở bước này, $h_t=\tanh(c_t)\odot o_t$.
+
+Lấy một ô nhớ làm ví dụ. Trong $c_{t-1}$ đang có số 2. Cổng quên bằng 0,9, cổng vào bằng 0,5, và nội dung mới là $g_t=-1$. Khi đó
+
+$$
+c_t=0{,}9\times2+0{,}5\times(-1)=1{,}3 .
+$$
+
+Cổng ra bằng 0,5 thì $h_t=\tanh(1{,}3)\times0{,}5\approx0{,}43$. Số 1,3 ở lại trong $c$, còn 0,43 là phần đem ra dùng ở bước này.
+
+Các cổng lấy ở đâu ra? Mỗi cổng là một [logistic regression](/vi/writing/logistic-regression/) nhỏ, nhìn chữ vừa đọc và trạng thái ẩn, rồi cho ra các số từ 0 đến 1. Nội dung mới $g_t$ thì dùng tanh, vì nó cần cả số âm. Viết $[x_t,h_{t-1}]$ là hai vector nối lại, thì cả bước là
+
+$$
+\begin{aligned}
+f_t&=\sigma([x_t,h_{t-1}]W_f+b_f)\\
+i_t&=\sigma([x_t,h_{t-1}]W_i+b_i)\\
+o_t&=\sigma([x_t,h_{t-1}]W_o+b_o)\\
+g_t&=\tanh([x_t,h_{t-1}]W_g+b_g)\\
+c_t&=f_t\odot c_{t-1}+i_t\odot g_t\\
+h_t&=\tanh(c_t)\odot o_t
+\end{aligned}
+$$
+
+Đi thẳng từ $c_t$ về $c_{t-1}$, gradient chỉ nhân với $f_t$, không có ma trận nào và không có tanh nào. Qua $k$ bước là tích của $k$ cổng quên. Cổng quên càng gần 1 thì trí nhớ phai càng chậm: 20 bước với cổng 0,99 còn giữ được $0{,}99^{20}\approx82\%$, với cổng 0,5 thì chỉ còn một phần triệu. Ý tưởng này rất gần với [đường tắt](/vi/writing/residual-connections/) của ResNet, mà ra đời trước gần hai mươi năm.
+
+```python title="cong.py"
+import time
+
+import torch
+from torch import nn
+
+def buoc_lstm(x, h, c, W, b):
+    z = torch.cat([x, h], 1) @ W + b
+    i, f, g, o = z.chunk(4, dim=1)  # thứ tự của PyTorch
+    c = f.sigmoid() * c + i.sigmoid() * g.tanh()
+    return c.tanh() * o.sigmoid(), c
+
+torch.manual_seed(0)
+X = torch.randn(7, 2, 3)  # 7 bước, 2 câu, 3 cột
+m = nn.LSTM(3, 5)
+W = torch.cat([m.weight_ih_l0, m.weight_hh_l0], 1).T
+b = m.bias_ih_l0 + m.bias_hh_l0
+h = c = torch.zeros(2, 5)
+for x in X:
+    h, c = buoc_lstm(x, h, c, W, b)
+print(torch.allclose(h, m(X)[0][-1], atol=1e-6))
+```
+
+```text
+True
+```
+
+Bốn phép tính trên cùng nhìn một đầu vào, nên gộp bốn ma trận thành một cho nhanh rồi cắt kết quả làm bốn.
+
+## GRU: hai cổng là đủ?
+
+**GRU** (gated recurrent unit, 2014) bỏ đường $c$ riêng, chỉ còn $h$. Nó cũng gộp việc quên và việc ghi vào một cổng.
+
+<Visual id="hai-cong" />
+
+$$
+\begin{aligned}
+z_t&=\sigma([x_t,h_{t-1}]W_z+b_z)\\
+r_t&=\sigma([x_t,h_{t-1}]W_r+b_r)\\
+n_t&=\tanh\bigl(x_tW_x+r_t\odot(h_{t-1}W_h)+b_n\bigr)\\
+h_t&=z_t\odot h_{t-1}+(1-z_t)\odot n_t
+\end{aligned}
+$$
+
+- $z_t$, **cổng cập nhật**: giữ bao nhiêu phần trí nhớ cũ. Phần còn lại, $1-z_t$, dành cho nội dung mới.
+- $r_t$, **cổng reset**: trí nhớ cũ được góp bao nhiêu vào nội dung mới. Bằng 0 thì $n_t$ chỉ nhìn chữ vừa đọc, như thể bắt đầu lại từ đầu.
+
+Lấy một ô nhớ: đang giữ $h_{t-1}=0{,}8$, nội dung mới là $n_t=-0{,}5$, cổng $z_t=0{,}9$. Khi đó
+
+$$
+h_t=0{,}9\times0{,}8+0{,}1\times(-0{,}5)=0{,}67 .
+$$
+
+So với LSTM thì có hai chỗ khác. Thứ nhất, LSTM có thể vừa giữ nguyên cái cũ vừa ghi thêm cái mới, với $f=1$ và $i=1$, nên $c$ cộng dồn được tới bao nhiêu cũng được. Với GRU, ghi thêm bao nhiêu thì phải bỏ bấy nhiêu. $h_t$ là trung bình có trọng số của hai số nằm trong khoảng −1 tới 1, nên nó không bao giờ ra khỏi khoảng đó. Thứ hai, GRU có ba khối trọng số thay vì bốn, nên cùng cỡ trí nhớ thì nhẹ hơn một phần tư.
+
+Đường gradient thẳng từ $h_t$ về $h_{t-1}$ cũng chỉ nhân với $z_t$, giống vai trò của cổng quên.
+
+```python
+def buoc_gru(x, h, m):
+    a = x @ m.weight_ih_l0.T + m.bias_ih_l0
+    b = h @ m.weight_hh_l0.T + m.bias_hh_l0
+    (ar, az, an), (br, bz, bn) = a.chunk(3, 1), b.chunk(3, 1)
+    r, z = (ar + br).sigmoid(), (az + bz).sigmoid()
+    return z * h + (1 - z) * (an + r * bn).tanh()
+
+m = nn.GRU(3, 5)
+h = torch.zeros(2, 5)
+for x in X:
+    h = buoc_gru(x, h, m)
+print(torch.allclose(h, m(X)[0][-1], atol=1e-6))
+```
+
+```text
+True
+```
+
+Đọc tài liệu khác thì coi chừng: có chỗ viết $z$ ngược lại, tức là $1-z$ cho phần cũ. Nội dung thì như nhau.
+
+## Trò nhớ ký hiệu, lần nữa
+
+Vẫn là trò ở bài trước: ký hiệu đầu tiên là một trong bốn loại, sau đó toàn nhiễu, đọc hết thì phải nói ký hiệu đầu tiên là gì. Mỗi loại mạng chạy ba lần với ba kiểu khởi tạo. Mình đếm số lần học được, tức là đúng trên 95%.
+
+```python
+ce = nn.functional.cross_entropy
+
+class Nho(nn.Module):
+    def __init__(self, lop):
+        super().__init__()
+        self.lop = lop(8, 32)
+        self.ra = nn.Linear(32, 4)
+
+    def forward(self, X):
+        return self.ra(self.lop(X)[0][-1])
+
+def de(dai, b=128):
+    X = torch.randint(4, 8, (dai, b))
+    X[0] = y = torch.randint(4, (b,))
+    return nn.functional.one_hot(X, 8).float(), y
+
+def hoc(lop, dai, hat):
+    torch.manual_seed(hat)
+    m = Nho(lop)
+    toi_uu = torch.optim.Adam(m.parameters(), lr=0.01)
+    for _ in range(600):
+        X, y = de(dai)
+        loss = ce(m(X), y)
+        toi_uu.zero_grad()
+        loss.backward()
+        nn.utils.clip_grad_norm_(m.parameters(), 1.0)
+        toi_uu.step()
+    X, y = de(dai, 2000)
+    with torch.no_grad():
+        return (m(X).argmax(1) == y).float().mean().item()
+
+def thu(ten, lop):
+    dem = []
+    for dai in [20, 40, 80]:
+        d = sum(hoc(lop, dai, h) > 0.95 for h in range(3))
+        dem.append(f"dài {dai}: {d}/3")
+    print(f"{ten:12s}", ", ".join(dem))
+
+thu("RNN", nn.RNN)
+thu("LSTM", nn.LSTM)
+thu("GRU", nn.GRU)
+```
+
+```text
+RNN          dài 20: 2/3, dài 40: 2/3, dài 80: 0/3
+LSTM         dài 20: 0/3, dài 40: 0/3, dài 80: 0/3
+GRU          dài 20: 3/3, dài 40: 0/3, dài 80: 0/3
+```
+
+LSTM có sẵn của PyTorch lại tệ hơn cả RNN: chuỗi 20 đã không lần nào học được. Lý do nằm ở lúc khởi tạo. Cổng quên khi đó ở quanh $\sigma(0)=0{,}5$, tức là mỗi bước xóa đi một nửa trí nhớ. Sau 20 bước còn lại $0{,}5^{20}$, chừng một phần triệu, và mạng không nhận được tín hiệu nào để biết rằng nó nên nhớ.
+
+Cách sửa chỉ có một dòng: cho độ lệch của cổng quên bắt đầu ở 3, để $\sigma(3)\approx0{,}95$. Khi chưa biết gì thì mặc định là nhớ. Với GRU thì làm vậy với cổng $z$, và may là PyTorch xếp cả hai cổng này ở vị trí thứ hai.
+
+```python
+def mo_cong(loai):
+    def lop(vao, k):
+        m = loai(vao, k)
+        m.bias_hh_l0.data[k:2 * k] = 3.0
+        return m
+    return lop
+
+thu("LSTM mở cổng", mo_cong(nn.LSTM))
+thu("GRU mở cổng", mo_cong(nn.GRU))
+```
+
+```text
+LSTM mở cổng dài 20: 3/3, dài 40: 3/3, dài 80: 0/3
+GRU mở cổng  dài 20: 3/3, dài 40: 3/3, dài 80: 3/3
+```
+
+Một dòng code mà LSTM đi từ không lần nào tới sáu lần học được. GRU còn nhớ được cả chuỗi 80, lần nào cũng đúng. LSTM ở độ dài 80 thì vẫn chưa. Mình thử mở cổng rộng hơn nữa, cho độ lệch bằng 5, thì nó học được hai trong ba lần.
+
+Đo gradient theo từng ký hiệu, như ở bài trước:
+
+```python
+def anh_huong(lop, dai=60):
+    torch.manual_seed(0)
+    m = Nho(lop)
+    X, y = de(dai)
+    X.requires_grad_()
+    ce(m(X), y).backward()
+    return X.grad.norm(dim=(1, 2))
+
+for ten, lop in [
+        ("RNN", nn.RNN), ("LSTM", nn.LSTM), ("GRU", nn.GRU),
+        ("LSTM mở cổng", mo_cong(nn.LSTM)),
+        ("GRU mở cổng", mo_cong(nn.GRU))]:
+    g = anh_huong(lop)[[0, 20, 40, 59]]
+    print(f"{ten:12s}", " ".join(f"{v:.0e}" for v in g))
+```
+
+```text
+RNN          5e-17 3e-12 2e-07 1e-02
+LSTM         3e-15 2e-11 2e-07 4e-03
+GRU          5e-15 5e-11 6e-07 7e-03
+LSTM mở cổng 3e-03 1e-03 1e-03 3e-03
+GRU mở cổng  7e-05 1e-04 3e-04 6e-04
+```
+
+<Visual id="anh-huong" />
+
+Mở cổng rồi thì gradient đi gần như nguyên vẹn về tới ký hiệu đầu tiên. Nhưng hình này không giải thích được hết. Gradient của GRU còn nhỏ hơn của LSTM, vậy mà GRU mới là mạng làm được chuỗi 80. Đo lúc chưa train chỉ cho biết tín hiệu có về tới nơi không, chưa nói được mạng sẽ học nhanh hay chậm.
+
+## So trên Truyện Kiều
+
+Trò nhớ ký hiệu được dựng ra để làm khó RNN. Với chữ thật thì sao? Mình cho cả ba đọc Truyện Kiều và đoán ký tự tiếp theo, chia khúc và cắt gradient sau 64 ký tự như ở bài trước.
+
+Muốn công bằng thì phải chỉnh hai thứ. Thứ nhất là số tham số. Cùng cỡ trí nhớ $k$ và đầu vào $d$, một khối trọng số có $dk+k^2+2k$ số. RNN có một khối, GRU ba, LSTM bốn. Mình chọn $k$ bằng 385, 224 và 192 để cả mạng đều quanh 231 nghìn tham số. Thứ hai là learning rate. Mình dò trước vài mức và lấy mức tốt nhất của từng loại: 0,005 cho RNN, 0,01 cho GRU, 0,02 cho LSTM.
+
+```python
+cau = open("kieu.txt").read().splitlines()
+chu = sorted(set("\n".join(cau)))
+so = {c: i for i, c in enumerate(chu)}
+
+def ma(ds):
+    return torch.tensor(
+        [so[c] for c in "\n".join(ds) + "\n"])
+
+van, thi = ma(cau[:-300]), ma(cau[-300:])
+D = van[:len(van) // 32 * 32].view(32, -1)
+
+class Kieu(nn.Module):
+    def __init__(self, lop, k, d=64):
+        super().__init__()
+        self.chu = nn.Embedding(len(chu), d)
+        self.lop = lop(d, k, batch_first=True)
+        self.drop = nn.Dropout(0.3)
+        self.ra = nn.Linear(k, len(chu))
+
+    def forward(self, x, nho=None):
+        h, nho = self.lop(self.drop(self.chu(x)), nho)
+        return self.ra(self.drop(h)), nho
+
+def cat(nho):  # LSTM mang theo cả h lẫn c
+    if isinstance(nho, tuple):
+        return tuple(v.detach() for v in nho)
+    return nho.detach()
+
+def hoc_kieu(lop, k, lr, hat):
+    torch.manual_seed(hat)
+    m = Kieu(lop, k)
+    toi_uu = torch.optim.AdamW(
+        m.parameters(), lr=lr, weight_decay=0.05)
+    lich = torch.optim.lr_scheduler.LinearLR(
+        toi_uu, 1, 0.05, 12 * 46)
+    for vong in range(12):
+        nho = None
+        for i in range(0, D.shape[1] - 65, 64):
+            z, nho = m(D[:, i:i + 64], nho)
+            nho = cat(nho)
+            dung = D[:, i + 1:i + 65].flatten()
+            loss = ce(z.flatten(0, 1), dung)
+            toi_uu.zero_grad()
+            loss.backward()
+            nn.utils.clip_grad_norm_(m.parameters(), 1.0)
+            toi_uu.step()
+            lich.step()
+    m.eval()
+    with torch.no_grad():
+        z = m(thi[None, :-1])[0][0]
+    return ce(z, thi[1:]).exp().item()
+
+for ten, lop, k, lr in [("RNN", nn.RNN, 385, 0.005),
+                        ("LSTM", nn.LSTM, 192, 0.02),
+                        ("GRU", nn.GRU, 224, 0.01)]:
+    n = sum(p.numel() for p in Kieu(lop, k).parameters())
+    a, b = [hoc_kieu(lop, k, lr, h) for h in range(2)]
+    print(f"{ten:4s}: {n:,} tham số, "
+          f"perplexity {a:.2f} và {b:.2f}")
+```
+
+```text
+RNN : 230,785 tham số, perplexity 5.16 và 5.33
+LSTM: 230,783 tham số, perplexity 4.92 và 5.08
+GRU : 231,583 tham số, perplexity 4.70 và 4.74
+```
+
+Cùng số tham số, GRU tốt nhất, rồi tới LSTM, rồi RNN. Nhưng khoảng cách nhỏ hơn nhiều so với trò nhớ ký hiệu. Ở bài trước, cắt gradient sau 8 hay 64 ký tự cũng như nhau, nên trên bài thơ này khả năng nhớ xa chưa có nhiều đất để dùng.
+
+Đừng vội kết luận GRU luôn hơn LSTM. Bài báo của Chung và cộng sự so hai loại này trên nhạc và tiếng nói, và thấy chúng ngang ngửa nhau.
+
+Còn thời gian thì sao? GRU có ít phép tính hơn LSTM, nên mình nghĩ nó phải nhanh hơn. Đo một lượt đi và về:
+
+```python
+def do_gio(lop, k):
+    m, x = lop(64, k, batch_first=True), torch.randn(32, 64, 64)
+    m(x)[0].sum().backward()  # lượt đầu để khởi động
+    t = time.perf_counter()
+    for _ in range(20):
+        m(x)[0].sum().backward()
+    return (time.perf_counter() - t) / 20 * 1000
+
+for ten, lop, k in [("LSTM", nn.LSTM, 192),
+                    ("GRU", nn.GRU, 224)]:
+    print(f"{ten:4s}: {do_gio(lop, k):.0f} ms")
+```
+
+```text
+LSTM: 22 ms
+GRU : 54 ms
+```
+
+Ngược lại, GRU chậm hơn hẳn. Công thức không có lỗi gì: PyTorch có sẵn một bản LSTM viết riêng cho CPU, dùng thư viện oneDNN, còn GRU thì không. Tắt nó đi bằng `torch.backends.mkldnn.flags(enabled=False)` thì LSTM cũng chậm ngang GRU.
+
+## Giới hạn
+
+Cả hai vẫn phải nhét mọi thứ đã đọc vào một vector có kích thước cố định. Đọc tới câu thứ mười thì tiếng cuối của câu thứ nhất đã bị ghi đè nhiều lần. Chúng cũng phải đọc tuần tự: bước 60 phải chờ xong bước 59, nên GPU có hàng nghìn nhân cũng không giúp được bao nhiêu.
+
+Chuyện một vector chứa không nổi cả câu sẽ lộ ra rất rõ ở [bài sau](/vi/writing/seq2seq-and-bahdanau-attention/), khi mạng phải đọc hết một câu rồi viết ra một câu khác.
+
+## Đọc thêm
+
+- [Understanding LSTM Networks](https://colah.github.io/posts/2015-08-Understanding-LSTMs/) của Christopher Olah, hình vẽ từng cổng, cuối bài có phần về GRU.
+- [Long Short-Term Memory](https://doi.org/10.1162/neco.1997.9.8.1735) của Hochreiter và Schmidhuber (1997).
+- [Learning Phrase Representations using RNN Encoder–Decoder](https://arxiv.org/abs/1406.1078) của Cho và các đồng tác giả (2014), nơi GRU xuất hiện lần đầu.
+- [Empirical Evaluation of Gated Recurrent Neural Networks](https://arxiv.org/abs/1412.3555) của Chung và các đồng tác giả (2014), so LSTM với GRU trên nhạc và tiếng nói.

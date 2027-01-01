@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 256" width="600" height="256" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Lỗi đi ngược qua ba bước của RNN</title>
+<defs><marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#cc4f1c"/></marker><marker id="x" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#35423c"/></marker></defs>
+<text x="10" y="26" font-size="15" fill="#434e47" text-anchor="start">đi xuôi</text>
+<rect x="80" y="56" width="72" height="54" rx="6" fill="#c6d2c3" stroke="#73827a" stroke-width="1.6"/><text x="116" y="90.2" font-size="20" fill="#1b2622" text-anchor="middle" font-weight="600">h₁</text>
+<text x="116" y="40" font-size="15" fill="#434e47" text-anchor="middle">0,762</text>
+<line x1="154" y1="70" x2="236" y2="70" stroke="#35423c" stroke-width="1.8" stroke-linecap="round" marker-end="url(#x)"/>
+<rect x="240" y="56" width="72" height="54" rx="6" fill="#c6d2c3" stroke="#73827a" stroke-width="1.6"/><text x="276" y="90.2" font-size="20" fill="#1b2622" text-anchor="middle" font-weight="600">h₂</text>
+<text x="276" y="40" font-size="15" fill="#434e47" text-anchor="middle">0,363</text>
+<line x1="314" y1="70" x2="396" y2="70" stroke="#35423c" stroke-width="1.8" stroke-linecap="round" marker-end="url(#x)"/>
+<rect x="400" y="56" width="72" height="54" rx="6" fill="#c6d2c3" stroke="#73827a" stroke-width="1.6"/><text x="436" y="90.2" font-size="20" fill="#1b2622" text-anchor="middle" font-weight="600">h₃</text>
+<text x="436" y="40" font-size="15" fill="#434e47" text-anchor="middle">0,180</text>
+<line x1="474" y1="70" x2="520" y2="70" stroke="#35423c" stroke-width="1.8" stroke-linecap="round" marker-end="url(#x)"/>
+<rect x="524" y="56" width="62" height="54" rx="6" fill="#c6d2c3" stroke="#73827a" stroke-width="1.6"/><text x="555" y="90.2" font-size="20" fill="#1b2622" text-anchor="middle" font-weight="600">L</text>
+<line x1="522" y1="98" x2="486" y2="98" stroke="#cc4f1c" stroke-width="7" stroke-linecap="butt"/><path d="M476 98l13 -8v16z" fill="#cc4f1c"/>
+<line x1="398" y1="98" x2="326" y2="98" stroke="#cc4f1c" stroke-width="3.6" stroke-linecap="butt"/><path d="M316 98l13 -8v16z" fill="#cc4f1c"/>
+<line x1="238" y1="98" x2="166" y2="98" stroke="#cc4f1c" stroke-width="1.6" stroke-linecap="butt"/><path d="M156 98l13 -8v16z" fill="#cc4f1c"/>
+<text x="436" y="136" font-size="16" fill="#b3430f" text-anchor="middle" font-weight="600">δ₃ = 0,968</text>
+<text x="276" y="136" font-size="16" fill="#b3430f" text-anchor="middle" font-weight="600">δ₂ = 0,420</text>
+<text x="116" y="136" font-size="16" fill="#b3430f" text-anchor="middle" font-weight="600">δ₁ = 0,088</text>
+<line x1="20" y1="160" x2="580" y2="160" stroke="#b6b7a6" stroke-width="1"/>
+<text x="10" y="186" font-size="15" fill="#434e47" text-anchor="start">góp vào gradient của Wₕ</text>
+<text x="116" y="214" font-size="16" fill="#434e47" text-anchor="middle">δ₁h₀</text>
+<text x="116" y="240" font-size="19" fill="#1b2622" text-anchor="middle" font-weight="600">0</text>
+<text x="276" y="214" font-size="16" fill="#434e47" text-anchor="middle">δ₂h₁</text>
+<text x="276" y="240" font-size="19" fill="#1b2622" text-anchor="middle" font-weight="600">0,3198</text>
+<text x="436" y="214" font-size="16" fill="#434e47" text-anchor="middle">δ₃h₂</text>
+<text x="436" y="240" font-size="19" fill="#1b2622" text-anchor="middle" font-weight="600">0,3517</text>
+<text x="196" y="238" font-size="20" fill="#434e47" text-anchor="middle">+</text>
+<text x="356" y="238" font-size="20" fill="#434e47" text-anchor="middle">+</text>
+<text x="500" y="238" font-size="20" fill="#434e47" text-anchor="middle">=</text>
+<text x="552" y="240" font-size="19" fill="#1b2622" text-anchor="middle" font-weight="600">0,6715</text>
+</svg>

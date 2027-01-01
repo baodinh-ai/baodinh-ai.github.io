@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 314" width="600" height="314" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Gradient theo từng ký hiệu khi trọng số lặp nhỏ, vừa và lớn</title>
+<line x1="62" y1="258" x2="584" y2="258" stroke="#73827a" stroke-width="1" stroke-linecap="round"/>
+<text x="54" y="263" font-size="15" fill="#434e47" text-anchor="end">10⁻²⁵</text>
+<line x1="62" y1="220.8" x2="584" y2="220.8" stroke="#b6b7a6" stroke-width="1" stroke-linecap="round"/>
+<text x="54" y="225.8" font-size="15" fill="#434e47" text-anchor="end">10⁻²⁰</text>
+<line x1="62" y1="183.5" x2="584" y2="183.5" stroke="#b6b7a6" stroke-width="1" stroke-linecap="round"/>
+<text x="54" y="188.5" font-size="15" fill="#434e47" text-anchor="end">10⁻¹⁵</text>
+<line x1="62" y1="146.3" x2="584" y2="146.3" stroke="#b6b7a6" stroke-width="1" stroke-linecap="round"/>
+<text x="54" y="151.3" font-size="15" fill="#434e47" text-anchor="end">10⁻¹⁰</text>
+<line x1="62" y1="109.1" x2="584" y2="109.1" stroke="#b6b7a6" stroke-width="1" stroke-linecap="round"/>
+<text x="54" y="114.1" font-size="15" fill="#434e47" text-anchor="end">10⁻⁵</text>
+<line x1="62" y1="71.8" x2="584" y2="71.8" stroke="#b6b7a6" stroke-width="1" stroke-linecap="round"/>
+<text x="54" y="76.8" font-size="15" fill="#434e47" text-anchor="end">1</text>
+<text x="84" y="280" font-size="15" fill="#434e47" text-anchor="middle">1</text>
+<text x="241.2" y="280" font-size="15" fill="#434e47" text-anchor="middle">20</text>
+<text x="406.6" y="280" font-size="15" fill="#434e47" text-anchor="middle">40</text>
+<text x="572" y="280" font-size="15" fill="#434e47" text-anchor="middle">60</text>
+<text x="323" y="304" font-size="16" fill="#35423c" text-anchor="middle">ký hiệu thứ mấy trong chuỗi</text>
+<path d="M84 225L92.3 222.9L100.5 220.3L108.8 218.2L117.1 216.2L125.4 212.6L133.6 212L141.9 208.5L150.2 205.7L158.4 204.1L166.7 201.6L175 199L183.3 196.5L191.5 194.7L199.8 193.2L208.1 189.8L216.3 186.8L224.6 185.3L232.9 182.5L241.2 180.4L249.4 178L257.7 175.2L266 173.7L274.2 171.4L282.5 168.3L290.8 166L299.1 163.4L307.3 160.9L315.6 159.5L323.9 156L332.1 155.2L340.4 152.3L348.7 150.3L356.9 148.1L365.2 144.9L373.5 142.6L381.8 140.6L390 137.7L398.3 136.1L406.6 132.9L414.8 130.2L423.1 128.3L431.4 125.6L439.7 124.6L447.9 120.8L456.2 119.7L464.5 117.3L472.7 114.9L481 111.8L489.3 109.3L497.6 107.2L505.8 104.4L514.1 101.5L522.4 100.1L530.6 97.6L538.9 96.2L547.2 94.1L555.5 90.8L563.7 88.1L572 86.8" fill="none" stroke="#1f6ac4" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M84 107.3L92.3 106.9L100.5 106.4L108.8 106.4L117.1 106.3L125.4 105.4L133.6 106.1L141.9 105L150.2 104.8L158.4 104.5L166.7 103.8L175 103.5L183.3 103.5L191.5 103.2L199.8 103.3L208.1 102.1L216.3 101.6L224.6 101.6L232.9 100.6L241.2 100.8L249.4 100.7L257.7 99.9L266 100L274.2 99.7L282.5 99L290.8 98.6L299.1 97.8L307.3 97.7L315.6 98.1L323.9 96.8L332.1 97.3L340.4 96.7L348.7 96.7L356.9 95.9L365.2 95L373.5 95L381.8 95.3L390 94.5L398.3 94.6L406.6 93.4L414.8 93L423.1 92.3L431.4 92.3L439.7 92.5L447.9 91.1L456.2 92L464.5 91.4L472.7 91.3L481 90.2L489.3 89.7L497.6 89.6L505.8 88.7L514.1 88L522.4 88.8L530.6 87.8L538.9 88.7L547.2 88.3L555.5 87.1L563.7 86.4L572 87.1" fill="none" stroke="#cc4f1c" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M84 52.2L92.3 55L100.5 56L108.8 58L117.1 58.1L125.4 59.3L133.6 58.9L141.9 60L150.2 60.6L158.4 61L166.7 61.4L175 61.9L183.3 61L191.5 62.5L199.8 63L208.1 63.5L216.3 64.1L224.6 65L232.9 64.5L241.2 64.8L249.4 65.4L257.7 66.8L266 66.9L274.2 68.3L282.5 69.5L290.8 69.5L299.1 69.7L307.3 70.6L315.6 70.9L323.9 71.2L332.1 71.7L340.4 72.3L348.7 72.5L356.9 74.1L365.2 74.8L373.5 75L381.8 75.9L390 76.8L398.3 77.1L406.6 77.8L414.8 78L423.1 78.6L431.4 79.1L439.7 79.9L447.9 80.2L456.2 80.8L464.5 81.6L472.7 82L481 82.5L489.3 82.8L497.6 83.4L505.8 83.9L514.1 84.3L522.4 84.9L530.6 85.5L538.9 86L547.2 86.3L555.5 86.7L563.7 87.1L572 88.1" fill="none" stroke="#0b8a63" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="185" cy="16" r="6" fill="#1f6ac4"/>
+<text x="197" y="22" font-size="16" fill="#1b2622" text-anchor="start">Wₕ × 0,5</text>
+<circle cx="293.8" cy="16" r="6" fill="#cc4f1c"/>
+<text x="305.8" y="22" font-size="16" fill="#1b2622" text-anchor="start">Wₕ × 1</text>
+<circle cx="385.4" cy="16" r="6" fill="#0b8a63"/>
+<text x="397.4" y="22" font-size="16" fill="#1b2622" text-anchor="start">Wₕ × 2</text>
+</svg>

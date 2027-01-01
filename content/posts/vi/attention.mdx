@@ -42,7 +42,7 @@ visuals:
     caption: 'Hình 3. Điểm khớp giữa mọi câu hỏi và mọi khóa sau khi train. Đường chéo là mỗi tên khớp với chính nó.'
 ---
 
-Ở [bài word embedding](/vi/writing/word-embeddings/), chữ "đá" chỉ có một vector, lưng chừng giữa cục đá và quả bóng. [RNN](/vi/writing/recurrent-neural-networks/) thì bắt thông tin đi qua từng bước một rồi rơi rụng dần. **Attention** giải quyết cả hai bằng một ý đơn giản: cho mỗi chữ nhìn thẳng vào các chữ khác, và lấy về những gì liên quan.
+Ở [bài word embedding](/vi/writing/word-embeddings/), chữ "đá" chỉ có một vector, lưng chừng giữa cục đá và quả bóng. [RNN](/vi/writing/recurrent-neural-networks/) thì bắt thông tin đi qua từng bước một rồi rơi rụng dần. Ở [bài trước](/vi/writing/seq2seq-and-bahdanau-attention/), attention giúp decoder nhìn lại câu gốc, nhưng vẫn phải gắn trên hai RNN. Bài này bỏ luôn RNN. **Attention** giờ đứng một mình, và ý vẫn đơn giản: cho mỗi chữ nhìn thẳng vào các chữ khác, và lấy về những gì liên quan.
 
 ## Tính tay với hai chiều
 
