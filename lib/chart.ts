@@ -32,6 +32,8 @@ export type ChartInput = {
   caption?: string
   yMin?: number | string
   yMax?: number | string
+  /** true: trục ngang theo thang log, mốc là chính các giá trị x trong dữ liệu. */
+  xLog?: boolean
   data?: string
 }
 
@@ -49,6 +51,7 @@ export type ChartSpec = {
   caption?: string
   yMin?: number
   yMax?: number
+  xLog?: boolean
   /** Nhãn x gốc (chuỗi) — dùng cho bar và bảng dữ liệu. */
   xLabels: string[]
   /** Giá trị x dạng số — dùng cho line/scatter (null với bar). */
@@ -164,6 +167,11 @@ export function normalizeChart(input: ChartInput): ChartSpec {
     })
   }
 
+  const xLog = input.xLog === true
+  if (xLog && (!xValues || xValues.some((v) => v <= 0))) {
+    throw new ChartSpecError('"xLog" cần biểu đồ line hoặc scatter với mọi x lớn hơn 0.')
+  }
+
   if (columns.every((col) => col.every((v) => v === null))) {
     throw new ChartSpecError('"data" không có số liệu nào.')
   }
@@ -176,6 +184,7 @@ export function normalizeChart(input: ChartInput): ChartSpec {
     caption: toOptionalString(input.caption),
     yMin: toOptionalNumber(input.yMin, 'yMin'),
     yMax: toOptionalNumber(input.yMax, 'yMax'),
+    ...(xLog && { xLog }),
     xLabels,
     xValues,
     series: seriesNames.map((name, i) => ({

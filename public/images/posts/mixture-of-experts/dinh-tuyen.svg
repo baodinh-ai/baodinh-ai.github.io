@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 284" width="600" height="284" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Router chọn hai trong bốn MLP cho mỗi chữ</title>
+<g opacity="1"><rect x="16" y="134" width="62" height="38" rx="6" fill="#c6d1c4" stroke="#73827a"/><text x="47" y="159" font-size="16" fill="#1b2622" text-anchor="middle" font-weight="600">x</text></g>
+<g opacity="1"><line x1="80" y1="153" x2="106.2" y2="153" stroke="#73827a" stroke-width="1.8"/><path d="M118 153L106.2 158.5L106.2 147.5Z" fill="#73827a"/></g>
+<g opacity="1"><rect x="122" y="134" width="92" height="38" rx="6" fill="#c6d1c4" stroke="#73827a"/><text x="168" y="159" font-size="16" fill="#1b2622" text-anchor="middle" font-weight="600">router</text></g>
+<g opacity="1"><line x1="216" y1="153" x2="259.1" y2="76.8" stroke="#cc4f1c" stroke-width="4.449999999999999"/><path d="M268 61L266.4 81L251.7 72.7Z" fill="#cc4f1c"/></g>
+<text x="312" y="66" font-size="15" fill="#cc4f1c" text-anchor="end" font-weight="600">0,61</text>
+<g opacity="1"><rect x="322" y="42" width="108" height="38" rx="6" fill="#c6d1c4" stroke="#73827a"/><text x="376" y="67" font-size="16" fill="#1b2622" text-anchor="middle" font-weight="600">MLP 1</text></g>
+<g opacity="1"><line x1="432" y1="61" x2="483.3" y2="131.3" stroke="#cc4f1c" stroke-width="4.449999999999999"/><path d="M494 146L476.4 136.3L490.1 126.3Z" fill="#cc4f1c"/></g>
+<g opacity="0.5"><line x1="216" y1="153" x2="259" y2="128.2" stroke="#73827a" stroke-width="1.2"/><path d="M268 123L261.4 132.4L256.6 124Z" fill="#73827a"/></g>
+<text x="312" y="128" font-size="15" fill="#434e47" text-anchor="end">0,14</text>
+<g opacity="0.45"><rect x="322" y="104" width="108" height="38" rx="6" fill="#c6d1c4" stroke="#73827a" stroke-dasharray="5 4"/><text x="376" y="129" font-size="16" fill="#1b2622" text-anchor="middle" font-weight="600">MLP 2</text></g>
+<g opacity="1"><line x1="216" y1="153" x2="256.5" y2="177.9" stroke="#cc4f1c" stroke-width="2.5"/><path d="M268 185L253.2 183.3L259.8 172.6Z" fill="#cc4f1c"/></g>
+<text x="312" y="190" font-size="15" fill="#cc4f1c" text-anchor="end" font-weight="600">0,22</text>
+<g opacity="1"><rect x="322" y="166" width="108" height="38" rx="6" fill="#c6d1c4" stroke="#73827a"/><text x="376" y="191" font-size="16" fill="#1b2622" text-anchor="middle" font-weight="600">MLP 3</text></g>
+<g opacity="1"><line x1="432" y1="185" x2="481.5" y2="165" stroke="#cc4f1c" stroke-width="2.5"/><path d="M494 160L483.8 170.9L479.1 159.2Z" fill="#cc4f1c"/></g>
+<g opacity="0.5"><line x1="216" y1="153" x2="263" y2="237.9" stroke="#73827a" stroke-width="1.2"/><path d="M268 247L258.7 240.3L267.2 235.6Z" fill="#73827a"/></g>
+<text x="312" y="252" font-size="15" fill="#434e47" text-anchor="end">0,03</text>
+<g opacity="0.45"><rect x="322" y="228" width="108" height="38" rx="6" fill="#c6d1c4" stroke="#73827a" stroke-dasharray="5 4"/><text x="376" y="253" font-size="16" fill="#1b2622" text-anchor="middle" font-weight="600">MLP 4</text></g>
+<circle cx="512" cy="153" r="17" fill="none" stroke="#cc4f1c" stroke-width="2.4"/>
+<text x="512" y="159" font-size="20" fill="#1b2622" text-anchor="middle" font-weight="600">+</text>
+<g opacity="1"><line x1="531" y1="153" x2="554.2" y2="153" stroke="#73827a" stroke-width="1.8"/><path d="M566 153L554.2 158.5L554.2 147.5Z" fill="#73827a"/></g>
+<text x="580" y="159" font-size="17" fill="#1b2622" text-anchor="middle" font-weight="600">y</text>
+<text x="168" y="196" font-size="14" fill="#35423c" text-anchor="middle">chia xác suất</text>
+</svg>

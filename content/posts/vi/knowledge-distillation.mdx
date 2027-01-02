@@ -1,0 +1,305 @@
+---
+title: 'Knowledge Distillation'
+description: 'Student nhỏ hơn teacher 59 lần. Với 500 ảnh, học từ teacher nó đúng 81,3%, học từ nhãn thật 76,4%. Giấu hẳn áo thun đi thì nó vẫn nhận ra 43% số áo thun.'
+englishTitle: 'Knowledge Distillation'
+englishDescription: 'The student is 59 times smaller than its teacher. With 500 images it reaches 81.3% from the teacher and 76.4% from true labels. It even recognizes 43% of T-shirts without having seen one.'
+slug: knowledge-distillation
+lang: vi
+type: guide
+date: 2027-01-01
+tags:
+  - deep-learning
+  - computer-vision
+draft: false
+series: ml-den-agent
+chapter: 6
+order: 55
+related:
+  - transfer-learning
+  - convolutional-neural-networks
+  - entropy-cross-entropy-and-kl-divergence
+  - choosing-the-next-token
+visuals:
+  - kind: image
+    id: nhan-mem
+    src: /images/posts/knowledge-distillation/nhan-mem.svg
+    srcDark: /images/posts/knowledge-distillation/nhan-mem-dark.svg
+    alt: 'Ảnh một chiếc áo sơ mi dài tay, cạnh ba cột thanh ngang cho mười loại. Nhãn thật dồn hết vào áo sơ mi. Teacher ở T = 1 cho áo sơ mi 0,56 và áo khoác 0,41. Ở T = 4 thì áo sơ mi 0,28; áo khoác 0,26; áo len 0,11; áo thun 0,09; túi 0,08; váy và bốt 0,06.'
+    caption: 'Hình 1. Cùng một chiếc áo: nhãn thật nói gì, và teacher nói gì ở hai mức temperature.'
+---
+
+Mạng to thường đoán đúng hơn, nhưng khi đem đi chạy thật thì mạng nhỏ rẻ và nhanh hơn nhiều. **Knowledge distillation** là cách dạy một mạng nhỏ bằng một mạng to đã học xong. Mạng to gọi là **teacher**, mạng nhỏ gọi là **student**. Student không chỉ học đáp án, nó học cả việc teacher phân vân giữa những đáp án nào.
+
+## Teacher và student
+
+Mình dùng lại [Fashion-MNIST](/vi/writing/pytorch-training-loop/) và kiểu CNN ở [đầu chương](/vi/writing/convolutional-neural-networks/), lần này có BatchNorm và lấy trung bình cả tấm ở cuối. Hai mạng chỉ khác nhau ở số kênh. Code trong bài chạy trên GPU miễn phí của Google Colab.
+
+```python title="chung_cat.py"
+import torch
+from torch import nn
+from torch.nn import functional as F
+from torchvision.datasets import FashionMNIST
+
+may = "cuda" if torch.cuda.is_available() else "cpu"
+
+def nap(train):
+    d = FashionMNIST("data", train=train, download=True)
+    A = d.data[:, None].float().to(may) / 255
+    return (A - 0.286) / 0.353, d.targets.to(may), d.classes
+
+X, y, loai = nap(True)
+X_thi, y_thi, _ = nap(False)
+
+def cnn(*kenh):
+    lop, vao = [], 1
+    for ra in kenh:
+        lop += [nn.Conv2d(vao, ra, 3, padding=1, bias=False),
+                nn.BatchNorm2d(ra), nn.ReLU(),
+                nn.MaxPool2d(2)]
+        vao = ra
+    return nn.Sequential(*lop, nn.AdaptiveAvgPool2d(1),
+                         nn.Flatten(), nn.Linear(vao, 10))
+
+def huan_luyen(m, A, tinh_loss, buoc, bien=lambda a: a):
+    m.to(may).train()
+    toi_uu = torch.optim.AdamW(
+        m.parameters(), lr=3e-3, weight_decay=0.05)
+    lich = torch.optim.lr_scheduler.OneCycleLR(
+        toi_uu, 3e-3, total_steps=buoc)
+    dem = 0
+    while dem < buoc:
+        for i in torch.randperm(len(A)).to(may).split(256):
+            loss = tinh_loss(m(bien(A[i])), i)
+            toi_uu.zero_grad()
+            loss.backward()
+            toi_uu.step()
+            lich.step()
+            dem += 1
+            if dem == buoc:
+                break
+    return m.eval()
+
+@torch.no_grad()
+def diem(m, A):
+    return torch.cat([m(a) for a in A.split(1000)])
+
+def dung(m, A=X_thi, nhan=y_thi):
+    return (100 * (diem(m, A).argmax(1) == nhan)
+            .float().mean().item())
+```
+
+`tinh_loss` nhận điểm của mạng và số thứ tự của các ảnh trong lô. Nhờ vậy cùng một vòng lặp dùng được cho cả ba cách dạy ở dưới. Teacher học từ nhãn thật, 60.000 ảnh, mỗi lô được dịch và lật ngẫu nhiên.
+
+```python
+def dich_lat(a):
+    i, j = torch.randint(5, (2,)).tolist()
+    a = F.pad(a, (2, 2, 2, 2))[..., i:i + 28, j:j + 28]
+    return a.flip(3) if torch.rand(()) < 0.5 else a
+
+torch.manual_seed(0)
+teacher = huan_luyen(
+    cnn(64, 128, 256), X,
+    lambda z, i: F.cross_entropy(z, y[i]), 5000, dich_lat)
+student = cnn(8, 16, 32)
+for ten, m in [("teacher", teacher), ("student", student)]:
+    n = sum(p.numel() for p in m.parameters())
+    print(f"{ten}: {n:,} tham số")
+print(f"teacher đúng {dung(teacher):.1f}%")
+```
+
+```text
+teacher: 372,682 tham số
+student: 6,274 tham số
+teacher đúng 92.7%
+```
+
+Teacher to gấp 59 lần student.
+
+## Nhãn mềm
+
+Nhãn của một chiếc áo sơ mi chỉ nói: đây là áo sơ mi. Teacher nói được nhiều hơn. Đây là chiếc áo sơ mi đầu tiên trong tập train mà nó đoán đúng nhưng tin chưa tới 70%:
+
+```python
+Z = diem(teacher, X)                # điểm của teacher
+P = Z.softmax(1)
+i = ((y == 6) & (P.argmax(1) == 6)
+     & (P[:, 6] < 0.7)).nonzero()[0, 0]
+for T in [1, 4]:
+    p = (Z[i] / T).softmax(0)
+    print(f"T = {T}:", ", ".join(
+        f"{loai[j]} {p[j]:.3f}"
+        for j in p.argsort(descending=True)[:3]))
+```
+
+```text
+T = 1: Shirt 0.564, Coat 0.411, Pullover 0.013
+T = 4: Shirt 0.278, Coat 0.256, Pullover 0.108
+```
+
+<Visual id="nhan-mem" />
+
+Nhìn ảnh thì cũng dễ hiểu vì sao teacher phân vân với áo khoác. Những con số nhỏ này gọi là **soft target**, còn nhãn thật là hard target. Một tấm ảnh có nhãn cứng chỉ dạy một điều. Có nhãn mềm thì cùng tấm ảnh đó còn cho biết nó giống loại nào và khác xa loại nào.
+
+## Temperature
+
+Dòng `T = 4` ở trên dùng **temperature**, đúng cái nhiệt độ lúc [chọn token tiếp theo](/vi/writing/choosing-the-next-token/): chia điểm cho $T$ rồi mới softmax.
+
+$$
+p_i=\frac{e^{v_i/T}}{\sum_j e^{v_j/T}} .
+$$
+
+Lấy ba điểm 6, 3 và 1. Với $T=1$ thì $e^6=403{,}4$, $e^3=20{,}1$, $e^1=2{,}7$, chia cho tổng được 0,947; 0,047; 0,006. Với $T=4$ thì ba số mũ là 1,5; 0,75; 0,25, và kết quả là 0,569; 0,269; 0,163. Thứ tự không đổi, nhưng các loại đứng sau hiện ra rõ hơn.
+
+Teacher tốt thường rất tự tin, xác suất dồn gần hết vào một loại, nên ở $T=1$ nhãn mềm có khi chẳng khác nhãn cứng là bao. Nâng $T$ lên là để nghe được phần còn lại. Lúc dạy thì teacher và student dùng chung một $T$, lúc đem đi đoán thì student quay về $T=1$.
+
+## Hệ số $T^2$
+
+Student cần kéo phân phối $q$ của nó lại gần phân phối $p$ của teacher, nên loss là [KL divergence](/vi/writing/entropy-cross-entropy-and-kl-divergence/). Nhưng nâng $T$ thì gradient nhỏ đi rất nhanh. Gọi $z$ là điểm của student, $v$ là điểm của teacher. Với cross-entropy và softmax, đạo hàm theo điểm là xác suất đoán trừ xác suất đích. Ở đây điểm bị chia cho $T$ nên có thêm $1/T$:
+
+$$
+\frac{\partial\,\text{KL}}{\partial z_i}=\frac1T\,(q_i-p_i) .
+$$
+
+Khi $T$ lớn thì $z_i/T$ nhỏ, và $e^x\approx1+x$. Cộng cùng một số vào mọi điểm thì softmax không đổi, nên cứ coi như $z$ và $v$ có trung bình bằng 0. Với $N$ loại:
+
+$$
+\begin{aligned}
+q_i&\approx\frac{1+z_i/T}{N},\qquad p_i\approx\frac{1+v_i/T}{N}\\
+\frac{\partial\,\text{KL}}{\partial z_i}&\approx\frac{z_i-v_i}{N\,T^2} .
+\end{aligned}
+$$
+
+Gradient co lại $T^2$ lần. Nhân loss với $T^2$ thì nó trở về cỡ cũ, và đổi $T$ không kéo theo chuyện phải chỉnh lại learning rate hay tỉ lệ với loss của nhãn thật. Dòng cuối còn nói thêm một điều: khi $T$ rất lớn, student chỉ đơn giản là kéo điểm của nó về điểm của teacher.
+
+```python
+def bat_chuoc(z, v, T):            # T² · KL(teacher || student)
+    return T * T * F.kl_div(
+        F.log_softmax(z / T, 1), F.log_softmax(v / T, 1),
+        log_target=True, reduction="batchmean")
+
+torch.manual_seed(0)
+v = 3 * torch.randn(1000, 10)
+z = (3 * torch.randn(1000, 10)).requires_grad_()
+for T in [1, 2, 4, 8, 16]:
+    g, = torch.autograd.grad(bat_chuoc(z, v, T), z)
+    print(f"T = {T:2d}: gradient {g.norm() / T ** 2:.5f}, "
+          f"nhân T² {g.norm():.3f}")
+```
+
+```text
+T =  1: gradient 0.03007, nhân T² 0.030
+T =  2: gradient 0.01001, nhân T² 0.040
+T =  4: gradient 0.00262, nhân T² 0.042
+T =  8: gradient 0.00064, nhân T² 0.041
+T = 16: gradient 0.00016, nhân T² 0.040
+```
+
+Không có $T^2$ thì từ $T=1$ lên $T=16$ gradient nhỏ đi khoảng 190 lần. Có $T^2$ thì nó gần như đứng yên từ $T=2$ trở đi. `reduction="batchmean"` cũng đáng để ý: mặc định của `kl_div` chia thêm cho số loại, làm loss nhỏ đi mười lần.
+
+## Ba cách dạy
+
+Loss đầy đủ trộn hai phần, $\alpha$ là phần của nhãn thật:
+
+$$
+L=\alpha\,\text{CE}(y,z)+(1-\alpha)\,T^2\,\text{KL}(p\,\|\,q) .
+$$
+
+Mình dạy student bằng nhãn thật, bằng teacher với $T=1$ và $T=4$, rồi bằng cả hai với $\alpha=0{,}5$. Mỗi ô là trung bình của ba seed. Student được xem 500, 2.000, 10.000 hoặc cả 60.000 ảnh.
+
+```python
+def nhan(z, i):
+    return F.cross_entropy(z, y[i])
+
+cach = {
+    "nhãn thật": nhan,
+    "teacher, T = 1": lambda z, i: bat_chuoc(z, Z[i], 1),
+    "teacher, T = 4": lambda z, i: bat_chuoc(z, Z[i], 4),
+    "cả hai, T = 4": lambda z, i:
+        (nhan(z, i) + bat_chuoc(z, Z[i], 4)) / 2}
+
+def day(loss, n, seed):
+    torch.manual_seed(seed)
+    return huan_luyen(cnn(8, 16, 32), X[:n], loss, 2000)
+
+print(" " * 15 + "500   2000  10000 60000 ảnh")
+for ten, loss in cach.items():
+    tb = [sum(dung(day(loss, n, s)) for s in range(3)) / 3
+          for n in [500, 2000, 10000, 60000]]
+    print(f"{ten:14s}", "  ".join(f"{t:.1f}" for t in tb))
+```
+
+```text
+               500   2000  10000 60000 ảnh
+nhãn thật      76.4  82.1  87.3  88.8
+teacher, T = 1 79.5  84.0  87.9  89.0
+teacher, T = 4 81.3  85.2  86.7  87.5
+cả hai, T = 4  81.1  85.2  87.4  88.3
+```
+
+```chart
+type: line
+title: Càng ít ảnh, teacher càng có ích
+x: Số ảnh student được xem
+y: Đúng (%)
+xLog: true
+yMin: 70
+yMax: 95
+data: |
+  ảnh; nhãn thật; teacher, T = 4
+  500; 76.4; 81.3
+  2000; 82.1; 85.2
+  10000; 87.3; 86.7
+  60000; 88.8; 87.5
+caption: 'Hình 2. Hai đường cắt nhau đâu đó giữa 2.000 và 10.000 ảnh.'
+```
+
+Với 500 ảnh, học từ teacher ở $T=4$ hơn học từ nhãn thật gần 5 điểm. Cũng phải thôi: teacher đã xem 60.000 ảnh, và mỗi ảnh nó đưa ra mười con số thay vì một cái tên. Trộn thêm nhãn thật vào thì gần như không đổi gì.
+
+Ảnh càng nhiều thì phần lợi càng nhỏ. Với đủ 60.000 ảnh, $T=1$ chỉ ngang nhãn thật, còn $T=4$ kém hơn 1,3 điểm. Mình đoán lúc này mạng nhỏ đã hết chỗ chứa: nó chỉ đúng 90% ngay cả trên chính những ảnh nó học. Bắt nó chép cả những khác biệt li ti giữa các loại sai ở $T=4$ thì nó phải bớt sức cho việc chính. Bài báo gốc cũng thấy mạng quá nhỏ thì hợp với $T$ vừa phải hơn.
+
+Bảng này còn một điều đáng để ý. Hai hàng teacher không đụng tới nhãn thật nào. Nếu bạn có ít ảnh đã gán nhãn nhưng rất nhiều ảnh chưa gán, và có sẵn một teacher tốt, thì cho teacher chấm đống ảnh kia rồi dạy student là một cách dùng được.
+
+## Giấu hẳn một loại
+
+Muốn thấy nhãn mềm chứa gì thì thử thế này: bỏ hết một loại, chẳng hạn áo thun, khỏi dữ liệu của student. Nó không được xem chiếc áo thun nào, chỉ xem chín loại còn lại kèm xác suất teacher gán cho chúng. Nếu dạy bằng nhãn thật thì nó không thể đoán ra loại này, vì chẳng có gì báo cho nó biết loại này tồn tại.
+
+```python
+def giau(c, T, seed):
+    con = (y != c).nonzero()[:, 0]  # ảnh không thuộc loại c
+    torch.manual_seed(seed)
+    m = huan_luyen(
+        cnn(8, 16, 32), X[con],
+        lambda z, i: bat_chuoc(z, Z[con[i]], T), 2000)
+    k = y_thi == c
+    return dung(m, X_thi[k], y_thi[k])
+
+for c in [0, 5, 1]:
+    print(f"{loai[c]:11s}:", ", ".join(
+        f"T = {T}: "
+        f"{sum(giau(c, T, s) for s in range(3)) / 3:.1f}%"
+        for T in [1, 4, 8]))
+```
+
+```text
+T-shirt/top: T = 1: 43.4%, T = 4: 34.8%, T = 8: 28.7%
+Sandal     : T = 1: 3.6%, T = 4: 17.6%, T = 8: 27.6%
+Trouser    : T = 1: 0.0%, T = 4: 0.0%, T = 8: 0.0%
+```
+
+Chưa từng thấy một chiếc áo thun nào, student vẫn nhận đúng 43,4% số áo thun. Teacher hay phân vân giữa áo thun và áo sơ mi, nên nhiều ảnh áo sơ mi có kèm một phần xác suất cho áo thun. Từ đó student ghép ra được áo thun trông thế nào.
+
+Với dép sandal thì phải nâng $T$ lên mới nghe thấy. Nhìn một chiếc giày, teacher gần như chắc chắn đó là giày, phần dành cho dép nhỏ tới mức ở $T=1$ student hầu như bỏ qua. Lên $T=8$ thì nó nhận ra 27,6%.
+
+Quần dài thì $T$ nào cũng 0%. Chín loại kia chẳng mấy khi trông giống quần dài, nên teacher gần như không có gì để hé lộ. Nhãn mềm chỉ dạy được những thứ có bóng dáng trong dữ liệu.
+
+## Giới hạn
+
+Student học theo teacher cả những chỗ teacher sai. Và phải có teacher trước đã: ở đây nó tốn công train hơn student nhiều, chưa kể phải chạy nó qua mọi ảnh để lấy điểm. Nếu nhãn thật đã dư dả mà student lại rất nhỏ thì cứ dạy bằng nhãn thật, như bảng ở trên cho thấy.
+
+Từ chương V tới đây, mình đi từ hai nơ-ron gập mặt phẳng tới những mạng nhìn được ảnh vệ tinh và dạy lại cho nhau. Ảnh vốn đã là số. Chữ thì không, nên chương sau bắt đầu từ chuyện [cắt câu thành từng mảnh](/vi/writing/tokenization-and-bpe/).
+
+## Đọc thêm
+
+- [Distilling the Knowledge in a Neural Network](https://arxiv.org/abs/1503.02531) của Hinton, Vinyals và Dean (2015), bài gốc về temperature. Họ cũng giấu một loại, là chữ số 3.
+- [DistilBERT](https://arxiv.org/abs/1910.01108) của nhóm Hugging Face (2019), áp dụng cách này cho [BERT](/vi/writing/bert-and-contextual-embeddings/).
+- [Does Knowledge Distillation Really Work?](https://arxiv.org/abs/2106.05945) của Stanton và các đồng tác giả (2021), xem student bắt chước teacher giống tới đâu.

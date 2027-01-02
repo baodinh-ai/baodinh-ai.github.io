@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 272" width="600" height="272" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Nhãn thật và nhãn mềm của cùng một chiếc áo sơ mi</title>
+<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAMAAABF0y+mAAAAwFBMVEXa2MrZ18nU08W/v7KtrqOkppucnpSXmY+TlouRlIqNkIaIjIKFiYCFiH+Chn2AhHt+gnl9gXh8gHd6f3Z5fnV2e3J1enF0eXBzeHBxdm5wdm1wdWxvdGxtc2ptcmprcWlpb2dnbWVla2NkamNjaWFiaGFhZ19fZl5eZV1cY1tbYltaYVpYX1dWXVZTWlNSWVJRWFFPVk9OVU9NVU5MVE1MU01JUUtIUEpGTkhDTEZBSkQ9RkA4QTw0PTgvODMmMCvYK+wnAAAB5klEQVR42mXS69JrMBgF4B5sFHUqilJEHVpxLtUI7v+uvq+zN21nrx+ZSZ55f2Qlq9Ur6/VrJSiGZA7035PVnPX6pZs+eaRDXRL/9l8pYBXnht4H26/J35Bq1uVjEahD0ddX6muK6dqrpbRWE7mCYLSV9WHrCGqsvL8ZDLZYXor37p83EsPDUEW+ChQJ7F2mV3vpjXyXFY7IUiNZTgkgbSIN3+g5Td+d6LopYDmwgCgN943ZqfG9CJUAcCId66nueB9XdErC5KfSjOuYYp7T0R0W2zT1KLEDmSRHLWUj3zaaerNoDQqvp+A4cs3QBGKqWc83VkI71kkIEa+FvN/hgrsvuHmKdWIYfFzsgXlivYsuou2MWySX/kHeOZczOvJkpKkqIpbWcdk6J10J7oPpSVKgmndELu21UQMsy2kHtx1scLuofLOU+9sIxrjLEaa9u131fa7EC1Kx0EFfkG9pIiSsek4qBe6W1wzCHLgHDvhqZTB8qFNWyswYdyiyj6JUQE1PbA56JBqNGaUMZ75tS2Urm0hlc/cKzuyM+11wb7rnY+rxhBOEs+yqcDPa+5vVeAoPBTidOfnmXK4HZUbDgdu2gJcyCOhAFOOWPDvM5/8jhmnA0ziNeJzC1X/ZEBTNiCSxVL76AdUvQyqXkUQpAAAAAElFTkSuQmCC" x="4" y="66" width="150" height="150" style="image-rendering:pixelated"/>
+<text x="250" y="56" font-size="15" fill="#35423c" text-anchor="end">áo thun</text>
+<text x="250" y="79" font-size="15" fill="#35423c" text-anchor="end">quần dài</text>
+<text x="250" y="102" font-size="15" fill="#35423c" text-anchor="end">áo len</text>
+<text x="250" y="125" font-size="15" fill="#35423c" text-anchor="end">váy</text>
+<text x="250" y="148" font-size="15" fill="#35423c" text-anchor="end">áo khoác</text>
+<text x="250" y="171" font-size="15" fill="#35423c" text-anchor="end">dép</text>
+<text x="250" y="194" font-size="15" fill="#1b2622" text-anchor="end" font-weight="600">áo sơ mi</text>
+<text x="250" y="217" font-size="15" fill="#35423c" text-anchor="end">giày</text>
+<text x="250" y="240" font-size="15" fill="#35423c" text-anchor="end">túi</text>
+<text x="250" y="263" font-size="15" fill="#35423c" text-anchor="end">bốt</text>
+<text x="262" y="22" font-size="16" fill="#1b2622" text-anchor="start" font-weight="600">nhãn thật</text>
+<line x1="262" y1="34" x2="262" y2="264" stroke="#73827a" stroke-width="1" stroke-linecap="round"/>
+<rect x="262" y="180" width="70" height="16" rx="2" fill="#cc4f1c"/>
+<text x="338" y="193" font-size="13" fill="#434e47" text-anchor="start">1</text>
+<text x="378" y="22" font-size="16" fill="#1b2622" text-anchor="start" font-weight="600">T = 1</text>
+<line x1="378" y1="34" x2="378" y2="264" stroke="#73827a" stroke-width="1" stroke-linecap="round"/>
+<rect x="378" y="42" width="1.5" height="16" rx="2" fill="#1f6ac4"/>
+<rect x="378" y="88" width="1.5" height="16" rx="2" fill="#1f6ac4"/>
+<rect x="378" y="134" width="28.8" height="16" rx="2" fill="#1f6ac4"/>
+<text x="412.8" y="147" font-size="13" fill="#434e47" text-anchor="start">0,41</text>
+<rect x="378" y="180" width="39.5" height="16" rx="2" fill="#cc4f1c"/>
+<text x="423.5" y="193" font-size="13" fill="#434e47" text-anchor="start">0,56</text>
+<text x="494" y="22" font-size="16" fill="#1b2622" text-anchor="start" font-weight="600">T = 4</text>
+<line x1="494" y1="34" x2="494" y2="264" stroke="#73827a" stroke-width="1" stroke-linecap="round"/>
+<rect x="494" y="42" width="6.2" height="16" rx="2" fill="#1f6ac4"/>
+<text x="506.2" y="55" font-size="13" fill="#434e47" text-anchor="start">0,09</text>
+<rect x="494" y="65" width="1.7" height="16" rx="2" fill="#1f6ac4"/>
+<rect x="494" y="88" width="7.6" height="16" rx="2" fill="#1f6ac4"/>
+<text x="507.6" y="101" font-size="13" fill="#434e47" text-anchor="start">0,11</text>
+<rect x="494" y="111" width="4.1" height="16" rx="2" fill="#1f6ac4"/>
+<text x="504.1" y="124" font-size="13" fill="#434e47" text-anchor="start">0,06</text>
+<rect x="494" y="134" width="17.9" height="16" rx="2" fill="#1f6ac4"/>
+<text x="517.9" y="147" font-size="13" fill="#434e47" text-anchor="start">0,26</text>
+<rect x="494" y="157" width="1.8" height="16" rx="2" fill="#1f6ac4"/>
+<rect x="494" y="180" width="19.4" height="16" rx="2" fill="#cc4f1c"/>
+<text x="519.4" y="193" font-size="13" fill="#434e47" text-anchor="start">0,28</text>
+<rect x="494" y="203" width="1.7" height="16" rx="2" fill="#1f6ac4"/>
+<rect x="494" y="226" width="5.6" height="16" rx="2" fill="#1f6ac4"/>
+<text x="505.6" y="239" font-size="13" fill="#434e47" text-anchor="start">0,08</text>
+<rect x="494" y="249" width="4.1" height="16" rx="2" fill="#1f6ac4"/>
+<text x="504.1" y="262" font-size="13" fill="#434e47" text-anchor="start">0,06</text>
+</svg>

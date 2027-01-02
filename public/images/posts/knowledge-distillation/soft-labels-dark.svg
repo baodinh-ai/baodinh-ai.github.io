@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 272" width="600" height="272" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>The true label and the soft labels of the same shirt</title>
+<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAMAAABF0y+mAAAAwFBMVEXc4trU29PP1s7M08vJ0MnHzsbCysK+xb67wru4wLm1vbazu7SyurOwuLGwt7Gvt7Cutq+stK6qsqunr6ilraekrKWiqqSgqKGepqCcpJ6ao5yZopuYoJqXoJmVnpeTnJWQmZKOl5GNlpCMlY+LlI6Kk42IkouHkIqGj4mEjoiCi4WAioR/iIJ9h4F8hoB6hH54gXx2gHp0fnlyfHZueHJqdW9mcGthbGZbZmBTXllKVlE/S0YmMy8cKSUbKCQaJyO0Ad/uAAAB6UlEQVR42lXS27ZrMBQGYIeizg0aQZE2qKqiKKqH9f5vtVe7Bu2eFxkj/5fMi2RSP696Pl7r2F+Gy7F7J++AetvzpXceSiar6uPv/vGc8a+ApSGQJLx7e53/xiE1RMAAN10AXrX/Wk/YipJNMokoKCzLWNbIFz6Rlbb5GSYXjjTlya7D6wdHVkoORaW5We7XYcun/OmDlWQAXDQ9M6wo6A/b0XQ+GGCFF0mnysBasU0w6kn4QYMomwAJK9+viw4lZoKDDwKsj1FJrSKkor5d0vuQnfEhq0zesMMa7lOzQZtdIquP+abqg4DvLYauFVZ2CzMly/uMWinRKnQsoUqdyhM5UCsz3peFCuO4QqAOItIEXlIItwlvQq57x7zDHhb21YDSNBXGCQdOlzBJMldhoiA/uYdIEYYJR8mRfUKwzIYSu/OhdyiV64x6zHGcCASuC5SdxvMgs2fs7VK0NmUOTViumwOGWmZdJmxdBwThsfa9gxa3lZP0xJwRiQLa7osTsNIEbmsr6AU6nvBkcMZmuz2tpDwSDg0IbR83E54vriKLS4nmeXqxFjjDsLN6wt0ZEiXIKqu0aFznEHv2MZswxtbt95893XU7tyiQPGDcfs/tyFLsgmIoesFQzs9/o/l+/rHvLkV/vc3JP8fcfhizbucrAAAAAElFTkSuQmCC" x="4" y="66" width="150" height="150" style="image-rendering:pixelated"/>
+<text x="250" y="56" font-size="15" fill="#c1ccc3" text-anchor="end">T-shirt</text>
+<text x="250" y="79" font-size="15" fill="#c1ccc3" text-anchor="end">trouser</text>
+<text x="250" y="102" font-size="15" fill="#c1ccc3" text-anchor="end">pullover</text>
+<text x="250" y="125" font-size="15" fill="#c1ccc3" text-anchor="end">dress</text>
+<text x="250" y="148" font-size="15" fill="#c1ccc3" text-anchor="end">coat</text>
+<text x="250" y="171" font-size="15" fill="#c1ccc3" text-anchor="end">sandal</text>
+<text x="250" y="194" font-size="15" fill="#e6ece4" text-anchor="end" font-weight="600">shirt</text>
+<text x="250" y="217" font-size="15" fill="#c1ccc3" text-anchor="end">sneaker</text>
+<text x="250" y="240" font-size="15" fill="#c1ccc3" text-anchor="end">bag</text>
+<text x="250" y="263" font-size="15" fill="#c1ccc3" text-anchor="end">boot</text>
+<text x="262" y="22" font-size="16" fill="#e6ece4" text-anchor="start" font-weight="600">true label</text>
+<line x1="262" y1="34" x2="262" y2="264" stroke="#82967b" stroke-width="1" stroke-linecap="round"/>
+<rect x="262" y="180" width="70" height="16" rx="2" fill="#d95926"/>
+<text x="338" y="193" font-size="13" fill="#9fada4" text-anchor="start">1</text>
+<text x="378" y="22" font-size="16" fill="#e6ece4" text-anchor="start" font-weight="600">T = 1</text>
+<line x1="378" y1="34" x2="378" y2="264" stroke="#82967b" stroke-width="1" stroke-linecap="round"/>
+<rect x="378" y="42" width="1.5" height="16" rx="2" fill="#3987e5"/>
+<rect x="378" y="88" width="1.5" height="16" rx="2" fill="#3987e5"/>
+<rect x="378" y="134" width="28.8" height="16" rx="2" fill="#3987e5"/>
+<text x="412.8" y="147" font-size="13" fill="#9fada4" text-anchor="start">0.41</text>
+<rect x="378" y="180" width="39.5" height="16" rx="2" fill="#d95926"/>
+<text x="423.5" y="193" font-size="13" fill="#9fada4" text-anchor="start">0.56</text>
+<text x="494" y="22" font-size="16" fill="#e6ece4" text-anchor="start" font-weight="600">T = 4</text>
+<line x1="494" y1="34" x2="494" y2="264" stroke="#82967b" stroke-width="1" stroke-linecap="round"/>
+<rect x="494" y="42" width="6.2" height="16" rx="2" fill="#3987e5"/>
+<text x="506.2" y="55" font-size="13" fill="#9fada4" text-anchor="start">0.09</text>
+<rect x="494" y="65" width="1.7" height="16" rx="2" fill="#3987e5"/>
+<rect x="494" y="88" width="7.6" height="16" rx="2" fill="#3987e5"/>
+<text x="507.6" y="101" font-size="13" fill="#9fada4" text-anchor="start">0.11</text>
+<rect x="494" y="111" width="4.1" height="16" rx="2" fill="#3987e5"/>
+<text x="504.1" y="124" font-size="13" fill="#9fada4" text-anchor="start">0.06</text>
+<rect x="494" y="134" width="17.9" height="16" rx="2" fill="#3987e5"/>
+<text x="517.9" y="147" font-size="13" fill="#9fada4" text-anchor="start">0.26</text>
+<rect x="494" y="157" width="1.8" height="16" rx="2" fill="#3987e5"/>
+<rect x="494" y="180" width="19.4" height="16" rx="2" fill="#d95926"/>
+<text x="519.4" y="193" font-size="13" fill="#9fada4" text-anchor="start">0.28</text>
+<rect x="494" y="203" width="1.7" height="16" rx="2" fill="#3987e5"/>
+<rect x="494" y="226" width="5.6" height="16" rx="2" fill="#3987e5"/>
+<text x="505.6" y="239" font-size="13" fill="#9fada4" text-anchor="start">0.08</text>
+<rect x="494" y="249" width="4.1" height="16" rx="2" fill="#3987e5"/>
+<text x="504.1" y="262" font-size="13" fill="#9fada4" text-anchor="start">0.06</text>
+</svg>

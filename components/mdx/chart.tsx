@@ -152,9 +152,14 @@ export function Chart({ source, spec: input, lang = 'vi' }: Props) {
   } else {
     const xs = spec.xValues
     const [xLo, xHi] = extent(xs)
-    const ticks = niceTicks(xLo, xHi, 5)
+    const ticks = spec.xLog ? [...new Set(xs)].sort((a, b) => a - b) : niceTicks(xLo, xHi, 5)
+    const pos = (v: number) => (spec.xLog ? Math.log(v) : v)
     const xDomain: [number, number] = [ticks[0], ticks[ticks.length - 1]]
-    const scaleX = (v: number) => plot.x0 + ((v - xDomain[0]) / (xDomain[1] - xDomain[0] || 1)) * (plot.x1 - plot.x0)
+    // Thang log có mốc ở đúng hai đầu: lùi vào nửa nhãn để nhãn không bị cắt hay chạm trục dọc.
+    const inset = spec.xLog ? textWidth(fmt(xHi)) / 2 : 0
+    const [x0, x1] = [plot.x0 + inset, plot.x1 - inset]
+    const scaleX = (v: number) =>
+      x0 + ((pos(v) - pos(xDomain[0])) / (pos(xDomain[1]) - pos(xDomain[0]) || 1)) * (x1 - x0)
     sx = (i) => scaleX(xs[i])
     const labelsFit = ticks.every((t, i) => i === 0 || scaleX(t) - scaleX(ticks[i - 1]) > textWidth(fmt(t)) + 6)
     const shown = labelsFit ? ticks : ticks.filter((_, i) => i % 2 === 0)

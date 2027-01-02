@@ -105,7 +105,8 @@ Both parts are wrapped the same way: normalize with [LayerNorm](/en/writing/laye
 $$
 \begin{aligned}
 X'&=X+\text{MultiHead}(\text{LN}(X)),\\
-X''&=X'+\text{MLP}(\text{LN}(X')),\qquad \text{MLP}(x)=\text{GELU}(xW_1+b_1)\,W_2+b_2 .
+X''&=X'+\text{MLP}(\text{LN}(X')),\\
+\text{MLP}(x)&=\text{GELU}(xW_1+b_1)\,W_2+b_2 .
 \end{aligned}
 $$
 
@@ -168,7 +169,7 @@ The mask keeps every row from seeing its own answer in advance. That way one pas
 
 The parameter counts can be checked by hand. Attention has four $d\times d$ matrices with offsets, $4(d^2+d)=16{,}640$. The MLP goes from $d$ up to $4d$ and back, $8d^2+5d=33{,}088$. Each LayerNorm has a $\gamma$ and a $\beta$, and two of them make $4d=256$. That's 49,984 for a block and 149,952 for three. Add the character table, $127\times64=8{,}128$, the position table, $64\times64=4{,}096$, the last LayerNorm, 128, and the output layer, $64\times127+127=8{,}255$, and the total is exactly 170,559.
 
-The MLP has twice as many parameters as attention. That's also true of large models, where most of the weights are in the MLPs.
+The MLP has twice as many parameters as attention. That's also true of large models, where most of the weights are in the MLPs. [Mixture of experts](/en/writing/mixture-of-experts/), at the end of this chapter, goes after exactly that part.
 
 ## Why add positions?
 

@@ -1,0 +1,346 @@
+---
+title: 'Swin Transformer'
+description: 'Swin cho mỗi mảnh ảnh chỉ nhìn trong một cửa sổ, rồi dịch cửa sổ ở lớp sau. Trên lưới 112 × 112 mảnh, một khối mất 2,6 ms thay vì 32,5 ms.'
+englishTitle: 'Swin Transformer'
+englishDescription: 'Swin lets each patch look only inside a window, then shifts the windows in the next layer. On a 112 × 112 grid of patches, one block takes 2.6 ms instead of 32.5 ms.'
+slug: swin-transformer
+lang: vi
+type: guide
+date: 2027-01-01
+tags:
+  - deep-learning
+  - computer-vision
+draft: false
+series: ml-den-agent
+chapter: 9
+order: 73
+related:
+  - vision-transformer
+  - convolutional-neural-networks
+  - transformer
+  - attention
+visuals:
+  - kind: image
+    id: cua-so
+    src: /images/posts/swin-transformer/cua-so.svg
+    srcDark: /images/posts/swin-transformer/cua-so-dark.svg
+    alt: 'Ba lưới 8 × 8 mảnh. Lưới đầu chia thành bốn cửa sổ 4 × 4. Ở lưới giữa, các đường chia dịch đi hai mảnh, tạo ra chín vùng từ A tới I: A ở giữa là cửa sổ đủ cỡ, các vùng ở mép nhỏ hơn. Ở lưới cuối, ảnh được cuộn đi hai mảnh nên chín vùng xếp lại vừa khít bốn cửa sổ: A; B với C; D với G; E, F, H, I. Nét đứt ngăn các vùng vốn không cạnh nhau.'
+    caption: 'Hình 1. Dịch cửa sổ tạo ra chín vùng lớn nhỏ. Cuộn ảnh lại thì chúng vừa khít bốn cửa sổ, và mặt nạ giữ cho các vùng ở hai bên nét đứt không nhìn sang nhau.'
+---
+
+Trong [ViT](/vi/writing/vision-transformer/), mảnh ảnh nào cũng nhìn mọi mảnh khác. Ảnh nhỏ thì không sao. Ảnh lớn hơn, hoặc muốn cắt mảnh mịn hơn để nhìn rõ chi tiết, thì số cặp phải so tăng theo bình phương số mảnh. **Swin Transformer** (2021) cho mỗi mảnh chỉ nhìn trong một ô cửa sổ quanh nó, rồi ở lớp sau thì dịch cửa sổ đi. Tên của nó là viết tắt của *shifted window*.
+
+## Chi phí của attention
+
+Đếm phép nhân cho một lớp attention có $n$ mảnh, mỗi mảnh $d$ số:
+
+- Tính query, key, value và nhân ma trận ra ở cuối: bốn lần $n\times d\times d$, tức $4nd^2$.
+- Nhân query với key cho mọi cặp mảnh: $n\times n\times d$.
+- Lấy trung bình value theo trọng số: thêm $n\times n\times d$ nữa.
+
+Giờ chia ảnh thành các cửa sổ $M\times M$ mảnh và chỉ làm attention bên trong từng cửa sổ. Có $n/M^2$ cửa sổ, mỗi cửa sổ tốn $2(M^2)^2d$ cho hai bước sau:
+
+$$
+\begin{aligned}
+\text{toàn cục}&=4nd^2+2n^2d\\
+\text{cửa sổ}&=4nd^2+\frac{n}{M^2}\cdot2M^4d\\
+&=4nd^2+2M^2nd .
+\end{aligned}
+$$
+
+$M$ cố định, thường là 7, nên chi phí tăng đều theo số mảnh chứ không theo bình phương nữa. Với ảnh 224 × 224 cắt mảnh 4 × 4 thì $n=56^2=3{.}136$. Lấy $d=96$, chia cho $n$ để ra chi phí mỗi mảnh: toàn cục là $4\cdot96^2+2\cdot3{.}136\cdot96=638{.}976$ phép nhân, cửa sổ là $4\cdot96^2+2\cdot49\cdot96=46{.}272$. Rẻ hơn gần 14 lần. Ảnh to gấp đôi mỗi chiều thì con số đầu tăng gần gấp bốn, con số sau giữ nguyên.
+
+## Chia cửa sổ
+
+Trong code, chia cửa sổ chỉ là xếp lại các con số. Mỗi cửa sổ thành một "câu" dài $M^2$ trong lô, và attention chạy trên từng câu như bình thường. Từ đây ảnh giữ nguyên dạng lưới (ảnh, hàng, cột, $d$) thay vì trải thành một dãy.
+
+```python title="swin.py"
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+def chia(x, M):    # (b, h, w, d) -> (b * số cửa sổ, M * M, d)
+    b, h, w, d = x.shape
+    x = x.view(b, h // M, M, w // M, M, d).transpose(2, 3)
+    return x.reshape(-1, M * M, d)
+
+def ghep(x, M, h, w):                       # làm ngược lại
+    x = x.view(-1, h // M, w // M, M, M, x.shape[-1])
+    return x.transpose(2, 3).reshape(-1, h, w, x.shape[-1])
+
+x = torch.arange(16).view(1, 4, 4, 1)
+print(x[0, :, :, 0])
+print(chia(x, 2)[:, :, 0])
+print("ghép lại như cũ:", torch.equal(
+    ghep(chia(x, 2), 2, 4, 4), x))
+```
+
+```text
+tensor([[ 0,  1,  2,  3],
+        [ 4,  5,  6,  7],
+        [ 8,  9, 10, 11],
+        [12, 13, 14, 15]])
+tensor([[ 0,  1,  4,  5],
+        [ 2,  3,  6,  7],
+        [ 8,  9, 12, 13],
+        [10, 11, 14, 15]])
+ghép lại như cũ: True
+```
+
+Hàng đầu của kết quả là cửa sổ góc trên bên trái, gồm bốn mảnh 0, 1, 4 và 5.
+
+## Dịch cửa sổ
+
+Nếu lớp nào cũng chia như nhau thì các cửa sổ không bao giờ nói chuyện được với nhau. Một chiếc giày nằm vắt qua ranh giới sẽ bị xem như hai nửa không liên quan. Swin xen kẽ hai kiểu: một khối chia bình thường, khối sau dịch các đường chia đi $\lfloor M/2\rfloor$ mảnh. Hai mảnh bị ngăn ở khối trước giờ nằm chung một cửa sổ.
+
+<Visual id="cua-so" />
+
+Dịch như vậy thì ở mép ảnh sinh ra những cửa sổ nhỏ, từ bốn thành chín vùng. Để khỏi phải xử lý chín cỡ khác nhau, Swin **cuộn** ảnh: phần bị đẩy ra khỏi mép trên và mép trái được đưa xuống dưới và sang phải, như `torch.roll` vẫn làm. Chín vùng xếp lại vừa khít bốn cửa sổ.
+
+Nhưng trong một cửa sổ giờ có những mảnh vốn nằm ở hai đầu tấm ảnh. Phải có **mặt nạ**: hai mảnh chỉ được nhìn nhau nếu cùng một vùng. Hàm dưới đánh số chín vùng từ 0 tới 8, chia cửa sổ cho các số đó, rồi so từng cặp.
+
+```python
+def mat_na(h, M, S):     # True: hai mảnh được nhìn nhau
+    doan = [slice(0, -M), slice(-M, -S), slice(-S, None)]
+    vung = torch.zeros(1, h, h, 1)
+    for i, a in enumerate(doan):
+        for j, b in enumerate(doan):
+            vung[:, a, b] = 3 * i + j
+    v = chia(vung, M)[..., 0]
+    return (v[:, :, None] == v[:, None])[:, None]
+
+m = mat_na(8, 4, 2)
+print(tuple(m.shape), [int(k.sum()) for k in m])
+```
+
+```text
+(4, 1, 16, 16) [256, 128, 128, 64]
+```
+
+Đây đúng là trường hợp trong hình: lưới 8 × 8, cửa sổ 4, dịch 2. Mỗi cửa sổ có 16 mảnh, tức 256 cặp. Cửa sổ A được nhìn cả 256. Cửa sổ B với C có hai vùng, mỗi vùng 8 mảnh, còn $2\times8^2=128$. Cửa sổ cuối có bốn vùng, mỗi vùng 4 mảnh, còn $4\times4^2=64$.
+
+## Vị trí tương đối
+
+ViT cộng một vector vị trí vào từng mảnh ngay từ đầu. Swin thì cộng thẳng vào điểm attention. Mỗi cặp mảnh trong cửa sổ lệch nhau bao nhiêu hàng, bao nhiêu cột thì tra ra một số học được $B$:
+
+$$
+\text{Attention}=\text{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}}+B\right)V .
+$$
+
+Với $M=7$ thì độ lệch mỗi chiều chạy từ −6 tới 6, mười ba giá trị, nên bảng chỉ có $13\times13=169$ số cho mỗi đầu. Cặp nào có cùng độ lệch thì dùng chung một số, dù nằm ở góc nào của cửa sổ.
+
+```python
+class KhoiSwin(nn.Module):
+    def __init__(self, d, dau, M, S, h, p=0.1):
+        super().__init__()
+        self.dau, self.M, self.S = dau, M, S
+        self.ln1, self.ln2 = nn.LayerNorm(d), nn.LayerNorm(d)
+        self.qkv, self.ra = nn.Linear(d, 3 * d), nn.Linear(d, d)
+        self.mlp = nn.Sequential(
+            nn.Linear(d, 4 * d), nn.GELU(), nn.Linear(4 * d, d))
+        self.drop = nn.Dropout(p)
+        self.B = nn.Parameter(
+            torch.zeros((2 * M - 1) ** 2, dau))
+        r = torch.arange(M)
+        o = torch.cartesian_prod(r, r)     # hàng, cột từng mảnh
+        k = o[:, None] - o[None] + M - 1  # độ lệch, từ 0
+        self.register_buffer(
+            "cap", k[..., 0] * (2 * M - 1) + k[..., 1])
+        self.register_buffer(
+            "che", mat_na(h, M, S) if S else None)
+
+    def attn(self, x):
+        b, t, d = x.shape
+        q, k, v = [z.view(b, t, self.dau, -1).transpose(1, 2)
+                   for z in self.qkv(x).chunk(3, dim=-1)]
+        cong = self.B[self.cap].permute(2, 0, 1)[None]
+        if self.che is not None:   # cặp bị che: cộng âm vô cùng
+            cong = cong.masked_fill(~self.che, float("-inf"))
+            cong = cong.repeat(b // len(self.che), 1, 1, 1)
+        H = F.scaled_dot_product_attention(
+            q, k, v, attn_mask=cong)
+        return self.ra(H.transpose(1, 2).reshape(b, t, d))
+
+    def forward(self, x):
+        _, h, w, _ = x.shape
+        z = self.ln1(x).roll((-self.S, -self.S), (1, 2))
+        z = ghep(self.attn(chia(z, self.M)), self.M, h, w)
+        x = x + self.drop(z.roll((self.S, self.S), (1, 2)))
+        return x + self.drop(self.mlp(self.ln2(x)))
+```
+
+Để chắc là cửa sổ dịch làm đúng việc, mình hỏi ngược bằng gradient: kết quả ở một mảnh phụ thuộc vào bao nhiêu mảnh của ảnh 28 × 28 mảnh?
+
+```python
+def nhin_thay(*khoi):
+    x = torch.randn(1, 28, 28, 48, requires_grad=True)
+    z = x
+    for k in khoi:
+        z = k.eval()(z)
+    g, = torch.autograd.grad(z[0, 13, 13].sum(), x)
+    return int((g[0].abs().sum(-1) > 0).sum())
+
+torch.manual_seed(0)
+thuong = [KhoiSwin(48, 3, 7, 0, 28) for _ in range(2)]
+dich = KhoiSwin(48, 3, 7, 3, 28)
+print("một khối:", nhin_thay(thuong[0]))
+print("hai khối thường:", nhin_thay(*thuong))
+print("một khối thường, một khối dịch:",
+      nhin_thay(thuong[0], dich))
+```
+
+```text
+một khối: 49
+hai khối thường: 49
+một khối thường, một khối dịch: 196
+```
+
+Chồng hai khối thường lên nhau thì mảnh ở hàng 13, cột 13 vẫn chỉ biết 49 mảnh trong cửa sổ của nó. Đổi khối sau thành khối dịch thì con số lên 196: cửa sổ mới nằm vắt qua bốn cửa sổ cũ, và mỗi mảnh trong đó đã mang sẵn thông tin của cả cửa sổ cũ của mình. Thêm vài cặp khối như vậy là thông tin đi được khắp ảnh.
+
+## Patch merging
+
+CNN thu nhỏ ảnh dần bằng lớp gộp, càng về sau ô càng ít và mỗi ô càng nhiều kênh. ViT giữ nguyên số mảnh từ đầu tới cuối. Swin làm như CNN: sau vài khối, cứ bốn mảnh cạnh nhau thì nối lại thành một vector $4d$, rồi một lớp tuyến tính đưa về $2d$. Số mảnh còn một phần tư, và cửa sổ 7 × 7 ở tầng sau phủ một vùng ảnh rộng gấp đôi mỗi chiều.
+
+Với Fashion-MNIST, mình cắt mảnh 2 × 2 để có lưới 14 × 14, hai khối với cửa sổ 7, gộp còn 7 × 7, rồi thêm hai khối nữa. Ở tầng hai, một cửa sổ đã phủ cả ảnh nên không cần dịch.
+
+```python
+class Gop(nn.Module):
+    def __init__(self, d):
+        super().__init__()
+        self.ln = nn.LayerNorm(4 * d)
+        self.giam = nn.Linear(4 * d, 2 * d, bias=False)
+
+    def forward(self, x):
+        bon = [x[:, i::2, j::2] for j in (0, 1) for i in (0, 1)]
+        return self.giam(self.ln(torch.cat(bon, -1)))
+
+class Swin(nn.Module):
+    def __init__(self, d=48, M=7, S=3):
+        super().__init__()
+        self.cat = nn.Conv2d(1, d, 2, stride=2)
+        self.than = nn.Sequential(
+            KhoiSwin(d, 3, M, 0, 14), KhoiSwin(d, 3, M, S, 14),
+            Gop(d),
+            KhoiSwin(2 * d, 6, 7, 0, 7),
+            KhoiSwin(2 * d, 6, 7, 0, 7))
+        self.ln = nn.LayerNorm(2 * d)
+        self.ra = nn.Linear(2 * d, 10)
+
+    def forward(self, x):
+        x = self.cat(x).permute(0, 2, 3, 1)
+        return self.ra(self.ln(self.than(x)).mean((1, 2)))
+```
+
+| Bước | Cỡ |
+| --- | --- |
+| ảnh | (1, 28, 28) |
+| cắt mảnh 2 × 2 | (14, 14, 48) |
+| khối thường, rồi khối dịch: 4 cửa sổ | (14, 14, 48) |
+| gộp | (7, 7, 96) |
+| hai khối: 1 cửa sổ | (7, 7, 96) |
+| trung bình mọi mảnh, lớp ra | (10) |
+
+Swin không dùng token `[CLS]`, nó lấy trung bình mọi mảnh ở cuối, giống các CNN hiện đại.
+
+## Train thử
+
+Dữ liệu, vòng lặp huấn luyện, lớp `ViT` và CNN đều lấy lại từ bài trước, mình lưu trong `vit.py`. ViT lần này cũng cắt mảnh 2 × 2, tức là 196 mảnh như Swin. Mỗi mạng học 2.000 bước trên 60.000 ảnh, trung bình hai seed.
+
+```python
+from vit import X, Khoi, ViT, X_thi, cnn, may, so, thu
+
+mang = {
+    "Swin": Swin,
+    "Swin, không dịch": lambda: Swin(S=0),
+    "ViT, 196 mảnh": lambda: ViT(o=2, d=72),
+    "CNN": cnn}
+for ten, tao in mang.items():
+    a = sum(thu(tao, X, X_thi, s) for s in [0, 1]) / 2
+    print(f"{ten:16s}: {so(tao()):,} tham số, {a:.1f}%")
+```
+
+```text
+Swin            : 303,484 tham số, 88.6%
+Swin, không dịch: 303,484 tham số, 88.6%
+ViT, 196 mảnh   : 268,066 tham số, 88.1%
+CNN             : 177,022 tham số, 92.5%
+```
+
+ViT cùng số mảnh đạt 88,1%, Swin đạt 88,6%, còn CNN vẫn đứng đầu. Ảnh nhỏ, không pretrain thì kết luận giống bài trước.
+
+Bỏ phần dịch cửa sổ đi thì vẫn là 88,6%. Mình nghi là do bước gộp: gộp xong thì một cửa sổ đã phủ cả tấm ảnh, nên các mảnh kiểu gì cũng gặp nhau ở tầng hai. Thử bỏ bước gộp, để cả bốn khối làm trên lưới 14 × 14, lúc nào cũng có bốn cửa sổ:
+
+```python
+class KhongGop(nn.Module):
+    def __init__(self, S, d=64):
+        super().__init__()
+        self.cat = nn.Conv2d(1, d, 2, stride=2)
+        self.than = nn.Sequential(
+            *[KhoiSwin(d, 4, 7, S * (i % 2), 14)
+              for i in range(4)])
+        self.ln = nn.LayerNorm(d)
+        self.ra = nn.Linear(d, 10)
+
+    forward = Swin.forward
+
+for ten, S in [("có dịch", 3), ("không dịch", 0)]:
+    a = sum(thu(lambda: KhongGop(S), X, X_thi, s)
+            for s in [0, 1]) / 2
+    print(f"không gộp, {ten:10s}: {a:.2f}%")
+```
+
+```text
+không gộp, có dịch   : 87.86%
+không gộp, không dịch: 86.95%
+```
+
+Lần này dịch cửa sổ hơn 0,9 điểm, và cả hai seed đều nghiêng về nó. Vậy nó đáng giá khi nhiều khối liền nhau vẫn còn nhiều cửa sổ, tức là với ảnh lớn. Trên ImageNet, nhóm tác giả bỏ nó đi thì bản nhỏ nhất giảm 1,1 điểm.
+
+## Nhanh hơn thật không?
+
+Công thức đếm phép nhân chưa chắc đã thành thời gian thật. Mình đo một khối ViT và một khối Swin, cùng $d=96$, trên lưới ngày càng lớn:
+
+```python
+import time
+
+@torch.no_grad()
+def do(khoi, x, lan=20):           # mili giây mỗi lượt
+    khoi.to(may).eval()
+    for i in range(lan + 3):
+        if i == 3:                 # ba lượt đầu để khởi động
+            torch.cuda.synchronize()
+            t = time.perf_counter()
+        khoi(x)
+    torch.cuda.synchronize()
+    return 1000 * (time.perf_counter() - t) / lan
+
+for h in [14, 28, 56, 112]:
+    x = torch.randn(1, h, h, 96, device=may)
+    a = do(Khoi(96, 3, 0), x.flatten(1, 2))
+    b = do(KhoiSwin(96, 3, 7, 0, h), x)
+    print(f"{h:3d} × {h:3d} mảnh: toàn cục {a:6.1f} ms, "
+          f"cửa sổ {b:4.1f} ms")
+```
+
+```text
+ 14 ×  14 mảnh: toàn cục    0.6 ms, cửa sổ  0.9 ms
+ 28 ×  28 mảnh: toàn cục    0.6 ms, cửa sổ  0.8 ms
+ 56 ×  56 mảnh: toàn cục    4.9 ms, cửa sổ  1.4 ms
+112 × 112 mảnh: toàn cục   32.5 ms, cửa sổ  2.6 ms
+```
+
+Trên lưới nhỏ, khối Swin còn chậm hơn một chút, vì phải chia, cuộn và ghép. Từ 56 × 56 trở lên thì khác hẳn: 4,9 ms so với 1,4 ms, rồi 32,5 ms so với 2,6 ms. Từ 56 lên 112, số mảnh gấp bốn, khối toàn cục chậm đi gần bảy lần, khối cửa sổ chưa tới hai lần.
+
+Ở 56 × 56, công thức nói attention rẻ hơn 14 lần mà đồng hồ chỉ nhanh hơn 3,5 lần. Cả khối còn có MLP, tốn như nhau ở hai bên, và GPU chưa phải lúc nào cũng chạy hết sức trên những phép tính nhỏ.
+
+## Giới hạn
+
+Thử trên ảnh 28 × 28 thì chỉ thấy được Swin chạy đúng, chưa thấy được vì sao người ta dùng nó. Nó sinh ra cho ảnh lớn và những việc cần nhìn nhiều cỡ vật thể, như tìm vật hay tô từng điểm ảnh, vì các tầng của nó thu nhỏ dần giống một CNN.
+
+Đổi lại, code rắc rối hơn ViT: cạnh lưới phải chia hết cho $M$, phải cuộn ảnh và có mặt nạ, và bảng $B$ gắn với một cỡ cửa sổ. Đổi cỡ cửa sổ thì phải nội suy bảng đó. Với ảnh 224 × 224 và mảnh 16 × 16, chỉ có 196 mảnh, ViT thường vẫn đủ nhanh và đơn giản hơn.
+
+## Đọc thêm
+
+- [Swin Transformer](https://arxiv.org/abs/2103.14030) của Liu và các đồng tác giả (2021), bài gốc, có cả kết quả trên nhận diện và phân vùng vật thể.
+- [Code của nhóm tác giả](https://github.com/microsoft/Swin-Transformer), phần mặt nạ trong bài này viết theo đó.
+- [A ConvNet for the 2020s](https://arxiv.org/abs/2201.03545) của Liu và các đồng tác giả (2022), đi chiều ngược lại: sửa một ResNet theo các lựa chọn của Swin thì được gì.

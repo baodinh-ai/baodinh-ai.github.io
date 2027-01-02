@@ -1,0 +1,324 @@
+---
+title: 'Mixture of Experts'
+description: 'Thay phần MLP của Transformer bằng nhiều MLP nhỏ, mỗi chữ chỉ đi qua một hoặc hai cái. Tự viết router, xem nó dồn việc ra sao, rồi so với mạng thường cùng tổng số tham số.'
+englishTitle: 'Mixture of Experts'
+englishDescription: 'Replacing the Transformer’s MLP with several small ones, where each character only goes through one or two. I write the router, watch it play favorites, and compare with dense networks.'
+slug: mixture-of-experts
+lang: vi
+type: guide
+date: 2027-01-01
+tags:
+  - llm
+  - nlp
+  - deep-learning
+draft: false
+series: ml-den-agent
+chapter: 8
+order: 70
+related:
+  - transformer
+  - tiny-gpt
+  - what-a-base-model-knows
+visuals:
+  - kind: image
+    id: dinh-tuyen
+    src: /images/posts/mixture-of-experts/dinh-tuyen.svg
+    srcDark: /images/posts/mixture-of-experts/dinh-tuyen-dark.svg
+    alt: 'Vector của một chữ đi vào router. Router cho bốn expert các xác suất 0,61; 0,14; 0,22 và 0,03. Chỉ hai expert có xác suất cao nhất, số 1 và số 3, được chạy. Kết quả của chúng nhân với xác suất rồi cộng lại.'
+    caption: 'Hình 1. Router chọn hai trong bốn expert. Hai expert còn lại không phải tính gì cho chữ này.'
+  - kind: image
+    id: chia-viec
+    src: /images/posts/mixture-of-experts/chia-viec.svg
+    srcDark: /images/posts/mixture-of-experts/chia-viec-dark.svg
+    alt: 'Hai bảng nhiệt cạnh nhau, chín hàng là nguyên âm, phụ âm và phần còn lại của ba nguồn, bốn cột là bốn expert. Có loss chia đều thì chữ cái chia cho ba expert đầu, còn dấu cách và dấu câu dồn vào expert 4. Không có thì expert 3 nhận từ 92% tới 100% chữ cái, expert 2 không nhận gì.'
+    caption: 'Hình 2. Phần trăm ký tự mỗi expert nhận ở khối thứ hai. Mỗi hàng cộng lại bằng 100, số dưới 10 để trống.'
+---
+
+Trong [Transformer](/vi/writing/transformer/), phần MLP chiếm hai phần ba số tham số của mỗi khối. Cho nó to ra thì mạng giỏi hơn, nhưng chữ nào cũng phải đi qua hết phần to ra đó. **Mixture of Experts** (MoE) làm khác: đặt nhiều MLP cạnh nhau, mỗi cái gọi là một **expert**, và mỗi chữ chỉ đi qua một hoặc hai cái. Mạng có nhiều tham số hơn, còn lượng tính toán cho mỗi chữ thì gần như giữ nguyên.
+
+## Router
+
+Ai quyết định chữ nào đi đâu? Một lớp tuyến tính nhỏ gọi là **router**. Nó nhìn vector $x$ của chữ và chia xác suất cho $E$ expert. Chỉ $k$ expert có xác suất cao nhất, gọi là tập $S$, được chạy:
+
+$$
+\begin{aligned}
+p&=\text{softmax}(xW_r)\\
+y&=\sum_{e\in S}p_e\,\text{MLP}_e(x)
+\end{aligned}
+$$
+
+<Visual id="dinh-tuyen" />
+
+Ví dụ với bốn expert, router cho điểm 2; 0,5; 1 và −1. Qua softmax thành 0,61; 0,14; 0,22 và 0,03. Lấy $k=1$ thì $y=0{,}61\,\text{MLP}_1(x)$. Lấy $k=2$ thì cộng thêm $0{,}22\,\text{MLP}_3(x)$. Hai expert còn lại không phải tính gì.
+
+Mình dùng lại lớp `GPT` ở bài Transformer, lưu trong `transformer.py`. Trong vòng lặp, `nonzero` tìm những chữ đã chọn expert `e`, gom chúng lại cho expert đó tính một lượt, rồi `index_add` trả kết quả về đúng chỗ.
+
+```python title="moe.py"
+import time
+import unicodedata
+
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+from transformer import GPT
+
+def mlp(d, rong):
+    return nn.Sequential(
+        nn.Linear(d, rong), nn.GELU(), nn.Linear(rong, d))
+
+class MoE(nn.Module):
+    def __init__(self, d, rong, E, k):
+        super().__init__()
+        self.E, self.k = E, k
+        self.router = nn.Linear(d, E, bias=False)
+        self.expert = nn.ModuleList(
+            mlp(d, rong) for _ in range(E))
+
+    def forward(self, x):
+        h = x.flatten(0, 1)            # gom mọi chữ lại
+        p = self.router(h).softmax(1)  # (số chữ, E)
+        w, chon = p.topk(self.k)       # (số chữ, k)
+        self.chon = chon
+        y = torch.zeros_like(h)
+        for e, m in enumerate(self.expert):
+            i, j = (chon == e).nonzero(as_tuple=True)
+            y = y.index_add(0, i, w[i, j, None] * m(h[i]))
+        # phần việc của từng expert, và loss phụ để chia đều
+        viec = F.one_hot(chon, self.E).float().sum(1).mean(0)
+        self.viec = viec / self.k
+        self.phu = self.E * (self.viec * p.mean(0)).sum()
+        return y.view_as(x)
+```
+
+## Vì sao phải nhân với xác suất?
+
+Chọn expert là một phép cắt cứng: có hoặc không. Đạo hàm không đi qua phép chọn được, nên router chỉ biết mình chọn đúng hay sai nhờ thừa số $p_e$ trong tổng. Expert nào giúp giảm loss thì gradient kéo $p_e$ của nó lên.
+
+Vậy nếu chia lại cho hai trọng số cộng thành 1, như Mixtral làm, thì sao? Với $k=2$ vẫn ổn, vì tỉ lệ giữa hai trọng số còn phụ thuộc vào điểm của router. Với $k=1$ thì trọng số duy nhất luôn bằng 1, chẳng còn gì để đạo hàm:
+
+```python
+torch.manual_seed(0)
+x, huong = torch.randn(100, 8), torch.randn(100, 8)
+router = nn.Linear(8, 4, bias=False)
+for k in [1, 2]:
+    w, _ = router(x).softmax(1).topk(k)
+    for ten, v in [("giữ nguyên p", w),
+                   ("chia lại", w / w.sum(1, keepdim=True))]:
+        loss = (v * huong[:, :k]).sum()
+        g, = torch.autograd.grad(
+            loss, router.weight, retain_graph=True)
+        print(f"k = {k}, {ten}: gradient dài {g.norm():.3f}")
+```
+
+```text
+k = 1, giữ nguyên p: gradient dài 8.055
+k = 1, chia lại: gradient dài 0.000
+k = 2, giữ nguyên p: gradient dài 9.995
+k = 2, chia lại: gradient dài 13.745
+```
+
+Mình train thử bản chia lại với $k=1$, perplexity được 6,21, tệ hơn cả mạng thường cỡ nhỏ ở bảng bên dưới. Router không biết gửi chữ đi đâu thì có lợi, nên bốn expert chẳng khác gì bốn mạng nhỏ, mỗi mạng chỉ được học một phần dữ liệu.
+
+## Khi router thiên vị
+
+Router còn một tật nữa. Lúc đầu có một expert tình cờ được chọn nhiều hơn. Nó được học nhiều hơn nên giỏi hơn, và vì giỏi hơn nên lại càng được chọn. Các expert khác ngồi không. Người ta gọi là **expert collapse**.
+
+Cách chữa là thêm một loss phụ. Gọi $f_e$ là phần việc thật mà expert $e$ nhận, $P_e$ là xác suất trung bình router chia cho nó:
+
+$$
+L_{\text{phụ}}=E\sum_{e=1}^{E}f_e\,P_e .
+$$
+
+Chia đều thì $f_e=P_e=\frac14$ và loss này bằng $4\times4\times\frac1{16}=1$. Còn nếu expert đầu nhận 70% số chữ với xác suất trung bình 0,4, ba expert kia mỗi cái nhận 10% với 0,2, thì nó bằng $4\times(0{,}28+3\times0{,}02)=1{,}36$. Phần $f_e$ là đếm nên không có đạo hàm, nó đóng vai cái giá: expert nào càng đông thì gradient càng đẩy $P_e$ của nó xuống. Loss phụ được nhân với một số nhỏ, ở đây là 0,01, để router vẫn lo đoán chữ là chính.
+
+## So với mạng thường
+
+Muốn expert có đất để chia việc thì dữ liệu nên có nhiều loại. Mình trộn ba nguồn đều nhau: Truyện Kiều, [3.648 câu Wikipedia tiếng Việt](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/bert-and-contextual-embeddings/da.txt) và [1.383 đoạn Wikipedia tiếng Anh](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/bert-and-contextual-embeddings/bank.txt). Mỗi nguồn để dành 10% cuối để chấm.
+
+```python
+nguon = [open(t).read().splitlines()
+         for t in ["kieu.txt", "da.txt", "bank.txt"]]
+chu = sorted(set("\n".join("\n".join(n) for n in nguon)))
+so = {c: i for i, c in enumerate(chu)}
+
+def ma(ds):
+    return torch.tensor(
+        [so[c] for c in "\n".join(ds) + "\n"])
+
+hoc = [ma(n[:-(len(n) // 10)]) for n in nguon]
+thi = [ma(n[-(len(n) // 10):]) for n in nguon]
+N = 64
+print(f"{len(chu)} loại ký tự,",
+      f"{sum(map(len, hoc)):,} ký tự để học")
+
+def lo(moi_nguon=16):
+    i = torch.cat([
+        van[torch.randint(len(van) - N, (moi_nguon, 1))
+            + torch.arange(N + 1)] for van in hoc])
+    return i[:, :-1], i[:, 1:]
+
+@torch.no_grad()
+def cham(m):  # perplexity, trung bình trên ba nguồn
+    m.eval()
+    loss = 0
+    for van in thi:
+        k = min((len(van) - 1) // N, 300) * N
+        z = m(van[:k].view(-1, N)).flatten(0, 1)
+        loss += F.cross_entropy(z, van[1:k + 1]) / 3
+    m.train()
+    return loss.exp().item()
+```
+
+```text
+289 loại ký tự, 623,764 ký tự để học
+```
+
+Năm mạng chỉ khác nhau ở phần MLP. Hai mạng thường làm mốc, một mạng bằng MoE về số tham số mỗi chữ đi qua, một mạng bằng MoE về tổng số tham số. Với $d=96$:
+
+| Mạng | MLP trong mỗi khối | Mỗi chữ đi qua |
+| --- | --- | --- |
+| thường, nhỏ | 1 cái, rộng 384 | 384 |
+| MoE top-1 | 4 cái, rộng 384 | 384 |
+| MoE top-2 | 8 cái, rộng 192 | 2 × 192 |
+| thường, to | 1 cái, rộng 1.536 | 1.536 |
+
+```python
+def huan_luyen(tao_mlp, he_so=0.01, BUOC=1500):
+    torch.manual_seed(0)
+    m = GPT(len(chu), d=96, lop=2, dau=4, N=N, p=0.1)
+    for k in m.khoi:
+        k.mlp = tao_mlp()
+    toi_uu = torch.optim.AdamW(m.parameters(), lr=3e-3)
+    lich = torch.optim.lr_scheduler.OneCycleLR(
+        toi_uu, 3e-3, total_steps=BUOC)
+    for _ in range(BUOC):
+        x, y = lo()
+        loss = F.cross_entropy(m(x).flatten(0, 1), y.flatten())
+        for k in m.khoi:
+            if isinstance(k.mlp, MoE):
+                loss = loss + he_so * k.mlp.phu
+        toi_uu.zero_grad()
+        loss.backward()
+        toi_uu.step()
+        lich.step()
+    return m
+
+mang = {
+    "thường, nhỏ": huan_luyen(lambda: mlp(96, 384)),
+    "MoE top-1": huan_luyen(lambda: MoE(96, 384, E=4, k=1)),
+    "MoE top-2": huan_luyen(lambda: MoE(96, 192, E=8, k=2)),
+    "thường, to": huan_luyen(lambda: mlp(96, 1536)),
+    "top-1, không chia đều": huan_luyen(
+        lambda: MoE(96, 384, E=4, k=1), he_so=0)}
+for ten, m in mang.items():
+    n = sum(p.numel() for p in m.parameters())
+    print(f"{ten:21s}: {n:,} tham số, "
+          f"perplexity {cham(m):.2f}")
+```
+
+```text
+thường, nhỏ          : 285,793 tham số, perplexity 6.10
+MoE top-1            : 731,809 tham số, perplexity 5.91
+MoE top-2            : 733,345 tham số, perplexity 5.88
+thường, to           : 730,465 tham số, perplexity 5.78
+top-1, không chia đều: 731,809 tham số, perplexity 5.95
+```
+
+MoE nằm giữa hai mốc. Mỗi chữ chỉ đi qua ngần ấy tham số như mạng nhỏ mà nó đoán tốt hơn, 5,91 và 5,88 so với 6,10. Nhưng nó không bằng mạng to có cùng tổng số tham số, 5,78. Cũng dễ hiểu: mỗi expert chỉ được học từ một phần số chữ, còn ở mạng to thì mọi trọng số đều học từ mọi chữ.
+
+Bỏ loss chia đều thì kém đi một chút, 5,95. Chạy lại với seed khác thì khoảng cách này rộng hơn, 5,85 và 6,00.
+
+## Expert nào lo phần gì?
+
+Với hai mạng top-1, mình xem ở khối thứ hai, mỗi loại ký tự được gửi đi đâu. `nhom` xếp ký tự thành nguyên âm, phụ âm và phần còn lại, tức là dấu cách với dấu câu.
+
+```python
+def nhom(c):
+    if not c.isalpha():
+        return 2
+    goc = unicodedata.normalize("NFD", c.lower())[0]
+    return 0 if goc in "aeiouy" else 1
+
+loai = torch.tensor([nhom(c) for c in chu])
+
+@torch.no_grad()
+def chia_viec(m, van):  # % mỗi expert nhận, theo nhóm
+    m.eval()
+    k = min((len(van) - 1) // N, 150) * N
+    x = van[:k].view(-1, N)
+    m(x)
+    viec = F.one_hot(m.khoi[1].mlp.chon[:, 0], 4).float()
+    return [100 * viec[loai[x.flatten()] == g].mean(0)
+            for g in range(3)]
+
+print(" " * 22 + "có chia đều      không chia đều")
+for ten, van in zip(["Kiều", "wiki Việt", "wiki Anh"], thi):
+    a, b = [chia_viec(mang[t], van)
+            for t in ["MoE top-1", "top-1, không chia đều"]]
+    for g, loai_chu in enumerate(
+            ["nguyên âm", "phụ âm", "còn lại"]):
+        print(f"{ten:9s} {loai_chu:9s}", " |".join(
+            "".join(f"{v:4.0f}" for v in hang[g])
+            for hang in (a, b)))
+```
+
+```text
+                      có chia đều      không chia đều
+Kiều      nguyên âm    7  47  38   9 |   0   0 100   0
+Kiều      phụ âm      36  41  22   1 |   8   0  92   0
+Kiều      còn lại     13   1  12  74 |  11   0  15  74
+wiki Việt nguyên âm    9  38  44   9 |   0   0 100   0
+wiki Việt phụ âm      38  31  31   0 |   6   0  94   0
+wiki Việt còn lại      5   0  12  82 |   2   0  17  81
+wiki Anh  nguyên âm   35   4  55   6 |   1   0  99   0
+wiki Anh  phụ âm      41  14  45   1 |   3   0  97   0
+wiki Anh  còn lại      0   0   0 100 |  98   0   0   2
+```
+
+<Visual id="chia-viec" />
+
+Chữ "chuyên gia" dễ làm mình nghĩ tới một expert lo thơ, một expert lo tiếng Anh. Thực tế nó chia theo loại ký tự. Expert 4 nhận hầu hết dấu cách và dấu câu, riêng ở tiếng Anh là nhận hết. Với seed khác cũng có một expert như vậy. Ba expert còn lại chia nhau chữ cái, và lúc này ngôn ngữ mới có chút ảnh hưởng: expert 2 nhận gần một nửa số nguyên âm của Truyện Kiều, nhưng chỉ 4% nguyên âm tiếng Anh.
+
+Bỏ loss chia đều thì expert 3 ôm gần hết chữ cái, còn expert 2 ngồi không. Một phần tư số tham số MLP của khối này coi như bỏ.
+
+## Nhanh hơn được bao nhiêu?
+
+Mạng thường cỡ to đoán tốt nhất, nhưng chữ nào cũng phải trả tiền cho cả 1.536 nút. Đo một lượt đi và về với cùng một lô:
+
+```python
+x, y = lo()
+for ten in ["thường, nhỏ", "MoE top-1", "MoE top-2",
+            "thường, to"]:
+    m, gio = mang[ten], []
+    for _ in range(12):
+        t = time.perf_counter()
+        F.cross_entropy(
+            m(x).flatten(0, 1), y.flatten()).backward()
+        gio.append(time.perf_counter() - t)
+    print(f"{ten:11s}: {1000 * sorted(gio)[6]:.0f} ms")
+```
+
+```text
+thường, nhỏ: 54 ms
+MoE top-1  : 71 ms
+MoE top-2  : 91 ms
+thường, to : 135 ms
+```
+
+MoE top-1 nhanh gần gấp đôi mạng to, nhưng chậm hơn mạng nhỏ một phần ba, dù số phép nhân trong MLP là như nhau. Phần chênh là router và việc gom chữ rồi trả chữ. Top-2 phải gom và trả hai lần, lại chia cho tám nhóm nhỏ, nên chậm hơn nữa.
+
+## Giới hạn
+
+MoE tiết kiệm phép tính chứ không tiết kiệm bộ nhớ. Không ai biết trước chữ nào sẽ đi đâu, nên mọi expert đều phải nằm sẵn trong RAM. Mixtral có khoảng 47 tỉ tham số, mỗi token chỉ dùng khoảng 13 tỉ, nhưng muốn chạy thì vẫn phải nạp đủ 47 tỉ.
+
+Vì vậy, nếu mạng to vẫn chạy kịp thì cứ dùng mạng to: cùng số tham số, nó đoán tốt hơn. MoE có ích khi phần tính toán mới là chỗ nghẽn.
+
+Tới đây Transformer mới chỉ đọc chữ. Chương sau cho nó [nhìn ảnh](/vi/writing/vision-transformer/).
+
+## Đọc thêm
+
+- [Mixture of Experts Explained](https://huggingface.co/blog/moe) trên blog Hugging Face, đi từ ý tưởng đầu tiên tới các mô hình mở.
+- [Outrageously Large Neural Networks](https://arxiv.org/abs/1701.06538) của Shazeer và các đồng tác giả (2017), nơi MoE có router thưa xuất hiện giữa các lớp LSTM.
+- [Switch Transformers](https://arxiv.org/abs/2101.03961) của Fedus, Zoph và Shazeer (2021), dùng top-1 và loss chia đều như trong bài.
+- [Mixtral of Experts](https://arxiv.org/abs/2401.04088) của nhóm Mistral (2024), tám expert, mỗi token dùng hai.

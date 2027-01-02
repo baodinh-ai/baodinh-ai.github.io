@@ -774,6 +774,20 @@ def transfer():
          line(at(borrowed), "f-key"), dots(at(borrowed), "f-key-dot", 8))
 
 
+def soft_targets():
+    # Một chiếc áo sơ mi trong bài: nhãn thật, rồi xác suất của teacher ở T = 1 và T = 4.
+    sure = [0.0057, 0, 0.0129, 0.0011, 0.411, 0, 0.5642, 0, 0.0038, 0.0011]
+    soft = [0.0879, 0.0246, 0.1079, 0.0583, 0.2564, 0.0257, 0.2775, 0.0237, 0.0798, 0.0582]
+    parts = []
+    for base, top, values in ((92, 72, [0] * 6 + [1] + [0] * 3), (184, 72, sure), (276, 72 * 2, soft)):
+        parts.append(line([(24, base), (456, base)]))
+        for i, v in enumerate(values):
+            if v > 0.004:
+                parts.append(block(34 + 42 * i, base - top * v, 30, top * v, "f-area"))
+                parts.append(block(34 + 42 * i, base - top * v, 30, top * v, "f-key" if i == 6 else "f-line"))
+    save("knowledge-distillation", "One shirt, three answers: its label, the teacher’s guess, and the same guess at a higher temperature.", *parts)
+
+
 def tokenization():
     # Sáu lần gộp của một từ tám chữ, từ dưới lên.
     leaves = {i: (32 + 59.4 * i, 262) for i in range(8)}
@@ -869,6 +883,18 @@ def tiny_gpt():
          dots([(X(j), Y(i)) for j, i in keyed], "f-key-dot", 12))
 
 
+def experts():
+    # Sáu mạng nhỏ cạnh nhau, mỗi chữ chỉ đi qua hai mạng.
+    xs, used, parts = [45 + 78 * i for i in range(6)], (1, 4), []
+    for i, x in enumerate(xs):
+        cls = "f-key" if i in used else "f-line"
+        parts += [line([(240, 262), (x, 184)], cls), line([(x, 116), (240, 38)], cls)]
+        parts += [block(x - 26, 116, 52, 68, "f-area")] if i in used else []
+        parts += [block(x - 26, 116, 52, 68, cls)]
+    save("mixture-of-experts", "Six small networks side by side, and each character only goes through two of them.",
+         *parts, dots([(240, 268), (240, 32)], "f-key-dot", 12))
+
+
 def contextual():
     # Vector lớp 9 của chữ “đá” trong bài, trên hai hướng chính. Mỗi nghĩa lấy 45 câu.
     kick = """277 231 158 168 324 242 403 50 366 68 219 178 415 259 377 206 106 216 290 93 346 112 408 155 202 157 406 195
@@ -881,6 +907,39 @@ def contextual():
     save("bert-and-contextual-embeddings",
          "One Vietnamese word in 90 sentences. The highlighted dots mean “to kick”, the others mean “stone”.",
          dots(pairs(stone), r=5.5), dots(pairs(kick), "f-key-dot", 5.5))
+
+
+def patches():
+    # Một tấm ảnh cắt thành 4 x 4 mảnh, rồi xếp các mảnh thành hàng như các chữ trong câu.
+    side, gap, left, top = 38, 9, 153, 14
+    parts, t = [], np.linspace(0, 2 * np.pi, 400)
+    size = 4 * side
+    sun = np.c_[size * (0.5 + 0.42 * np.cos(t)), size * (0.5 + 0.42 * np.sin(t))]
+    for i in range(4):
+        for j in range(4):
+            x, y = left + j * (side + gap), top + i * (side + gap)
+            cls = "f-key" if (i, j) == (3, 1) else "f-line"
+            parts.append(block(x, y, side, side, cls))
+            inside = (sun[:, 0] // side == j) & (sun[:, 1] // side == i)
+            runs = np.split(sun[inside], np.where(np.diff(np.flatnonzero(inside)) > 1)[0] + 1)
+            parts += [line(r - [j * side, i * side] + [x, y], "f-key") for r in runs if len(r) > 1]
+    row = [(24 + 28.8 * k, 268) for k in range(16)]
+    parts += [line([(row[0][0], 268), (row[-1][0], 268)]), line([(left + side + gap + side / 2, top + 3 * (side + gap) + side), row[13]], "f-key")]
+    save("vision-transformer", "An image cut into sixteen patches, then read one after another like the words of a sentence.",
+         *parts, dots([c for k, c in enumerate(row) if k != 13], r=7), dots([row[13]], "f-key-dot", 12))
+
+
+def shifted_windows():
+    # Lưới 12 x 12 mảnh, cửa sổ 4 x 4. Cửa sổ dịch đi hai mảnh chạm vào bốn cửa sổ cũ.
+    cell, left, top = 22, 108, 18
+    at = lambda i, j: (left + cell * (j + 0.5), top + cell * (i + 0.5))
+    inside = [(i, j) for i in range(6, 10) for j in range(2, 6)]
+    windows = [block(left + 4 * cell * j, top + 4 * cell * i, 4 * cell, 4 * cell) for i in range(3) for j in range(3)]
+    save("swin-transformer", "Each patch only looks inside its window. Shifting the windows lets the next layer reach across the old borders.",
+         block(left + 2 * cell, top + 6 * cell, 4 * cell, 4 * cell, "f-area"), *windows,
+         dots([at(i, j) for i in range(12) for j in range(12) if (i, j) not in inside], r=3),
+         dots([at(i, j) for i, j in inside], "f-key-dot", 5),
+         block(left + 2 * cell, top + 6 * cell, 4 * cell, 4 * cell, "f-key"))
 
 
 def search():
@@ -1120,8 +1179,8 @@ if __name__ == "__main__":
                  regularization, logistic, cross_entropy, softmax, classification_metrics, neighbors, naive_bayes,
                  decision_tree, bagging, random_forest, adaboost, gradient_boosting, xgboost, lightgbm, shap,
                  k_means, pca, mixture, tabular_project, first_network, backprop, training_loop, momentum,
-                 adaptive_steps, schedules, vanishing, batch_normalization, dropout, convolution, cnn, normalization_axes, residual, transfer, tokenization, word_vectors, language_model,
-                 recurrent, gates, seq2seq, attention, transformer, tiny_gpt, contextual, search,
+                 adaptive_steps, schedules, vanishing, batch_normalization, dropout, convolution, cnn, normalization_axes, residual, transfer, soft_targets, tokenization, word_vectors, language_model,
+                 recurrent, gates, seq2seq, attention, transformer, tiny_gpt, contextual, experts, patches, shifted_windows, search,
                  base_model, next_token, kv_cache, quantized, lora, assistant, rewards, prompts, json_shape, rag, two_ways,
                  tool_answer, agent_loop, agent_scores, tool_kits, plan_paths, wrong_note, messages, planted_line,
                  claims_held):

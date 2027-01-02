@@ -74,8 +74,8 @@ export const seriesList: SeriesDef[] = [
         number: 6,
         title: { vi: 'Convolutional Neural Network', en: 'Convolutional Neural Networks' },
         description: {
-          vi: 'Cho mạng biết điểm ảnh nào nằm cạnh nhau, chuẩn hóa sau mỗi lớp, rồi mượn một mạng đã học sẵn cho dữ liệu của mình.',
-          en: 'Telling a network which pixels are neighbors, normalizing after each layer, then borrowing a pretrained network for new data.',
+          vi: 'Cho mạng biết điểm ảnh nào nằm cạnh nhau, chuẩn hóa sau mỗi lớp, mượn một mạng đã học sẵn cho dữ liệu của mình, rồi dạy một mạng nhỏ bằng một mạng to.',
+          en: 'Telling a network which pixels are neighbors, normalizing after each layer, borrowing a pretrained network for new data, then teaching a small network with a large one.',
         },
       },
       {
@@ -90,16 +90,16 @@ export const seriesList: SeriesDef[] = [
         number: 8,
         title: { vi: 'Transformer', en: 'Transformers' },
         description: {
-          vi: 'Cùng là chữ “đá”, sao “đá bóng” và “nước đá” lại khác nhau? Attention, Transformer, một GPT nhỏ và BERT.',
-          en: 'How does a word pick up meaning from its neighbors? Attention, the Transformer, a tiny GPT, and BERT.',
+          vi: 'Cùng là chữ “đá”, sao “đá bóng” và “nước đá” lại khác nhau? Attention, Transformer, một GPT nhỏ, BERT và Mixture of Experts.',
+          en: 'How does a word pick up meaning from its neighbors? Attention, the Transformer, a tiny GPT, BERT, and mixture of experts.',
         },
       },
       {
         number: 9,
         title: { vi: 'Vision Transformer', en: 'Vision Transformers' },
         description: {
-          vi: 'Cắt ảnh thành từng mảnh rồi đọc như đọc câu: ViT, Swin Transformer, nhận diện và phân vùng vật thể.',
-          en: 'Cutting an image into patches and reading it like a sentence: ViT, Swin Transformer, detection, and segmentation.',
+          vi: 'Cắt ảnh thành từng mảnh rồi đọc như đọc câu: ViT và Swin Transformer. Phần nhận diện và phân vùng vật thể mình sẽ viết sau.',
+          en: 'Cutting an image into patches and reading it like a sentence: ViT and the Swin Transformer. Posts on detection and segmentation are still to come.',
         },
       },
       {

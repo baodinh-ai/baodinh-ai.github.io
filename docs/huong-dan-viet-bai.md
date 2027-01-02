@@ -226,7 +226,7 @@ caption: "Hình 4. Test loss ngừng giảm từ epoch 3."
 ```
 ````
 
-Các khóa: `type` (`line`, `scatter`, `bar`), `title`, `x`, `y`, `data`, `lines`, `yMin`, `yMax`, `caption`.
+Các khóa: `type` (`line`, `scatter`, `bar`), `title`, `x`, `y`, `data`, `lines`, `yMin`, `yMax`, `xLog`, `caption`. `xLog: true` vẽ trục ngang theo thang log, hợp khi x tăng theo cấp số nhân như 500, 2000, 10000.
 
 ---
 

@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 236" width="600" height="236" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Cosine giữa vector vị trí của bốn mảnh với mọi mảnh khác</title>
+<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAA4AAAAOCAMAAAAolt3jAAAAwFBMVEXp59zn5tzl5Nzf4dvd4Nvb3trZ3drV2trT2dnR2NnP19nN1tnL1NjJ09jH0tjF0NjDz9e/zde9zNe7yta5yda0xtayxdawxNWuw9WswtWqwNWmvtSkvNSiu9SgutOeudOattOYtdKUstKSsdKOr9GMrtGIq9CGqtCEqNCCp9B+pc98pM94oc90ns5ync5qmM1mlsxklMxgksxekctYjctWjMpUispLhslBf8g9fcg5esc3eccvdMYtc8YrcsUfasTfdapOAAAAfUlEQVR42p3HWxuBMAAG4E9UmjCjNuWwcmiY03IW/v+/8riqa+/di9U+NzoNO20WTWOG4614XrQMg/Fik8U4FZ/3dZdwIdVWT2Aer3uuhpTyRC0jrM35kIkm4FDBCUazuRzU8WNZAOlSD3+q2U61Xq/vV9oKBLPLNojvlvsCKDQLRCPK7XMAAAAASUVORK5CYII=" x="8" y="14" width="134.4" height="134.4" style="image-rendering:pixelated"/>
+<rect x="27.2" y="33.2" width="9.6" height="9.6" fill="#cc4f1c"/>
+<text x="75.2" y="172.4" font-size="15" fill="#35423c" text-anchor="middle">hàng 2, cột 2</text>
+<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAA4AAAAOCAMAAAAolt3jAAAAsVBMVEXp59zn5tzl5Nzj49vh4tvf4dvb3trZ3drX3NrT2dnR2NnP19nL1NjJ09jH0tjF0Ni9zNe7yta5yda2yNa0xtayxdawxNWuw9WswtWqwNWmvtSkvNSiu9SattOYtdKWtNKUstKSsdKMrtGKrNGIq9CEqNCCp9CAptB8pM96os92oM50ns5ol81ik8xekctajstWjMpUispSicpLhslHg8k5esc3ecctc8YrcsUpcMUfasQrPrDsAAAAeUlEQVR42mNgYGBgZGNlQAK8AvwIPrOQnJKiBDcThMchrqZroKcpKy7Awwbkiqjom5qbGWqpyMuIcjEwSGkYW1hZmuhoqihI8zMwiEFktVUUZEQ5GRh4JNX1jPS15CQE+dhBZrGJKKoqS/EirOITFmBHdgcbCwM5AAAvyQpY/D0/FAAAAABJRU5ErkJggg==" x="157.9" y="14" width="134.4" height="134.4" style="image-rendering:pixelated"/>
+<rect x="196.3" y="62" width="9.6" height="9.6" fill="#cc4f1c"/>
+<text x="225.1" y="172.4" font-size="15" fill="#35423c" text-anchor="middle">hàng 5, cột 4</text>
+<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAA4AAAAOCAMAAAAolt3jAAAAolBMVEXp59zn5tzl5NzV2trT2dnR2NnP19nN1tnL1NjH0tjDz9fBzte/zde9zNe2yNayxdawxNWuw9WqwNWov9SmvtSkvNSiu9SgutOcuNOattOYtdKWtNKUstKSsdKOr9GKrNGIq9CGqtCCp9CAptB+pc98pM96os9um81ik8xgksxekctckMtWjMpUispPiMpHg8k7fMc5esc3ecctc8YrcsUfasSENqr5AAAAdklEQVR42mNgIAcwcfBwIHisgjKKsgLsQAYvDycHt7iapq6WsigDi5C0lLiIpJqOobGRtiIDp4SCvKyUnLq+iamJnioDqzBQVlRCVcfI2EBLkYGBnYebk51bTEVTV0NJBGYyM7+MvBQfC9wmRjYuNhSHMGK6DQBndgkNN1LO0gAAAABJRU5ErkJggg==" x="307.7" y="14" width="134.4" height="134.4" style="image-rendering:pixelated"/>
+<rect x="403.7" y="81.2" width="9.6" height="9.6" fill="#cc4f1c"/>
+<text x="374.9" y="172.4" font-size="15" fill="#35423c" text-anchor="middle">hàng 7, cột 10</text>
+<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAA4AAAAOCAMAAAAolt3jAAAAq1BMVEXp59zj49vh4tvf4dvd4Nvb3trZ3drV2trT2dnR2NnP19nN1tnL1NjJ09jH0tjF0NjDz9fBzte/zde9zNe7yta2yNa0xtayxdawxNWuw9WswtWov9SmvtSkvNSiu9SgutOeudOattOQsNGOr9GKrNGIq9CEqNB8pM96os92oM5um81qmM1ik8xckMtYjctUispSicpNh8pDgMg5esc3eccxdcYtc8YpcMUfasSi+VcJAAAAfklEQVR42lXNbReBMACG4cewRkwvkpYVCiVvy8j//2WOc5xa97fr0w38oo7PCdq4kOGk4yySIes4dJccRmM2MIm+QHqy7JGhabQJaKt5ciwO8f9EnF15U9dCLigFs71t+dBvfT+lgQd3FeeXuvk0dZWlAv5a5pV6vrQ67xPxBQBdCdR+8kyLAAAAAElFTkSuQmCC" x="457.6" y="14" width="134.4" height="134.4" style="image-rendering:pixelated"/>
+<rect x="524.8" y="129.2" width="9.6" height="9.6" fill="#cc4f1c"/>
+<text x="524.8" y="172.4" font-size="15" fill="#35423c" text-anchor="middle">hàng 12, cột 7</text>
+<rect x="200" y="196.4" width="5.4" height="10" fill="#e6e5dc"/>
+<rect x="205" y="196.4" width="5.4" height="10" fill="#e1e2db"/>
+<rect x="210" y="196.4" width="5.4" height="10" fill="#dcdfda"/>
+<rect x="215" y="196.4" width="5.4" height="10" fill="#d7dcda"/>
+<rect x="220" y="196.4" width="5.4" height="10" fill="#d2d9d9"/>
+<rect x="225" y="196.4" width="5.4" height="10" fill="#cdd6d9"/>
+<rect x="230" y="196.4" width="5.4" height="10" fill="#c8d3d8"/>
+<rect x="235" y="196.4" width="5.4" height="10" fill="#c3d0d8"/>
+<rect x="240" y="196.4" width="5.4" height="10" fill="#beccd7"/>
+<rect x="245" y="196.4" width="5.4" height="10" fill="#b9c9d6"/>
+<rect x="250" y="196.4" width="5.4" height="10" fill="#b4c6d6"/>
+<rect x="255" y="196.4" width="5.4" height="10" fill="#afc3d5"/>
+<rect x="260" y="196.4" width="5.4" height="10" fill="#aac0d4"/>
+<rect x="265" y="196.4" width="5.4" height="10" fill="#a5bdd4"/>
+<rect x="270" y="196.4" width="5.4" height="10" fill="#a0bad3"/>
+<rect x="275" y="196.4" width="5.4" height="10" fill="#9bb7d3"/>
+<rect x="280" y="196.4" width="5.4" height="10" fill="#96b3d2"/>
+<rect x="285" y="196.4" width="5.4" height="10" fill="#91b0d2"/>
+<rect x="290" y="196.4" width="5.4" height="10" fill="#8cadd1"/>
+<rect x="295" y="196.4" width="5.4" height="10" fill="#87aad0"/>
+<rect x="300" y="196.4" width="5.4" height="10" fill="#81a7d0"/>
+<rect x="305" y="196.4" width="5.4" height="10" fill="#7ca4cf"/>
+<rect x="310" y="196.4" width="5.4" height="10" fill="#77a1ce"/>
+<rect x="315" y="196.4" width="5.4" height="10" fill="#729ece"/>
+<rect x="320" y="196.4" width="5.4" height="10" fill="#6d9acd"/>
+<rect x="325" y="196.4" width="5.4" height="10" fill="#6897cd"/>
+<rect x="330" y="196.4" width="5.4" height="10" fill="#6394cc"/>
+<rect x="335" y="196.4" width="5.4" height="10" fill="#5e91cc"/>
+<rect x="340" y="196.4" width="5.4" height="10" fill="#598ecb"/>
+<rect x="345" y="196.4" width="5.4" height="10" fill="#548bca"/>
+<rect x="350" y="196.4" width="5.4" height="10" fill="#4f88ca"/>
+<rect x="355" y="196.4" width="5.4" height="10" fill="#4a85c9"/>
+<rect x="360" y="196.4" width="5.4" height="10" fill="#4581c8"/>
+<rect x="365" y="196.4" width="5.4" height="10" fill="#407ec8"/>
+<rect x="370" y="196.4" width="5.4" height="10" fill="#3b7bc7"/>
+<rect x="375" y="196.4" width="5.4" height="10" fill="#3678c7"/>
+<rect x="380" y="196.4" width="5.4" height="10" fill="#3175c6"/>
+<rect x="385" y="196.4" width="5.4" height="10" fill="#2c72c6"/>
+<rect x="390" y="196.4" width="5.4" height="10" fill="#276fc5"/>
+<rect x="395" y="196.4" width="5.4" height="10" fill="#226cc4"/>
+<text x="190" y="206.4" font-size="14" fill="#434e47" text-anchor="end">≤ 0</text>
+<text x="410" y="206.4" font-size="14" fill="#434e47" text-anchor="start">1</text>
+<text x="300" y="226.4" font-size="15" fill="#35423c" text-anchor="middle">cosine</text>
+</svg>

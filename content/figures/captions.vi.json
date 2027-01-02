@@ -4,5 +4,9 @@
   "layernorm-instancenorm-groupnorm": "Hàng là ảnh, cột là kênh. Mỗi cách chuẩn hóa lấy trung bình trên một phần khác nhau của bảng.",
   "lstm-and-gru": "Đường trí nhớ chạy thẳng, các cổng quyết định giữ lại bao nhiêu.",
   "seq2seq-and-bahdanau-attention": "Mỗi tiếng viết ra ở trên đều nhìn lại câu gốc ở dưới, nhiều nhất là tiếng nó bắt nguồn.",
+  "mixture-of-experts": "Sáu mạng nhỏ đứng cạnh nhau, mỗi chữ chỉ đi qua hai mạng.",
+  "vision-transformer": "Một tấm ảnh cắt thành mười sáu mảnh, rồi đọc lần lượt như các chữ trong câu.",
+  "swin-transformer": "Mỗi mảnh chỉ nhìn trong cửa sổ của nó. Dịch cửa sổ đi thì lớp sau nhìn qua được ranh giới cũ.",
+  "knowledge-distillation": "Một chiếc áo sơ mi, ba câu trả lời: nhãn thật, xác suất của teacher, và vẫn xác suất đó khi nâng temperature.",
   "agent-that-reruns-this-blog": "Mười hai kết luận trên blog này, và số lần mỗi kết luận còn đúng khi đổi seed."
 }

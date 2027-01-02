@@ -1,0 +1,321 @@
+---
+title: 'Mixture of Experts'
+description: 'Replacing the Transformer’s MLP with several small ones, where each character only goes through one or two. I write the router, watch it play favorites, and compare with dense networks.'
+slug: mixture-of-experts
+lang: en
+type: guide
+date: 2027-01-01
+tags: [llm, nlp, deep-learning]
+draft: false
+series: ml-den-agent
+chapter: 8
+order: 70
+translationOf: mixture-of-experts
+related:
+  - transformer
+  - tiny-gpt
+  - what-a-base-model-knows
+visuals:
+  - kind: image
+    id: routing
+    src: /images/posts/mixture-of-experts/routing.svg
+    srcDark: /images/posts/mixture-of-experts/routing-dark.svg
+    alt: 'The vector of one character goes into a router, which gives four experts the probabilities 0.61, 0.14, 0.22, and 0.03. Only the two most likely ones, number 1 and number 3, run. Their outputs are multiplied by the probabilities and added up.'
+    caption: 'Figure 1. The router picks two of the four experts. The other two do no work for this character.'
+  - kind: image
+    id: who-does-what
+    src: /images/posts/mixture-of-experts/who-does-what.svg
+    srcDark: /images/posts/mixture-of-experts/who-does-what-dark.svg
+    alt: 'Two heat maps side by side. The nine rows are vowels, consonants, and the rest for each of the three sources, and the four columns are the experts. With the balance loss, letters are shared among the first three experts, while spaces and punctuation go to expert 4. Without it, expert 3 gets 92% to 100% of the letters and expert 2 gets nothing.'
+    caption: 'Figure 2. Percentage of characters each expert gets in the second block. Each row adds up to 100, and values below 10 are left blank.'
+---
+
+In a [Transformer](/en/writing/transformer/), the MLP holds two thirds of the parameters in each block. Making it bigger makes the network better, but then every character has to go through all of it. A **mixture of experts** (MoE) puts several MLPs side by side instead. Each one is called an **expert**, and each character only goes through one or two. The network has more parameters, while the work per character stays almost the same.
+
+## The router
+
+A small linear layer called the **router** decides which character goes where. It looks at the character's vector $x$ and splits a probability over $E$ experts. Only the $k$ most likely ones, the set $S$, get to run:
+
+$$
+\begin{aligned}
+p&=\text{softmax}(xW_r)\\
+y&=\sum_{e\in S}p_e\,\text{MLP}_e(x)
+\end{aligned}
+$$
+
+<Visual id="routing" />
+
+Say there are four experts and the router scores them 2, 0.5, 1, and −1. Softmax turns that into 0.61, 0.14, 0.22, and 0.03. With $k=1$, $y=0.61\,\text{MLP}_1(x)$. With $k=2$, add $0.22\,\text{MLP}_3(x)$. The other two experts do nothing.
+
+I reuse the `GPT` class from the Transformer post, saved in `transformer.py`. Inside the loop, `nonzero` finds the characters that chose expert `e` and gathers them so the expert can process them in one go. Then `index_add` puts the results back where they belong.
+
+```python title="moe.py"
+import time
+import unicodedata
+
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+from transformer import GPT
+
+def mlp(d, width):
+    return nn.Sequential(
+        nn.Linear(d, width), nn.GELU(), nn.Linear(width, d))
+
+class MoE(nn.Module):
+    def __init__(self, d, width, E, k):
+        super().__init__()
+        self.E, self.k = E, k
+        self.router = nn.Linear(d, E, bias=False)
+        self.experts = nn.ModuleList(
+            mlp(d, width) for _ in range(E))
+
+    def forward(self, x):
+        h = x.flatten(0, 1)            # all characters together
+        p = self.router(h).softmax(1)  # (characters, E)
+        w, chosen = p.topk(self.k)     # (characters, k)
+        self.chosen = chosen
+        y = torch.zeros_like(h)
+        for e, m in enumerate(self.experts):
+            i, j = (chosen == e).nonzero(as_tuple=True)
+            y = y.index_add(0, i, w[i, j, None] * m(h[i]))
+        # each expert's share of the work, and the balance loss
+        load = F.one_hot(chosen, self.E).float().sum(1).mean(0)
+        self.load = load / self.k
+        self.aux = self.E * (self.load * p.mean(0)).sum()
+        return y.view_as(x)
+```
+
+## Why multiply by the probability?
+
+Choosing an expert is a hard cut, yes or no. No derivative gets through it, so the router only learns whether it chose well through the factor $p_e$ in the sum. When an expert helps lower the loss, the gradient pulls its $p_e$ up.
+
+Mixtral rescales the two weights so that they add up to 1. With $k=2$ that still works, because the ratio between the two weights depends on the router's scores. With $k=1$ the only weight is always 1, and there is nothing left to differentiate:
+
+```python
+torch.manual_seed(0)
+x, goal = torch.randn(100, 8), torch.randn(100, 8)
+router = nn.Linear(8, 4, bias=False)
+for k in [1, 2]:
+    w, _ = router(x).softmax(1).topk(k)
+    for name, v in [("p as is", w),
+                    ("rescaled", w / w.sum(1, keepdim=True))]:
+        loss = (v * goal[:, :k]).sum()
+        g, = torch.autograd.grad(
+            loss, router.weight, retain_graph=True)
+        print(f"k = {k}, {name}: gradient length "
+              f"{g.norm():.3f}")
+```
+
+```text
+k = 1, p as is: gradient length 8.055
+k = 1, rescaled: gradient length 0.000
+k = 2, p as is: gradient length 9.995
+k = 2, rescaled: gradient length 13.745
+```
+
+I trained the rescaled version with $k=1$ and got a perplexity of 6.21, worse than even the small dense network in the results below. The router never finds out where a character would be better off. The four experts end up as four small networks that each learn from part of the data.
+
+## When the router plays favorites
+
+The router has another bad habit. Early on, one expert happens to get picked a little more often. It gets more training, so it improves, and because it's better it gets picked even more. The others sit idle. This is called **expert collapse**.
+
+The usual cure is an extra loss. Let $f_e$ be the share of the work expert $e$ really gets, and $P_e$ the average probability the router gives it:
+
+$$
+L_{\text{aux}}=E\sum_{e=1}^{E}f_e\,P_e .
+$$
+
+With an even split, $f_e=P_e=\frac14$ and the loss is $4\times4\times\frac1{16}=1$. If the first expert gets 70% of the characters at an average probability of 0.4, and the other three get 10% each at 0.2, it comes to $4\times(0.28+3\times0.02)=1.36$. The $f_e$ are counts and have no derivative. They act like a price: the more crowded an expert is, the harder the gradient pushes its $P_e$ down. The extra loss is multiplied by a small number, 0.01 here, so that predicting characters stays the router's main job.
+
+## Against dense networks
+
+For experts to have something to divide up, the data should come in several kinds. I mix three sources in equal parts: The Tale of Kiều, [3,648 sentences from Vietnamese Wikipedia](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/bert-and-contextual-embeddings/da.txt), and [1,383 passages from English Wikipedia](https://github.com/baodinh-ai/baodinh-ai.github.io/blob/main/data/bert-and-contextual-embeddings/bank.txt). The last 10% of each is kept for scoring.
+
+```python
+sources = [open(t).read().splitlines()
+           for t in ["kieu.txt", "da.txt", "bank.txt"]]
+chars = sorted(set("\n".join("\n".join(s) for s in sources)))
+index = {c: i for i, c in enumerate(chars)}
+
+def encode(part):
+    return torch.tensor(
+        [index[c] for c in "\n".join(part) + "\n"])
+
+train = [encode(s[:-(len(s) // 10)]) for s in sources]
+test = [encode(s[-(len(s) // 10):]) for s in sources]
+N = 64
+print(f"{len(chars)} different characters,",
+      f"{sum(map(len, train)):,} characters to learn from")
+
+def batch(each=16):
+    i = torch.cat([
+        text[torch.randint(len(text) - N, (each, 1))
+             + torch.arange(N + 1)] for text in train])
+    return i[:, :-1], i[:, 1:]
+
+@torch.no_grad()
+def score(m):  # perplexity, averaged over the three sources
+    m.eval()
+    loss = 0
+    for text in test:
+        k = min((len(text) - 1) // N, 300) * N
+        z = m(text[:k].view(-1, N)).flatten(0, 1)
+        loss += F.cross_entropy(z, text[1:k + 1]) / 3
+    m.train()
+    return loss.exp().item()
+```
+
+```text
+289 different characters, 623,764 characters to learn from
+```
+
+Five networks differ only in the MLP. Two dense ones serve as reference points. One matches the MoE in parameters used per character, the other in total parameters. With $d=96$:
+
+| Network | MLP in each block | Each character goes through |
+| --- | --- | --- |
+| dense, small | 1, width 384 | 384 |
+| MoE top-1 | 4, width 384 | 384 |
+| MoE top-2 | 8, width 192 | 2 × 192 |
+| dense, large | 1, width 1,536 | 1,536 |
+
+```python
+def fit(make_mlp, weight=0.01, steps=1500):
+    torch.manual_seed(0)
+    m = GPT(len(chars), d=96, layers=2, heads=4, N=N, p=0.1)
+    for b in m.blocks:
+        b.mlp = make_mlp()
+    optimizer = torch.optim.AdamW(m.parameters(), lr=3e-3)
+    schedule = torch.optim.lr_scheduler.OneCycleLR(
+        optimizer, 3e-3, total_steps=steps)
+    for _ in range(steps):
+        x, y = batch()
+        loss = F.cross_entropy(m(x).flatten(0, 1), y.flatten())
+        for b in m.blocks:
+            if isinstance(b.mlp, MoE):
+                loss = loss + weight * b.mlp.aux
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+        schedule.step()
+    return m
+
+nets = {
+    "dense, small": fit(lambda: mlp(96, 384)),
+    "MoE top-1": fit(lambda: MoE(96, 384, E=4, k=1)),
+    "MoE top-2": fit(lambda: MoE(96, 192, E=8, k=2)),
+    "dense, large": fit(lambda: mlp(96, 1536)),
+    "top-1, no balance loss": fit(
+        lambda: MoE(96, 384, E=4, k=1), weight=0)}
+for name, m in nets.items():
+    n = sum(p.numel() for p in m.parameters())
+    print(f"{name:22s}: {n:,} parameters, "
+          f"perplexity {score(m):.2f}")
+```
+
+```text
+dense, small          : 285,793 parameters, perplexity 6.10
+MoE top-1             : 731,809 parameters, perplexity 5.91
+MoE top-2             : 733,345 parameters, perplexity 5.88
+dense, large          : 730,465 parameters, perplexity 5.78
+top-1, no balance loss: 731,809 parameters, perplexity 5.95
+```
+
+The MoE lands between the two reference points. Each character goes through as many parameters as in the small network, and the predictions are better, 5.91 and 5.88 against 6.10. It doesn't match the large network with the same total, which gets 5.78. That makes sense, since each expert learns from only some of the characters, while every weight in the large network learns from all of them.
+
+Without the balance loss it does slightly worse, 5.95. With another seed the gap was wider, 5.85 against 6.00.
+
+## Which expert handles what?
+
+For the two top-1 networks, I look at where each kind of character goes in the second block. `group` sorts characters into vowels, consonants, and the rest, meaning spaces and punctuation.
+
+```python
+def group(c):
+    if not c.isalpha():
+        return 2
+    base = unicodedata.normalize("NFD", c.lower())[0]
+    return 0 if base in "aeiouy" else 1
+
+kind = torch.tensor([group(c) for c in chars])
+
+@torch.no_grad()
+def split(m, text):  # % each expert gets, by group
+    m.eval()
+    k = min((len(text) - 1) // N, 150) * N
+    x = text[:k].view(-1, N)
+    m(x)
+    load = F.one_hot(m.blocks[1].mlp.chosen[:, 0], 4).float()
+    return [100 * load[kind[x.flatten()] == g].mean(0)
+            for g in range(3)]
+
+print(" " * 24 + "balanced         not balanced")
+for name, text in zip(["Kiều", "wiki, vi", "wiki, en"], test):
+    a, b = [split(nets[t], text)
+            for t in ["MoE top-1", "top-1, no balance loss"]]
+    for g, label in enumerate(
+            ["vowels", "consonants", "the rest"]):
+        print(f"{name:8s} {label:10s}", " |".join(
+            "".join(f"{v:4.0f}" for v in row[g])
+            for row in (a, b)))
+```
+
+```text
+                        balanced         not balanced
+Kiều     vowels        7  47  38   9 |   0   0 100   0
+Kiều     consonants   36  41  22   1 |   8   0  92   0
+Kiều     the rest     13   1  12  74 |  11   0  15  74
+wiki, vi vowels        9  38  44   9 |   0   0 100   0
+wiki, vi consonants   38  31  31   0 |   6   0  94   0
+wiki, vi the rest      5   0  12  82 |   2   0  17  81
+wiki, en vowels       35   4  55   6 |   1   0  99   0
+wiki, en consonants   41  14  45   1 |   3   0  97   0
+wiki, en the rest      0   0   0 100 |  98   0   0   2
+```
+
+<Visual id="who-does-what" />
+
+The word "expert" suggests one for verse and another for English. In practice they split the work by kind of character. Expert 4 takes most of the spaces and punctuation, and in English all of them. Another seed also produced an expert like that. The other three share the letters, and this is where the language starts to matter a little: expert 2 gets almost half of the vowels in The Tale of Kiều but only 4% of the English ones.
+
+Without the balance loss, expert 3 takes nearly all the letters and expert 2 sits idle. A quarter of this block's MLP parameters go to waste.
+
+## How much faster?
+
+The large dense network predicts best, but every character pays for all 1,536 units. Here is one pass forward and back on the same batch:
+
+```python
+x, y = batch()
+for name in ["dense, small", "MoE top-1", "MoE top-2",
+             "dense, large"]:
+    m, times = nets[name], []
+    for _ in range(12):
+        t = time.perf_counter()
+        F.cross_entropy(
+            m(x).flatten(0, 1), y.flatten()).backward()
+        times.append(time.perf_counter() - t)
+    print(f"{name:12s}: {1000 * sorted(times)[6]:.0f} ms")
+```
+
+```text
+dense, small: 54 ms
+MoE top-1   : 71 ms
+MoE top-2   : 91 ms
+dense, large: 135 ms
+```
+
+The top-1 MoE is almost twice as fast as the large network, but a third slower than the small one, even though the MLPs do the same number of multiplications. The difference is the router, plus gathering characters and putting them back. Top-2 has to do that twice and spread them over eight small groups, so it's slower still.
+
+## Limits
+
+An MoE saves computation, and memory stays as expensive as before. Nobody knows in advance which character goes where, so every expert has to be loaded. Mixtral has about 47 billion parameters and uses about 13 billion per token, but running it still means loading all 47.
+
+So if the large dense network is fast enough, use that one: with the same number of parameters it predicts better. An MoE helps when computation is the bottleneck.
+
+So far the Transformer has only read text. In the next chapter it [looks at images](/en/writing/vision-transformer/).
+
+## Further reading
+
+- [Mixture of Experts Explained](https://huggingface.co/blog/moe) on the Hugging Face blog, from the first idea to open models.
+- [Outrageously Large Neural Networks](https://arxiv.org/abs/1701.06538) by Shazeer and coauthors (2017), where a sparsely routed MoE sits between LSTM layers.
+- [Switch Transformers](https://arxiv.org/abs/2101.03961) by Fedus, Zoph, and Shazeer (2021), with the top-1 routing and balance loss used here.
+- [Mixtral of Experts](https://arxiv.org/abs/2401.04088) by the Mistral team (2024), eight experts with two used per token.

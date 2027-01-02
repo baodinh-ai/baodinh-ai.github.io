@@ -1,0 +1,305 @@
+---
+title: 'Knowledge Distillation'
+description: 'The student is 59 times smaller than its teacher. With 500 images it reaches 81.3% from the teacher and 76.4% from true labels. It even recognizes 43% of T-shirts without having seen one.'
+slug: knowledge-distillation
+lang: en
+type: guide
+translationOf: knowledge-distillation
+date: 2027-01-01
+tags:
+  - deep-learning
+  - computer-vision
+draft: false
+series: ml-den-agent
+chapter: 6
+order: 55
+related:
+  - transfer-learning
+  - convolutional-neural-networks
+  - entropy-cross-entropy-and-kl-divergence
+  - choosing-the-next-token
+visuals:
+  - kind: image
+    id: soft-labels
+    src: /images/posts/knowledge-distillation/soft-labels.svg
+    srcDark: /images/posts/knowledge-distillation/soft-labels-dark.svg
+    alt: 'A long-sleeved shirt next to three columns of horizontal bars for ten classes. The true label puts everything on shirt. At T = 1 the teacher gives shirt 0.56 and coat 0.41. At T = 4 it gives shirt 0.28, coat 0.26, pullover 0.11, T-shirt 0.09, bag 0.08, and dress and boot 0.06 each.'
+    caption: 'Figure 1. The same shirt according to its true label, and according to the teacher at two temperatures.'
+---
+
+Large networks usually predict better, but small ones are much cheaper and faster to run. **Knowledge distillation** teaches a small network with a large one that has already been trained. The large one is the **teacher** and the small one is the **student**. Besides the answers, the student learns which alternatives the teacher hesitated over.
+
+## Teacher and student
+
+I'm back on [Fashion-MNIST](/en/writing/pytorch-training-loop/) with the kind of CNN from [the start of this chapter](/en/writing/convolutional-neural-networks/), now with BatchNorm and an average over the whole map at the end. The two networks differ only in their number of channels. The code in this post runs on Google Colab's free GPU.
+
+```python title="distill.py"
+import torch
+from torch import nn
+from torch.nn import functional as F
+from torchvision.datasets import FashionMNIST
+
+device = "cuda" if torch.cuda.is_available() else "cpu"
+
+def load(train):
+    d = FashionMNIST("data", train=train, download=True)
+    A = d.data[:, None].float().to(device) / 255
+    return (A - 0.286) / 0.353, d.targets.to(device), d.classes
+
+X, y, classes = load(True)
+X_test, y_test, _ = load(False)
+
+def cnn(*channels):
+    layers, prev = [], 1
+    for c in channels:
+        layers += [nn.Conv2d(prev, c, 3, padding=1, bias=False),
+                   nn.BatchNorm2d(c), nn.ReLU(),
+                   nn.MaxPool2d(2)]
+        prev = c
+    return nn.Sequential(*layers, nn.AdaptiveAvgPool2d(1),
+                         nn.Flatten(), nn.Linear(prev, 10))
+
+def train(m, A, loss_fn, steps, augment=lambda a: a):
+    m.to(device).train()
+    opt = torch.optim.AdamW(
+        m.parameters(), lr=3e-3, weight_decay=0.05)
+    schedule = torch.optim.lr_scheduler.OneCycleLR(
+        opt, 3e-3, total_steps=steps)
+    done = 0
+    while done < steps:
+        for i in torch.randperm(len(A)).to(device).split(256):
+            loss = loss_fn(m(augment(A[i])), i)
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
+            schedule.step()
+            done += 1
+            if done == steps:
+                break
+    return m.eval()
+
+@torch.no_grad()
+def scores(m, A):
+    return torch.cat([m(a) for a in A.split(1000)])
+
+def accuracy(m, A=X_test, labels=y_test):
+    return (100 * (scores(m, A).argmax(1) == labels)
+            .float().mean().item())
+```
+
+`loss_fn` gets the network's scores and the indices of the images in the batch, so one loop covers all three ways of teaching below. The teacher learns from the true labels of all 60,000 images, with a random shift and flip for each batch.
+
+```python
+def shift_flip(a):
+    i, j = torch.randint(5, (2,)).tolist()
+    a = F.pad(a, (2, 2, 2, 2))[..., i:i + 28, j:j + 28]
+    return a.flip(3) if torch.rand(()) < 0.5 else a
+
+torch.manual_seed(0)
+teacher = train(
+    cnn(64, 128, 256), X,
+    lambda z, i: F.cross_entropy(z, y[i]), 5000, shift_flip)
+student = cnn(8, 16, 32)
+for name, m in [("teacher", teacher), ("student", student)]:
+    n = sum(p.numel() for p in m.parameters())
+    print(f"{name}: {n:,} parameters")
+print(f"teacher accuracy {accuracy(teacher):.1f}%")
+```
+
+```text
+teacher: 372,682 parameters
+student: 6,274 parameters
+teacher accuracy 92.7%
+```
+
+The teacher is 59 times larger than the student.
+
+## Soft labels
+
+The label on a shirt says one thing: this is a shirt. The teacher has more to say. Here is the first shirt in the training set that it gets right with less than 70% confidence:
+
+```python
+Z = scores(teacher, X)              # the teacher's scores
+P = Z.softmax(1)
+i = ((y == 6) & (P.argmax(1) == 6)
+     & (P[:, 6] < 0.7)).nonzero()[0, 0]
+for T in [1, 4]:
+    p = (Z[i] / T).softmax(0)
+    print(f"T = {T}:", ", ".join(
+        f"{classes[j]} {p[j]:.3f}"
+        for j in p.argsort(descending=True)[:3]))
+```
+
+```text
+T = 1: Shirt 0.564, Coat 0.411, Pullover 0.013
+T = 4: Shirt 0.278, Coat 0.256, Pullover 0.108
+```
+
+<Visual id="soft-labels" />
+
+Looking at the image, it's easy to see why the teacher considered a coat. These probabilities are called **soft targets**, and the true label is a hard target. With a hard label, an image teaches one fact. With a soft one, the same image also shows which classes it resembles and which it doesn't.
+
+## Temperature
+
+The `T = 4` line uses **temperature**, the same one as when [choosing the next token](/en/writing/choosing-the-next-token/): divide the scores by $T$ before the softmax.
+
+$$
+p_i=\frac{e^{v_i/T}}{\sum_j e^{v_j/T}} .
+$$
+
+Take the scores 6, 3, and 1. At $T=1$, $e^6=403.4$, $e^3=20.1$, and $e^1=2.7$, and dividing by the sum gives 0.947, 0.047, and 0.006. At $T=4$ the exponents become 1.5, 0.75, and 0.25, and the result is 0.569, 0.269, and 0.163. The order is the same, but the runners-up are easier to see.
+
+A good teacher is often very confident and puts almost everything on one class, so at $T=1$ its soft label can look a lot like the hard one. Raising $T$ brings out the rest. Teacher and student share the same $T$ during training, and the student goes back to $T=1$ when it predicts.
+
+## The $T^2$ factor
+
+The student has to pull its distribution $q$ toward the teacher's $p$, so the loss is a [KL divergence](/en/writing/entropy-cross-entropy-and-kl-divergence/). Raising $T$ shrinks the gradient quickly, though. Let $z$ be the student's scores and $v$ the teacher's. For cross-entropy on top of a softmax, the derivative with respect to a score is the predicted probability minus the target one. Here the scores are divided by $T$, which adds a factor of $1/T$:
+
+$$
+\frac{\partial\,\text{KL}}{\partial z_i}=\frac1T\,(q_i-p_i) .
+$$
+
+When $T$ is large, $z_i/T$ is small and $e^x\approx1+x$. Adding the same number to every score doesn't change a softmax, so we can treat $z$ and $v$ as having mean 0. With $N$ classes:
+
+$$
+\begin{aligned}
+q_i&\approx\frac{1+z_i/T}{N},\qquad p_i\approx\frac{1+v_i/T}{N}\\
+\frac{\partial\,\text{KL}}{\partial z_i}&\approx\frac{z_i-v_i}{N\,T^2} .
+\end{aligned}
+$$
+
+The gradient shrinks by a factor of $T^2$. Multiplying the loss by $T^2$ restores its size, so changing $T$ doesn't force a new learning rate or a new balance with the loss on true labels. The last line also says that for very large $T$, the student is simply pulling its scores toward the teacher's.
+
+```python
+def imitate(z, v, T):              # T² · KL(teacher || student)
+    return T * T * F.kl_div(
+        F.log_softmax(z / T, 1), F.log_softmax(v / T, 1),
+        log_target=True, reduction="batchmean")
+
+torch.manual_seed(0)
+v = 3 * torch.randn(1000, 10)
+z = (3 * torch.randn(1000, 10)).requires_grad_()
+for T in [1, 2, 4, 8, 16]:
+    g, = torch.autograd.grad(imitate(z, v, T), z)
+    print(f"T = {T:2d}: gradient {g.norm() / T ** 2:.5f}, "
+          f"times T² {g.norm():.3f}")
+```
+
+```text
+T =  1: gradient 0.03007, times T² 0.030
+T =  2: gradient 0.01001, times T² 0.040
+T =  4: gradient 0.00262, times T² 0.042
+T =  8: gradient 0.00064, times T² 0.041
+T = 16: gradient 0.00016, times T² 0.040
+```
+
+Without $T^2$, going from $T=1$ to $T=16$ shrinks the gradient about 190 times. With it, the gradient barely moves from $T=2$ on. `reduction="batchmean"` matters too: by default `kl_div` also divides by the number of classes, which makes the loss ten times smaller.
+
+## Three ways to teach
+
+The full loss mixes two parts, with $\alpha$ as the share of the true labels:
+
+$$
+L=\alpha\,\text{CE}(y,z)+(1-\alpha)\,T^2\,\text{KL}(p\,\|\,q) .
+$$
+
+I taught the student with true labels, with the teacher at $T=1$ and $T=4$, and with both at $\alpha=0.5$. Each cell is the average of three seeds. The student sees 500, 2,000, 10,000, or all 60,000 images.
+
+```python
+def labels(z, i):
+    return F.cross_entropy(z, y[i])
+
+ways = {
+    "true labels": labels,
+    "teacher, T = 1": lambda z, i: imitate(z, Z[i], 1),
+    "teacher, T = 4": lambda z, i: imitate(z, Z[i], 4),
+    "both, T = 4": lambda z, i:
+        (labels(z, i) + imitate(z, Z[i], 4)) / 2}
+
+def teach(loss, n, seed):
+    torch.manual_seed(seed)
+    return train(cnn(8, 16, 32), X[:n], loss, 2000)
+
+print(" " * 15 + "500   2000  10000 60000 images")
+for name, loss in ways.items():
+    mean = [sum(accuracy(teach(loss, n, s))
+                for s in range(3)) / 3
+            for n in [500, 2000, 10000, 60000]]
+    print(f"{name:14s}", "  ".join(f"{t:.1f}" for t in mean))
+```
+
+```text
+               500   2000  10000 60000 images
+true labels    76.4  82.1  87.3  88.8
+teacher, T = 1 79.5  84.0  87.9  89.0
+teacher, T = 4 81.3  85.2  86.7  87.5
+both, T = 4    81.1  85.2  87.4  88.3
+```
+
+```chart
+type: line
+title: The fewer the images, the more the teacher helps
+x: Images the student sees
+y: Accuracy (%)
+xLog: true
+yMin: 70
+yMax: 95
+data: |
+  images; true labels; teacher, T = 4
+  500; 76.4; 81.3
+  2000; 82.1; 85.2
+  10000; 87.3; 86.7
+  60000; 88.8; 87.5
+caption: 'Figure 2. The two lines cross somewhere between 2,000 and 10,000 images.'
+```
+
+With 500 images, learning from the teacher at $T=4$ beats the true labels by almost 5 points. That's not too surprising: the teacher has seen 60,000 images, and for each one it hands over ten numbers instead of one name. Mixing in the true labels changes almost nothing.
+
+The advantage shrinks as the images pile up. With all 60,000, $T=1$ only matches the true labels, and $T=4$ does 1.3 points worse. My guess is that the small network has run out of room by then: it only gets 90% right even on the images it trained on. Making it copy all the tiny differences between wrong classes at $T=4$ takes capacity away from its main job. The original paper also found that very small networks do better at moderate temperatures.
+
+There's something else in this table. The two teacher rows never touch a true label. If you have a few labeled images, a lot of unlabeled ones, and a good teacher, you can let the teacher score the unlabeled pile and train the student on that.
+
+## Hiding a whole class
+
+One way to see what soft labels contain is to remove a whole class, say every T-shirt, from the student's data. It never sees a T-shirt, only the other nine classes and the probabilities the teacher gives them. Trained on true labels it could never predict this class, because nothing tells it the class exists.
+
+```python
+def hide(c, T, seed):
+    rest = (y != c).nonzero()[:, 0]  # images outside class c
+    torch.manual_seed(seed)
+    m = train(
+        cnn(8, 16, 32), X[rest],
+        lambda z, i: imitate(z, Z[rest[i]], T), 2000)
+    k = y_test == c
+    return accuracy(m, X_test[k], y_test[k])
+
+for c in [0, 5, 1]:
+    print(f"{classes[c]:11s}:", ", ".join(
+        f"T = {T}: "
+        f"{sum(hide(c, T, s) for s in range(3)) / 3:.1f}%"
+        for T in [1, 4, 8]))
+```
+
+```text
+T-shirt/top: T = 1: 43.4%, T = 4: 34.8%, T = 8: 28.7%
+Sandal     : T = 1: 3.6%, T = 4: 17.6%, T = 8: 27.6%
+Trouser    : T = 1: 0.0%, T = 4: 0.0%, T = 8: 0.0%
+```
+
+Without ever seeing a T-shirt, the student recognizes 43.4% of them. The teacher often hesitates between T-shirts and shirts, so many shirt images come with some probability for T-shirt. The student pieces together what a T-shirt looks like from those.
+
+For sandals, $T$ has to go up before the hints can be heard. Shown a sneaker, the teacher is almost certain, and the share it leaves for sandals is so small that the student mostly ignores it at $T=1$. At $T=8$ it recognizes 27.6%.
+
+Trousers stay at 0% for every $T$. The other nine classes rarely look like trousers, so the teacher has almost nothing to give away. Soft labels can only teach what leaves some trace in the data.
+
+## Limits
+
+The student also copies the teacher's mistakes. And you need a teacher in the first place. Here it took far more training than the student did, plus a pass over every image to collect its scores. If true labels are plentiful and the student is tiny, the table above says to just use the labels.
+
+Since chapter V, the series has gone from two units folding a plane to networks that read satellite images and teach each other. Images are numbers to begin with. Text isn't, so the next chapter starts with [cutting a sentence into pieces](/en/writing/tokenization-and-bpe/).
+
+## Further reading
+
+- [Distilling the Knowledge in a Neural Network](https://arxiv.org/abs/1503.02531) by Hinton, Vinyals, and Dean (2015), the paper that introduced temperature here. They hide a class too, the digit 3.
+- [DistilBERT](https://arxiv.org/abs/1910.01108) by a Hugging Face team (2019), which applies this to [BERT](/en/writing/bert-and-contextual-embeddings/).
+- [Does Knowledge Distillation Really Work?](https://arxiv.org/abs/2106.05945) by Stanton and coauthors (2021), on how closely students actually match their teachers.

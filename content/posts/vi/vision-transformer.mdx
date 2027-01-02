@@ -1,0 +1,418 @@
+---
+title: 'Vision Transformer'
+description: 'ViT cắt ảnh thành mảnh rồi đọc như đọc chữ. Học từ 500 ảnh, nó thua CNN cùng cỡ 8 điểm. Có trọng số ImageNet, nó gần ngang ResNet-18 trên ảnh vệ tinh.'
+englishTitle: 'Vision Transformer'
+englishDescription: 'ViT cuts an image into patches and reads them like words. On 500 images it trails a CNN of similar size by 8 points. With ImageNet weights it nearly matches ResNet-18 on satellite photos.'
+slug: vision-transformer
+lang: vi
+type: guide
+date: 2027-01-01
+tags:
+  - deep-learning
+  - computer-vision
+  - remote-sensing
+draft: false
+series: ml-den-agent
+chapter: 9
+order: 72
+related:
+  - transformer
+  - convolutional-neural-networks
+  - transfer-learning
+  - bert-and-contextual-embeddings
+visuals:
+  - kind: image
+    id: cat-manh
+    src: /images/posts/vision-transformer/cat-manh.svg
+    srcDark: /images/posts/vision-transformer/cat-manh-dark.svg
+    alt: 'Bên trái là ảnh một chiếc bốt 28 × 28 điểm với lưới 7 × 7 kẻ lên trên. Bên phải, 49 mảnh 4 × 4 được tách rời nhau, kèm một ô màu cam ghi [CLS] đứng trước.'
+    caption: 'Hình 1. Một chiếc bốt thành 49 mảnh, cộng thêm ô [CLS] là 50 token.'
+  - kind: image
+    id: vi-tri
+    src: /images/posts/vision-transformer/vi-tri.svg
+    srcDark: /images/posts/vision-transformer/vi-tri-dark.svg
+    alt: 'Bốn lưới 14 × 14, mỗi lưới có một ô cam là mảnh đang xét: hàng 2 cột 2, hàng 5 cột 4, hàng 7 cột 10, hàng 12 cột 7. Ô càng xanh đậm thì cosine càng gần 1. Quanh ô cam luôn là vùng đậm nhất, kéo dài theo hàng. Ba trong bốn lưới còn có vệt nhạt ở phía đối diện của tấm ảnh.'
+    caption: 'Hình 3. Cosine giữa vector vị trí của mảnh màu cam với mọi mảnh khác, trong DeiT-Tiny.'
+---
+
+[Transformer](/vi/writing/transformer/) đọc một dãy vector, và nó không quan tâm vector đó là chữ hay là thứ gì khác. Muốn nó nhìn ảnh thì chỉ cần biến ảnh thành một dãy. Năm 2020 một nhóm ở Google làm đúng như vậy: cắt ảnh thành các ô vuông nhỏ, coi mỗi ô là một chữ, rồi đưa vào Transformer gần như nguyên bản. Họ gọi nó là **Vision Transformer** (ViT).
+
+## Cắt ảnh thành mảnh
+
+Mỗi ô vuông gọi là một **patch**. Ảnh Fashion-MNIST 28 × 28 cắt thành mảnh 4 × 4 thì được 7 × 7 = 49 mảnh, mỗi mảnh 16 điểm ảnh.
+
+<Visual id="cat-manh" />
+
+Với chữ thì phải tra bảng embedding, vì chữ không phải là số. Mảnh ảnh thì đã là 16 con số, nên chỉ cần nhân với một ma trận để ra vector $d$ chiều. Cắt rồi nhân như vậy lại đúng bằng một lớp [tích chập](/vi/writing/convolution/) có bộ lọc 4 × 4 và stride 4: bộ lọc nhảy mỗi lần đúng một mảnh, không mảnh nào chồng lên mảnh nào.
+
+```python title="vit.py"
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+torch.manual_seed(0)
+x = torch.randn(2, 1, 28, 28)
+tich_chap = nn.Conv2d(1, 64, 4, stride=4)
+
+manh = x.unfold(2, 4, 4).unfold(3, 4, 4)  # (2, 1, 7, 7, 4, 4)
+manh = manh.reshape(2, 49, 16)
+W = tich_chap.weight.reshape(64, 16)
+nhan = manh @ W.T + tich_chap.bias
+chap = tich_chap(x).flatten(2).transpose(1, 2)
+print(nhan.shape, torch.allclose(nhan, chap, atol=1e-5))
+```
+
+```text
+torch.Size([2, 49, 64]) True
+```
+
+Nên trong code, cả bước cắt mảnh chỉ là một dòng `Conv2d`.
+
+## Cả mạng
+
+Khối bên trong là khối của bài Transformer, chỉ bỏ mặt nạ. Lúc đoán chữ tiếp theo thì không được nhìn phía sau, còn ảnh thì có sẵn cả tấm, mảnh nào cũng được nhìn mọi mảnh khác.
+
+Còn hai thứ phải thêm. Attention không biết thứ tự, nên mỗi mảnh được cộng một vector vị trí học được. Và cuối cùng cần một vector đại diện cho cả ảnh để phân loại. ViT mượn cách của [BERT](/vi/writing/bert-and-contextual-embeddings/): đặt thêm một token `[CLS]` ở đầu dãy, không gắn với mảnh nào, rồi lấy vector của nó ở lớp cuối.
+
+```python
+class Khoi(nn.Module):
+    def __init__(self, d, dau, p):
+        super().__init__()
+        self.ln1 = nn.LayerNorm(d, eps=1e-6)
+        self.ln2 = nn.LayerNorm(d, eps=1e-6)
+        self.dau = dau
+        self.qkv, self.ra = nn.Linear(d, 3 * d), nn.Linear(d, d)
+        self.mlp = nn.Sequential(
+            nn.Linear(d, 4 * d), nn.GELU(), nn.Linear(4 * d, d))
+        self.drop = nn.Dropout(p)
+
+    def attn(self, x):
+        b, t, d = x.shape
+        q, k, v = [z.view(b, t, self.dau, -1).transpose(1, 2)
+                   for z in self.qkv(x).chunk(3, dim=-1)]
+        H = F.scaled_dot_product_attention(q, k, v)
+        return self.ra(H.transpose(1, 2).reshape(b, t, d))
+
+    def forward(self, x):
+        x = x + self.drop(self.attn(self.ln1(x)))
+        return x + self.drop(self.mlp(self.ln2(x)))
+
+class ViT(nn.Module):
+    def __init__(self, anh=28, o=4, kenh=1, d=64, lop=4, dau=4,
+                 loai=10, p=0.1):
+        super().__init__()
+        n = (anh // o) ** 2
+        self.cat = nn.Conv2d(kenh, d, o, stride=o)
+        self.cls = nn.Parameter(torch.zeros(1, 1, d))
+        self.vi_tri = nn.Parameter(
+            0.02 * torch.randn(1, n + 1, d))
+        self.khoi = nn.Sequential(
+            *[Khoi(d, dau, p) for _ in range(lop)])
+        self.ln = nn.LayerNorm(d, eps=1e-6)
+        self.ra = nn.Linear(d, loai)
+
+    def forward(self, x):
+        x = self.cat(x).flatten(2).transpose(1, 2)
+        cls = self.cls.expand(len(x), -1, -1)
+        x = torch.cat([cls, x], 1) + self.vi_tri
+        return self.ra(self.ln(self.khoi(x))[:, 0])
+
+def so(m):
+    return sum(p.numel() for p in m.parameters())
+
+m = ViT()
+print(f"cắt mảnh {so(m.cat):,}, "
+      f"vị trí và CLS {m.vi_tri.numel() + m.cls.numel():,}, "
+      f"bốn khối {so(m.khoi):,}")
+print(f"cả mạng {so(m):,}")
+```
+
+```text
+cắt mảnh 1,088, vị trí và CLS 3,264, bốn khối 199,936
+cả mạng 205,066
+```
+
+Với một ảnh, dữ liệu đi qua mạng như sau:
+
+| Bước | Cỡ |
+| --- | --- |
+| ảnh | (1, 28, 28) |
+| `cat`: tích chập có stride 4 | (64, 7, 7) |
+| `flatten` và `transpose`: thành dãy | (49, 64) |
+| thêm `[CLS]`, cộng vị trí | (50, 64) |
+| bốn khối Transformer | (50, 64) |
+| lấy hàng đầu, tức `[CLS]` | (64) |
+| lớp ra | (10) |
+
+## Ít ảnh thì thua CNN
+
+Đối thủ là một CNN ba lớp tích chập có số tham số gần bằng, 177.022 so với 205.066. Hai mạng học cùng số bước, cùng learning rate, với 500 tới 60.000 ảnh. Mình chạy trên GPU của Google Colab, mỗi ô là trung bình hai seed.
+
+```python
+from torchvision.datasets import FashionMNIST
+
+may = "cuda" if torch.cuda.is_available() else "cpu"
+
+def nap(train):
+    d = FashionMNIST("data", train=train, download=True)
+    A = d.data[:, None].float().to(may) / 255
+    return (A - 0.286) / 0.353, d.targets.to(may)
+
+X, y = nap(True)
+X_thi, y_thi = nap(False)
+
+def cnn():
+    lop, vao = [], 1
+    for ra in [44, 88, 176]:
+        lop += [nn.Conv2d(vao, ra, 3, padding=1, bias=False),
+                nn.BatchNorm2d(ra), nn.ReLU(),
+                nn.MaxPool2d(2)]
+        vao = ra
+    return nn.Sequential(*lop, nn.AdaptiveAvgPool2d(1),
+                         nn.Flatten(), nn.Linear(176, 10))
+
+def huan_luyen(m, A, nhan, buoc=2000, lr=3e-3, lo=256,
+               bien=lambda a: a):
+    m.to(may).train()
+    toi_uu = torch.optim.AdamW(
+        m.parameters(), lr=lr, weight_decay=0.05)
+    lich = torch.optim.lr_scheduler.OneCycleLR(
+        toi_uu, lr, total_steps=buoc)
+    dem = 0
+    while dem < buoc:
+        for i in torch.randperm(len(A)).to(may).split(lo):
+            loss = F.cross_entropy(m(bien(A[i])), nhan[i])
+            toi_uu.zero_grad()
+            loss.backward()
+            toi_uu.step()
+            lich.step()
+            dem += 1
+            if dem == buoc:
+                break
+    return m.eval()
+
+@torch.no_grad()
+def dung(m, A, nhan, lo=500):
+    doan = torch.cat([m(a).argmax(1) for a in A.split(lo)])
+    return 100 * (doan == nhan).float().mean().item()
+
+def thu(tao, A, A_thi, seed):
+    torch.manual_seed(seed)
+    return dung(huan_luyen(tao(), A, y[:len(A)]), A_thi, y_thi)
+
+print(f"CNN {so(cnn()):,} tham số")
+for n in [500, 2000, 10000, 60000]:
+    a, b = [sum(thu(t, X[:n], X_thi, s) for s in [0, 1]) / 2
+            for t in [ViT, cnn]]
+    print(f"{n:6,} ảnh: ViT {a:.1f}%, CNN {b:.1f}%")
+```
+
+```text
+CNN 177,022 tham số
+   500 ảnh: ViT 71.9%, CNN 80.1%
+ 2,000 ảnh: ViT 79.3%, CNN 84.7%
+10,000 ảnh: ViT 85.0%, CNN 90.2%
+60,000 ảnh: ViT 88.2%, CNN 92.5%
+```
+
+```chart
+type: line
+title: CNN hơn ở mọi cỡ dữ liệu
+x: Số ảnh để học
+y: Đúng (%)
+xLog: true
+yMin: 70
+yMax: 95
+data: |
+  ảnh; ViT; CNN
+  500; 71.9; 80.1
+  2000; 79.3; 84.7
+  10000; 85.0; 90.2
+  60000; 88.2; 92.5
+caption: 'Hình 2. ViT đuổi dần, nhưng 60.000 ảnh vẫn chưa đủ.'
+```
+
+Với 500 ảnh, CNN hơn 8 điểm. Lên 60.000 ảnh thì còn hơn 4 điểm. ViT với 2.000 ảnh mới gần bằng CNN với 500 ảnh.
+
+CNN có lợi thế gì mà ViT không có? Bộ lọc 3 × 3 chỉ nhìn các điểm sát nhau, nên ngay từ lúc chưa học gì, CNN đã được cho biết điểm nào nằm cạnh điểm nào. Người ta gọi những giả định cài sẵn như vậy là **inductive bias**. ViT thì nhận 49 mảnh với 49 vector vị trí ngẫu nhiên. Mảnh số 1 và mảnh số 2 cạnh nhau hay cách xa nhau, nó phải tự học lấy.
+
+Thử được điều này bằng cách xáo các mảnh, mọi ảnh xáo theo cùng một kiểu. Với mắt người thì tấm ảnh thành một mớ lộn xộn.
+
+```python
+def xao(A, pi):
+    b = A.unfold(2, 4, 4).unfold(3, 4, 4).flatten(2, 3)
+    b = b[:, :, pi].unflatten(2, (7, 7))
+    return b.transpose(3, 4).reshape(-1, 1, 28, 28)
+
+torch.manual_seed(0)
+pi = torch.randperm(49)
+A, A_thi = xao(X, pi), xao(X_thi, pi)
+print(f"xáo mảnh: ViT {thu(ViT, A, A_thi, 0):.1f}%, "
+      f"CNN {thu(cnn, A, A_thi, 0):.1f}%")
+```
+
+```text
+xáo mảnh: ViT 88.9%, CNN 90.8%
+```
+
+CNN mất gần 2 điểm, vì trong tấm ảnh bị xáo thì hai điểm cạnh nhau ở ranh giới mảnh chẳng còn liên quan gì. ViT thì không hề hấn: 88,9%, ngang với 88,2% lúc chưa xáo, chênh nhau cỡ này là do seed. Với nó, 49 mảnh vốn chưa từng có thứ tự nào. Nhìn theo hướng ngược lại thì đó cũng là vấn đề: ảnh thật có trật tự rất rõ, mà ViT phải tốn dữ liệu để tìm ra.
+
+## Khi có pretrain
+
+Bài báo gốc cũng gặp chuyện này: train trên ImageNet, hơn một triệu ảnh, ViT vẫn kém ResNet cùng cỡ. Phải train trước trên 14 tới 300 triệu ảnh thì nó mới đuổi kịp rồi vượt lên. Sau đó **DeiT** cho thấy với tăng cường dữ liệu đủ mạnh thì riêng ImageNet cũng đủ, và các trọng số đó được công bố.
+
+Bản nhỏ nhất, DeiT-Tiny, có đúng kiến trúc ở trên: ảnh 224 × 224, mảnh 16 × 16, $d=192$, 12 khối, 3 đầu. Nên chỉ cần đổi tên các trọng số là nạp thẳng được vào lớp `ViT` mình vừa viết.
+
+```python
+def deit():
+    w = torch.hub.load_state_dict_from_url(
+        "https://dl.fbaipublicfiles.com/deit/"
+        "deit_tiny_patch16_224-a1311bcf.pth")["model"]
+    doi = {"cls_token": "cls", "pos_embed": "vi_tri",
+           "patch_embed.proj": "cat", "blocks": "khoi",
+           "attn.qkv": "qkv", "attn.proj": "ra",
+           "norm1": "ln1", "norm2": "ln2", "norm": "ln",
+           "mlp.fc1": "mlp.0", "mlp.fc2": "mlp.2",
+           "head": "ra"}
+    moi = {}
+    for ten, v in w.items():
+        for a, b in doi.items():
+            ten = ten.replace(a, b)
+        moi[ten] = v
+    m = ViT(224, 16, 3, d=192, lop=12, dau=3, loai=1000, p=0)
+    m.load_state_dict(moi)
+    return m.to(may).eval()
+
+print(f"DeiT-Tiny: {so(deit()):,} tham số")
+```
+
+```text
+DeiT-Tiny: 5,717,416 tham số
+```
+
+`load_state_dict` báo lỗi nếu thiếu hoặc thừa bất kỳ trọng số nào, nên chạy qua được là hai kiến trúc khớp nhau.
+
+Mình đem nó tới bài toán ảnh vệ tinh ở bài [Transfer Learning](/vi/writing/transfer-learning/): 1.000 ảnh EuroSAT để học, 1.000 ảnh để chấm. Khối code đầu tiên của bài đó, phần tạo ra `hoc` và `thi`, mình lưu lại thành `eurosat.py`, bỏ hai dòng `print`. Bốn mạng cùng học 12 vòng: ViT và ResNet-18, mỗi mạng một bản bắt đầu từ số ngẫu nhiên và một bản đã học ImageNet. Với hai bản có sẵn, mình thử hai learning rate rồi giữ mức tốt hơn cho từng mạng.
+
+```python
+import eurosat
+from torchvision.models import ResNet18_Weights, resnet18
+
+TS = ResNet18_Weights.DEFAULT
+bien_doi = TS.transforms()
+
+def anh_vt(A):                # -> (1000, 3, 224, 224)
+    A = torch.tensor(A.reshape(-1, 64, 64, 3))
+    return bien_doi(A.permute(0, 3, 1, 2)).to(may)
+
+V, V_thi = anh_vt(eurosat.hoc), anh_vt(eurosat.thi)
+y_vt = torch.arange(10).repeat_interleave(100).to(may)
+
+def xoay_lat(a):
+    a = a.rot90(torch.randint(4, ()).item(), (2, 3))
+    return a.flip(3) if torch.rand(()) < 0.5 else a
+
+def vit(san):
+    if not san:
+        return ViT(224, 16, 3, d=192, lop=12, dau=3, p=0)
+    m = deit()
+    m.ra = nn.Linear(192, 10)
+    return m
+
+def resnet(san):
+    m = resnet18(weights=TS if san else None)
+    m.fc = nn.Linear(512, 10)
+    return m
+
+def ve_tinh(tao, san, lr, seed):
+    torch.manual_seed(seed)
+    m = huan_luyen(tao(san), V, y_vt, buoc=240, lr=lr, lo=50,
+                   bien=xoay_lat)
+    return dung(m, V_thi, y_vt, lo=50)
+
+for ten, tao, san, lr in [
+        ("ViT từ đầu", vit, False, 5e-4),
+        ("ResNet từ đầu", resnet, False, 1e-3),
+        ("ViT có sẵn", vit, True, 1e-4),
+        ("ResNet có sẵn", resnet, True, 3e-4)]:
+    a = sum(ve_tinh(tao, san, lr, s) for s in [0, 1]) / 2
+    print(f"{ten:13s}: {a:.1f}%")
+```
+
+```text
+ViT từ đầu   : 74.7%
+ResNet từ đầu: 77.2%
+ViT có sẵn   : 96.3%
+ResNet có sẵn: 97.0%
+```
+
+Học từ đầu với 1.000 ảnh thì cả hai đều kém. Có trọng số học sẵn thì cả hai lên trên 96%, và ViT chỉ còn kém ResNet chưa tới 1 điểm, với số tham số bằng một nửa. Những gì ViT thiếu lúc mới sinh ra, nó đã học được từ hơn một triệu ảnh ImageNet và mang theo sang đây. Nên nếu ít ảnh mà vẫn muốn dùng ViT thì cứ lấy bản đã pretrain, đừng train từ đầu.
+
+## Mạng tự học ra hàng và cột
+
+Lúc đầu 196 vector vị trí của DeiT là số ngẫu nhiên, không ai nói cho mạng biết mảnh nào ở hàng nào. Học xong thì sao? Lấy vector vị trí của một mảnh, đo cosine với mọi vector còn lại rồi xếp thành lưới 14 × 14. Dưới đây là hàng và cột đi qua mảnh đó, nhân với 100 cho dễ đọc:
+
+```python
+vt = F.normalize(deit().vi_tri[0, 1:], dim=1)
+giong = (vt @ vt.T).detach().cpu()      # 196 x 196
+i = 5 * 14 + 4                          # hàng 5, cột 4
+g = giong[i].view(14, 14)
+for ten, v in [("hàng", g[5]), ("cột ", g[:, 4])]:
+    print(ten, "".join(f"{100 * c:4.0f}" for c in v))
+```
+
+```text
+hàng   33  54  78  94 100  95  80  64  55  48  42  34  18  -2
+cột     7  22  46  73  93 100  93  75  50  25   7  -1  -2  -6
+```
+
+<Visual id="vi-tri" />
+
+Mảnh càng gần thì vector vị trí càng giống. Đi theo hàng thì giống lâu hơn đi theo cột, nên vệt xanh bị kéo ngang. Lưới 14 × 14 này mạng tự dựng lại từ ảnh, dù đầu vào chỉ là một dãy 196 token. Đây là thứ CNN có sẵn từ đầu, còn ViT phải học.
+
+## Lai CNN với Transformer
+
+Inductive bias của CNN có ích nhất ở những lớp đầu, lúc mạng còn đang tìm cạnh và góc. Vậy thì để vài lớp tích chập làm đoạn đầu, rồi giao phần còn lại cho Transformer. Bài ViT gốc đã thử kiểu lai này với một ResNet ở trước. Sau đó một nhóm ở Facebook thấy chỉ cần thay bước cắt mảnh bằng vài lớp 3 × 3 stride 2 là ViT dễ train hơn hẳn.
+
+Trong lớp `ViT` của mình, đó là thay đúng một thuộc tính. Hai lớp stride 2 đưa ảnh 28 × 28 về lưới 7 × 7, vẫn là 49 token:
+
+```python
+def lai():
+    m = ViT()
+    m.cat = nn.Sequential(
+        nn.Conv2d(1, 32, 3, stride=2, padding=1, bias=False),
+        nn.BatchNorm2d(32), nn.ReLU(),
+        nn.Conv2d(32, 64, 3, stride=2, padding=1, bias=False),
+        nn.BatchNorm2d(64), nn.ReLU(),
+        nn.Conv2d(64, 64, 1))
+    return m
+
+print(f"ViT lai: {so(lai()):,} tham số")
+for n in [500, 2000, 10000, 60000]:
+    a = sum(thu(lai, X[:n], X_thi, s) for s in [0, 1]) / 2
+    print(f"{n:6,} ảnh: {a:.1f}%")
+```
+
+```text
+ViT lai: 227,050 tham số
+   500 ảnh: 71.8%
+ 2,000 ảnh: 78.9%
+10,000 ảnh: 85.9%
+60,000 ảnh: 90.7%
+```
+
+Với 10.000 ảnh trở xuống, bản lai gần như không khác ViT thường. Mình cứ nghĩ nó phải giúp nhiều nhất lúc ít ảnh, hóa ra không phải. Tới 60.000 ảnh thì nó đạt 90,7%, hơn ViT thường 2,5 điểm và còn cách CNN chưa tới 2 điểm. Mình đoán vài lớp tích chập chỉ giúp được khâu tìm cạnh và góc, còn phần Transformer phía sau vẫn phải tự học cách ghép các mảnh lại.
+
+## Giới hạn
+
+Các con số trên Fashion-MNIST là của mạng rất nhỏ, ảnh 28 × 28, không có tăng cường dữ liệu. Công thức của DeiT, với tăng cường mạnh và train lâu hơn nhiều, sẽ thu hẹp khoảng cách với CNN.
+
+Bảng vector vị trí gắn chặt với lưới 14 × 14. Đưa ảnh to hơn vào thì số mảnh đổi, và phải nội suy bảng đó ra lưới mới.
+
+Cái giá lớn nhất là attention. Ảnh 224 × 224 cắt mảnh 16 × 16 thì có 196 mảnh. Muốn nhìn kỹ hơn bằng mảnh 4 × 4 thì có 3.136 mảnh, và số cặp phải so tăng 256 lần. [Swin Transformer](/vi/writing/swin-transformer/) ở bài sau giải đúng chuyện này.
+
+## Đọc thêm
+
+- [An Image is Worth 16x16 Words](https://arxiv.org/abs/2010.11929) của Dosovitskiy và các đồng tác giả (2020), bài gốc về ViT.
+- [Training data-efficient image transformers & distillation through attention](https://arxiv.org/abs/2012.12877) của Touvron và các đồng tác giả (2020), nơi có DeiT. Nửa sau bài dạy ViT bằng một teacher là CNN, theo kiểu [Knowledge Distillation](/vi/writing/knowledge-distillation/).
+- [Early Convolutions Help Transformers See Better](https://arxiv.org/abs/2106.14881) của Xiao và các đồng tác giả (2021), về chuyện thay bước cắt mảnh bằng vài lớp tích chập.

@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 341" width="600" height="341" font-family="'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Percentage of characters each expert gets, by kind and source</title>
+<text x="270" y="20" font-size="15" fill="#e6ece4" text-anchor="middle" font-weight="600">with balance loss</text>
+<text x="201" y="42" font-size="14" fill="#9fada4" text-anchor="middle">1</text>
+<text x="247" y="42" font-size="14" fill="#9fada4" text-anchor="middle">2</text>
+<text x="293" y="42" font-size="14" fill="#9fada4" text-anchor="middle">3</text>
+<text x="339" y="42" font-size="14" fill="#9fada4" text-anchor="middle">4</text>
+<text x="486" y="20" font-size="15" fill="#e6ece4" text-anchor="middle" font-weight="600">without</text>
+<text x="417" y="42" font-size="14" fill="#9fada4" text-anchor="middle">1</text>
+<text x="463" y="42" font-size="14" fill="#9fada4" text-anchor="middle">2</text>
+<text x="509" y="42" font-size="14" fill="#9fada4" text-anchor="middle">3</text>
+<text x="555" y="42" font-size="14" fill="#9fada4" text-anchor="middle">4</text>
+<text x="8" y="96.5" font-size="15" fill="#e6ece4" text-anchor="start" font-weight="600">vowels</text>
+<text x="168" y="68.5" font-size="14" fill="#c1ccc3" text-anchor="end">Kiều</text>
+<rect x="179" y="50" width="44" height="27" rx="3" fill="#38352a"/>
+<rect x="225" y="50" width="44" height="27" rx="3" fill="#864628"/>
+<text x="247" y="68.5" font-size="13" fill="#fff" text-anchor="middle">47</text>
+<rect x="271" y="50" width="44" height="27" rx="3" fill="#764328"/>
+<text x="293" y="68.5" font-size="13" fill="#fff" text-anchor="middle">38</text>
+<rect x="317" y="50" width="44" height="27" rx="3" fill="#3d3629"/>
+<rect x="395" y="50" width="44" height="27" rx="3" fill="#22302a"/>
+<rect x="441" y="50" width="44" height="27" rx="3" fill="#22302a"/>
+<rect x="487" y="50" width="44" height="27" rx="3" fill="#d95926"/>
+<text x="509" y="68.5" font-size="13" fill="#fff" text-anchor="middle">100</text>
+<rect x="533" y="50" width="44" height="27" rx="3" fill="#22302a"/>
+<text x="168" y="97.5" font-size="14" fill="#c1ccc3" text-anchor="end">wiki, vi</text>
+<rect x="179" y="79" width="44" height="27" rx="3" fill="#3d3629"/>
+<rect x="225" y="79" width="44" height="27" rx="3" fill="#764328"/>
+<text x="247" y="97.5" font-size="13" fill="#fff" text-anchor="middle">38</text>
+<rect x="271" y="79" width="44" height="27" rx="3" fill="#814528"/>
+<text x="293" y="97.5" font-size="13" fill="#fff" text-anchor="middle">44</text>
+<rect x="317" y="79" width="44" height="27" rx="3" fill="#3d3629"/>
+<rect x="395" y="79" width="44" height="27" rx="3" fill="#22302a"/>
+<rect x="441" y="79" width="44" height="27" rx="3" fill="#22302a"/>
+<rect x="487" y="79" width="44" height="27" rx="3" fill="#d95926"/>
+<text x="509" y="97.5" font-size="13" fill="#fff" text-anchor="middle">100</text>
+<rect x="533" y="79" width="44" height="27" rx="3" fill="#22302a"/>
+<text x="168" y="126.5" font-size="14" fill="#c1ccc3" text-anchor="end">wiki, en</text>
+<rect x="179" y="108" width="44" height="27" rx="3" fill="#714228"/>
+<text x="201" y="126.5" font-size="13" fill="#fff" text-anchor="middle">35</text>
+<rect x="225" y="108" width="44" height="27" rx="3" fill="#30332a"/>
+<rect x="271" y="108" width="44" height="27" rx="3" fill="#934928"/>
+<text x="293" y="126.5" font-size="13" fill="#fff" text-anchor="middle">55</text>
+<rect x="317" y="108" width="44" height="27" rx="3" fill="#35342a"/>
+<rect x="395" y="108" width="44" height="27" rx="3" fill="#27312a"/>
+<rect x="441" y="108" width="44" height="27" rx="3" fill="#22302a"/>
+<rect x="487" y="108" width="44" height="27" rx="3" fill="#d85926"/>
+<text x="509" y="126.5" font-size="13" fill="#fff" text-anchor="middle">99</text>
+<rect x="533" y="108" width="44" height="27" rx="3" fill="#22302a"/>
+<text x="8" y="193.5" font-size="15" fill="#e6ece4" text-anchor="start" font-weight="600">consonants</text>
+<text x="168" y="165.5" font-size="14" fill="#c1ccc3" text-anchor="end">Kiều</text>
+<rect x="179" y="147" width="44" height="27" rx="3" fill="#734228"/>
+<text x="201" y="165.5" font-size="13" fill="#fff" text-anchor="middle">36</text>
+<rect x="225" y="147" width="44" height="27" rx="3" fill="#7c4428"/>
+<text x="247" y="165.5" font-size="13" fill="#fff" text-anchor="middle">41</text>
+<rect x="271" y="147" width="44" height="27" rx="3" fill="#583c29"/>
+<text x="293" y="165.5" font-size="13" fill="#fff" text-anchor="middle">22</text>
+<rect x="317" y="147" width="44" height="27" rx="3" fill="#27312a"/>
+<rect x="395" y="147" width="44" height="27" rx="3" fill="#3a3529"/>
+<rect x="441" y="147" width="44" height="27" rx="3" fill="#22302a"/>
+<rect x="487" y="147" width="44" height="27" rx="3" fill="#cd5626"/>
+<text x="509" y="165.5" font-size="13" fill="#fff" text-anchor="middle">92</text>
+<rect x="533" y="147" width="44" height="27" rx="3" fill="#22302a"/>
+<text x="168" y="194.5" font-size="14" fill="#c1ccc3" text-anchor="end">wiki, vi</text>
+<rect x="179" y="176" width="44" height="27" rx="3" fill="#764328"/>
+<text x="201" y="194.5" font-size="13" fill="#fff" text-anchor="middle">38</text>
+<rect x="225" y="176" width="44" height="27" rx="3" fill="#6a4028"/>
+<text x="247" y="194.5" font-size="13" fill="#fff" text-anchor="middle">31</text>
+<rect x="271" y="176" width="44" height="27" rx="3" fill="#6a4028"/>
+<text x="293" y="194.5" font-size="13" fill="#fff" text-anchor="middle">31</text>
+<rect x="317" y="176" width="44" height="27" rx="3" fill="#22302a"/>
+<rect x="395" y="176" width="44" height="27" rx="3" fill="#35342a"/>
+<rect x="441" y="176" width="44" height="27" rx="3" fill="#22302a"/>
+<rect x="487" y="176" width="44" height="27" rx="3" fill="#d05726"/>
+<text x="509" y="194.5" font-size="13" fill="#fff" text-anchor="middle">94</text>
+<rect x="533" y="176" width="44" height="27" rx="3" fill="#22302a"/>
+<text x="168" y="223.5" font-size="14" fill="#c1ccc3" text-anchor="end">wiki, en</text>
+<rect x="179" y="205" width="44" height="27" rx="3" fill="#7c4428"/>
+<text x="201" y="223.5" font-size="13" fill="#fff" text-anchor="middle">41</text>
+<rect x="225" y="205" width="44" height="27" rx="3" fill="#483929"/>
+<text x="247" y="223.5" font-size="13" fill="#fff" text-anchor="middle">14</text>
+<rect x="271" y="205" width="44" height="27" rx="3" fill="#834628"/>
+<text x="293" y="223.5" font-size="13" fill="#fff" text-anchor="middle">45</text>
+<rect x="317" y="205" width="44" height="27" rx="3" fill="#27312a"/>
+<rect x="395" y="205" width="44" height="27" rx="3" fill="#2d322a"/>
+<rect x="441" y="205" width="44" height="27" rx="3" fill="#22302a"/>
+<rect x="487" y="205" width="44" height="27" rx="3" fill="#d55826"/>
+<text x="509" y="223.5" font-size="13" fill="#fff" text-anchor="middle">97</text>
+<rect x="533" y="205" width="44" height="27" rx="3" fill="#22302a"/>
+<text x="8" y="290.5" font-size="15" fill="#e6ece4" text-anchor="start" font-weight="600">the rest</text>
+<text x="168" y="262.5" font-size="14" fill="#c1ccc3" text-anchor="end">Kiều</text>
+<rect x="179" y="244" width="44" height="27" rx="3" fill="#463829"/>
+<text x="201" y="262.5" font-size="13" fill="#fff" text-anchor="middle">13</text>
+<rect x="225" y="244" width="44" height="27" rx="3" fill="#27312a"/>
+<rect x="271" y="244" width="44" height="27" rx="3" fill="#443829"/>
+<text x="293" y="262.5" font-size="13" fill="#fff" text-anchor="middle">12</text>
+<rect x="317" y="244" width="44" height="27" rx="3" fill="#b25027"/>
+<text x="339" y="262.5" font-size="13" fill="#fff" text-anchor="middle">74</text>
+<rect x="395" y="244" width="44" height="27" rx="3" fill="#413729"/>
+<text x="417" y="262.5" font-size="13" fill="#fff" text-anchor="middle">11</text>
+<rect x="441" y="244" width="44" height="27" rx="3" fill="#22302a"/>
+<rect x="487" y="244" width="44" height="27" rx="3" fill="#4a3929"/>
+<text x="509" y="262.5" font-size="13" fill="#fff" text-anchor="middle">15</text>
+<rect x="533" y="244" width="44" height="27" rx="3" fill="#b25027"/>
+<text x="555" y="262.5" font-size="13" fill="#fff" text-anchor="middle">74</text>
+<text x="168" y="291.5" font-size="14" fill="#c1ccc3" text-anchor="end">wiki, vi</text>
+<rect x="179" y="273" width="44" height="27" rx="3" fill="#33342a"/>
+<rect x="225" y="273" width="44" height="27" rx="3" fill="#22302a"/>
+<rect x="271" y="273" width="44" height="27" rx="3" fill="#443829"/>
+<text x="293" y="291.5" font-size="13" fill="#fff" text-anchor="middle">12</text>
+<rect x="317" y="273" width="44" height="27" rx="3" fill="#be5327"/>
+<text x="339" y="291.5" font-size="13" fill="#fff" text-anchor="middle">82</text>
+<rect x="395" y="273" width="44" height="27" rx="3" fill="#2a322a"/>
+<rect x="441" y="273" width="44" height="27" rx="3" fill="#22302a"/>
+<rect x="487" y="273" width="44" height="27" rx="3" fill="#4e3a29"/>
+<text x="509" y="291.5" font-size="13" fill="#fff" text-anchor="middle">17</text>
+<rect x="533" y="273" width="44" height="27" rx="3" fill="#bd5327"/>
+<text x="555" y="291.5" font-size="13" fill="#fff" text-anchor="middle">81</text>
+<text x="168" y="320.5" font-size="14" fill="#c1ccc3" text-anchor="end">wiki, en</text>
+<rect x="179" y="302" width="44" height="27" rx="3" fill="#22302a"/>
+<rect x="225" y="302" width="44" height="27" rx="3" fill="#22302a"/>
+<rect x="271" y="302" width="44" height="27" rx="3" fill="#22302a"/>
+<rect x="317" y="302" width="44" height="27" rx="3" fill="#d95926"/>
+<text x="339" y="320.5" font-size="13" fill="#fff" text-anchor="middle">100</text>
+<rect x="395" y="302" width="44" height="27" rx="3" fill="#d65826"/>
+<text x="417" y="320.5" font-size="13" fill="#fff" text-anchor="middle">98</text>
+<rect x="441" y="302" width="44" height="27" rx="3" fill="#22302a"/>
+<rect x="487" y="302" width="44" height="27" rx="3" fill="#22302a"/>
+<rect x="533" y="302" width="44" height="27" rx="3" fill="#2a322a"/>
+</svg>

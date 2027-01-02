@@ -1,0 +1,423 @@
+---
+title: 'Vision Transformer'
+description: 'ViT cuts an image into patches and reads them like words. On 500 images it trails a CNN of similar size by 8 points. With ImageNet weights it nearly matches ResNet-18 on satellite photos.'
+slug: vision-transformer
+lang: en
+type: guide
+translationOf: vision-transformer
+date: 2027-01-01
+tags:
+  - deep-learning
+  - computer-vision
+  - remote-sensing
+draft: false
+series: ml-den-agent
+chapter: 9
+order: 72
+related:
+  - transformer
+  - convolutional-neural-networks
+  - transfer-learning
+  - bert-and-contextual-embeddings
+visuals:
+  - kind: image
+    id: patches
+    src: /images/posts/vision-transformer/patches.svg
+    srcDark: /images/posts/vision-transformer/patches-dark.svg
+    alt: 'On the left, a 28 × 28 image of a boot with a 7 × 7 grid drawn over it. On the right, the 49 patches of 4 × 4 pixels pulled apart, preceded by an orange square labeled [CLS].'
+    caption: 'Figure 1. A boot as 49 patches. With [CLS] that makes 50 tokens.'
+  - kind: image
+    id: positions
+    src: /images/posts/vision-transformer/positions.svg
+    srcDark: /images/posts/vision-transformer/positions-dark.svg
+    alt: 'Four 14 × 14 grids, each with one orange cell for the chosen patch: row 2 column 2, row 5 column 4, row 7 column 10, and row 12 column 7. The bluer a cell, the closer its cosine is to 1. The darkest area always surrounds the orange cell and stretches along the row. Three of the four grids also have a faint patch on the opposite side of the image.'
+    caption: 'Figure 3. Cosine between the position vector of the orange patch and every other patch, in DeiT-Tiny.'
+---
+
+A [Transformer](/en/writing/transformer/) reads a sequence of vectors, and it doesn't care whether they stand for words or something else. To make it look at images, all it takes is turning an image into a sequence. In 2020 a group at Google did exactly that. They cut the image into small squares, treated each square as a word, and fed them to an almost unchanged Transformer. They called it the **Vision Transformer** (ViT).
+
+## Cutting an image into patches
+
+Each square is called a **patch**. A 28 × 28 Fashion-MNIST image cut into 4 × 4 patches gives 7 × 7 = 49 of them, with 16 pixels each.
+
+<Visual id="patches" />
+
+Words need an embedding table because they aren't numbers. A patch is already 16 numbers, so multiplying it by a matrix is enough to get a $d$-dimensional vector. Cutting and multiplying like this is the same as a [convolution](/en/writing/convolution/) with a 4 × 4 filter and a stride of 4: the filter jumps one whole patch at a time, and no two patches overlap.
+
+```python title="vit.py"
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+torch.manual_seed(0)
+x = torch.randn(2, 1, 28, 28)
+conv = nn.Conv2d(1, 64, 4, stride=4)
+
+patches = x.unfold(2, 4, 4).unfold(3, 4, 4)
+# (2, 1, 7, 7, 4, 4)
+patches = patches.reshape(2, 49, 16)
+W = conv.weight.reshape(64, 16)
+by_hand = patches @ W.T + conv.bias
+by_conv = conv(x).flatten(2).transpose(1, 2)
+print(by_hand.shape,
+      torch.allclose(by_hand, by_conv, atol=1e-5))
+```
+
+```text
+torch.Size([2, 49, 64]) True
+```
+
+So in code, the whole patching step is a single `Conv2d`.
+
+## The whole network
+
+The blocks are the ones from the Transformer post without the mask. A model predicting the next character can't be allowed to look ahead, but an image is all there from the start, so every patch can look at every other.
+
+Two things are missing. Attention doesn't know about order, so each patch gets a learned position vector added to it. And the network needs one vector that stands for the whole image before it can classify. ViT borrows an idea from [BERT](/en/writing/bert-and-contextual-embeddings/): put an extra `[CLS]` token at the front, tied to no patch, and read its vector after the last layer.
+
+```python
+class Block(nn.Module):
+    def __init__(self, d, heads, p):
+        super().__init__()
+        self.ln1 = nn.LayerNorm(d, eps=1e-6)
+        self.ln2 = nn.LayerNorm(d, eps=1e-6)
+        self.heads = heads
+        self.qkv = nn.Linear(d, 3 * d)
+        self.out = nn.Linear(d, d)
+        self.mlp = nn.Sequential(
+            nn.Linear(d, 4 * d), nn.GELU(), nn.Linear(4 * d, d))
+        self.drop = nn.Dropout(p)
+
+    def attn(self, x):
+        b, t, d = x.shape
+        q, k, v = [z.view(b, t, self.heads, -1).transpose(1, 2)
+                   for z in self.qkv(x).chunk(3, dim=-1)]
+        H = F.scaled_dot_product_attention(q, k, v)
+        return self.out(H.transpose(1, 2).reshape(b, t, d))
+
+    def forward(self, x):
+        x = x + self.drop(self.attn(self.ln1(x)))
+        return x + self.drop(self.mlp(self.ln2(x)))
+
+class ViT(nn.Module):
+    def __init__(self, size=28, o=4, channels=1, d=64, depth=4,
+                 heads=4, classes=10, p=0.1):
+        super().__init__()
+        n = (size // o) ** 2
+        self.cut = nn.Conv2d(channels, d, o, stride=o)
+        self.cls = nn.Parameter(torch.zeros(1, 1, d))
+        self.pos = nn.Parameter(
+            0.02 * torch.randn(1, n + 1, d))
+        self.blocks = nn.Sequential(
+            *[Block(d, heads, p) for _ in range(depth)])
+        self.ln = nn.LayerNorm(d, eps=1e-6)
+        self.out = nn.Linear(d, classes)
+
+    def forward(self, x):
+        x = self.cut(x).flatten(2).transpose(1, 2)
+        cls = self.cls.expand(len(x), -1, -1)
+        x = torch.cat([cls, x], 1) + self.pos
+        return self.out(self.ln(self.blocks(x))[:, 0])
+
+def count(m):
+    return sum(p.numel() for p in m.parameters())
+
+m = ViT()
+print(f"patching {count(m.cut):,}, "
+      f"positions and CLS {m.pos.numel() + m.cls.numel():,}, "
+      f"four blocks {count(m.blocks):,}")
+print(f"whole network {count(m):,}")
+```
+
+```text
+patching 1,088, positions and CLS 3,264, four blocks 199,936
+whole network 205,066
+```
+
+For a single image, the data goes through these shapes:
+
+| Step | Shape |
+| --- | --- |
+| image | (1, 28, 28) |
+| `cut`: convolution with a stride of 4 | (64, 7, 7) |
+| `flatten` and `transpose`: a sequence | (49, 64) |
+| prepend `[CLS]`, add positions | (50, 64) |
+| four Transformer blocks | (50, 64) |
+| take the first row, `[CLS]` | (64) |
+| output layer | (10) |
+
+## With little data, the CNN wins
+
+The opponent is a CNN with three convolutional layers and about as many parameters, 177,022 against 205,066. Both train for the same number of steps with the same learning rate, on 500 to 60,000 images. I ran this on a Google Colab GPU, and each number is the average of two seeds.
+
+```python
+from torchvision.datasets import FashionMNIST
+
+device = "cuda" if torch.cuda.is_available() else "cpu"
+
+def load(train):
+    d = FashionMNIST("data", train=train, download=True)
+    A = d.data[:, None].float().to(device) / 255
+    return (A - 0.286) / 0.353, d.targets.to(device)
+
+X, y = load(True)
+X_test, y_test = load(False)
+
+def cnn():
+    layers, prev = [], 1
+    for c in [44, 88, 176]:
+        layers += [nn.Conv2d(prev, c, 3, padding=1, bias=False),
+                   nn.BatchNorm2d(c), nn.ReLU(),
+                   nn.MaxPool2d(2)]
+        prev = c
+    return nn.Sequential(*layers, nn.AdaptiveAvgPool2d(1),
+                         nn.Flatten(), nn.Linear(176, 10))
+
+def train(m, A, labels, steps=2000, lr=3e-3, batch=256,
+          augment=lambda a: a):
+    m.to(device).train()
+    opt = torch.optim.AdamW(
+        m.parameters(), lr=lr, weight_decay=0.05)
+    schedule = torch.optim.lr_scheduler.OneCycleLR(
+        opt, lr, total_steps=steps)
+    done = 0
+    while done < steps:
+        for i in torch.randperm(len(A)).to(device).split(batch):
+            loss = F.cross_entropy(m(augment(A[i])), labels[i])
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
+            schedule.step()
+            done += 1
+            if done == steps:
+                break
+    return m.eval()
+
+@torch.no_grad()
+def accuracy(m, A, labels, batch=500):
+    guess = torch.cat([m(a).argmax(1) for a in A.split(batch)])
+    return 100 * (guess == labels).float().mean().item()
+
+def run(make, A, A_test, seed):
+    torch.manual_seed(seed)
+    m = train(make(), A, y[:len(A)])
+    return accuracy(m, A_test, y_test)
+
+print(f"CNN {count(cnn()):,} parameters")
+for n in [500, 2000, 10000, 60000]:
+    a, b = [sum(run(t, X[:n], X_test, s) for s in [0, 1]) / 2
+            for t in [ViT, cnn]]
+    print(f"{n:6,} images: ViT {a:.1f}%, CNN {b:.1f}%")
+```
+
+```text
+CNN 177,022 parameters
+   500 images: ViT 71.9%, CNN 80.1%
+ 2,000 images: ViT 79.3%, CNN 84.7%
+10,000 images: ViT 85.0%, CNN 90.2%
+60,000 images: ViT 88.2%, CNN 92.5%
+```
+
+```chart
+type: line
+title: The CNN wins at every data size
+x: Training images
+y: Accuracy (%)
+xLog: true
+yMin: 70
+yMax: 95
+data: |
+  images; ViT; CNN
+  500; 71.9; 80.1
+  2000; 79.3; 84.7
+  10000; 85.0; 90.2
+  60000; 88.2; 92.5
+caption: 'Figure 2. ViT is catching up, but 60,000 images still fall short.'
+```
+
+With 500 images the CNN is 8 points ahead. With 60,000 it's still ahead by 4. ViT needs 2,000 images to get close to what the CNN does with 500.
+
+What does the CNN have that ViT lacks? A 3 × 3 filter only looks at pixels right next to each other, so before any training the CNN has already been told which pixels are neighbors. Built-in assumptions like this are called **inductive bias**. ViT gets 49 patches with 49 random position vectors, and has to learn for itself whether patches 1 and 2 are side by side or far apart.
+
+We can test this by shuffling the patches, using the same shuffle for every image. To a human eye, the picture turns into a jumble.
+
+```python
+def shuffle(A, pi):
+    b = A.unfold(2, 4, 4).unfold(3, 4, 4).flatten(2, 3)
+    b = b[:, :, pi].unflatten(2, (7, 7))
+    return b.transpose(3, 4).reshape(-1, 1, 28, 28)
+
+torch.manual_seed(0)
+pi = torch.randperm(49)
+A, A_test = shuffle(X, pi), shuffle(X_test, pi)
+print(f"shuffled: ViT {run(ViT, A, A_test, 0):.1f}%, "
+      f"CNN {run(cnn, A, A_test, 0):.1f}%")
+```
+
+```text
+shuffled: ViT 88.9%, CNN 90.8%
+```
+
+The CNN loses almost 2 points, because in a shuffled image two neighboring pixels on a patch border no longer have anything to do with each other. ViT doesn't mind. It gets 88.9%, about the same as the 88.2% before shuffling, and a gap that small is down to the seed. Its 49 patches never had an order to begin with. That's also its problem: real images are very orderly, and ViT has to spend data to find that out.
+
+## With pretraining
+
+The original paper ran into the same thing. Trained on ImageNet, with over a million images, ViT was still behind ResNets of similar size. It took pretraining on 14 to 300 million images for it to catch up and pull ahead. Later, **DeiT** showed that with strong enough data augmentation, ImageNet alone is sufficient, and its weights were released.
+
+The smallest version, DeiT-Tiny, has exactly the architecture above: 224 × 224 images, 16 × 16 patches, $d=192$, 12 blocks, 3 heads. Renaming the weights is enough to load them into the `ViT` class I just wrote.
+
+```python
+def deit():
+    w = torch.hub.load_state_dict_from_url(
+        "https://dl.fbaipublicfiles.com/deit/"
+        "deit_tiny_patch16_224-a1311bcf.pth")["model"]
+    names = {"cls_token": "cls", "pos_embed": "pos",
+             "patch_embed.proj": "cut",
+             "attn.qkv": "qkv", "attn.proj": "out",
+             "norm1": "ln1", "norm2": "ln2", "norm": "ln",
+             "mlp.fc1": "mlp.0", "mlp.fc2": "mlp.2",
+             "head": "out"}
+    renamed = {}
+    for name, v in w.items():
+        for a, b in names.items():
+            name = name.replace(a, b)
+        renamed[name] = v
+    m = ViT(224, 16, 3, d=192, depth=12, heads=3,
+            classes=1000, p=0)
+    m.load_state_dict(renamed)
+    return m.to(device).eval()
+
+print(f"DeiT-Tiny: {count(deit()):,} parameters")
+```
+
+```text
+DeiT-Tiny: 5,717,416 parameters
+```
+
+`load_state_dict` raises an error if any weight is missing or left over, so getting through it means the two architectures match.
+
+I took it to the satellite images from the [Transfer Learning](/en/writing/transfer-learning/) post: 1,000 EuroSAT images to learn from and 1,000 to test on. The first code block of that post, the one that creates `train` and `test`, is saved as `eurosat.py` without its two `print` lines. Four networks train for 12 epochs each: ViT and ResNet-18, one copy of each starting from random numbers and one that has already learned ImageNet. For the two pretrained ones I tried two learning rates and kept the better one for each network.
+
+```python
+import eurosat
+from torchvision.models import ResNet18_Weights, resnet18
+
+PRE = ResNet18_Weights.DEFAULT
+prepare = PRE.transforms()
+
+def satellite(A):             # -> (1000, 3, 224, 224)
+    A = torch.tensor(A.reshape(-1, 64, 64, 3))
+    return prepare(A.permute(0, 3, 1, 2)).to(device)
+
+V, V_test = satellite(eurosat.train), satellite(eurosat.test)
+y_sat = torch.arange(10).repeat_interleave(100).to(device)
+
+def turn_flip(a):
+    a = a.rot90(torch.randint(4, ()).item(), (2, 3))
+    return a.flip(3) if torch.rand(()) < 0.5 else a
+
+def vit(pretrained):
+    if not pretrained:
+        return ViT(224, 16, 3, d=192, depth=12, heads=3, p=0)
+    m = deit()
+    m.out = nn.Linear(192, 10)
+    return m
+
+def resnet(pretrained):
+    m = resnet18(weights=PRE if pretrained else None)
+    m.fc = nn.Linear(512, 10)
+    return m
+
+def on_satellite(make, pretrained, lr, seed):
+    torch.manual_seed(seed)
+    m = train(make(pretrained), V, y_sat, steps=240, lr=lr,
+              batch=50, augment=turn_flip)
+    return accuracy(m, V_test, y_sat, batch=50)
+
+for name, make, pretrained, lr in [
+        ("ViT, from scratch", vit, False, 5e-4),
+        ("ResNet, from scratch", resnet, False, 1e-3),
+        ("ViT, pretrained", vit, True, 1e-4),
+        ("ResNet, pretrained", resnet, True, 3e-4)]:
+    a = sum(on_satellite(make, pretrained, lr, s)
+            for s in [0, 1]) / 2
+    print(f"{name:20s}: {a:.1f}%")
+```
+
+```text
+ViT, from scratch   : 74.7%
+ResNet, from scratch: 77.2%
+ViT, pretrained     : 96.3%
+ResNet, pretrained  : 97.0%
+```
+
+Starting from scratch with 1,000 images, neither network does well. With pretrained weights both get past 96%, and ViT ends up less than a point behind ResNet with half the parameters. Whatever ViT lacks at birth, it picked up from more than a million ImageNet images and brought along. So if you have few images and still want a ViT, start from a pretrained one instead of training from scratch.
+
+## The network works out rows and columns
+
+DeiT's 196 position vectors start out random, and nobody tells the network which row a patch is in. What do they look like after training? Take the position vector of one patch, compute its cosine with all the others, and lay the results out as a 14 × 14 grid. Here are the row and the column through that patch, multiplied by 100 to make them easier to read:
+
+```python
+pos = F.normalize(deit().pos[0, 1:], dim=1)
+alike = (pos @ pos.T).detach().cpu()    # 196 x 196
+i = 5 * 14 + 4                          # row 5, column 4
+g = alike[i].view(14, 14)
+for name, v in [("row   ", g[5]), ("column", g[:, 4])]:
+    print(name, "".join(f"{100 * c:4.0f}" for c in v))
+```
+
+```text
+row      33  54  78  94 100  95  80  64  55  48  42  34  18  -2
+column    7  22  46  73  93 100  93  75  50  25   7  -1  -2  -6
+```
+
+<Visual id="positions" />
+
+The closer two patches are, the more alike their position vectors. The similarity lasts longer along a row than down a column, which is why the blue areas are stretched sideways. The network rebuilt this 14 × 14 grid from images, even though its input is just a sequence of 196 tokens. A CNN has this from the start. ViT has to learn it.
+
+## Mixing a CNN with a Transformer
+
+A CNN's inductive bias helps most in the first layers, where the network is still looking for edges and corners. So you can let a few convolutions handle the start and leave the rest to a Transformer. The original ViT paper already tried a hybrid like this, with a ResNet in front. A group at Facebook later found that replacing the patch step with a few 3 × 3 convolutions of stride 2 is enough to make ViT much easier to train.
+
+In my `ViT` class, that means replacing a single attribute. Two layers of stride 2 take the 28 × 28 image down to a 7 × 7 grid, so there are still 49 tokens:
+
+```python
+def hybrid():
+    m = ViT()
+    m.cut = nn.Sequential(
+        nn.Conv2d(1, 32, 3, stride=2, padding=1, bias=False),
+        nn.BatchNorm2d(32), nn.ReLU(),
+        nn.Conv2d(32, 64, 3, stride=2, padding=1, bias=False),
+        nn.BatchNorm2d(64), nn.ReLU(),
+        nn.Conv2d(64, 64, 1))
+    return m
+
+print(f"hybrid ViT: {count(hybrid()):,} parameters")
+for n in [500, 2000, 10000, 60000]:
+    a = sum(run(hybrid, X[:n], X_test, s) for s in [0, 1]) / 2
+    print(f"{n:6,} images: {a:.1f}%")
+```
+
+```text
+hybrid ViT: 227,050 parameters
+   500 images: 71.8%
+ 2,000 images: 78.9%
+10,000 images: 85.9%
+60,000 images: 90.7%
+```
+
+Up to 10,000 images, the hybrid is hardly different from the plain ViT. I expected it to help most when images are scarce, and it didn't. At 60,000 it reaches 90.7%, which is 2.5 points above the plain ViT and less than 2 below the CNN. My guess is that a few convolutions only help with finding edges and corners, and the Transformer behind them still has to work out how the patches fit together.
+
+## Limits
+
+The Fashion-MNIST numbers come from very small networks on 28 × 28 images, with no data augmentation. DeiT's recipe of strong augmentation and much longer training would narrow the gap with the CNN.
+
+The table of position vectors is tied to its 14 × 14 grid. A larger image has more patches, so the table has to be interpolated onto the new grid.
+
+The biggest cost is attention. A 224 × 224 image cut into 16 × 16 patches has 196 of them. Looking closer with 4 × 4 patches gives 3,136, and 256 times as many pairs to compare. [Swin Transformer](/en/writing/swin-transformer/), the next post, deals with exactly this.
+
+## Further reading
+
+- [An Image is Worth 16x16 Words](https://arxiv.org/abs/2010.11929) by Dosovitskiy and coauthors (2020), the original ViT paper.
+- [Training data-efficient image transformers & distillation through attention](https://arxiv.org/abs/2012.12877) by Touvron and coauthors (2020), which introduced DeiT. Its second half teaches a ViT with a CNN as the teacher, in the spirit of [Knowledge Distillation](/en/writing/knowledge-distillation/).
+- [Early Convolutions Help Transformers See Better](https://arxiv.org/abs/2106.14881) by Xiao and coauthors (2021), on replacing the patching step with a few convolutional layers.

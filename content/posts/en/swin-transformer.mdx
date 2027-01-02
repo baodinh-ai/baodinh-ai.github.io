@@ -1,0 +1,348 @@
+---
+title: 'Swin Transformer'
+description: 'Swin lets each patch look only inside a window, then shifts the windows in the next layer. On a 112 × 112 grid of patches, one block takes 2.6 ms instead of 32.5 ms.'
+slug: swin-transformer
+lang: en
+type: guide
+translationOf: swin-transformer
+date: 2027-01-01
+tags:
+  - deep-learning
+  - computer-vision
+draft: false
+series: ml-den-agent
+chapter: 9
+order: 73
+related:
+  - vision-transformer
+  - convolutional-neural-networks
+  - transformer
+  - attention
+visuals:
+  - kind: image
+    id: windows
+    src: /images/posts/swin-transformer/windows.svg
+    srcDark: /images/posts/swin-transformer/windows-dark.svg
+    alt: 'Three grids of 8 × 8 patches. The first is split into four 4 × 4 windows. In the second, the dividing lines have moved by two patches, which makes nine regions labeled A to I: A in the middle is a full window, and the ones along the edges are smaller. In the third, the image has been rolled by two patches, so the nine regions fit exactly into four windows: A; B with C; D with G; E, F, H, and I. Dashed lines separate regions that were not next to each other.'
+    caption: 'Figure 1. Shifting the windows makes nine regions of different sizes. Rolling the image packs them into four windows, and a mask keeps regions on either side of a dashed line from looking at each other.'
+---
+
+In a [ViT](/en/writing/vision-transformer/), every patch looks at every other patch. That's fine for small images. With larger ones, or finer patches to catch more detail, the number of pairs grows with the square of the number of patches. The **Swin Transformer** (2021) lets each patch look only inside a window around it, then moves the windows in the next layer. The name is short for *shifted window*.
+
+## What attention costs
+
+Count the multiplications in one attention layer with $n$ patches of $d$ numbers each:
+
+- Computing the queries, keys, and values, plus the output matrix at the end: four times $n\times d\times d$, or $4nd^2$.
+- Multiplying queries with keys for every pair of patches: $n\times n\times d$.
+- Averaging the values with those weights: another $n\times n\times d$.
+
+Now split the image into windows of $M\times M$ patches and only do attention inside each one. There are $n/M^2$ windows, and each costs $2(M^2)^2d$ for the last two steps:
+
+$$
+\begin{aligned}
+\text{global}&=4nd^2+2n^2d\\
+\text{windowed}&=4nd^2+\frac{n}{M^2}\cdot2M^4d\\
+&=4nd^2+2M^2nd .
+\end{aligned}
+$$
+
+$M$ is fixed, usually at 7, so the cost grows in step with the number of patches instead of its square. A 224 × 224 image with 4 × 4 patches has $n=56^2=3{,}136$. Take $d=96$ and divide by $n$ to get the cost per patch. Global attention needs $4\cdot96^2+2\cdot3{,}136\cdot96=638{,}976$ multiplications, and windowed attention needs $4\cdot96^2+2\cdot49\cdot96=46{,}272$, almost 14 times fewer. Double the image in each direction and the first number nearly quadruples, while the second stays the same.
+
+## Splitting into windows
+
+In code, splitting into windows is only a matter of rearranging numbers. Each window becomes a "sentence" of length $M^2$ in the batch, and attention runs on each sentence as usual. From here on the image stays a grid (image, row, column, $d$) instead of being flattened into a sequence.
+
+```python title="swin.py"
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+def split(x, M):     # (b, h, w, d) -> (b * windows, M * M, d)
+    b, h, w, d = x.shape
+    x = x.view(b, h // M, M, w // M, M, d).transpose(2, 3)
+    return x.reshape(-1, M * M, d)
+
+def join(x, M, h, w):                         # the reverse
+    x = x.view(-1, h // M, w // M, M, M, x.shape[-1])
+    return x.transpose(2, 3).reshape(-1, h, w, x.shape[-1])
+
+x = torch.arange(16).view(1, 4, 4, 1)
+print(x[0, :, :, 0])
+print(split(x, 2)[:, :, 0])
+print("joined back the same:", torch.equal(
+    join(split(x, 2), 2, 4, 4), x))
+```
+
+```text
+tensor([[ 0,  1,  2,  3],
+        [ 4,  5,  6,  7],
+        [ 8,  9, 10, 11],
+        [12, 13, 14, 15]])
+tensor([[ 0,  1,  4,  5],
+        [ 2,  3,  6,  7],
+        [ 8,  9, 12, 13],
+        [10, 11, 14, 15]])
+joined back the same: True
+```
+
+The first row of the result is the top-left window, with patches 0, 1, 4, and 5.
+
+## Shifting the windows
+
+If every layer split the image the same way, the windows would never exchange anything. A shoe lying across a border would be seen as two unrelated halves. Swin alternates between two layouts: one block splits the image normally, and the next moves the dividing lines by $\lfloor M/2\rfloor$ patches. Two patches that were separated in the previous block now share a window.
+
+<Visual id="windows" />
+
+The shift leaves small windows along the edges, turning four into nine. To avoid handling all those sizes, Swin **rolls** the image: whatever gets pushed past the top and left edges comes back at the bottom and right, just like `torch.roll`. The nine regions then fit exactly into four windows.
+
+But some windows now hold patches from opposite ends of the image. That calls for a **mask**: two patches may look at each other only if they belong to the same region. The function below numbers the nine regions from 0 to 8, splits those numbers into windows, and compares every pair.
+
+```python
+def make_mask(h, M, S):  # True: the pair may look at each other
+    parts = [slice(0, -M), slice(-M, -S), slice(-S, None)]
+    region = torch.zeros(1, h, h, 1)
+    for i, a in enumerate(parts):
+        for j, b in enumerate(parts):
+            region[:, a, b] = 3 * i + j
+    v = split(region, M)[..., 0]
+    return (v[:, :, None] == v[:, None])[:, None]
+
+m = make_mask(8, 4, 2)
+print(tuple(m.shape), [int(k.sum()) for k in m])
+```
+
+```text
+(4, 1, 16, 16) [256, 128, 128, 64]
+```
+
+This is the case in the figure: an 8 × 8 grid, windows of 4, a shift of 2. Each window has 16 patches, so 256 pairs. Window A keeps all 256. The window with B and C has two regions of 8 patches, which leaves $2\times8^2=128$. The last one has four regions of 4 patches, which leaves $4\times4^2=64$.
+
+## Relative position
+
+ViT adds a position vector to each patch at the very start. Swin adds something to the attention scores instead. For each pair of patches in a window, it takes how many rows and columns apart they are and looks up a learned number $B$:
+
+$$
+\text{Attention}=\text{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}}+B\right)V .
+$$
+
+With $M=7$, the offset in each direction runs from −6 to 6, thirteen values, so the table holds only $13\times13=169$ numbers per head. Pairs with the same offset share the same number, wherever they are in the window.
+
+```python
+class SwinBlock(nn.Module):
+    def __init__(self, d, heads, M, S, h, p=0.1):
+        super().__init__()
+        self.heads, self.M, self.S = heads, M, S
+        self.ln1, self.ln2 = nn.LayerNorm(d), nn.LayerNorm(d)
+        self.qkv = nn.Linear(d, 3 * d)
+        self.out = nn.Linear(d, d)
+        self.mlp = nn.Sequential(
+            nn.Linear(d, 4 * d), nn.GELU(), nn.Linear(4 * d, d))
+        self.drop = nn.Dropout(p)
+        self.B = nn.Parameter(
+            torch.zeros((2 * M - 1) ** 2, heads))
+        r = torch.arange(M)
+        o = torch.cartesian_prod(r, r)    # row and column
+        k = o[:, None] - o[None] + M - 1    # offsets, from 0 up
+        self.register_buffer(
+            "pair", k[..., 0] * (2 * M - 1) + k[..., 1])
+        self.register_buffer(
+            "mask", make_mask(h, M, S) if S else None)
+
+    def attn(self, x):
+        b, t, d = x.shape
+        q, k, v = [z.view(b, t, self.heads, -1).transpose(1, 2)
+                   for z in self.qkv(x).chunk(3, dim=-1)]
+        add = self.B[self.pair].permute(2, 0, 1)[None]
+        if self.mask is not None:  # masked: minus infinity
+            add = add.masked_fill(~self.mask, float("-inf"))
+            add = add.repeat(b // len(self.mask), 1, 1, 1)
+        H = F.scaled_dot_product_attention(
+            q, k, v, attn_mask=add)
+        return self.out(H.transpose(1, 2).reshape(b, t, d))
+
+    def forward(self, x):
+        _, h, w, _ = x.shape
+        z = self.ln1(x).roll((-self.S, -self.S), (1, 2))
+        z = join(self.attn(split(z, self.M)), self.M, h, w)
+        x = x + self.drop(z.roll((self.S, self.S), (1, 2)))
+        return x + self.drop(self.mlp(self.ln2(x)))
+```
+
+To check that the shifted windows do their job, I asked the question backward with gradients: on a grid of 28 × 28 patches, how many of them does the result at one patch depend on?
+
+```python
+def sees(*blocks):
+    x = torch.randn(1, 28, 28, 48, requires_grad=True)
+    z = x
+    for k in blocks:
+        z = k.eval()(z)
+    g, = torch.autograd.grad(z[0, 13, 13].sum(), x)
+    return int((g[0].abs().sum(-1) > 0).sum())
+
+torch.manual_seed(0)
+regular = [SwinBlock(48, 3, 7, 0, 28) for _ in range(2)]
+shifted = SwinBlock(48, 3, 7, 3, 28)
+print("one block:", sees(regular[0]))
+print("two regular blocks:", sees(*regular))
+print("one regular block, one shifted:",
+      sees(regular[0], shifted))
+```
+
+```text
+one block: 49
+two regular blocks: 49
+one regular block, one shifted: 196
+```
+
+With two regular blocks in a row, the patch at row 13, column 13 still only knows about the 49 patches in its own window. Make the second one a shifted block and the number goes up to 196. The new window lies across four old ones, and every patch in it already carries information from the whole old window it came from. A few more pairs like this and information can cross the entire image.
+
+## Patch merging
+
+A CNN shrinks the image with pooling layers, so later on there are fewer cells with more channels each. ViT keeps the same number of patches from start to finish. Swin follows the CNN: after a few blocks, it joins every four neighboring patches into one vector of length $4d$, and a linear layer brings that down to $2d$. A quarter of the patches are left, and a 7 × 7 window in the next stage covers twice as much of the image in each direction.
+
+For Fashion-MNIST I used 2 × 2 patches, which gives a 14 × 14 grid. Two blocks with windows of 7 come first, then merging down to 7 × 7, then two more blocks. In the second stage a single window covers the whole image, so there is nothing to shift.
+
+```python
+class Merge(nn.Module):
+    def __init__(self, d):
+        super().__init__()
+        self.ln = nn.LayerNorm(4 * d)
+        self.reduce = nn.Linear(4 * d, 2 * d, bias=False)
+
+    def forward(self, x):
+        four = [x[:, i::2, j::2]
+                for j in (0, 1) for i in (0, 1)]
+        return self.reduce(self.ln(torch.cat(four, -1)))
+
+class Swin(nn.Module):
+    def __init__(self, d=48, M=7, S=3):
+        super().__init__()
+        self.cut = nn.Conv2d(1, d, 2, stride=2)
+        self.body = nn.Sequential(
+            SwinBlock(d, 3, M, 0, 14),
+            SwinBlock(d, 3, M, S, 14), Merge(d),
+            SwinBlock(2 * d, 6, 7, 0, 7),
+            SwinBlock(2 * d, 6, 7, 0, 7))
+        self.ln = nn.LayerNorm(2 * d)
+        self.out = nn.Linear(2 * d, 10)
+
+    def forward(self, x):
+        x = self.cut(x).permute(0, 2, 3, 1)
+        return self.out(self.ln(self.body(x)).mean((1, 2)))
+```
+
+| Step | Shape |
+| --- | --- |
+| image | (1, 28, 28) |
+| 2 × 2 patches | (14, 14, 48) |
+| a regular block, then a shifted one: 4 windows | (14, 14, 48) |
+| merging | (7, 7, 96) |
+| two blocks: 1 window | (7, 7, 96) |
+| average over patches, output layer | (10) |
+
+Swin has no `[CLS]` token. It averages all the patches at the end, as modern CNNs do.
+
+## Training it
+
+The data, the training loop, the `ViT` class, and the CNN all come from the previous post, saved as `vit.py`. This time ViT also uses 2 × 2 patches, so it has 196 of them like Swin. Each network trains for 2,000 steps on 60,000 images, and I average two seeds.
+
+```python
+from vit import X, Block, ViT, X_test, cnn, count, device, run
+
+networks = {
+    "Swin": Swin,
+    "Swin, no shift": lambda: Swin(S=0),
+    "ViT, 196 patches": lambda: ViT(o=2, d=72),
+    "CNN": cnn}
+for name, make in networks.items():
+    a = sum(run(make, X, X_test, s) for s in [0, 1]) / 2
+    print(f"{name:16s}: {count(make()):,} parameters, "
+          f"{a:.1f}%")
+```
+
+```text
+Swin            : 303,484 parameters, 88.6%
+Swin, no shift  : 303,484 parameters, 88.6%
+ViT, 196 patches: 268,066 parameters, 88.1%
+CNN             : 177,022 parameters, 92.5%
+```
+
+ViT with the same number of patches gets 88.1%, Swin gets 88.6%, and the CNN is still on top. With small images and no pretraining, the conclusion is the same as in the previous post.
+
+Without the shift it's still 88.6%. I suspected the merging step: after it, one window covers the whole image, so all the patches meet in the second stage anyway. To check, I removed merging and kept all four blocks on the 14 × 14 grid, where there are always four windows:
+
+```python
+class NoMerging(nn.Module):
+    def __init__(self, S, d=64):
+        super().__init__()
+        self.cut = nn.Conv2d(1, d, 2, stride=2)
+        self.body = nn.Sequential(
+            *[SwinBlock(d, 4, 7, S * (i % 2), 14)
+              for i in range(4)])
+        self.ln = nn.LayerNorm(d)
+        self.out = nn.Linear(d, 10)
+
+    forward = Swin.forward
+
+for name, S in [("shifted", 3), ("not shifted", 0)]:
+    a = sum(run(lambda: NoMerging(S), X, X_test, s)
+            for s in [0, 1]) / 2
+    print(f"no merging, {name:11s}: {a:.2f}%")
+```
+
+```text
+no merging, shifted    : 87.86%
+no merging, not shifted: 86.95%
+```
+
+This time shifting wins by 0.9 points, and both seeds agree. So it pays off when many blocks in a row still have many windows, which means large images. On ImageNet, the authors' smallest model loses 1.1 points without it.
+
+## Is it really faster?
+
+Counting multiplications doesn't always predict the time on a clock. I timed one ViT block and one Swin block, both with $d=96$, on larger and larger grids:
+
+```python
+import time
+
+@torch.no_grad()
+def timed(block, x, times=20):     # milliseconds per pass
+    block.to(device).eval()
+    for i in range(times + 3):
+        if i == 3:                 # three passes to warm up
+            torch.cuda.synchronize()
+            t = time.perf_counter()
+        block(x)
+    torch.cuda.synchronize()
+    return 1000 * (time.perf_counter() - t) / times
+
+for h in [14, 28, 56, 112]:
+    x = torch.randn(1, h, h, 96, device=device)
+    a = timed(Block(96, 3, 0), x.flatten(1, 2))
+    b = timed(SwinBlock(96, 3, 7, 0, h), x)
+    print(f"{h:3d} × {h:3d} patches: global {a:6.1f} ms, "
+          f"windowed {b:4.1f} ms")
+```
+
+```text
+ 14 ×  14 patches: global    0.6 ms, windowed  0.9 ms
+ 28 ×  28 patches: global    0.6 ms, windowed  0.8 ms
+ 56 ×  56 patches: global    4.9 ms, windowed  1.4 ms
+112 × 112 patches: global   32.5 ms, windowed  2.6 ms
+```
+
+On small grids the Swin block is even a little slower, because it has to split, roll, and join. From 56 × 56 on, things change: 4.9 ms against 1.4 ms, then 32.5 ms against 2.6 ms. Going from 56 to 112 means four times the patches, and the global block gets almost seven times slower and the windowed one less than twice.
+
+At 56 × 56 the formula says attention is 14 times cheaper, but the clock only shows 3.5 times. The block also contains an MLP that costs the same on both sides, and a GPU isn't always fully busy on small operations.
+
+## Limits
+
+Trying Swin on 28 × 28 images shows that it works, but not why people use it. It was made for large images and for tasks that deal with objects of many sizes, such as finding objects or labeling every pixel, because its stages shrink the grid step by step like a CNN.
+
+In return, the code is more complicated than ViT's. The side of the grid has to be divisible by $M$, the image has to be rolled and masked, and the table $B$ is tied to one window size, so a different window means interpolating it. For a 224 × 224 image with 16 × 16 patches there are only 196 of them, and a plain ViT is fast enough and simpler.
+
+## Further reading
+
+- [Swin Transformer](https://arxiv.org/abs/2103.14030) by Liu and coauthors (2021), the original paper, which also has results on object detection and segmentation.
+- [The authors' code](https://github.com/microsoft/Swin-Transformer), which the mask in this post follows.
+- [A ConvNet for the 2020s](https://arxiv.org/abs/2201.03545) by Liu and coauthors (2022), which goes the other way: what a ResNet gains when it adopts Swin's design choices.

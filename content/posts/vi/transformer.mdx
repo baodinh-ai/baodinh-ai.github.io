@@ -108,7 +108,8 @@ Cả hai phần đều được bọc trong cùng một khuôn: chuẩn hóa b�
 $$
 \begin{aligned}
 X'&=X+\text{MultiHead}(\text{LN}(X)),\\
-X''&=X'+\text{MLP}(\text{LN}(X')),\qquad \text{MLP}(x)=\text{GELU}(xW_1+b_1)\,W_2+b_2 .
+X''&=X'+\text{MLP}(\text{LN}(X')),\\
+\text{MLP}(x)&=\text{GELU}(xW_1+b_1)\,W_2+b_2 .
 \end{aligned}
 $$
 
@@ -171,7 +172,7 @@ Mặt nạ giữ cho không hàng nào thấy trước đáp án của nó. Vì 
 
 Các con số tham số thì đếm tay được. Attention có bốn ma trận $d\times d$ kèm độ lệch, $4(d^2+d)=16{.}640$. MLP đi từ $d$ lên $4d$ rồi về $d$, $8d^2+5d=33{.}088$. Mỗi LayerNorm có $\gamma$ và $\beta$, hai cái là $4d=256$. Cộng lại một khối có 49.984, ba khối là 149.952. Thêm bảng chữ $127\times64=8{.}128$, bảng vị trí $64\times64=4{.}096$, LayerNorm cuối 128 và lớp ra $64\times127+127=8{.}255$, vừa đúng 170.559.
 
-Phần MLP nhiều tham số gấp đôi attention. Ở các mô hình lớn cũng vậy, phần lớn trọng số nằm trong MLP.
+Phần MLP nhiều tham số gấp đôi attention. Ở các mô hình lớn cũng vậy, phần lớn trọng số nằm trong MLP. [Mixture of Experts](/vi/writing/mixture-of-experts/) ở cuối chương nhắm đúng vào chỗ này.
 
 ## Vì sao phải cộng vị trí?
 
